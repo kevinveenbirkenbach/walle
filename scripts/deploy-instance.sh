@@ -37,8 +37,8 @@ else
   say "$INSTANCE_HOST: $HERMES_FQDN -> 127.0.0.1"
   # shellcheck disable=SC2016
   incus exec "$INCUS_REMOTE:$INSTANCE_HOST" --project "$INCUS_PROJECT" -- sh -c \
-    'grep -q "$2\$" /etc/hosts || printf "127.0.0.1 %s %s\n" "$1" "$2" >> /etc/hosts; getent hosts "$1"' \
-    sh "$HERMES_FQDN" "$LOCAL_DNS_MARK" </dev/null
+    'line="127.0.0.1 $1 $2"; grep -qxF "$line" /etc/hosts || { sed -i "/ $2\$/d" /etc/hosts; printf "%s\n" "$line" >> /etc/hosts; }; getent hosts "$1"' \
+    sh "$HERMES_FQDN" "$LOCAL_DNS_MARK" </dev/null || fail "$HERMES_FQDN does not resolve inside $INSTANCE_HOST; check /etc/hosts there"
 fi
 
 run_deploy "$INSTANCE_HOST" "$INSTANCE_LOG"

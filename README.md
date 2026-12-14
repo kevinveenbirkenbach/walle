@@ -117,7 +117,9 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
    cp inventory/vars.example.yml inventory/vars.yml
    ```
 
-6. Open both files in a text editor and fill in every value. Each value is explained right next to it; [scripts/config.sh](scripts/config.sh) lists the defaults. Git ignores both files, so your values never end up online.
+6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [scripts/config.sh](scripts/config.sh) explains every value of `config.env` and its default. Git ignores both files, so your values never end up online.
+
+   walle talks to Anthropic by default. To use another provider instead, set in `inventory/vars.yml`: `API_ANTHROPIC: false`, `API_OPENAI: true` (or `API_OPENROUTER: true`) and a `HERMES_MODEL` of that provider, for example `openai/gpt-5.4-mini` or `openrouter/auto`.
 
 ### 2. Write the encrypted system onto the SSD
 
@@ -144,10 +146,12 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
 
    Type the disk passphrase when asked. You see nothing while typing; that is normal. Nothing is saved or logged.
 
-2. **Only the very first time:** the unlocked Pi shows a new fingerprint. Check it is really yours before you trust it:
-   1. On the Pi itself (screen and keyboard attached) run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
-   2. On your computer run `ssh PI_ADMIN_USER@PI_ADDRESS` (with your values).
-   3. Answer `yes` **only** if both fingerprints are identical.
+   You should see `OK: <PI_HOST> booted; its sshd presents the trusted key`.
+
+2. **Only the very first time:** the unlocked Pi shows a new fingerprint that your computer does not know yet. `make unlock` then ends with `OK: the disk of <PI_HOST> is unlocked ...` and prints the new fingerprint as `new key: SHA256:...`. It never trusts that key for you. Check it is really yours:
+   1. On the Pi itself (screen and keyboard attached) run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. It prints a `SHA256:...` fingerprint.
+   2. On your computer run `ssh PI_ADMIN_USER@PI_ADDRESS` (with your values). It shows a fingerprint and asks whether to continue.
+   3. Answer `yes` **only** if all three fingerprints (`make unlock`, the Pi's screen, the `ssh` question) are identical. Otherwise answer `no` and stop.
 
 3. From then on, `make hostkey-verify` checks the fingerprint on every run. It never accepts a changed fingerprint. A changed fingerprint means: stop and find out why.
 4. The Pi needs at least `MIN_FREE_GB` (default 100 GB) of free disk space; step 5 checks it for you.
@@ -171,12 +175,12 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
 3. Your API key is still missing. Open each file in `inventory/live/host_vars/` and look for `<vault: ...>`. Replace each one with an encrypted value. This command reads the secret from your keyboard, so it never lands in your shell history:
 
    ```bash
-   ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name api_key
+   /opt/venvs/infinito/bin/ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name api_key
    ```
 
    Paste the key, press Enter, then Ctrl+D. Copy the printed block over the `<vault: ...>` placeholder.
 
-The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have; `REPROVISION=true make provision` starts the files over and brings the placeholders back.
+The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have: it skips a host whose file exists, so after a `FAIL` you can simply run it again. `REPROVISION=true make provision` starts the files over and brings the placeholders back.
 
 ### 5. Install everything
 
@@ -199,11 +203,11 @@ At the end you see `OK: Pi, incus remote, local DNS and instance green`. `make s
 
 ### 6. Say hello
 
-1. Open `https://hermes.ai.<DOMAIN_PRIMARY>` in the browser on your computer. If you chose `TLS_MODE: self_signed`, the browser warns you first: import the instance's CA certificate into your browser to make the warning go away.
+1. Open `https://hermes.ai.<DOMAIN_PRIMARY>` (or your `HERMES_FQDN`, if you set one) in the browser on your computer. If you chose `TLS_MODE: self_signed`, the browser warns you first: import the instance's CA certificate into your browser to make the warning go away.
 2. Sign in as `administrator`. Show the generated password with:
 
    ```bash
-   ansible -i inventory/live/servers.yml <INSTANCE_HOST> --vault-password-file inventory/live/.password \
+   /opt/venvs/infinito/bin/ansible -i inventory/live/servers.yml <INSTANCE_HOST> --vault-password-file inventory/live/.password \
      -m ansible.builtin.debug -a 'var=applications["web-app-hermes"].secrets.credentials.webui_password'
    ```
 
@@ -216,7 +220,7 @@ At the end you see `OK: Pi, incus remote, local DNS and instance green`. `make s
 1. Create an account for the bot on your Matrix server.
 2. Sign in as the bot once (for example in [Element](https://element.io/)) and copy its access token.
 3. In the Hermes dashboard, set up the Matrix connection: server address, the bot's user ID, its access token and **your own** Matrix ID as the only allowed user. The exact field names are in the Hermes Agent messaging documentation. Put the token into the dashboard's key store, never into a chat.
-4. Does your Matrix server run at home (in your own network)? The container blocks your home network by default. Add the server to `INSTANCE_LAN_EGRESS` as `{cidr: <ip>/32, proto: tcp, port: <port>}`, run `make render`, copy the change into `host_vars` and run `make deploy-instance`.
+4. Does your Matrix server run at home (in your own network)? The container blocks your home network by default. Add the server to `INSTANCE_LAN_EGRESS` in `inventory/vars.yml` as `{cidr: <ip>/32, proto: tcp, port: <port>}` and run `make render`. Then copy the new `lan_egress` line from `inventory/live/vars/<PI_HOST>.yml` to the same place in `inventory/live/host_vars/<PI_HOST>.yml` and run `make deploy-pi` (the Pi, not the container, sets this rule).
 5. Start a direct chat with the bot in your Matrix app and write to it.
 
 The `web-app-hermes` role does not set up the Matrix connection itself yet, and the container resets its settings on every restart: after each update, check the Matrix connection still works.
@@ -225,7 +229,7 @@ The `web-app-hermes` role does not set up the Matrix connection itself yet, and 
 
 | What you see | What it means | What you do |
 | --- | --- | --- |
-| `FAIL: a local incus daemon is active` | Your computer runs its own Incus server. | Stop and disable it (`sudo systemctl disable --now incus`), then run step 1.4 again. |
+| `FAIL: a local incus daemon is active` | Your computer runs its own Incus server. | Stop and disable it (`sudo systemctl disable --now incus.service incus.socket`), then run step 1.4 again. |
 | `make unlock` hangs or is refused | The Pi is off, has another address, or the unlock fingerprint does not match. | Check cable, power and `PI_ADDRESS`. Never delete the fingerprint to "make it work". |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | The Pi shows a different fingerprint than before. | Stop. Either the system was reinstalled or someone is in between. Check on the Pi's own screen as in step 3.2. |
 | A deploy step ends with `FAIL` | The log has an error. | Open `logs/deploy-<host>.log` and search for `[ERROR]` or `fatal:`. Fix it and run the same command again. |
@@ -245,9 +249,29 @@ The log files can contain passwords. Never post them online as a whole; copy onl
 | Incus container | Docker with Hermes Agent, LiteLLM, Ollama and PostgreSQL; the allowlisted devices | `web-app-hermes`, `svc-ai-litellm`, `svc-ai-ollama`, `svc-db-postgres`, `svc-ai-robot` |
 | Control host | Your Linux machine with the Infinito.Nexus CLI, the `incus` client and `lim` | none |
 
-The control host reaches the Pi over SSH only. The Incus socket of the Pi is forwarded through an SSH tunnel to a local unix socket, so no Incus API port is ever opened on the network. Ansible reaches the container through that tunnel with the `community.general.incus` connection. `make tunnel` keeps the tunnel open in the foreground for manual `incus` commands.
+The control host reaches the Pi over SSH only. The Incus socket of the Pi is forwarded through an SSH tunnel to a local unix socket, so no Incus API port is ever opened on the network. Ansible reaches the container through that tunnel with the `community.general.incus` connection. `make tunnel` keeps the tunnel open in the foreground for manual `incus` commands; close it with Ctrl-C before `make deploy`, `make incus-remote` or `make deploy-instance`, which open their own tunnel on the same socket.
 
-Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. Ansible uses the Infinito.Nexus SSH settings, which accept unknown keys; so every Ansible call first proves with a strict SSH probe that the Pi presents its trusted key. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. The exit status of a piped deploy is never trusted. Logs are written with mode 0600 and git-ignored.
+Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. Ansible uses the Infinito.Nexus SSH settings, which accept unknown keys; so every Ansible call first proves with a strict SSH probe that the Pi presents its trusted key. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. A non-zero exit status of the deploy fails the step even when the log looks green; a zero exit status alone never counts as green. Logs are written with mode 0600 and git-ignored.
+
+### The settings files
+
+| File | Holds | Read by |
+| --- | --- | --- |
+| `config.env` | host names, addresses, paths; every value and its default is documented in [scripts/config.sh](scripts/config.sh) | every script |
+| `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
+| `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
+| `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
+
+`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or start over with `REPROVISION=true make provision`).
+
+Two kinds of placeholders mark what is still missing:
+
+| Placeholder | Meaning | Who refuses while one is left |
+| --- | --- | --- |
+| `<set: ...>` | a value you fill in in `inventory/vars.yml` | `make provision` |
+| `<vault: ...>` | a secret rendered into `host_vars`; replace it with the output of `ansible-vault encrypt_string` (step 4.3) | every deploy |
+
+`make provision` generates every other secret itself, so you never write it anywhere: the `secrets.credentials` entries of the provisioned roles (for `web-app-hermes`: `litellm_api_key`, `api_server_key`, `webui_password`, `sso_proxy_cookie_secret`; for `svc-ai-litellm`: `master_key`, `ui_password`, `database_password`; the `svc-db-postgres` passwords), the users' passwords and the instance's become password.
 
 ### Options from upcoming Infinito.Nexus requirements
 
@@ -271,7 +295,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --schema --include web-app-hermes svc-ai-litellm --backup` | `make deploy-instance`, then delete the backup file |
 | Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
 | Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
-| SSH key of the admin user | remove the line from `~/.ssh/authorized_keys` on the Pi and from `ADMIN_SSH_PUBLIC_KEY` | `make render`, redeploy the Pi |
+| SSH key of the admin user | remove the line from every `~/.ssh/authorized_keys` that holds it (on the Pi and in the container); put your new key into `ADMIN_SSH_PUBLIC_KEY` in `inventory/vars.yml` **and** under `users.administrator.authorized_keys` in both `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` | `make render`, `make deploy-pi`, `make deploy-instance` |
 | SSH key of the initramfs unlock | remove it from `/etc/dropbear/root_key` (or the distribution's dropbear authorized keys file) on the Pi and rebuild the initramfs | test `make unlock` with the remaining key |
 | LUKS passphrase | `sudo cryptsetup luksChangeKey <device>`; `luksKillSlot` for a leaked slot | store the new passphrase |
 | Vault password | re-encrypt every vaulted value with a new password file | delete every copy of the old file |

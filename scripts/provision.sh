@@ -16,8 +16,13 @@ precheck() {
   [ -f "$vars" ] || fail "$vars is missing; run make render first"
   count="$(grep -c '<set:' "$vars" || true)"
   [ "$count" -eq 0 ] || fail "$count <set: ...> value(s) left in $vars; fill them in $VARS_FILE and run make render"
-  if [ -f "$INVENTORY_DIR/host_vars/$host.yml" ] && [ "$REPROVISION" != true ]; then
-    fail "$INVENTORY_DIR/host_vars/$host.yml exists; edit it directly, or run with REPROVISION=true and replace the placeholders again"
+}
+
+needs_provision() {
+  local host_vars="$INVENTORY_DIR/host_vars/$1.yml"
+  if [ -f "$host_vars" ] && [ "$REPROVISION" != true ]; then
+    say "$1: kept the existing $host_vars; edit it directly, or run with REPROVISION=true and replace the placeholders again"
+    return 1
   fi
 }
 
@@ -36,12 +41,16 @@ provision() {
 precheck "$PI_HOST"
 precheck "$INSTANCE_HOST"
 
-read -rsp "sudo password of $PI_ADMIN_USER on $PI_HOST (stored vaulted, not echoed): " become </dev/tty
-printf '\n'
-[ -n "$become" ] || fail "empty sudo password"
-printf '%s\n' "$become" | provision "$PI_HOST" "$PI_APPS" --become-password-stdin
-unset become
+if needs_provision "$PI_HOST"; then
+  read -rsp "sudo password of $PI_ADMIN_USER on $PI_HOST (stored vaulted, not echoed): " become </dev/tty
+  printf '\n'
+  [ -n "$become" ] || fail "empty sudo password"
+  printf '%s\n' "$become" | provision "$PI_HOST" "$PI_APPS" --become-password-stdin
+  unset become
+fi
 
-provision "$INSTANCE_HOST" "$INSTANCE_APPS" </dev/null
+if needs_provision "$INSTANCE_HOST"; then
+  provision "$INSTANCE_HOST" "$INSTANCE_APPS" </dev/null
+fi
 assert_no_placeholders "$INVENTORY_FILE"
 say "OK: inventory provisioned in $INVENTORY_DIR; next: replace every <vault: ...> placeholder in host_vars, then make deploy"

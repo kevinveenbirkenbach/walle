@@ -5,7 +5,7 @@
 # Param: PI_ADDRESS                  LAN IPv4 address of the Pi; default 192.0.2.10
 # Param: PI_ADMIN_USER               admin login on the Pi; default walle-admin
 # Param: DOMAIN_PRIMARY              primary domain of the instance, LAN-only is fine; default walle.home.arpa
-# Param: HERMES_FQDN                 host name of the Hermes vhost; default hermes.ai.<DOMAIN_PRIMARY>
+# Param: HERMES_FQDN                 host name of the Hermes vhost, rendered as the canonical domain of web-app-hermes; default hermes.ai.<DOMAIN_PRIMARY>
 # Param: INCUS_REMOTE                name of the Incus remote on the control host; default <PI_HOST>
 # Param: INCUS_PROJECT               Incus project of the instance; default home-<INSTANCE_HOST>
 # Param: INCUS_SOCKET                local end of the SSH tunnel to the Incus socket; default ${XDG_RUNTIME_DIR:-$HOME/.cache/walle}/walle-incus-<INCUS_REMOTE>.sock

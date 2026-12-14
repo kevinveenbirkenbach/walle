@@ -17,9 +17,44 @@ system_up() {
     -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" "$PI_TARGET" true 2>/dev/null
 }
 
+system_fingerprint() {
+  local scanned fingerprint boot
+  scanned="$(ssh-keyscan -T 5 -t ed25519 "$PI_ADDRESS" 2>/dev/null || true)"
+  [ -n "$scanned" ] || return 1
+  fingerprint="$(ssh-keygen -lf - <<<"$scanned" | awk 'NR==1{print $2}')"
+  [ -n "$fingerprint" ] || return 1
+  boot="$(ssh-keygen -l -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS")"
+  if grep -qF " $fingerprint" <<<"$boot"; then
+    return 1
+  fi
+  printf '%s\n' "$fingerprint"
+}
+
+report_untrusted() {
+  local fingerprint="$1" known
+  known="$(ssh-keygen -l -F "$PI_ADDRESS" -f "$SYSTEM_KNOWN_HOSTS" 2>/dev/null || true)"
+  if grep -qF " $fingerprint" <<<"$known"; then
+    sleep 5
+    if system_up; then
+      say "OK: $PI_HOST booted; its sshd presents the trusted key"
+      exit 0
+    fi
+    fail "$PI_ADDRESS presents its trusted key but refuses the login of $PI_TARGET; check the admin user of README step 2.4"
+  fi
+  if [ -n "$known" ]; then
+    fail "$PI_ADDRESS presents $fingerprint, not the key trusted in $SYSTEM_KNOWN_HOSTS; stop and check at the Pi's console as README step 3.2 describes, never replace the key blindly"
+  fi
+  say "OK: the disk of $PI_HOST is unlocked and its system runs, but its sshd key is new and not trusted yet"
+  say "new key: $fingerprint (ED25519); compare it at the Pi's console as README step 3.2 describes before you trust it"
+  exit 0
+}
+
 if system_up; then
   say "OK: $PI_ADDRESS already runs the unlocked system with its trusted sshd key; nothing to unlock"
   exit 0
+fi
+if fingerprint="$(system_fingerprint)"; then
+  report_untrusted "$fingerprint"
 fi
 
 say "type the LUKS passphrase when asked; it is neither echoed nor logged"
@@ -33,6 +68,9 @@ while [ "$SECONDS" -lt "$deadline" ]; do
     say "OK: $PI_HOST booted; its sshd presents the trusted key"
     exit 0
   fi
+  if fingerprint="$(system_fingerprint)"; then
+    report_untrusted "$fingerprint"
+  fi
   sleep 5
 done
-fail "$PI_HOST did not come up with a trusted sshd key within $UNLOCK_TIMEOUT s; if it runs, check its key with make hostkey-verify, never accept a new one blindly"
+fail "$PI_HOST did not come up within $UNLOCK_TIMEOUT s; check cable, power and PI_ADDRESS, then run make unlock again; if it runs, check its key with make hostkey-verify, never accept a new one blindly"

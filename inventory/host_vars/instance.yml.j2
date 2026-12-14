@@ -8,7 +8,7 @@ DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
 TLS_MODE: "{{ TLS_MODE }}"
 API:
   anthropic:
-    api_key: "<vault: Anthropic API key of a dedicated, spend-limited workspace>"
+    api_key: "{{ '<vault: Anthropic API key of a dedicated, spend-limited workspace>' if API_ANTHROPIC else '' }}"
   openai:
     api_key: "{{ '<vault: OpenAI API key>' if API_OPENAI else '' }}"
   openrouter:
@@ -25,6 +25,9 @@ applications:
       robot:
         isolation: "{{ ROBOT_ISOLATION }}"
   web-app-hermes:
+    domains:
+      canonical:
+        hermes: "{{ HERMES_FQDN }}"
     services:
       hermes:
         model: "{{ HERMES_MODEL }}"

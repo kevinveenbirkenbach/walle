@@ -89,16 +89,15 @@ check_deploy_log() {
 }
 
 run_deploy() {
-  local host="$1" log="$2" extra
+  local host="$1" log="$2" extra status=0
   read -r -a extra <<<"$DEPLOY_EXTRA_ARGS"
   require_trusted_pi
   mkdir -p "$LOG_DIR"
   say "deploying $host; follow with: tail -f $log"
-  if ! infinito_cli administration deploy dedicated "$INVENTORY_FILE" -l "$host" \
-    -p "$VAULT_PASSWORD_FILE" "${extra[@]}" </dev/null 2>&1 | tee "$log"; then
-    say "the deploy of $host exited non-zero"
-  fi
+  infinito_cli administration deploy dedicated "$INVENTORY_FILE" -l "$host" \
+    -p "$VAULT_PASSWORD_FILE" "${extra[@]}" </dev/null 2>&1 | tee "$log" || status=$?
   check_deploy_log "$log" "$host"
+  [ "$status" -eq 0 ] || fail "the deploy of $host exited with status $status although its log looks green; read $log"
   say "OK: $host deployed, log $log"
 }
 

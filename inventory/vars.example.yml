@@ -1,21 +1,4 @@
 ---
-# Template values of inventory/host_vars/*.yml.j2 and inventory/group_vars/all.yml.j2.
-# Copy this file to inventory/vars.yml (git-ignored), fill it in, then run make render.
-#
-# Injected from config.env by scripts/render.sh, documented in scripts/config.sh:
-#   PI_HOST, INSTANCE_HOST, PI_ADDRESS, PI_ADMIN_USER, DOMAIN_PRIMARY, HERMES_FQDN,
-#   INCUS_REMOTE, INCUS_PROJECT, HOSTS_SELF_RESOLVE
-#
-# Placeholder kinds:
-#   <set: ...>    a value you fill in here; make provision refuses while one is left
-#   <vault: ...>  a secret rendered into host_vars; after make provision replace each with the
-#                 output of ansible-vault encrypt_string (see README); every deploy refuses while one is left
-#
-# Values provision generates itself and you never write here: every secrets.credentials entry of
-# the provisioned roles (web-app-hermes: litellm_api_key, api_server_key, webui_password,
-# sso_proxy_cookie_secret; svc-ai-litellm: master_key, ui_password, database_password;
-# svc-db-postgres passwords), the users' passwords and the instance's become password.
-#
 # Param: ENVIRONMENT                         Infinito.Nexus environment name; default production
 # Param: TLS_MODE                            self_signed for a LAN-only domain, letsencrypt for a public one, off; default self_signed
 # Param: ADMIN_SSH_PUBLIC_KEY                your SSH public key, authorized for the administrator on the Pi and the instance; no default
@@ -41,6 +24,7 @@
 # Param: ROBOT_ISOLATION                     svc-ai-robot flavor: incus-container for a container instance, incus-vm for a VM; default incus-container
 # Param: INSTANCE_RUNTIME_HOST_EXCLUDES      paths the runtime health scan of the instance skips; default []
 # Param: INSTANCE_RUNTIME_CRITICAL_SEVERITY  how the instance's runtime scan treats CRITICAL findings; default warn
+# Param: API_ANTHROPIC                       render an Anthropic key placeholder; false needs another provider and a HERMES_MODEL of it; default true
 # Param: API_OPENAI                          render an OpenAI key placeholder; default false
 # Param: API_OPENROUTER                      render an OpenRouter key placeholder; default false
 # Param: HERMES_MODEL                        LiteLLM alias Hermes chats with; empty takes the platform chat model; default anthropic/claude-sonnet-5-5
@@ -83,6 +67,7 @@ ROBOT_DEVICES:
 ROBOT_ISOLATION: incus-container
 INSTANCE_RUNTIME_HOST_EXCLUDES: []
 INSTANCE_RUNTIME_CRITICAL_SEVERITY: warn
+API_ANTHROPIC: true
 API_OPENAI: false
 API_OPENROUTER: false
 HERMES_MODEL: anthropic/claude-sonnet-5-5
