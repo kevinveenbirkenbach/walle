@@ -75,7 +75,7 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | # | You do | Command |
 | --- | --- | --- |
 | 1 | Prepare your computer | `make install-incus-client` |
-| 2 | Write the encrypted system onto the SSD | `sudo lim --type guided` |
+| 2 | Write the encrypted system onto the SSD | `lim --type guided` |
 | 3 | Unlock the Pi and check its fingerprint | `make unlock` |
 | 4 | Create the configuration | `make render`, then `make provision` |
 | 5 | Install everything | `make deploy` |
@@ -126,7 +126,7 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
 1. Connect the SSD to your computer and run:
 
    ```bash
-   sudo lim --type guided
+   lim --type guided
    ```
 
    The wizard encrypts the disk (LUKS), sets up the remote unlock over a Tor onion service and creates your admin user. You do not choose any of this: it always does all three.
@@ -144,10 +144,10 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
    | `Hostname for the system:` | exactly your `PI_HOST` from `config.env` |
    | `Login username to create on the system (default pi):` | your `PI_ADMIN_USER` from `config.env` |
    | `Password for ... (used for sudo; SSH login stays key-only):`, then `Repeat the password ...` | a strong sudo password; save it in your password manager, `make provision` asks for it in step 4 |
-   | `Path to the SSH PUBLIC key (unlocks AND logs in):` | your public key, for example `~/.ssh/id_ed25519.pub` |
+   | `Path to the SSH PUBLIC key (unlocks AND logs in):` | the full path of your public key, for example `/home/<your user>/.ssh/id_ed25519.pub`; not `~/...`, because lim runs as root and would read root's home |
    | `Install qemu-user-static and register binfmt now?` (only if your computer cannot run arm64 programs yet) | `y` |
 
-   Then the build runs on its own, except for the disk encryption: answer `Are you sure? (Type 'yes' in capital letters):` with `YES`, then type the disk passphrase at `Enter passphrase for ...` and again at `Verify passphrase:`. Save it in your password manager **now**.
+   Then the build runs on its own, except for the disk encryption: answer `Are you sure? (Type 'yes' in capital letters):` with `YES`, then type the disk passphrase at `Enter passphrase for ...`, again at `Verify passphrase:`, and a third time when lim opens the new disk (`Enter passphrase for ...`). Save it in your password manager **now**.
 3. At the end lim prints the onion address and `Pinned the initramfs host key as boot.<PI_HOST> in ~/.ssh/config.` It stored the fingerprint of the small unlock system as `boot.<PI_HOST>` in `~/.config/lim/known_hosts` and wrote a `Host boot.<PI_HOST>` block into `~/.ssh/config` with the onion address as `HostName` and your private key as `IdentityFile`. `make unlock` only talks to exactly this fingerprint, but over your home network: it uses that block with `PI_ADDRESS` instead of the onion address. `lim --type remote-unlock` unlocks over Tor from anywhere. If that line is missing, `make unlock` refuses to start: build the SSD again.
 4. Put the SSD into the Pi, plug in the network cable, then the power.
 5. In your router, give the Pi a fixed address by its MAC address (so the unlock system gets the same one) and write it into `PI_ADDRESS`.

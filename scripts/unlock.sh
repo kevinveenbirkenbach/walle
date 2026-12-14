@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: PI_ADDRESS PI_TARGET BOOT_HOST_ALIAS PINNED_KNOWN_HOSTS SYSTEM_KNOWN_HOSTS UNLOCK_COMMAND UNLOCK_TIMEOUT LOG_DIR  see config.sh
+# Param: PI_HOST PI_ADDRESS PI_TARGET BOOT_HOST_ALIAS PINNED_KNOWN_HOSTS SYSTEM_KNOWN_HOSTS UNLOCK_COMMAND UNLOCK_TIMEOUT LOG_DIR  see config.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"
@@ -10,7 +10,7 @@ mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/unlock.log") 2>&1
 say "LUKS unlock of $PI_HOST through the initramfs key pinned as $BOOT_HOST_ALIAS"
 
-ssh-keygen -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS" >/dev/null || fail "$BOOT_HOST_ALIAS is not pinned in $PINNED_KNOWN_HOSTS; build the image with sudo lim --type guided as README step 2 describes"
+ssh-keygen -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS" >/dev/null || fail "$BOOT_HOST_ALIAS is not pinned in $PINNED_KNOWN_HOSTS; build the image with lim --type guided as README step 2 describes"
 
 system_up() {
   ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes \
