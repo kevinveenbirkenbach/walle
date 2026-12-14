@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: PI_ADDRESS PI_TARGET BOOT_HOST_ALIAS PINNED_KNOWN_HOSTS SYSTEM_KNOWN_HOSTS TRUSTED_BACKUP_KNOWN_HOSTS UNLOCK_COMMAND UNLOCK_TIMEOUT LOG_DIR  see config.sh
+# Param: PI_ADDRESS PI_TARGET BOOT_HOST_ALIAS PINNED_KNOWN_HOSTS SYSTEM_KNOWN_HOSTS UNLOCK_COMMAND UNLOCK_TIMEOUT LOG_DIR  see config.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"
@@ -14,7 +14,7 @@ ssh-keygen -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS" >/dev/null || fail "$B
 
 system_up() {
   ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes \
-    -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS $TRUSTED_BACKUP_KNOWN_HOSTS" "$PI_TARGET" true 2>/dev/null
+    -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" "$PI_TARGET" true 2>/dev/null
 }
 
 if system_up; then

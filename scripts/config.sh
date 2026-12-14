@@ -8,12 +8,11 @@
 # Param: HERMES_FQDN                 host name of the Hermes vhost; default hermes.ai.<DOMAIN_PRIMARY>
 # Param: INCUS_REMOTE                name of the Incus remote on the control host; default <PI_HOST>
 # Param: INCUS_PROJECT               Incus project of the instance; default home-<INSTANCE_HOST>
-# Param: INCUS_SOCKET                local end of the SSH tunnel to the Incus socket; default ${XDG_RUNTIME_DIR:-/tmp}/walle-incus-<INCUS_REMOTE>.sock
+# Param: INCUS_SOCKET                local end of the SSH tunnel to the Incus socket; default ${XDG_RUNTIME_DIR:-$HOME/.cache/walle}/walle-incus-<INCUS_REMOTE>.sock
 # Param: INCUS_REMOTE_SOCKET         Incus socket on the Pi; default /var/lib/incus/unix.socket
 # Param: BOOT_HOST_ALIAS             host key alias lim pinned for the initramfs dropbear; default boot.<PI_HOST>
 # Param: PINNED_KNOWN_HOSTS          known_hosts file lim wrote the initramfs key to; default $HOME/.config/lim/known_hosts
 # Param: SYSTEM_KNOWN_HOSTS          known_hosts file holding the system sshd key of the Pi; default $HOME/.ssh/known_hosts
-# Param: TRUSTED_BACKUP_KNOWN_HOSTS  verified backup of that file (ssh-keygen -R leaves it); default $HOME/.ssh/known_hosts.old
 # Param: UNLOCK_COMMAND              command the initramfs shell runs to ask for the passphrase; default cryptroot-unlock
 # Param: UNLOCK_TIMEOUT              seconds to wait for the unlocked system; default 180
 # Param: INFINITO_DIR                checkout of infinito-nexus/core; default $HOME/Repositories/github.com/infinito-nexus/core
@@ -46,12 +45,11 @@ fi
 : "${HERMES_FQDN:=hermes.ai.$DOMAIN_PRIMARY}"
 : "${INCUS_REMOTE:=$PI_HOST}"
 : "${INCUS_PROJECT:=home-$INSTANCE_HOST}"
-: "${INCUS_SOCKET:=${XDG_RUNTIME_DIR:-/tmp}/walle-incus-$INCUS_REMOTE.sock}"
+: "${INCUS_SOCKET:=${XDG_RUNTIME_DIR:-$HOME/.cache/walle}/walle-incus-$INCUS_REMOTE.sock}"
 : "${INCUS_REMOTE_SOCKET:=/var/lib/incus/unix.socket}"
 : "${BOOT_HOST_ALIAS:=boot.$PI_HOST}"
 : "${PINNED_KNOWN_HOSTS:=$HOME/.config/lim/known_hosts}"
 : "${SYSTEM_KNOWN_HOSTS:=$HOME/.ssh/known_hosts}"
-: "${TRUSTED_BACKUP_KNOWN_HOSTS:=$HOME/.ssh/known_hosts.old}"
 : "${UNLOCK_COMMAND:=cryptroot-unlock}"
 : "${UNLOCK_TIMEOUT:=180}"
 : "${INFINITO_DIR:=$HOME/Repositories/github.com/infinito-nexus/core}"

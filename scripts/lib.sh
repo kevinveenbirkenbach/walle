@@ -33,7 +33,12 @@ infinito_cli() {
   (cd "$INFINITO_DIR" && PYTHONPATH="$INFINITO_DIR" "$INFINITO_BIN" "$@")
 }
 
+require_trusted_pi() {
+  ssh_pi true || fail "$PI_ADDRESS does not present a key trusted in $SYSTEM_KNOWN_HOSTS; run make hostkey-verify first"
+}
+
 ansible_pi() {
+  require_trusted_pi
   (cd "$INFINITO_DIR" && "$ANSIBLE_BIN" "$PI_HOST" -i "$INVENTORY_FILE" \
     --vault-password-file "$VAULT_PASSWORD_FILE" -b "$@" </dev/null)
 }
@@ -86,6 +91,7 @@ check_deploy_log() {
 run_deploy() {
   local host="$1" log="$2" extra
   read -r -a extra <<<"$DEPLOY_EXTRA_ARGS"
+  require_trusted_pi
   mkdir -p "$LOG_DIR"
   say "deploying $host; follow with: tail -f $log"
   if ! infinito_cli administration deploy dedicated "$INVENTORY_FILE" -l "$host" \
@@ -106,6 +112,7 @@ incus_remote_exists() {
 }
 
 open_incus_tunnel() {
+  mkdir -p "$(dirname "$INCUS_SOCKET")"
   rm -f "$INCUS_SOCKET"
   ssh -nNT -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" \
     -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -o ServerAliveInterval=30 \
@@ -113,7 +120,8 @@ open_incus_tunnel() {
   TUNNEL_PID=$!
   trap 'kill "$TUNNEL_PID" 2>/dev/null || true' EXIT
   for _ in $(seq 1 30); do
-    if [ -S "$INCUS_SOCKET" ]; then
+    kill -0 "$TUNNEL_PID" 2>/dev/null || fail "the SSH tunnel to $PI_ADDRESS exited"
+    if [ -S "$INCUS_SOCKET" ] && [ -O "$INCUS_SOCKET" ]; then
       return 0
     fi
     sleep 0.5

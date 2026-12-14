@@ -44,7 +44,7 @@ Tick each box before you start. Plan about two hours for the first build.
 
 **Accounts**
 
-- [ ] An API key from an AI provider (for example OpenAI or Anthropic). Create a **separate** workspace with a spending limit, so a mistake can never cost you much.
+- [ ] An API key from an AI provider (for example OpenAI or Anthropic). Create a **separate** workspace with a spending limit, so a mistake can never cost you much. Everything you write in the chat goes to that provider; Anthropic, OpenAI and OpenRouter process it in the USA, outside the EU.
 - [ ] Optional: a Matrix account for the bot
 
 **A password manager**
@@ -233,7 +233,7 @@ The `web-app-hermes` role does not set up the Matrix connection itself yet, and 
 | The browser cannot find `hermes.ai...` | Your computer does not know the address. | Run `make local-dns` again. |
 | The chat does not answer | The API key is wrong or out of credit. | Check the key in your provider's console, vault a new one, run `make deploy-instance`. |
 
-The log files can contain passwords. Never post them online as a whole; copy only the error line.
+The log files can contain passwords. Never post them online as a whole; copy only the error line. Delete `logs/` once a deploy is green and you no longer need it.
 
 ## For advanced users
 
@@ -247,7 +247,7 @@ The log files can contain passwords. Never post them online as a whole; copy onl
 
 The control host reaches the Pi over SSH only. The Incus socket of the Pi is forwarded through an SSH tunnel to a local unix socket, so no Incus API port is ever opened on the network. Ansible reaches the container through that tunnel with the `community.general.incus` connection. `make tunnel` keeps the tunnel open in the foreground for manual `incus` commands.
 
-Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. The exit status of a piped deploy is never trusted. Logs are written with mode 0600 and git-ignored.
+Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. Ansible uses the Infinito.Nexus SSH settings, which accept unknown keys; so every Ansible call first proves with a strict SSH probe that the Pi presents its trusted key. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. The exit status of a piped deploy is never trusted. Logs are written with mode 0600 and git-ignored.
 
 ### Options from upcoming Infinito.Nexus requirements
 
