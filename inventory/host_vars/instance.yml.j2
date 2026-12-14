@@ -34,6 +34,12 @@ applications:
 {% if HERMES_TERMINAL_MODE %}
         terminal:
           mode: "{{ HERMES_TERMINAL_MODE }}"
+{% if HERMES_TERMINAL_MODE != 'sandbox' %}
+          snapshot:
+            required: {{ HERMES_SNAPSHOT_REQUIRED | bool | to_json }}
+            api: "{{ HERMES_SNAPSHOT_API }}"
+            server_certificate: "{{ HERMES_SNAPSHOT_SERVER_CERTIFICATE }}"
+{% endif %}
 {% endif %}
 {% if HERMES_VAULT_URL %}
         vault:

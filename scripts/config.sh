@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Param: WALLE_CONFIG               shell file with KEY=value overrides, sourced first; default <repo>/config.env
-# Param: PI_HOST                     inventory host name of the Pi, also the lim device name; default walle
+# Param: PI_HOST                     inventory host name of the Pi, also the hostname you give lim; default walle
 # Param: INSTANCE_HOST               Incus instance name and inventory host of Hermes; default walle-robot
 # Param: PI_ADDRESS                  LAN IPv4 address of the Pi; default 192.0.2.10
 # Param: PI_ADMIN_USER               admin login on the Pi; default walle-admin

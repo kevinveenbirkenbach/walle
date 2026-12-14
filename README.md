@@ -49,7 +49,7 @@ Tick each box before you start. Plan about two hours for the first build.
 
 **A password manager**
 
-- [ ] You will create two passwords you must never lose: the disk passphrase and the vault password. Store both in a password manager right away.
+- [ ] You will create three passwords you must never lose: the disk passphrase, the sudo password of the admin user and the vault password. Store each in a password manager right away.
 
 ## Words you will meet
 
@@ -75,7 +75,7 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | # | You do | Command |
 | --- | --- | --- |
 | 1 | Prepare your computer | `make install-incus-client` |
-| 2 | Write the encrypted system onto the SSD | `lim --type image` |
+| 2 | Write the encrypted system onto the SSD | `sudo lim --type guided` |
 | 3 | Unlock the Pi and check its fingerprint | `make unlock` |
 | 4 | Create the configuration | `make render`, then `make provision` |
 | 5 | Install everything | `make deploy` |
@@ -123,16 +123,34 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
 
 ### 2. Write the encrypted system onto the SSD
 
-1. Connect the SSD to your computer and run `lim --type image`.
-2. Answer the questions:
-   - pick an **arm64** image for the **Raspberry Pi 5**,
-   - answer **yes** to encryption (LUKS) and **yes** to unlocking over SSH,
-   - name the device exactly like `PI_HOST` in your `config.env`,
-   - choose a strong passphrase and save it in your password manager **now**.
-3. lim remembers the fingerprint of the small unlock system as `boot.<PI_HOST>` in `~/.config/lim/known_hosts`. Later, `make unlock` only talks to exactly this fingerprint.
-4. Create the admin user `PI_ADMIN_USER` with your SSH public key and sudo rights.
-5. Put the SSD into the Pi, plug in the network cable, then the power.
-6. In your router, give the Pi a fixed address and write it into `PI_ADDRESS`.
+1. Connect the SSD to your computer and run:
+
+   ```bash
+   sudo lim --type guided
+   ```
+
+   The wizard encrypts the disk (LUKS), sets up the remote unlock over a Tor onion service and creates your admin user. You do not choose any of this: it always does all three.
+2. Answer the questions in this order:
+
+   | lim asks | You answer |
+   | --- | --- |
+   | `Press Enter to execute or Ctrl+C to cancel...` | Enter |
+   | `Continue?` | `y` |
+   | `Which distribution`, then `Pick a number or name:` | `raspios` |
+   | `Which Raspberry Pi OS image`, then `Pick a number or name:` | `lite64` (arm64, runs on the Raspberry Pi 5) |
+   | `Continue WITHOUT verification?` | `y` to go on: lim's catalog pins no checksum for the always-latest Raspberry Pi OS download, so lim cannot check it; it comes over HTTPS from `downloads.raspberrypi.com` |
+   | `Please type in the name of the device: /dev/` | the SSD's name from the list lim shows, for example `sda` |
+   | `Retype the device name (...) to confirm ERASE of ...` | the same name again; everything on the SSD is erased |
+   | `Hostname for the system:` | exactly your `PI_HOST` from `config.env` |
+   | `Login username to create on the system (default pi):` | your `PI_ADMIN_USER` from `config.env` |
+   | `Password for ... (used for sudo; SSH login stays key-only):`, then `Repeat the password ...` | a strong sudo password; save it in your password manager, `make provision` asks for it in step 4 |
+   | `Path to the SSH PUBLIC key (unlocks AND logs in):` | your public key, for example `~/.ssh/id_ed25519.pub` |
+   | `Install qemu-user-static and register binfmt now?` (only if your computer cannot run arm64 programs yet) | `y` |
+
+   Then the build runs on its own, except for the disk encryption: answer `Are you sure? (Type 'yes' in capital letters):` with `YES`, then type the disk passphrase at `Enter passphrase for ...` and again at `Verify passphrase:`. Save it in your password manager **now**.
+3. At the end lim prints the onion address and `Pinned the initramfs host key as boot.<PI_HOST> in ~/.ssh/config.` It stored the fingerprint of the small unlock system as `boot.<PI_HOST>` in `~/.config/lim/known_hosts` and wrote a `Host boot.<PI_HOST>` block into `~/.ssh/config` with the onion address as `HostName` and your private key as `IdentityFile`. `make unlock` only talks to exactly this fingerprint, but over your home network: it uses that block with `PI_ADDRESS` instead of the onion address. `lim --type remote-unlock` unlocks over Tor from anywhere. If that line is missing, `make unlock` refuses to start: build the SSD again.
+4. Put the SSD into the Pi, plug in the network cable, then the power.
+5. In your router, give the Pi a fixed address by its MAC address (so the unlock system gets the same one) and write it into `PI_ADDRESS`.
 
 ### 3. Unlock the Pi and check its fingerprint
 
@@ -164,7 +182,7 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
    make render
    ```
 
-2. Create the inventory. You are asked once for the sudo password of `PI_ADMIN_USER`; it is stored encrypted and never shown:
+2. Create the inventory. You are asked once for the sudo password of `PI_ADMIN_USER` (the one you gave lim in step 2); it is stored encrypted and never shown:
 
    ```bash
    make provision
@@ -175,10 +193,10 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
 3. Your API key is still missing. Open each file in `inventory/live/host_vars/` and look for `<vault: ...>`. Replace each one with an encrypted value. This command reads the secret from your keyboard, so it never lands in your shell history:
 
    ```bash
-   /opt/venvs/infinito/bin/ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name <key name>
+   /opt/venvs/infinito/bin/ansible-vault encrypt_string --vault-password-file inventory/live/.password --prompt
    ```
 
-   For `<key name>`, use the name in front of the placeholder's colon on its line, for example `api_key` for `api_key: "<vault: ...>"` or `vault_master_password` for `vault_master_password: "<vault: ...>"`. Paste the secret, press Enter, then Ctrl+D. The command prints `<key name>: !vault |` and an indented block: replace the **whole** placeholder line with it, keep the line's indentation and indent the block below it the same amount more. Run the command once for each placeholder.
+   At `Variable name (enter for no name):` type the name in front of the placeholder's colon on its line, for example `api_key` for `api_key: "<vault: ...>"` or `vault_master_password` for `vault_master_password: "<vault: ...>"`. At `String to encrypt (hidden):` paste the secret and press Enter; you see nothing while typing, and the Enter does not become part of the secret. The command prints `<key name>: !vault |` and an indented block: replace the **whole** placeholder line with it, keep the line's indentation and indent the block below it the same amount more. Run the command once for each placeholder.
 
 The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have: it skips a host whose file exists, so after a `FAIL` you can simply run it again. `REPROVISION=true make provision` re-applies the rendered values over the existing files: it merges them in, so values you vaulted come back as placeholders, while keys you removed from the templates since (for example after turning an option off) stay until you delete them by hand.
 
@@ -283,6 +301,7 @@ These values render nothing until you set them; use them only with a core checko
 | `HERMES_MODEL` | 151, role model manifest | the gateway alias Hermes chats with; 151 adds a hardware-aware pick of local models for small arm64 hosts |
 | `HERMES_VAULT_URL`, `HERMES_VAULT_PATH` | 152, agent vault in Nextcloud | `HERMES_VAULT_URL` turns on a KeePassXC database in the agent's own Nextcloud at that URL (`HERMES_VAULT_PATH` picks the file, empty keeps the role's default); renders two more `<vault: ...>` placeholders under `secrets.credentials` (Nextcloud app password, master password) |
 | `HERMES_TERMINAL_MODE` | 153, terminal modes | `sandbox` (default behaviour), `user` or `root` inside the instance; `root` is refused outside an Incus guest |
+| `HERMES_SNAPSHOT_REQUIRED`, `HERMES_SNAPSHOT_API`, `HERMES_SNAPSHOT_SERVER_CERTIFICATE` | 153, terminal snapshots | rendered only with `HERMES_TERMINAL_MODE` `user` or `root`, which refuse to deploy without a restore point. Either give them snapshots: `INCUS_API_ENABLED: true` and `INSTANCE_SNAPSHOT_CERTIFICATE: true` (needs Incus 6.0.6 or newer on the Pi, for example from Zabbly; Debian's 6.0.4 cannot issue the snapshot certificate), `HERMES_SNAPSHOT_API` the Incus API URL as the instance reaches it and `HERMES_SNAPSHOT_SERVER_CERTIFICATE` the path of the Pi's Incus server certificate (PEM) inside the instance; the instance then snapshots itself before every deploy and daily. Or set `HERMES_SNAPSHOT_REQUIRED: false`: the terminal then runs with no restore point, so whatever the agent breaks with sudo stays broken |
 
 ### Revoking credentials
 
@@ -292,7 +311,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | --- | --- | --- |
 | Model provider API key | delete it in the provider console | vault a new one into `host_vars`, `make deploy-instance` |
 | Matrix bot token | log out all sessions of the bot, or deactivate the account | new token in the dashboard |
-| Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | `make deploy-instance`, then delete the backup file |
+| Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | with `HERMES_VAULT_URL` set, the reset also empties `vault_nextcloud_app_password` and `vault_master_password` (`--except` skips only whole applications), and the deploy refuses empty ones: copy both `!vault` blocks from the backup file back over the empty values in `inventory/live/host_vars/<INSTANCE_HOST>.yml`, or vault them anew as in step 4.3; then `make deploy-instance`, then delete the backup file |
 | Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
 | Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
 | SSH key of the admin user | remove the line from every `~/.ssh/authorized_keys` that holds it (on the Pi and in the container); put your new key into `ADMIN_SSH_PUBLIC_KEY` in `inventory/vars.yml` **and** under `users.administrator.authorized_keys` in both `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` | `make render`, `make deploy-pi`, `make deploy-instance` |

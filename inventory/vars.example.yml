@@ -35,6 +35,9 @@
 # Param: OLLAMA_MEM_LIMIT                    memory limit of the local model server; default 4g
 # Param: LITELLM_VALIDATION                  probe every model at deploy time; slow on a Pi; default false
 # Param: HERMES_TERMINAL_MODE                requirement 153: sandbox, user or root; empty renders nothing; default ""
+# Param: HERMES_SNAPSHOT_REQUIRED            requirement 153: user and root refuse to deploy without HERMES_SNAPSHOT_API; false runs them with no restore point; default true
+# Param: HERMES_SNAPSHOT_API                 requirement 153: Incus API URL the instance snapshots itself through, needs INCUS_API_ENABLED and INSTANCE_SNAPSHOT_CERTIFICATE (Incus >= 6.0.6); default ""
+# Param: HERMES_SNAPSHOT_SERVER_CERTIFICATE  requirement 153: path of the Pi's Incus server PEM certificate inside the instance, required once HERMES_SNAPSHOT_API is set; default ""
 # Param: HERMES_VAULT_URL                    requirement 152: URL of the agent's Nextcloud, e.g. https://cloud.example.org; set turns the credential vault on; empty renders nothing; default ""
 # Param: HERMES_VAULT_PATH                   requirement 152: KeePassXC database path in that Nextcloud, needs HERMES_VAULT_URL; empty keeps the role's /Credentials/<account>.kdbx; default ""
 ENVIRONMENT: production
@@ -79,5 +82,8 @@ OLLAMA_MEM_RESERVATION: 2g
 OLLAMA_MEM_LIMIT: 4g
 LITELLM_VALIDATION: false
 HERMES_TERMINAL_MODE: ""
+HERMES_SNAPSHOT_REQUIRED: true
+HERMES_SNAPSHOT_API: ""
+HERMES_SNAPSHOT_SERVER_CERTIFICATE: ""
 HERMES_VAULT_URL: ""
 HERMES_VAULT_PATH: ""
