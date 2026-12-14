@@ -35,19 +35,24 @@ applications:
         terminal:
           mode: "{{ HERMES_TERMINAL_MODE }}"
 {% endif %}
-{% if HERMES_VAULT_PATH %}
+{% if HERMES_VAULT_URL %}
         vault:
+          enabled: true
+          url: "{{ HERMES_VAULT_URL }}"
+{% if HERMES_VAULT_PATH %}
           path: "{{ HERMES_VAULT_PATH }}"
+{% endif %}
 {% endif %}
       kata:
         enabled: {{ HERMES_KATA | bool | to_json }}
         shared: {{ HERMES_KATA | bool | to_json }}
       webui:
         enabled: {{ HERMES_WEBUI | bool | to_json }}
-{% if HERMES_VAULT_PATH %}
-    credentials:
-      vault_nextcloud_app_password: "<vault: Nextcloud app password of the agent's own account>"
-      vault_master_password: "<vault: master password of the agent's KeePassXC database>"
+{% if HERMES_VAULT_URL %}
+    secrets:
+      credentials:
+        vault_nextcloud_app_password: "<vault: Nextcloud app password of the agent's own account>"
+        vault_master_password: "<vault: master password of the agent's KeePassXC database>"
 {% endif %}
   svc-ai-ollama:
     services:

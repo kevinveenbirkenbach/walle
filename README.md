@@ -88,7 +88,7 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
 
 ### 1. Prepare your computer
 
-1. Install Infinito.Nexus as its [installation guide](https://github.com/infinito-nexus/core/blob/main/docs/administration/installation.md) explains. The scripts expect the checkout in `INFINITO_DIR` and the programs in `/opt/venvs/infinito/bin`; that environment must include the `community.general` Ansible collection.
+1. Install Infinito.Nexus as its [installation guide](https://github.com/infinito-nexus/core/blob/feature/walle/docs/administration/installation.md) explains, but from the branch `feature/walle` instead of `main` (`git checkout feature/walle` in the checkout). walle needs the role `svc-virt-incus` and the provision option `--become-password-stdin`, which exist only on that branch until it is merged; on `main`, `make provision` fails. The scripts expect the checkout in `INFINITO_DIR` and the programs in `/opt/venvs/infinito/bin`; that environment must include the `community.general` Ansible collection.
 2. Install [Linux Image Manager](https://github.com/kevinveenbirkenbach/linux-image-manager), the tool that writes the encrypted system onto the SSD:
 
    ```bash
@@ -175,12 +175,12 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
 3. Your API key is still missing. Open each file in `inventory/live/host_vars/` and look for `<vault: ...>`. Replace each one with an encrypted value. This command reads the secret from your keyboard, so it never lands in your shell history:
 
    ```bash
-   /opt/venvs/infinito/bin/ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name api_key
+   /opt/venvs/infinito/bin/ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name <key name>
    ```
 
-   Paste the key, press Enter, then Ctrl+D. Copy the printed block over the `<vault: ...>` placeholder.
+   For `<key name>`, use the name in front of the placeholder's colon on its line, for example `api_key` for `api_key: "<vault: ...>"` or `vault_master_password` for `vault_master_password: "<vault: ...>"`. Paste the secret, press Enter, then Ctrl+D. The command prints `<key name>: !vault |` and an indented block: replace the **whole** placeholder line with it, keep the line's indentation and indent the block below it the same amount more. Run the command once for each placeholder.
 
-The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have: it skips a host whose file exists, so after a `FAIL` you can simply run it again. `REPROVISION=true make provision` starts the files over and brings the placeholders back.
+The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have: it skips a host whose file exists, so after a `FAIL` you can simply run it again. `REPROVISION=true make provision` re-applies the rendered values over the existing files: it merges them in, so values you vaulted come back as placeholders, while keys you removed from the templates since (for example after turning an option off) stay until you delete them by hand.
 
 ### 5. Install everything
 
@@ -251,7 +251,7 @@ The log files can contain passwords. Never post them online as a whole; copy onl
 
 The control host reaches the Pi over SSH only. The Incus socket of the Pi is forwarded through an SSH tunnel to a local unix socket, so no Incus API port is ever opened on the network. Ansible reaches the container through that tunnel with the `community.general.incus` connection. `make tunnel` keeps the tunnel open in the foreground for manual `incus` commands; close it with Ctrl-C before `make deploy`, `make incus-remote` or `make deploy-instance`, which open their own tunnel on the same socket.
 
-Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. Ansible uses the Infinito.Nexus SSH settings, which accept unknown keys; so every Ansible call first proves with a strict SSH probe that the Pi presents its trusted key. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. A non-zero exit status of the deploy fails the step even when the log looks green; a zero exit status alone never counts as green. Logs are written with mode 0600 and git-ignored.
+Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. Ansible uses the Infinito.Nexus SSH settings, which accept unknown keys; so every Ansible call first proves with a strict SSH probe that the Pi presents its trusted key. A deploy counts as green only when its log holds no more `[ERROR]`, `fatal: [` or `FAILED!` lines than `...ignoring` marks (Ansible prints an `[ERROR]` line for an ignored failure too), a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. A non-zero exit status of the deploy fails the step even when the log looks green; a zero exit status alone never counts as green. Logs are written with mode 0600 and git-ignored.
 
 ### The settings files
 
@@ -262,7 +262,7 @@ Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMo
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
 | `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
 
-`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or start over with `REPROVISION=true make provision`).
+`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see step 4).
 
 Two kinds of placeholders mark what is still missing:
 
@@ -281,7 +281,7 @@ These values render nothing until you set them; use them only with a core checko
 | --- | --- | --- |
 | `HOSTS_SELF_RESOLVE=true` (config.env) | 150, local hosts entries | `sys-hostname` writes the `/etc/hosts` entries; `make local-dns` and `make deploy-instance` then skip their own entries on the Pi and in the instance |
 | `HERMES_MODEL` | 151, role model manifest | the gateway alias Hermes chats with; 151 adds a hardware-aware pick of local models for small arm64 hosts |
-| `HERMES_VAULT_PATH` | 152, agent vault in Nextcloud | a KeePassXC database in the agent's own Nextcloud; renders two more `<vault: ...>` placeholders (Nextcloud app password, master password) |
+| `HERMES_VAULT_URL`, `HERMES_VAULT_PATH` | 152, agent vault in Nextcloud | `HERMES_VAULT_URL` turns on a KeePassXC database in the agent's own Nextcloud at that URL (`HERMES_VAULT_PATH` picks the file, empty keeps the role's default); renders two more `<vault: ...>` placeholders under `secrets.credentials` (Nextcloud app password, master password) |
 | `HERMES_TERMINAL_MODE` | 153, terminal modes | `sandbox` (default behaviour), `user` or `root` inside the instance; `root` is refused outside an Incus guest |
 
 ### Revoking credentials
@@ -292,7 +292,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | --- | --- | --- |
 | Model provider API key | delete it in the provider console | vault a new one into `host_vars`, `make deploy-instance` |
 | Matrix bot token | log out all sessions of the bot, or deactivate the account | new token in the dashboard |
-| Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --schema --include web-app-hermes svc-ai-litellm --backup` | `make deploy-instance`, then delete the backup file |
+| Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | `make deploy-instance`, then delete the backup file |
 | Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
 | Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
 | SSH key of the admin user | remove the line from every `~/.ssh/authorized_keys` that holds it (on the Pi and in the container); put your new key into `ADMIN_SSH_PUBLIC_KEY` in `inventory/vars.yml` **and** under `users.administrator.authorized_keys` in both `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` | `make render`, `make deploy-pi`, `make deploy-instance` |

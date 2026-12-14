@@ -31,15 +31,18 @@ system_fingerprint() {
 }
 
 report_untrusted() {
-  local fingerprint="$1" known
+  local fingerprint="$1" until="$2" known
   known="$(ssh-keygen -l -F "$PI_ADDRESS" -f "$SYSTEM_KNOWN_HOSTS" 2>/dev/null || true)"
   if grep -qF " $fingerprint" <<<"$known"; then
-    sleep 5
-    if system_up; then
-      say "OK: $PI_HOST booted; its sshd presents the trusted key"
-      exit 0
-    fi
-    fail "$PI_ADDRESS presents its trusted key but refuses the login of $PI_TARGET; check the admin user of README step 2.4"
+    while :; do
+      sleep 5
+      if system_up; then
+        say "OK: $PI_HOST booted; its sshd presents the trusted key"
+        exit 0
+      fi
+      [ "$SECONDS" -lt "$until" ] || break
+    done
+    fail "$PI_ADDRESS presents its trusted key but refuses the login of $PI_TARGET until the $UNLOCK_TIMEOUT s timeout; check the admin user of README step 2.4"
   fi
   if [ -n "$known" ]; then
     fail "$PI_ADDRESS presents $fingerprint, not the key trusted in $SYSTEM_KNOWN_HOSTS; stop and check at the Pi's console as README step 3.2 describes, never replace the key blindly"
@@ -54,12 +57,13 @@ if system_up; then
   exit 0
 fi
 if fingerprint="$(system_fingerprint)"; then
-  report_untrusted "$fingerprint"
+  report_untrusted "$fingerprint" "$((SECONDS + UNLOCK_TIMEOUT))"
 fi
 
 say "type the LUKS passphrase when asked; it is neither echoed nor logged"
-ssh -o HostKeyAlias="$BOOT_HOST_ALIAS" -o UserKnownHostsFile="$PINNED_KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
-  -t "root@$PI_ADDRESS" "$UNLOCK_COMMAND" </dev/tty >/dev/tty 2>/dev/tty || true
+ssh -o HostName="$PI_ADDRESS" -o User=root -o HostKeyAlias="$BOOT_HOST_ALIAS" \
+  -o UserKnownHostsFile="$PINNED_KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
+  -t "$BOOT_HOST_ALIAS" "$UNLOCK_COMMAND" </dev/tty >/dev/tty 2>/dev/tty || true
 
 say "waiting up to $UNLOCK_TIMEOUT s for the unlocked system's sshd"
 deadline=$((SECONDS + UNLOCK_TIMEOUT))
@@ -69,7 +73,7 @@ while [ "$SECONDS" -lt "$deadline" ]; do
     exit 0
   fi
   if fingerprint="$(system_fingerprint)"; then
-    report_untrusted "$fingerprint"
+    report_untrusted "$fingerprint" "$deadline"
   fi
   sleep 5
 done

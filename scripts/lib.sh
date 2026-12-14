@@ -81,7 +81,7 @@ check_deploy_log() {
   failed="$(grep -acE 'FAILED!' "$log" || true)"
   ignored="$(grep -acE '^\.\.\.ignoring' "$log" || true)"
   say "log check $log: [ERROR]=$errors fatal=$fatals FAILED!=$failed ignored=$ignored"
-  [ "$errors" -eq 0 ] || fail "$errors [ERROR] line(s) in $log"
+  [ "$errors" -le "$ignored" ] || fail "$((errors - ignored)) [ERROR] line(s) not ignored in $log"
   [ "$fatals" -le "$ignored" ] || fail "$((fatals - ignored)) fatal task(s) not ignored in $log"
   [ "$failed" -le "$ignored" ] || fail "$((failed - ignored)) FAILED! line(s) not ignored in $log"
   grep -aqE '^PLAY RECAP' "$log" || fail "no PLAY RECAP in $log; the run ended early"
