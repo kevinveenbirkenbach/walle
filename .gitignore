@@ -1,0 +1,11 @@
+config.env
+inventory/vars.yml
+inventory/live/
+logs/
+*.log
+.password
+.pass/
+*.pass
+*.vault
+vault*.yml
+*.kdbx

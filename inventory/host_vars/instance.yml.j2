@@ -1,0 +1,70 @@
+---
+ansible_connection: community.general.incus
+ansible_incus_remote: "{{ INCUS_REMOTE }}"
+ansible_incus_project: "{{ INCUS_PROJECT }}"
+ROBOT_PARENT_HOST: "{{ PI_HOST }}"
+ROBOT_DEVICE_ALLOWLIST: {{ ROBOT_DEVICES | to_json }}
+DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+TLS_MODE: "{{ TLS_MODE }}"
+API:
+  anthropic:
+    api_key: "<vault: Anthropic API key of a dedicated, spend-limited workspace>"
+  openai:
+    api_key: "{{ '<vault: OpenAI API key>' if API_OPENAI else '' }}"
+  openrouter:
+    api_key: "{{ '<vault: OpenRouter API key>' if API_OPENROUTER else '' }}"
+applications:
+  sys-ctl-hlth-runtime:
+    services:
+      runtime:
+        host_excludes: {{ INSTANCE_RUNTIME_HOST_EXCLUDES | to_json }}
+        severity:
+          CRITICAL: "{{ INSTANCE_RUNTIME_CRITICAL_SEVERITY }}"
+  svc-ai-robot:
+    services:
+      robot:
+        isolation: "{{ ROBOT_ISOLATION }}"
+  web-app-hermes:
+    services:
+      hermes:
+        model: "{{ HERMES_MODEL }}"
+{% if HERMES_TERMINAL_MODE %}
+        terminal:
+          mode: "{{ HERMES_TERMINAL_MODE }}"
+{% endif %}
+{% if HERMES_VAULT_PATH %}
+        vault:
+          path: "{{ HERMES_VAULT_PATH }}"
+{% endif %}
+      kata:
+        enabled: {{ HERMES_KATA | bool | to_json }}
+        shared: {{ HERMES_KATA | bool | to_json }}
+      webui:
+        enabled: {{ HERMES_WEBUI | bool | to_json }}
+{% if HERMES_VAULT_PATH %}
+    credentials:
+      vault_nextcloud_app_password: "<vault: Nextcloud app password of the agent's own account>"
+      vault_master_password: "<vault: master password of the agent's KeePassXC database>"
+{% endif %}
+  svc-ai-ollama:
+    services:
+      ollama:
+        cpus: "{{ OLLAMA_CPUS }}"
+        mem_reservation: "{{ OLLAMA_MEM_RESERVATION }}"
+        mem_limit: "{{ OLLAMA_MEM_LIMIT }}"
+  svc-ai-litellm:
+    services:
+      litellm:
+        validation:
+          enabled: {{ LITELLM_VALIDATION | bool | to_json }}
+{% if HOSTS_SELF_RESOLVE | bool %}
+  sys-hostname:
+    services:
+      hosts:
+        self_resolve: true
+        entries: []
+{% endif %}
+users:
+  administrator:
+    authorized_keys:
+      - "{{ ADMIN_SSH_PUBLIC_KEY }}"

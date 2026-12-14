@@ -1,0 +1,54 @@
+---
+ansible_host: "{{ PI_ADDRESS }}"
+ansible_user: "{{ PI_ADMIN_USER }}"
+DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+TLS_MODE: "{{ TLS_MODE }}"
+applications:
+  sys-ctl-hlth-runtime:
+    services:
+      runtime:
+        host_excludes: {{ PI_RUNTIME_HOST_EXCLUDES | to_json }}
+  svc-virt-incus:
+    services:
+      incus:
+        storage_pool:
+          name: "{{ INCUS_STORAGE_POOL_NAME }}"
+          driver: "{{ INCUS_STORAGE_POOL_DRIVER }}"
+          size: "{{ INCUS_STORAGE_POOL_SIZE }}"
+        agents:
+          enabled: false
+        api:
+          enabled: {{ INCUS_API_ENABLED | bool | to_json }}
+        instances:
+          {{ INSTANCE_HOST }}:
+            type: "{{ INSTANCE_TYPE }}"
+            image: "{{ INSTANCE_IMAGE }}"
+            limits:
+              cpu: {{ INSTANCE_CPU | int }}
+              memory: "{{ INSTANCE_MEMORY }}"
+              disk: "{{ INSTANCE_DISK }}"
+            ipv4: "{{ INSTANCE_IPV4 }}"
+            devices:
+              gpu: {{ INSTANCE_GPU | bool | to_json }}
+              unix_char: {{ ROBOT_DEVICES | to_json }}
+              usb: {{ INSTANCE_USB | to_json }}
+              proxy: {{ INSTANCE_PROXIES | to_json }}
+            shared_directory: null
+            autostart: {{ INSTANCE_AUTOSTART | bool | to_json }}
+            nesting: {{ INSTANCE_NESTING | bool | to_json }}
+            lan_egress: {{ INSTANCE_LAN_EGRESS | to_json }}
+            snapshot_certificate: {{ INSTANCE_SNAPSHOT_CERTIFICATE | bool | to_json }}
+{% if HOSTS_SELF_RESOLVE | bool %}
+  sys-hostname:
+    services:
+      hosts:
+        self_resolve: false
+        entries:
+          - ip: 127.0.0.1
+            names:
+              - "{{ HERMES_FQDN }}"
+{% endif %}
+users:
+  administrator:
+    authorized_keys:
+      - "{{ ADMIN_SSH_PUBLIC_KEY }}"

@@ -1,0 +1,283 @@
+# walle
+
+walle is your own AI helper that lives in a small box on your desk.
+
+You talk to it in your web browser or in a chat app (Matrix). It answers like a chatbot, but it runs on **your** hardware, inside a locked box, and it can only touch what you allow.
+
+This repository holds everything you need to build one: the scripts for every step, fill-in-the-blanks configuration files, and this guide. It contains **no passwords or keys**. You add your own, and they stay on your computers.
+
+## Contents
+
+- [What you get](#what-you-get)
+- [What you need](#what-you-need)
+- [Words you will meet](#words-you-will-meet)
+- [The whole set-up at a glance](#the-whole-set-up-at-a-glance)
+- [Step by step](#step-by-step)
+- [If something goes wrong](#if-something-goes-wrong)
+- [For advanced users](#for-advanced-users)
+- [License](#license)
+
+## What you get
+
+- A Raspberry Pi 5 whose disk is encrypted. A thief who takes it gets nothing.
+- Inside it, a sealed-off box (a container) running the AI agent [Hermes Agent](https://hermes-agent.nousresearch.com/).
+- A web page where you chat with the agent.
+- Optional: a chat account on Matrix, so you can write to the agent from your phone.
+- Updates with one command, done by [Infinito.Nexus](https://github.com/infinito-nexus/core).
+
+## What you need
+
+Tick each box before you start. Plan about two hours for the first build.
+
+**Hardware**
+
+- [ ] Raspberry Pi 5 with 8 GB RAM (16 GB if you want to run AI models on the Pi itself)
+- [ ] The official 27 W USB-C power supply and the active cooler
+- [ ] An SSD with at least 256 GB, on an M.2 HAT (NVMe) or over USB. **Not** an SD card: it is too slow and wears out.
+- [ ] A network cable from the Pi to your router
+- [ ] Optional: sensors, servos or a camera for the agent
+
+**Your own computer** (this guide calls it the *control host*)
+
+- [ ] A Linux computer (Arch, Manjaro, Debian or Ubuntu) on the same network as the Pi
+- [ ] An SSH key (`ls ~/.ssh/*.pub` shows one; if not, run `ssh-keygen -t ed25519`)
+
+**Accounts**
+
+- [ ] An API key from an AI provider (for example OpenAI or Anthropic). Create a **separate** workspace with a spending limit, so a mistake can never cost you much.
+- [ ] Optional: a Matrix account for the bot
+
+**A password manager**
+
+- [ ] You will create two passwords you must never lose: the disk passphrase and the vault password. Store both in a password manager right away.
+
+## Words you will meet
+
+| Word | Meaning |
+| --- | --- |
+| Control host | Your own Linux computer. You type every command there, never on the Pi. |
+| Pi | The Raspberry Pi 5, the box on your desk. |
+| Container / instance | A sealed-off box inside the Pi. The agent lives there and cannot reach the rest of the Pi. walle uses [Incus](https://linuxcontainers.org/incus/) for it. |
+| LUKS passphrase | The password that unlocks the Pi's encrypted disk after every power-on. |
+| SSH | The safe remote connection from your computer to the Pi. |
+| Host key | The Pi's fingerprint. It proves you talk to your Pi and not to an impostor. |
+| Inventory | The configuration files that describe your Pi and your agent. |
+| Vault | Encrypted values inside the inventory. The *vault password* opens them. |
+| Deploy | Installing or updating everything on the Pi with one command. |
+| Hermes | The AI agent program. |
+| LiteLLM | A switchboard that forwards the agent's questions to the AI model. |
+| Matrix | An open chat network, like WhatsApp but self-hostable. |
+
+In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `config.env` file. A word in `<angle brackets>` is a placeholder: replace it, brackets included.
+
+## The whole set-up at a glance
+
+| # | You do | Command |
+| --- | --- | --- |
+| 1 | Prepare your computer | `make install-incus-client` |
+| 2 | Write the encrypted system onto the SSD | `lim --type image` |
+| 3 | Unlock the Pi and check its fingerprint | `make unlock` |
+| 4 | Create the configuration | `make render`, then `make provision` |
+| 5 | Install everything | `make deploy` |
+| 6 | Say hello in the browser | open `https://hermes.ai.<DOMAIN_PRIMARY>` |
+| 7 | Optional: chat from your phone over Matrix | in the Hermes dashboard |
+
+Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
+
+## Step by step
+
+### 1. Prepare your computer
+
+1. Install Infinito.Nexus as its [installation guide](https://github.com/infinito-nexus/core/blob/main/docs/administration/installation.md) explains. The scripts expect the checkout in `INFINITO_DIR` and the programs in `/opt/venvs/infinito/bin`; that environment must include the `community.general` Ansible collection.
+2. Install [Linux Image Manager](https://github.com/kevinveenbirkenbach/linux-image-manager), the tool that writes the encrypted system onto the SSD:
+
+   ```bash
+   package-manager install lim
+   ```
+
+3. Download this repository and enter it:
+
+   ```bash
+   git clone https://github.com/kevinveenbirkenbach/walle.git
+   cd walle
+   ```
+
+4. Install the Incus client (only the client: your computer does not run containers itself):
+
+   ```bash
+   make install-incus-client
+   ```
+
+   You should see `OK: incus client installed, no local daemon running`.
+
+5. Create your two settings files from the examples:
+
+   ```bash
+   cp config.env.example config.env
+   cp inventory/vars.example.yml inventory/vars.yml
+   ```
+
+6. Open both files in a text editor and fill in every value. Each value is explained right next to it; [scripts/config.sh](scripts/config.sh) lists the defaults. Git ignores both files, so your values never end up online.
+
+### 2. Write the encrypted system onto the SSD
+
+1. Connect the SSD to your computer and run `lim --type image`.
+2. Answer the questions:
+   - pick an **arm64** image for the **Raspberry Pi 5**,
+   - answer **yes** to encryption (LUKS) and **yes** to unlocking over SSH,
+   - name the device exactly like `PI_HOST` in your `config.env`,
+   - choose a strong passphrase and save it in your password manager **now**.
+3. lim remembers the fingerprint of the small unlock system as `boot.<PI_HOST>` in `~/.config/lim/known_hosts`. Later, `make unlock` only talks to exactly this fingerprint.
+4. Create the admin user `PI_ADMIN_USER` with your SSH public key and sudo rights.
+5. Put the SSD into the Pi, plug in the network cable, then the power.
+6. In your router, give the Pi a fixed address and write it into `PI_ADDRESS`.
+
+### 3. Unlock the Pi and check its fingerprint
+
+The Pi's disk is locked after every power-on. You unlock it from your computer.
+
+1. Run:
+
+   ```bash
+   make unlock
+   ```
+
+   Type the disk passphrase when asked. You see nothing while typing; that is normal. Nothing is saved or logged.
+
+2. **Only the very first time:** the unlocked Pi shows a new fingerprint. Check it is really yours before you trust it:
+   1. On the Pi itself (screen and keyboard attached) run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+   2. On your computer run `ssh PI_ADMIN_USER@PI_ADDRESS` (with your values).
+   3. Answer `yes` **only** if both fingerprints are identical.
+
+3. From then on, `make hostkey-verify` checks the fingerprint on every run. It never accepts a changed fingerprint. A changed fingerprint means: stop and find out why.
+4. The Pi needs at least `MIN_FREE_GB` (default 100 GB) of free disk space; step 5 checks it for you.
+
+### 4. Create the configuration
+
+1. Turn your settings into configuration files:
+
+   ```bash
+   make render
+   ```
+
+2. Create the inventory. You are asked once for the sudo password of `PI_ADMIN_USER`; it is stored encrypted and never shown:
+
+   ```bash
+   make provision
+   ```
+
+   This also creates the vault password file `inventory/live/.password`. **Copy it into your password manager now.** Without it, your configuration cannot be opened again. All other app passwords are generated for you.
+
+3. Your API key is still missing. Open each file in `inventory/live/host_vars/` and look for `<vault: ...>`. Replace each one with an encrypted value. This command reads the secret from your keyboard, so it never lands in your shell history:
+
+   ```bash
+   ansible-vault encrypt_string --vault-password-file inventory/live/.password --stdin-name api_key
+   ```
+
+   Paste the key, press Enter, then Ctrl+D. Copy the printed block over the `<vault: ...>` placeholder.
+
+The install refuses to start while a `<vault: ...>` placeholder is left, so you cannot forget one. `make provision` never overwrites files you already have; `REPROVISION=true make provision` starts the files over and brings the placeholders back.
+
+### 5. Install everything
+
+```bash
+make deploy
+```
+
+This takes a while (the first time up to an hour). It runs four steps and stops at the first problem:
+
+| Step | Command on its own | What happens |
+| --- | --- | --- |
+| 1 | `make deploy-pi` | checks the free space, installs Incus and the container on the Pi |
+| 2 | `make incus-remote` | connects your computer to the Pi's Incus through a safe SSH tunnel |
+| 3 | `make local-dns` | teaches your computer and the Pi the agent's web address (asks for your sudo password) |
+| 4 | `make deploy-instance` | waits for the container, installs Hermes and its helpers inside it |
+
+To watch the progress, open a second terminal and run `tail -f logs/deploy-<host>.log`.
+
+At the end you see `OK: Pi, incus remote, local DNS and instance green`. `make status` shows the result of the last install at any time.
+
+### 6. Say hello
+
+1. Open `https://hermes.ai.<DOMAIN_PRIMARY>` in the browser on your computer. If you chose `TLS_MODE: self_signed`, the browser warns you first: import the instance's CA certificate into your browser to make the warning go away.
+2. Sign in as `administrator`. Show the generated password with:
+
+   ```bash
+   ansible -i inventory/live/servers.yml <INSTANCE_HOST> --vault-password-file inventory/live/.password \
+     -m ansible.builtin.debug -a 'var=applications["web-app-hermes"].secrets.credentials.webui_password'
+   ```
+
+   Store it in your password manager and clear the terminal afterwards.
+
+3. Write "Hello" in the chat. The agent answers with the model set in `HERMES_MODEL`.
+
+### 7. Optional: chat from your phone over Matrix
+
+1. Create an account for the bot on your Matrix server.
+2. Sign in as the bot once (for example in [Element](https://element.io/)) and copy its access token.
+3. In the Hermes dashboard, set up the Matrix connection: server address, the bot's user ID, its access token and **your own** Matrix ID as the only allowed user. The exact field names are in the Hermes Agent messaging documentation. Put the token into the dashboard's key store, never into a chat.
+4. Does your Matrix server run at home (in your own network)? The container blocks your home network by default. Add the server to `INSTANCE_LAN_EGRESS` as `{cidr: <ip>/32, proto: tcp, port: <port>}`, run `make render`, copy the change into `host_vars` and run `make deploy-instance`.
+5. Start a direct chat with the bot in your Matrix app and write to it.
+
+The `web-app-hermes` role does not set up the Matrix connection itself yet, and the container resets its settings on every restart: after each update, check the Matrix connection still works.
+
+## If something goes wrong
+
+| What you see | What it means | What you do |
+| --- | --- | --- |
+| `FAIL: a local incus daemon is active` | Your computer runs its own Incus server. | Stop and disable it (`sudo systemctl disable --now incus`), then run step 1.4 again. |
+| `make unlock` hangs or is refused | The Pi is off, has another address, or the unlock fingerprint does not match. | Check cable, power and `PI_ADDRESS`. Never delete the fingerprint to "make it work". |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The Pi shows a different fingerprint than before. | Stop. Either the system was reinstalled or someone is in between. Check on the Pi's own screen as in step 3.2. |
+| A deploy step ends with `FAIL` | The log has an error. | Open `logs/deploy-<host>.log` and search for `[ERROR]` or `fatal:`. Fix it and run the same command again. |
+| The deploy refuses because of a placeholder | A `<vault: ...>` is left in `host_vars`. | Do step 4.3 for the value it names. |
+| The browser cannot find `hermes.ai...` | Your computer does not know the address. | Run `make local-dns` again. |
+| The chat does not answer | The API key is wrong or out of credit. | Check the key in your provider's console, vault a new one, run `make deploy-instance`. |
+
+The log files can contain passwords. Never post them online as a whole; copy only the error line.
+
+## For advanced users
+
+### Architecture
+
+| Layer | What runs there | Infinito.Nexus roles |
+| --- | --- | --- |
+| Pi 5 host | Debian-family arm64 system on a LUKS-encrypted root, unlocked over SSH into a dropbear initramfs; Incus with a btrfs storage pool | `svc-virt-incus` |
+| Incus container | Docker with Hermes Agent, LiteLLM, Ollama and PostgreSQL; the allowlisted devices | `web-app-hermes`, `svc-ai-litellm`, `svc-ai-ollama`, `svc-db-postgres`, `svc-ai-robot` |
+| Control host | Your Linux machine with the Infinito.Nexus CLI, the `incus` client and `lim` | none |
+
+The control host reaches the Pi over SSH only. The Incus socket of the Pi is forwarded through an SSH tunnel to a local unix socket, so no Incus API port is ever opened on the network. Ansible reaches the container through that tunnel with the `community.general.incus` connection. `make tunnel` keeps the tunnel open in the foreground for manual `incus` commands.
+
+Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMode=yes`. A deploy counts as green only when its log holds no `[ERROR]` line, no `fatal: [` or `FAILED!` line that Ansible did not mark `...ignoring`, a `PLAY RECAP` and a recap line for the host with `unreachable=0 failed=0`. The exit status of a piped deploy is never trusted. Logs are written with mode 0600 and git-ignored.
+
+### Options from upcoming Infinito.Nexus requirements
+
+These values render nothing until you set them; use them only with a core checkout that implements the requirement.
+
+| Value | Requirement | Effect |
+| --- | --- | --- |
+| `HOSTS_SELF_RESOLVE=true` (config.env) | 150, local hosts entries | `sys-hostname` writes the `/etc/hosts` entries; `make local-dns` and `make deploy-instance` then skip their own entries on the Pi and in the instance |
+| `HERMES_MODEL` | 151, role model manifest | the gateway alias Hermes chats with; 151 adds a hardware-aware pick of local models for small arm64 hosts |
+| `HERMES_VAULT_PATH` | 152, agent vault in Nextcloud | a KeePassXC database in the agent's own Nextcloud; renders two more `<vault: ...>` placeholders (Nextcloud app password, master password) |
+| `HERMES_TERMINAL_MODE` | 153, terminal modes | `sandbox` (default behaviour), `user` or `root` inside the instance; `root` is refused outside an Incus guest |
+
+### Revoking credentials
+
+If a password or key leaked, revoke it from the outside in; each step stands on its own.
+
+| Credential | Revoke | Then |
+| --- | --- | --- |
+| Model provider API key | delete it in the provider console | vault a new one into `host_vars`, `make deploy-instance` |
+| Matrix bot token | log out all sessions of the bot, or deactivate the account | new token in the dashboard |
+| Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --schema --include web-app-hermes svc-ai-litellm --backup` | `make deploy-instance`, then delete the backup file |
+| Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
+| Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
+| SSH key of the admin user | remove the line from `~/.ssh/authorized_keys` on the Pi and from `ADMIN_SSH_PUBLIC_KEY` | `make render`, redeploy the Pi |
+| SSH key of the initramfs unlock | remove it from `/etc/dropbear/root_key` (or the distribution's dropbear authorized keys file) on the Pi and rebuild the initramfs | test `make unlock` with the remaining key |
+| LUKS passphrase | `sudo cryptsetup luksChangeKey <device>`; `luksKillSlot` for a leaked slot | store the new passphrase |
+| Vault password | re-encrypt every vaulted value with a new password file | delete every copy of the old file |
+
+A leaked value stays in old logs and in the `--backup` copy of `host_vars`: delete both once the redeploy is green.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

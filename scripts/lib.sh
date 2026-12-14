@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Param: none  sourced by every script after config.sh; reads the variables config.sh documents
+umask 077
+
+say() {
+  printf '== %s %s\n' "$(date -Is)" "$*"
+}
+
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  exit 1
+}
+
+validate_config() {
+  local name
+  for name in "$PI_HOST" "$INSTANCE_HOST" "$INCUS_REMOTE"; do
+    [[ "$name" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || fail "host or remote name '$name' must match ^[a-z][a-z0-9-]{0,30}\$"
+  done
+  [[ "$PI_ADDRESS" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "PI_ADDRESS '$PI_ADDRESS' is no IPv4 address"
+  [[ "$PI_ADMIN_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "PI_ADMIN_USER '$PI_ADMIN_USER' is no valid user name"
+  for name in "$DOMAIN_PRIMARY" "$HERMES_FQDN"; do
+    [[ "$name" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || fail "domain '$name' is no valid DNS name"
+  done
+  [ "$PI_HOST" != "$INSTANCE_HOST" ] || fail "PI_HOST and INSTANCE_HOST must differ"
+}
+
+ssh_pi() {
+  ssh -n -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
+    -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" "$PI_TARGET" "$@"
+}
+
+infinito_cli() {
+  (cd "$INFINITO_DIR" && PYTHONPATH="$INFINITO_DIR" "$INFINITO_BIN" "$@")
+}
+
+ansible_pi() {
+  (cd "$INFINITO_DIR" && "$ANSIBLE_BIN" "$PI_HOST" -i "$INVENTORY_FILE" \
+    --vault-password-file "$VAULT_PASSWORD_FILE" -b "$@" </dev/null)
+}
+
+ensure_vault_password() {
+  if [ -s "$VAULT_PASSWORD_FILE" ]; then
+    return 0
+  fi
+  mkdir -p "$(dirname "$VAULT_PASSWORD_FILE")"
+  head -c 48 /dev/urandom | base64 -w0 >"$VAULT_PASSWORD_FILE"
+  say "created $VAULT_PASSWORD_FILE (mode 0600); keep an offline copy, it decrypts every vaulted value"
+}
+
+assert_no_placeholders() {
+  local file count
+  for file in "$@"; do
+    [ -f "$file" ] || fail "$file is missing; run make render and make provision first"
+    count="$(grep -cE '<(vault|set):' "$file" || true)"
+    if [ "$count" -gt 0 ]; then
+      grep -noE '<(vault|set):[^>]*>' "$file" >&2
+      fail "$count placeholder(s) left in $file; replace them as the README describes"
+    fi
+  done
+}
+
+recap_green() {
+  local log="$1" host="$2"
+  [ -f "$log" ] && grep -aqE "^${host} +:.*unreachable=0 +failed=0" "$log"
+}
+
+require_green() {
+  recap_green "$1" "$2" || fail "the deploy of $2 is not green yet ($1)"
+}
+
+check_deploy_log() {
+  local log="$1" host="$2" errors fatals failed ignored
+  [ -s "$log" ] || fail "deploy log $log is missing or empty"
+  errors="$(grep -acE '^\[ERROR\]' "$log" || true)"
+  fatals="$(grep -acE 'fatal: \[' "$log" || true)"
+  failed="$(grep -acE 'FAILED!' "$log" || true)"
+  ignored="$(grep -acE '^\.\.\.ignoring' "$log" || true)"
+  say "log check $log: [ERROR]=$errors fatal=$fatals FAILED!=$failed ignored=$ignored"
+  [ "$errors" -eq 0 ] || fail "$errors [ERROR] line(s) in $log"
+  [ "$fatals" -le "$ignored" ] || fail "$((fatals - ignored)) fatal task(s) not ignored in $log"
+  [ "$failed" -le "$ignored" ] || fail "$((failed - ignored)) FAILED! line(s) not ignored in $log"
+  grep -aqE '^PLAY RECAP' "$log" || fail "no PLAY RECAP in $log; the run ended early"
+  recap_green "$log" "$host" || fail "no green PLAY RECAP line for $host in $log"
+}
+
+run_deploy() {
+  local host="$1" log="$2" extra
+  read -r -a extra <<<"$DEPLOY_EXTRA_ARGS"
+  mkdir -p "$LOG_DIR"
+  say "deploying $host; follow with: tail -f $log"
+  if ! infinito_cli administration deploy dedicated "$INVENTORY_FILE" -l "$host" \
+    -p "$VAULT_PASSWORD_FILE" "${extra[@]}" </dev/null 2>&1 | tee "$log"; then
+    say "the deploy of $host exited non-zero"
+  fi
+  check_deploy_log "$log" "$host"
+  say "OK: $host deployed, log $log"
+}
+
+incus_remote_exists() {
+  local remotes
+  remotes="$(incus remote list --format csv </dev/null)"
+  case "$remotes" in
+    "$INCUS_REMOTE",* | "$INCUS_REMOTE (current)",* | *$'\n'"$INCUS_REMOTE",* | *$'\n'"$INCUS_REMOTE (current)",*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+open_incus_tunnel() {
+  rm -f "$INCUS_SOCKET"
+  ssh -nNT -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" \
+    -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -o ServerAliveInterval=30 \
+    -L "$INCUS_SOCKET:$INCUS_REMOTE_SOCKET" "$PI_TARGET" &
+  TUNNEL_PID=$!
+  trap 'kill "$TUNNEL_PID" 2>/dev/null || true' EXIT
+  for _ in $(seq 1 30); do
+    if [ -S "$INCUS_SOCKET" ]; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  fail "tunnel socket $INCUS_SOCKET did not appear"
+}
+
+validate_config

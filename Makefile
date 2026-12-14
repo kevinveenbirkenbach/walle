@@ -1,0 +1,42 @@
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status
+
+help:
+	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
+
+install-incus-client:
+	bash scripts/install-incus-client.sh
+
+unlock:
+	bash scripts/unlock.sh
+
+hostkey-verify:
+	bash scripts/hostkey-verify.sh
+
+render:
+	bash scripts/render.sh
+
+provision:
+	bash scripts/provision.sh
+
+deploy-pi:
+	bash scripts/deploy-pi.sh
+
+incus-remote:
+	bash scripts/incus-remote.sh
+
+local-dns:
+	bash scripts/local-dns.sh
+
+deploy-instance:
+	bash scripts/deploy-instance.sh
+
+deploy:
+	bash scripts/deploy-all.sh
+
+tunnel:
+	bash scripts/tunnel.sh
+
+status:
+	bash scripts/status.sh
