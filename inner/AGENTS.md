@@ -1,6 +1,6 @@
 # AGENTS
 
-This file describes how the agent works. It is agent-neutral: Hermes Agent is the house agent today, OpenClaw is the spare, and "the agent runtime" below means whichever one runs. SOUL.md, ETHIC.md, SECURITY.md and this file stay valid across a switch.
+This file describes how the agent works. It is agent-neutral: Hermes Agent is the house agent today, OpenClaw is the spare, and "the agent runtime" below means whichever one runs. SOUL.md, ETHIC.md, CONSENT.md, SECURITY.md and this file stay valid across a switch.
 
 ## Repository and settings
 
