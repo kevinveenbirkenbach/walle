@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -40,3 +40,9 @@ tunnel:
 
 status:
 	bash scripts/status.sh
+
+setup-telegram:
+	bash scripts/setup-telegram.sh
+
+setup-matrix:
+	bash scripts/setup-matrix.sh

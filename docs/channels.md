@@ -1,0 +1,46 @@
+# Channels
+
+How people and programs reach the agent. Every channel ends at Hermes Agent inside the box; secrets are vaulted in the instance's `host_vars` under `applications.web-app-hermes.secrets.credentials`.
+
+| Channel | For | Secret | Set up with |
+| --- | --- | --- | --- |
+| Web dashboard | people in the LAN | `webui_password` (generated) | `make provision`, see [README.md](../README.md) step 6 |
+| OpenAI-compatible API | programs | `api_server_key` (generated) | `make provision` |
+| Matrix | people, from any Matrix client | `matrix_access_token` | `make setup-matrix` ([scripts/setup-matrix.sh](../scripts/setup-matrix.sh)) |
+| Telegram | people, from the Telegram app | `telegram_bot_token` | `make setup-telegram` ([scripts/setup-telegram.sh](../scripts/setup-telegram.sh)) |
+| Nextcloud | files and the agent's KeePass vault | `vault_nextcloud_app_password`, `vault_master_password` | `HERMES_VAULT_URL` in `inventory/vars.yml` |
+
+## OpenAI-compatible API
+
+The API answers under `/v1/` on the agent's vhost (`https://<HERMES_FQDN>/v1/`). Every request needs the header `Authorization: Bearer <api_server_key>`; requests without it are rejected. Any OpenAI client works: set its base URL to the vhost's `/v1` and its API key to `api_server_key`. Read the key from the inventory the same way README step 6 reads `webui_password`.
+
+## Matrix
+
+The agent gets its own Matrix account. `make setup-matrix` asks for the homeserver address and the bot's access token, checks the token with the homeserver's `whoami` call, asks which Matrix IDs may talk to the agent (for example the operator's accounts on several homeservers) and prints the lines for the inventory:
+
+- `services.hermes.matrix`: `enabled`, `homeserver`, `user` (the bot's ID) and `allowed_users`;
+- `secrets.credentials.matrix_access_token`, encrypted with the vault password.
+
+A homeserver in the home network is blocked by default: add it to `INSTANCE_LAN_EGRESS` as README step 7 describes.
+
+## Telegram
+
+The agent gets its own Telegram bot from @BotFather. `make setup-telegram` explains how to create it, checks the token with Telegram's `getMe` call, lets everybody who should talk to the bot send it a message, lists the senders with their numeric user IDs and lets the operator pick the allowed ones. It prints:
+
+- `services.hermes.telegram`: `enabled` and `allowed_users` (numeric Telegram user IDs);
+- `secrets.credentials.telegram_bot_token`, encrypted with the vault password.
+
+Telegram bot chats are not end-to-end encrypted: Telegram's servers see every message. Prefer Matrix for private matters.
+
+## Nextcloud
+
+The agent's own Nextcloud account holds its files and a KeePassXC database with the credentials it creates for itself. Setting `HERMES_VAULT_URL` renders two `<vault: ...>` placeholders: the account's Nextcloud app password and the database's master password. See the options table in [README.md](../README.md).
+
+## Both wizards
+
+- They read every secret without showing it and never write it unencrypted to disk; the token travels to `curl` and `ansible-vault` through a pipe, never as a command-line argument.
+- They encrypt with the vault password file `VAULT_PASSWORD_FILE` and the `ansible-vault` binary `ANSIBLE_VAULT_BIN`, both documented in [scripts/config.sh](../scripts/config.sh).
+- They change no file. Paste the printed lines into `inventory/live/host_vars/<INSTANCE_HOST>.yml` and run `make deploy-instance`.
+- The `matrix` and `telegram` keys take effect only with a `web-app-hermes` role that reads them.
+
+To revoke a token, see "Revoking credentials" in [README.md](../README.md).

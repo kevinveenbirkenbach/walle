@@ -1,0 +1,57 @@
+# Architecture
+
+walle stacks four layers. Each layer trusts the one below it and nothing above it.
+
+| Layer | Runs | Set up by |
+| --- | --- | --- |
+| Control host | the operator's Linux machine: this repository, the Infinito.Nexus CLI, the `incus` client, `lim` | [README.md](../README.md) step 1 |
+| Pi host | Raspberry Pi 5 on a LUKS-encrypted disk; only Incus, WireGuard and nftables | `make deploy-pi`, role `svc-virt-incus` |
+| Box | one unprivileged Incus system container | `make deploy-pi`, from the outer inventory |
+| Services | the agent and its helpers inside the box, as Docker services | `make deploy-instance` today, the inner inventory later (see [inventories.md](inventories.md)) |
+
+## Pi host
+
+- The root disk is encrypted. After every power-on, `make unlock` sends the passphrase into a small SSH server in the initramfs whose host key `lim` pinned.
+- The host stays lean: it runs Incus, the WireGuard tunnels and the nftables rules, and no applications. Everything else lives in the box.
+- The control host reaches the Pi over SSH only. The Incus socket is forwarded through an SSH tunnel, so no Incus API port is open on the network.
+
+## Box
+
+- An unprivileged Incus system container with its own network namespace. Root inside the box is an unprivileged user on the host.
+- Hardware reaches the box only through an allowlist: `ROBOT_DEVICES`, `INSTANCE_GPU` and `INSTANCE_USB` in [inventory/vars.example.yml](../inventory/vars.example.yml).
+- Docker inside the box needs `security.nesting` (`INSTANCE_NESTING`).
+- Snapshots of the box are the rollback point before every change the agent makes to itself (`INSTANCE_SNAPSHOT_CERTIFICATE`, `HERMES_SNAPSHOT_*`).
+
+## Services
+
+| Service | Role |
+| --- | --- |
+| Hermes Agent | the agent; OpenAI-compatible API, web dashboard, chat bridges |
+| LiteLLM | the model gateway inside the box; the agent only talks to it |
+| Ollama | small local models, the offline fallback |
+| PostgreSQL | the database of LiteLLM |
+| Robot devices | `svc-ai-robot` hands the allowlisted devices to the agent |
+
+### Model cascade
+
+The agent asks the gateway inside the box, never a provider directly. The gateway tries, in order:
+
+1. local models (Ollama) and the agent's own accounts with free or cheap providers;
+2. the operator's central LiteLLM, which holds the operator's provider keys and budget.
+
+Several cloud keys (for example Anthropic, OpenAI, OpenRouter) can sit behind either step. The agent maintains the first step in its own inner inventory; the operator controls the second.
+
+## Network
+
+| Direction | Allowed |
+| --- | --- |
+| LAN to box | only the ports in `INSTANCE_PROXIES` (by default 80 and 443: web UI and API) |
+| Box to Pi host | nothing; the box reaches no service of the host |
+| Box to LAN | only the entries of `INSTANCE_LAN_EGRESS`, for example a home Matrix server |
+| Box to internet | today: any; planned: only through WireGuard tunnels, with an nftables kill switch that drops everything else |
+
+The planned egress uses two tunnels: one to the operator's own server (central LiteLLM, Matrix, Nextcloud, Gitea) and one to a VPN provider for the rest of the internet.
+
+## Channels
+
+How people reach the agent is described in [channels.md](channels.md).

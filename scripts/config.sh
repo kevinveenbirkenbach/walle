@@ -18,6 +18,7 @@
 # Param: INFINITO_DIR                checkout of infinito-nexus/core; default $HOME/Repositories/github.com/infinito-nexus/core
 # Param: INFINITO_BIN                infinito CLI; default /opt/venvs/infinito/bin/infinito
 # Param: ANSIBLE_BIN                 ansible ad-hoc binary; default /opt/venvs/infinito/bin/ansible
+# Param: ANSIBLE_VAULT_BIN           ansible-vault binary the setup wizards encrypt secrets with; default /opt/venvs/infinito/bin/ansible-vault
 # Param: INVENTORY_DIR               live inventory, never committed; default <repo>/inventory/live
 # Param: INVENTORY_FILE              inventory file inside it; default <INVENTORY_DIR>/servers.yml
 # Param: VAULT_PASSWORD_FILE         vault password file, created once with mode 0600; default <INVENTORY_DIR>/.password
@@ -55,6 +56,7 @@ fi
 : "${INFINITO_DIR:=$HOME/Repositories/github.com/infinito-nexus/core}"
 : "${INFINITO_BIN:=/opt/venvs/infinito/bin/infinito}"
 : "${ANSIBLE_BIN:=/opt/venvs/infinito/bin/ansible}"
+: "${ANSIBLE_VAULT_BIN:=/opt/venvs/infinito/bin/ansible-vault}"
 : "${INVENTORY_DIR:=$WALLE_ROOT/inventory/live}"
 : "${INVENTORY_FILE:=$INVENTORY_DIR/servers.yml}"
 : "${VAULT_PASSWORD_FILE:=$INVENTORY_DIR/.password}"

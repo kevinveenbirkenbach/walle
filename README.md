@@ -15,6 +15,7 @@ This repository holds everything you need to build one: the scripts for every st
 - [Step by step](#step-by-step)
 - [If something goes wrong](#if-something-goes-wrong)
 - [For advanced users](#for-advanced-users)
+- [Documentation](#documentation)
 - [License](#license)
 
 ## What you get
@@ -22,7 +23,7 @@ This repository holds everything you need to build one: the scripts for every st
 - A Raspberry Pi 5 whose disk is encrypted. A thief who takes it gets nothing.
 - Inside it, a sealed-off box (a container) running the AI agent [Hermes Agent](https://hermes-agent.nousresearch.com/).
 - A web page where you chat with the agent.
-- Optional: a chat account on Matrix, so you can write to the agent from your phone.
+- Optional: a chat account on Matrix or a Telegram bot, so you can write to the agent from your phone.
 - Updates with one command, done by [Infinito.Nexus](https://github.com/infinito-nexus/core).
 
 ## What you need
@@ -45,7 +46,7 @@ Tick each box before you start. Plan about two hours for the first build.
 **Accounts**
 
 - [ ] An API key from an AI provider (for example OpenAI or Anthropic). Create a **separate** workspace with a spending limit, so a mistake can never cost you much. Everything you write in the chat goes to that provider; Anthropic, OpenAI and OpenRouter process it in the USA, outside the EU.
-- [ ] Optional: a Matrix account for the bot
+- [ ] Optional: a Matrix account for the bot, or a Telegram account to create a bot with
 
 **A password manager**
 
@@ -80,7 +81,7 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | 4 | Create the configuration | `make render`, then `make provision` |
 | 5 | Install everything | `make deploy` |
 | 6 | Say hello in the browser | open `https://hermes.ai.<DOMAIN_PRIMARY>` |
-| 7 | Optional: chat from your phone over Matrix | in the Hermes dashboard |
+| 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-matrix` or `make setup-telegram` |
 
 Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
 
@@ -233,15 +234,22 @@ At the end you see `OK: Pi, incus remote, local DNS and instance green`. `make s
 
 3. Write "Hello" in the chat. The agent answers with the model set in `HERMES_MODEL`.
 
-### 7. Optional: chat from your phone over Matrix
+### 7. Optional: chat from your phone over Matrix or Telegram
 
-1. Create an account for the bot on your Matrix server.
-2. Sign in as the bot once (for example in [Element](https://element.io/)) and copy its access token.
-3. In the Hermes dashboard, set up the Matrix connection: server address, the bot's user ID, its access token and **your own** Matrix ID as the only allowed user. The exact field names are in the Hermes Agent messaging documentation. Put the token into the dashboard's key store, never into a chat.
-4. Does your Matrix server run at home (in your own network)? The container blocks your home network by default. Add the server to `INSTANCE_LAN_EGRESS` in `inventory/vars.yml` as `{cidr: <ip>/32, proto: tcp, port: <port>}` and run `make render`. Then copy the new `lan_egress` line from `inventory/live/vars/<PI_HOST>.yml` to the same place in `inventory/live/host_vars/<PI_HOST>.yml` and run `make deploy-pi` (the Pi, not the container, sets this rule).
-5. Start a direct chat with the bot in your Matrix app and write to it.
+Two wizards walk you through it, one question at a time. They check every token before they use it, never show it and never save it unencrypted. At the end they print a few lines with the token already encrypted.
 
-The `web-app-hermes` role does not set up the Matrix connection itself yet, and the container resets its settings on every restart: after each update, check the Matrix connection still works.
+| Chat app | Command | You need |
+| --- | --- | --- |
+| Matrix | `make setup-matrix` | a Matrix account for the bot and the Matrix IDs of everybody who may talk to it |
+| Telegram | `make setup-telegram` | the Telegram app; the wizard shows how to create the bot with @BotFather, then everybody who may talk to it sends the bot one message |
+
+1. Run the wizard of your chat app and answer its questions.
+2. Open `inventory/live/host_vars/<INSTANCE_HOST>.yml` and merge the printed lines into it, as the wizard explains.
+3. Matrix only: does your Matrix server run at home (in your own network)? The container blocks your home network by default. Add the server to `INSTANCE_LAN_EGRESS` in `inventory/vars.yml` as `{cidr: <ip>/32, proto: tcp, port: <port>}` and run `make render`. Then copy the new `lan_egress` line from `inventory/live/vars/<PI_HOST>.yml` to the same place in `inventory/live/host_vars/<PI_HOST>.yml` and run `make deploy-pi` (the Pi, not the container, sets this rule).
+4. Run `make deploy-instance`.
+5. Write to the bot in your chat app.
+
+The printed `matrix` and `telegram` keys need a core checkout whose `web-app-hermes` role reads them; [docs/channels.md](docs/channels.md) has the details.
 
 ## If something goes wrong
 
@@ -310,7 +318,8 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Credential | Revoke | Then |
 | --- | --- | --- |
 | Model provider API key | delete it in the provider console | vault a new one into `host_vars`, `make deploy-instance` |
-| Matrix bot token | log out all sessions of the bot, or deactivate the account | new token in the dashboard |
+| Matrix bot token | log out all sessions of the bot, or deactivate the account | `make setup-matrix`, paste the new lines, `make deploy-instance` |
+| Telegram bot token | send `/revoke` to @BotFather and pick the bot | `make setup-telegram` with the new token, paste the new lines, `make deploy-instance` |
 | Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | with `HERMES_VAULT_URL` set, the reset also empties `vault_nextcloud_app_password` and `vault_master_password` (`--except` skips only whole applications), and the deploy refuses empty ones: copy both `!vault` blocks from the backup file back over the empty values in `inventory/live/host_vars/<INSTANCE_HOST>.yml`, or vault them anew as in step 4.3; then `make deploy-instance`, then delete the backup file |
 | Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
 | Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
@@ -320,6 +329,14 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Vault password | re-encrypt every vaulted value with a new password file | delete every copy of the old file |
 
 A leaked value stays in old logs and in the `--backup` copy of `host_vars`: delete both once the redeploy is green.
+
+## Documentation
+
+| Document | Explains |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | the layers: Pi host, box, services, network and egress, model cascade |
+| [docs/inventories.md](docs/inventories.md) | the outer and the inner inventory, who merges what, how the agent's pull requests are judged |
+| [docs/channels.md](docs/channels.md) | how the agent is reached: API, Matrix, Telegram, Nextcloud, and which wizard sets up which |
 
 ## License
 
