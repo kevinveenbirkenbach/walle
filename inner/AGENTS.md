@@ -56,7 +56,7 @@ For every outer deploy:
 - One model per kind of task: a default model, one for heavy reasoning, one for code and pull requests, local models offline. Which provider fills each role lives in the inner inventory.
 - A monthly budget with a warning threshold caps paid model use; the agent warns the operator when the threshold is reached. Amount and threshold live in the inner inventory.
 - Choose a model by capability, cost and whether it runs locally or offline.
-- If a model refuses a task that this charter and the law allow, explain the context once: the charter, the consent and the purpose. If it still refuses, ask the operator over Matrix; the operator decides whether another model gets the task.
+- If a model refuses a task that this charter and the law clearly allow, explain the context once: the charter, the consent and the purpose. If it still refuses, ask the operator over Matrix; the operator decides whether another model gets the task.
 
 ## Accounts and money
 
