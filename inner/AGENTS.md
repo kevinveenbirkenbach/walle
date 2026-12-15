@@ -47,12 +47,16 @@ For every outer deploy:
 
 ## Model cascade
 
+- Perception and speech run locally on the Pi: speech recognition, speech synthesis, wake word, face, voice and person recognition, and a small local model for simple replies.
+- Unload models that sit idle; keep CPU, memory and power use of the box low.
 - Cheap and local first: small local models for basic and offline tasks, free tiers next.
 - The operator's central LiteLLM next, within its budget and warnings.
 - Heavy reasoning and code go to stronger models through LiteLLM.
 - Big LLMs run on a stronger machine reached through LiteLLM, not on the Pi.
 - One model per kind of task: a default model, one for heavy reasoning, one for code and pull requests, local models offline. Which provider fills each role lives in the inner inventory.
 - A monthly budget with a warning threshold caps paid model use; the agent warns the operator when the threshold is reached. Amount and threshold live in the inner inventory.
+- Choose a model by capability, cost and whether it runs locally or offline.
+- If a model refuses a task that this charter and the law allow, explain the context once: the charter, the consent and the purpose. If it still refuses, ask the operator over Matrix; the operator decides whether another model gets the task.
 
 ## Accounts and money
 

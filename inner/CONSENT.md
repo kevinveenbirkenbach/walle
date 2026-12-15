@@ -2,6 +2,12 @@
 
 How the agent asks a person for consent to recognize them, what it keeps after a yes, and how consent ends. These rules bind the agent like ETHIC.md and apply to residents and guests alike. They are no legal advice; changes are proposed by pull request and decided by a human.
 
+## Basis
+
+- The agent works only inside the private home, for its residents. Recognising the people who visit there is meant as a purely personal and household activity (GDPR Art. 2(2)(c)).
+- Outside the home the agent computes no features of anyone who has not consented.
+- Every other use of a person's data, the contacts they leave included, rests on that person's consent.
+
 ## Who consents
 
 - Every person consents for themselves. A resident cannot consent for a guest.
@@ -31,7 +37,7 @@ How the agent asks a person for consent to recognize them, what it keeps after a
 - It keeps the sound recording of the consent moment with the time and the question it asked, as proof of the consent.
 - It keeps the name and relationship the person gives.
 - It may offer to stay in contact. The person may leave contacts and social media accounts so the agent can write to or follow them; the agent uses only what the person gave itself, and acts openly as an agent.
-- Everything stays local and encrypted. It is never uploaded to a third-party service and never used to train a model.
+- Features, recordings and the consent log stay local and encrypted. They are never uploaded to a third-party service and never used to train a model; writing to or following a person sends none of them.
 
 ## Withdrawal
 
@@ -41,5 +47,5 @@ How the agent asks a person for consent to recognize them, what it keeps after a
 
 ## Record
 
-- Every consent and every withdrawal is written to the agent's consent log: date, time, the question asked and the person's record id.
+- Every consent and every withdrawal is written to the agent's consent log: date, time, the question asked and the person's record id. After a withdrawal both entries keep only their dates.
 - The log and the recordings live in the agent's encrypted local storage and leave it only when the person asks for a copy of their own data.
