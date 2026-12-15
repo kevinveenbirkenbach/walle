@@ -27,7 +27,7 @@ Fallback for servers that let the account sign in only through the single sign-o
 - `services.hermes.matrix`: `enabled`, `homeserver`, `user` (the bot's ID) and `allowed_users`;
 - `secrets.credentials.matrix_access_token`, encrypted with the vault password.
 
-A homeserver in the home network is blocked by default: add it to `INSTANCE_LAN_EGRESS` as README step 7 describes.
+A homeserver in the home network is blocked by default: add it to `network.lan_egress` in [access.yml](../access.yml) as README step 7 describes.
 
 ## Telegram
 

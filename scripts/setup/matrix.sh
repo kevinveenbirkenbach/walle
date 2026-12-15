@@ -55,5 +55,5 @@ vaulted="$(vault_secret matrix_access_token)"
   tell "    secrets:" "      credentials:"
   printf '%s\n' "$vaulted" | indent 8
 } | show_inventory_lines
-tell "Does your Matrix server run in your home network? Then also allow the box to reach it: see INSTANCE_LAN_EGRESS in README step 7."
+tell "Does your Matrix server run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, as README step 7 shows."
 say "OK: Matrix set up for $bot with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

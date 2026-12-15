@@ -101,5 +101,5 @@ unset password
   printf '%s\n' "$vaulted_master" | indent 8
 } | show_inventory_lines
 tell "The account password and the agent's own KeePass master password are encrypted above. The master password was generated for you and is never shown." \
-  "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: see INSTANCE_LAN_EGRESS in README step 7."
+  "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, as README step 7 shows."
 say "OK: account $account set up for Matrix and Nextcloud with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

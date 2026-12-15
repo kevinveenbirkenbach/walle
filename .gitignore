@@ -9,3 +9,4 @@ logs/
 *.vault
 vault*.yml
 *.kdbx
+__pycache__/

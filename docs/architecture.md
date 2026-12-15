@@ -18,9 +18,9 @@ walle stacks four layers. Each layer trusts the one below it and nothing above i
 ## Box
 
 - An unprivileged Incus system container with its own network namespace. Root inside the box is an unprivileged user on the host.
-- Hardware reaches the box only through an allowlist: `ROBOT_DEVICES`, `INSTANCE_GPU` and `INSTANCE_USB` in [inventory/vars.example.yml](../inventory/vars.example.yml).
-- Docker inside the box needs `security.nesting` (`INSTANCE_NESTING`).
-- Snapshots of the box are the rollback point before every change the agent makes to itself (`INSTANCE_SNAPSHOT_CERTIFICATE`, `HERMES_SNAPSHOT_*`).
+- Every access of the box is listed in [access.yml](../access.yml), each with its reason: hardware reaches the box only through its `devices` allowlist (`unix_char`, `gpu`, `usb`, `gid`).
+- Docker inside the box needs `security.nesting` (`box.nesting` in access.yml).
+- Snapshots of the box are the rollback point before every change the agent makes to itself (`box.snapshot_certificate` and `rights.terminal_snapshot_required` in access.yml, `HERMES_SNAPSHOT_*` in the template values).
 
 ## Services
 
@@ -45,9 +45,9 @@ Several cloud keys (for example Anthropic, OpenAI, OpenRouter) can sit behind ei
 
 | Direction | Allowed |
 | --- | --- |
-| LAN to box | only the ports in `INSTANCE_PROXIES` (by default 80 and 443: web UI and API) |
+| LAN to box | only the ports in `network.proxies` of access.yml (80 and 443: web UI and API) |
 | Box to Pi host | nothing; the box reaches no service of the host |
-| Box to LAN | only the entries of `INSTANCE_LAN_EGRESS`, for example a home Matrix server |
+| Box to LAN | only the entries of `network.lan_egress` in access.yml, for example a home Matrix server |
 | Box to internet | today: any; planned: only through WireGuard tunnels, with an nftables kill switch that drops everything else |
 
 The planned egress uses two tunnels: one to the operator's own server (central LiteLLM, Matrix, Nextcloud, Gitea) and one to a VPN provider for the rest of the internet.

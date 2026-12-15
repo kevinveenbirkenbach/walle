@@ -1,9 +1,11 @@
+{% set access = lookup('ansible.builtin.file', ACCESS_FILE) | from_yaml %}
+{% set terminal_mode = access.rights.terminal_mode.value %}
 ---
 ansible_connection: community.general.incus
 ansible_incus_remote: "{{ INCUS_REMOTE }}"
 ansible_incus_project: "{{ INCUS_PROJECT }}"
 ROBOT_PARENT_HOST: "{{ PI_HOST }}"
-ROBOT_DEVICE_ALLOWLIST: {{ ROBOT_DEVICES | to_json }}
+ROBOT_DEVICE_ALLOWLIST: {{ access.devices.unix_char | map(attribute='path') | list | to_json }}
 DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
 TLS_MODE: "{{ TLS_MODE }}"
 API:
@@ -23,7 +25,7 @@ applications:
   svc-ai-robot:
     services:
       robot:
-        isolation: "{{ ROBOT_ISOLATION }}"
+        isolation: "{{ 'incus-vm' if access.box.type == 'virtual-machine' else 'incus-container' }}"
   web-app-hermes:
     domains:
       canonical:
@@ -31,12 +33,12 @@ applications:
     services:
       hermes:
         model: "{{ HERMES_MODEL }}"
-{% if HERMES_TERMINAL_MODE %}
+{% if terminal_mode %}
         terminal:
-          mode: "{{ HERMES_TERMINAL_MODE }}"
-{% if HERMES_TERMINAL_MODE != 'sandbox' %}
+          mode: "{{ terminal_mode }}"
+{% if terminal_mode != 'sandbox' %}
           snapshot:
-            required: {{ HERMES_SNAPSHOT_REQUIRED | bool | to_json }}
+            required: {{ access.rights.terminal_snapshot_required.value | bool | to_json }}
             api: "{{ HERMES_SNAPSHOT_API }}"
             server_certificate: "{{ HERMES_SNAPSHOT_SERVER_CERTIFICATE }}"
 {% endif %}

@@ -1,3 +1,4 @@
+{% set access = lookup('ansible.builtin.file', ACCESS_FILE) | from_yaml %}
 ---
 ansible_host: "{{ PI_ADDRESS }}"
 ansible_user: "{{ PI_ADMIN_USER }}"
@@ -21,23 +22,24 @@ applications:
           enabled: {{ INCUS_API_ENABLED | bool | to_json }}
         instances:
           {{ INSTANCE_HOST }}:
-            type: "{{ INSTANCE_TYPE }}"
-            image: "{{ INSTANCE_IMAGE }}"
+            type: "{{ access.box.type }}"
+            image: "{{ access.box.image }}"
             limits:
-              cpu: {{ INSTANCE_CPU | int }}
-              memory: "{{ INSTANCE_MEMORY }}"
-              disk: "{{ INSTANCE_DISK }}"
+              cpu: {{ access.box.limits.cpu | int }}
+              memory: "{{ access.box.limits.memory }}"
+              disk: "{{ access.box.limits.disk }}"
             ipv4: "{{ INSTANCE_IPV4 }}"
             devices:
-              gpu: {{ INSTANCE_GPU | bool | to_json }}
-              unix_char: {{ ROBOT_DEVICES | to_json }}
-              usb: {{ INSTANCE_USB | to_json }}
-              proxy: {{ INSTANCE_PROXIES | to_json }}
+              gid: {{ access.devices.gid.value | int }}
+              gpu: {{ access.devices.gpu.enabled | bool | to_json }}
+              unix_char: {{ access.devices.unix_char | map(attribute='path') | list | to_json }}
+              usb: {{ access.devices.usb | map(attribute='id') | list | to_json }}
+              proxy: {{ access.network.proxies | map('dict2items') | map('rejectattr', 'key', 'eq', 'reason') | map('items2dict') | list | to_json }}
             shared_directory: null
-            autostart: {{ INSTANCE_AUTOSTART | bool | to_json }}
-            nesting: {{ INSTANCE_NESTING | bool | to_json }}
-            lan_egress: {{ INSTANCE_LAN_EGRESS | to_json }}
-            snapshot_certificate: {{ INSTANCE_SNAPSHOT_CERTIFICATE | bool | to_json }}
+            autostart: {{ access.box.autostart | bool | to_json }}
+            nesting: {{ access.box.nesting.enabled | bool | to_json }}
+            lan_egress: {{ access.network.lan_egress | map('dict2items') | map('rejectattr', 'key', 'eq', 'reason') | map('items2dict') | list | to_json }}
+            snapshot_certificate: {{ access.box.snapshot_certificate.enabled | bool | to_json }}
 {% if HOSTS_SELF_RESOLVE | bool %}
   sys-hostname:
     services:

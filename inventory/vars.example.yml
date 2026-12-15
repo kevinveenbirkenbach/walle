@@ -7,21 +7,7 @@
 # Param: INCUS_STORAGE_POOL_DRIVER           btrfs (loop-backed on ext4), zfs or lvm; dir is refused; default btrfs
 # Param: INCUS_STORAGE_POOL_SIZE             size of the pool; MIN_FREE_GB in config.env must cover it; default 100GiB
 # Param: INCUS_API_ENABLED                   Incus HTTPS API listener; the scripts use the unix socket over SSH instead; default false
-# Param: INSTANCE_TYPE                       container (GPU and character devices work) or virtual-machine; default container
-# Param: INSTANCE_IMAGE                      Incus image of the instance; default images:debian/13
-# Param: INSTANCE_CPU                        CPU limit of the instance; default 3
-# Param: INSTANCE_MEMORY                     memory limit; leave the Pi at least 1.5 GiB; default 6GiB
-# Param: INSTANCE_DISK                       root disk of the instance inside the pool; default 64GiB
 # Param: INSTANCE_IPV4                       static address on the instance bridge 192.168.244.0/24; default 192.168.244.10
-# Param: INSTANCE_GPU                        pass /dev/dri into a container instance; default false
-# Param: INSTANCE_USB                        USB devices as "vvvv:pppp" lowercase hex pairs; default []
-# Param: INSTANCE_PROXIES                    host ports forwarded into the instance, {listen, connect} as <tcp|udp>:<ipv4>:<port>; default 80 and 443 to 127.0.0.1
-# Param: INSTANCE_AUTOSTART                  start the instance when the Pi boots; default true
-# Param: INSTANCE_NESTING                    security.nesting, needed for Docker inside a container instance; default true
-# Param: INSTANCE_LAN_EGRESS                 LAN services the instance may reach, [{cidr, proto, port}], e.g. your Matrix homeserver; default []
-# Param: INSTANCE_SNAPSHOT_CERTIFICATE       let the instance create its own snapshots (needs INCUS_API_ENABLED); default false
-# Param: ROBOT_DEVICES                       host character devices the agent gets; must not be empty; default [/dev/gpiochip0]
-# Param: ROBOT_ISOLATION                     svc-ai-robot flavor: incus-container for a container instance, incus-vm for a VM; default incus-container
 # Param: INSTANCE_RUNTIME_HOST_EXCLUDES      paths the runtime health scan of the instance skips; default []
 # Param: INSTANCE_RUNTIME_CRITICAL_SEVERITY  how the instance's runtime scan treats CRITICAL findings; default warn
 # Param: API_ANTHROPIC                       render an Anthropic key placeholder; false needs another provider and a HERMES_MODEL of it; default true
@@ -34,9 +20,7 @@
 # Param: OLLAMA_MEM_RESERVATION              memory reservation of the local model server; default 2g
 # Param: OLLAMA_MEM_LIMIT                    memory limit of the local model server; default 4g
 # Param: LITELLM_VALIDATION                  probe every model at deploy time; slow on a Pi; default false
-# Param: HERMES_TERMINAL_MODE                requirement 153: sandbox, user or root; empty renders nothing; default ""
-# Param: HERMES_SNAPSHOT_REQUIRED            requirement 153: user and root refuse to deploy without HERMES_SNAPSHOT_API; false runs them with no restore point; default true
-# Param: HERMES_SNAPSHOT_API                 requirement 153: Incus API URL the instance snapshots itself through, needs INCUS_API_ENABLED and INSTANCE_SNAPSHOT_CERTIFICATE (Incus >= 6.0.6); default ""
+# Param: HERMES_SNAPSHOT_API                 requirement 153: Incus API URL the instance snapshots itself through, needs INCUS_API_ENABLED and box.snapshot_certificate in access.yml (Incus >= 6.0.6); default ""
 # Param: HERMES_SNAPSHOT_SERVER_CERTIFICATE  requirement 153: path of the Pi's Incus server PEM certificate inside the instance, required once HERMES_SNAPSHOT_API is set; default ""
 # Param: HERMES_VAULT_URL                    requirement 152: URL of the agent's Nextcloud, e.g. https://cloud.example.org; set turns the credential vault on; empty renders nothing; default ""
 # Param: HERMES_VAULT_PATH                   requirement 152: KeePassXC database path in that Nextcloud, needs HERMES_VAULT_URL; empty keeps the role's /Credentials/<account>.kdbx; default ""
@@ -49,26 +33,7 @@ INCUS_STORAGE_POOL_NAME: walle
 INCUS_STORAGE_POOL_DRIVER: btrfs
 INCUS_STORAGE_POOL_SIZE: 100GiB
 INCUS_API_ENABLED: false
-INSTANCE_TYPE: container
-INSTANCE_IMAGE: images:debian/13
-INSTANCE_CPU: 3
-INSTANCE_MEMORY: 6GiB
-INSTANCE_DISK: 64GiB
 INSTANCE_IPV4: 192.168.244.10
-INSTANCE_GPU: false
-INSTANCE_USB: []
-INSTANCE_PROXIES:
-  - listen: "tcp:0.0.0.0:80"
-    connect: "tcp:127.0.0.1:80"
-  - listen: "tcp:0.0.0.0:443"
-    connect: "tcp:127.0.0.1:443"
-INSTANCE_AUTOSTART: true
-INSTANCE_NESTING: true
-INSTANCE_LAN_EGRESS: []
-INSTANCE_SNAPSHOT_CERTIFICATE: false
-ROBOT_DEVICES:
-  - /dev/gpiochip0
-ROBOT_ISOLATION: incus-container
 INSTANCE_RUNTIME_HOST_EXCLUDES: []
 INSTANCE_RUNTIME_CRITICAL_SEVERITY: warn
 API_ANTHROPIC: true
@@ -81,8 +46,6 @@ OLLAMA_CPUS: "2.0"
 OLLAMA_MEM_RESERVATION: 2g
 OLLAMA_MEM_LIMIT: 4g
 LITELLM_VALIDATION: false
-HERMES_TERMINAL_MODE: ""
-HERMES_SNAPSHOT_REQUIRED: true
 HERMES_SNAPSHOT_API: ""
 HERMES_SNAPSHOT_SERVER_CERTIFICATE: ""
 HERMES_VAULT_URL: ""
