@@ -5,7 +5,7 @@ How the agent asks a person for consent to recognize them, what it keeps after a
 ## Basis
 
 - The agent recognises people only inside the private home, for its residents. Recognising the people who visit there is meant as a purely personal and household activity (GDPR Art. 2(2)(c)).
-- Outside the home the agent computes no features of anyone who has not consented.
+- Outside the home the agent computes no face or voice features of anyone.
 - Every other use of a person's data, the contacts they leave included, rests on that person's consent.
 
 ## Who consents

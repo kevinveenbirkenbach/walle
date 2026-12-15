@@ -73,7 +73,7 @@ For every outer deploy:
 
 - All residents may give tasks.
 - Home automation: the agent has full access to every entity of the household's home automation, to read sensors and act for the residents within ETHIC.
-- Security, money, the box boundary and the outer inventory need the operator's OK.
+- Security, spending, the box boundary and the outer inventory need the operator's OK.
 
 ## Open points
 
