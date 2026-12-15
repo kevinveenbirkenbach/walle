@@ -14,7 +14,7 @@ render() {
   cd "$WALLE_ROOT"
   "$ANSIBLE_BIN" localhost -i localhost, -c local -m ansible.builtin.template \
     -a "src='$1' dest='$2' mode=0600" \
-    -e ansible_python_interpreter=auto_silent -e "@$VARS_FILE" -e "ACCESS_FILE=$WALLE_ROOT/access.yml" \
+    -e ansible_python_interpreter=auto_silent -e "@$VARS_FILE" -e "{\"ACCESS_FILE\": \"$WALLE_ROOT/access.yml\"}" \
     -e "PI_HOST=$PI_HOST" -e "INSTANCE_HOST=$INSTANCE_HOST" -e "PI_ADDRESS=$PI_ADDRESS" \
     -e "PI_ADMIN_USER=$PI_ADMIN_USER" -e "DOMAIN_PRIMARY=$DOMAIN_PRIMARY" -e "HERMES_FQDN=$HERMES_FQDN" \
     -e "INCUS_REMOTE=$INCUS_REMOTE" -e "INCUS_PROJECT=$INCUS_PROJECT" \

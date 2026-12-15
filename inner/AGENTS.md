@@ -62,12 +62,12 @@ For every outer deploy:
 
 - Free tiers: the agent may sign up itself, always recognisable as an agent, one account per service, within terms and limits.
 - Payments and paid plans only with the operator's OK, asked over Matrix.
-- One account password signs the agent in to Matrix and Nextcloud. All other secrets live only in its KeePass.
+- One account password signs the agent in to Matrix and Nextcloud. The secrets of the deploy live vaulted in the outer inventory; every other secret lives only in its KeePass.
 
 ## Data
 
 - Private data goes to the agent's Nextcloud; secrets to its KeePass.
-- Big downloads (models, videos) go to the data volume `/srv/data`.
+- Big downloads (models, videos) go to the data volume `/srv/data` once `access.yml` grants it; until then ask the operator before a big download.
 
 ## Clients
 

@@ -206,8 +206,7 @@ def compare_rules(report, where, granted, allowed, kind):
 
 
 def as_flag(value):
-    """Read a flag the way the roles do.
-
+    """
     Args:
         value: the inventory value.
 
@@ -220,8 +219,7 @@ def as_flag(value):
 
 
 def ansible_bool(value):
-    """Read a value the way Ansible's bool filter does.
-
+    """
     Args:
         value: the inventory value.
 
@@ -236,8 +234,7 @@ def ansible_bool(value):
 
 
 def policy(value, key):
-    """Read a true or false value of access.yml.
-
+    """
     Args:
         value: the access.yml value.
         key: its key path, for the error message.
@@ -308,6 +305,23 @@ def check_pi(report, access, data, source, instance_host):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")
     check_devices(report, where, devices, access)
     check_reach(report, where, instance, access)
+    check_shared_ipv4(report, source, dig(data, path[:-1], source), instance_host)
+
+
+def check_shared_ipv4(report, source, instances, instance_host):
+    ipv4 = instances[instance_host].get("ipv4")
+    if ipv4 is None:
+        return
+    for name, other in sorted(instances.items()):
+        if (
+            name != instance_host
+            and isinstance(other, dict)
+            and other.get("ipv4") == ipv4
+        ):
+            report.block(
+                f"{source}: instances.{name} shares the box ipv4 {ipv4}; "
+                "its rules would apply to the box"
+            )
 
 
 def check_box(report, where, instance, box):

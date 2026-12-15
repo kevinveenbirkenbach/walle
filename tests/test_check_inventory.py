@@ -165,6 +165,16 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("limits.memory", out)
 
+    def test_second_instance_on_box_ipv4_blocks(self):
+        incus = self.pi["applications"]["svc-virt-incus"]["services"]["incus"]
+        incus["instances"]["shadow"] = {
+            "ipv4": instance_of(self.pi)["ipv4"],
+            "lan_egress": [{"to": "192.0.2.0/24"}],
+        }
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("instances.shadow shares the box ipv4", out)
+
     def test_quoted_true_flag_blocks(self):
         instance_of(self.pi)["snapshot_certificate"] = "true"
         code, out, _ = self.run_check()
