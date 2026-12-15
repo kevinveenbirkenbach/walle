@@ -81,7 +81,7 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | 4 | Create the configuration | `make render`, then `make provision` |
 | 5 | Install everything | `make deploy` |
 | 6 | Say hello in the browser | open `https://hermes.ai.<DOMAIN_PRIMARY>` |
-| 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-matrix` or `make setup-telegram` |
+| 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-account` (or `make setup-matrix`) or `make setup-telegram` |
 
 Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
 
@@ -240,7 +240,8 @@ Two wizards walk you through it, one question at a time. They check every token 
 
 | Chat app | Command | You need |
 | --- | --- | --- |
-| Matrix | `make setup-matrix` | a Matrix account for the bot and the Matrix IDs of everybody who may talk to it |
+| Matrix and Nextcloud | `make setup-account` | the agent's account on your single sign-on (user name and password, no token) and the Matrix IDs of everybody who may talk to it |
+| Matrix (token) | `make setup-matrix` | fallback for servers that allow only single sign-on: a Matrix account for the bot and its access token |
 | Telegram | `make setup-telegram` | the Telegram app; the wizard shows how to create the bot with @BotFather, then everybody who may talk to it sends the bot one message |
 
 1. Run the wizard of your chat app and answer its questions.
@@ -318,6 +319,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Credential | Revoke | Then |
 | --- | --- | --- |
 | Model provider API key | delete it in the provider console | vault a new one into `host_vars`, `make deploy-instance` |
+| Agent account password | change it on your single sign-on | `make setup-account`, paste the new lines, `make deploy-instance` |
 | Matrix bot token | log out all sessions of the bot, or deactivate the account | `make setup-matrix`, paste the new lines, `make deploy-instance` |
 | Telegram bot token | send `/revoke` to @BotFather and pick the bot | `make setup-telegram` with the new token, paste the new lines, `make deploy-instance` |
 | Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | with `HERMES_VAULT_URL` set, the reset also empties `vault_nextcloud_app_password` and `vault_master_password` (`--except` skips only whole applications), and the deploy refuses empty ones: copy both `!vault` blocks from the backup file back over the empty values in `inventory/live/host_vars/<INSTANCE_HOST>.yml`, or vault them anew as in step 4.3; then `make deploy-instance`, then delete the backup file |

@@ -6,9 +6,9 @@ How people and programs reach the agent. Every channel ends at Hermes Agent insi
 | --- | --- | --- | --- |
 | Web dashboard | people in the LAN | `webui_password` (generated) | `make provision`, see [README.md](../README.md) step 6 |
 | OpenAI-compatible API | programs | `api_server_key` (generated) | `make provision` |
-| Matrix | people, from any Matrix client | `matrix_access_token` | `make setup-matrix` ([scripts/setup/matrix.sh](../scripts/setup/matrix.sh)) |
+| Matrix | people, from any Matrix client | `account_password` (the agent signs in with its account) | `make setup-account` ([scripts/setup/account.sh](../scripts/setup/account.sh)); fallback `make setup-matrix` with `matrix_access_token` |
 | Telegram | people, from the Telegram app | `telegram_bot_token` | `make setup-telegram` ([scripts/setup/telegram.sh](../scripts/setup/telegram.sh)) |
-| Nextcloud | files and the agent's KeePass vault | `vault_nextcloud_app_password`, `vault_master_password` | `HERMES_VAULT_URL` in `inventory/vars.yml` |
+| Nextcloud | files and the agent's KeePass vault | `account_password` (the agent signs in with its account), `vault_master_password` | `make setup-account`; alternatively `HERMES_VAULT_URL` in `inventory/vars.yml` |
 
 ## OpenAI-compatible API
 
@@ -16,7 +16,13 @@ The API answers under `/v1/` on the agent's vhost (`https://<HERMES_FQDN>/v1/`).
 
 ## Matrix
 
-The agent gets its own Matrix account. `make setup-matrix` asks for the homeserver address and the bot's access token, checks the token with the homeserver's `whoami` call, asks which Matrix IDs may talk to the agent (for example the operator's accounts on several homeservers) and prints the lines for the inventory:
+The agent gets its own account on the operator's single sign-on (Keycloak) and signs in to Matrix and Nextcloud with that account's password. `make setup-account` asks for the Matrix address, the Nextcloud address, the account's user name and its Matrix ID, then reads the password without showing it. It tests the sign-in on both servers (Matrix login, immediately signed out again; Nextcloud WebDAV), generates the master password of the agent's KeePass vault, asks which Matrix IDs may talk to the agent and prints:
+
+- `services.hermes.vault`: `enabled`, `url` (Nextcloud) and `user`;
+- `services.hermes.matrix`: `enabled`, `homeserver`, `user` and `allowed_users`;
+- `secrets.credentials.account_password` and `secrets.credentials.vault_master_password`, encrypted with the vault password.
+
+Fallback for servers that let the account sign in only through the single sign-on page: `make setup-matrix` asks for the homeserver address and the bot's access token instead, checks the token with the homeserver's `whoami` call, asks which Matrix IDs may talk to the agent (for example the operator's accounts on several homeservers) and prints the lines for the inventory:
 
 - `services.hermes.matrix`: `enabled`, `homeserver`, `user` (the bot's ID) and `allowed_users`;
 - `secrets.credentials.matrix_access_token`, encrypted with the vault password.

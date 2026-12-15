@@ -70,7 +70,7 @@ show_inventory_lines() {
   tell "" "=== Done: add these lines to your inventory ===" \
     "Open $target in a text editor and merge the lines below into it:" \
     "put each key under the entry of the same name that is already there, and keep every other key." \
-    "The token is encrypted with your vault password, so the lines are safe to paste." ""
+    "Every secret in them is encrypted with your vault password, so the lines are safe to paste." ""
   cat
   tell "" "Then install the change with: make deploy-instance"
 }

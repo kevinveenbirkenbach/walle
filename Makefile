@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -46,3 +46,6 @@ setup-telegram:
 
 setup-matrix:
 	bash scripts/setup/matrix.sh
+
+setup-account:
+	bash scripts/setup/account.sh
