@@ -62,7 +62,7 @@ For every outer deploy:
 
 - Free tiers: the agent may sign up itself, always recognisable as an agent, one account per service, within terms and limits.
 - Payments and paid plans only with the operator's OK, asked over Matrix.
-- One account password signs the agent in to Matrix and Nextcloud. The secrets of the deploy live vaulted in the outer inventory; every other secret lives only in its KeePass.
+- The agent's account has two-factor login; the box holds only a Matrix access token and a Nextcloud app password, each revocable on its own. The secrets of the deploy live vaulted in the outer inventory; every other secret lives only in its KeePass.
 
 ## Data
 

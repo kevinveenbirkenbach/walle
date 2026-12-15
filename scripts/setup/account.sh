@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh; read through wizard.sh
+# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST PYTHON_BIN  see config.sh; read through wizard.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../config.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
@@ -7,6 +7,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
+
+SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
 
 # Param: $1 prompt  $2 label  $3 example  prints the validated https address without a trailing slash
 ask_https_address() {
@@ -19,17 +21,17 @@ ask_https_address() {
 }
 
 wizard_require
+[ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as README step 1 describes"
 
-step "1 of 5: what you need before you start"
-tell "The agent signs in with its own account, the same way you sign in to your cloud. You give the wizard only the account's user name and password." \
+step "1 of 6: what you need before you start"
+tell "The agent gets its own account. You sign in for it twice in a browser; the wizard then receives a Matrix access and a Nextcloud app password by itself. You never type or paste a password into this window." \
   "Before you go on, check these three things:" \
-  "  1. The account already exists on your single sign-on (Keycloak), for example the user walle. Create it there first if it does not." \
-  "  2. Open your Nextcloud in a browser and sign in with that account once. This creates its files and proves the password works." \
-  "  3. Two-factor login is switched off for this account; a program cannot type the second code." \
-  "The password is the agent's key to its account. Never send it to anybody and never paste it into a chat. The wizard asks for it only in this window, does not show it and stores it only encrypted."
+  "  1. The account exists on your single sign-on (Keycloak), for example the user walle. Create it there first if it does not." \
+  "  2. Two-factor login is on for it: open a private browser window, sign in to your Keycloak account page as the agent and add an authenticator app under Signing in. Keep that app's codes with the agent's password." \
+  "  3. In the same private window, sign in to your Nextcloud as the agent once; this creates its files."
 pause
 
-step "2 of 5: addresses and account"
+step "2 of 6: addresses and account"
 homeserver="$(ask_https_address "Matrix server address (for example https://matrix.example.org): " "Matrix server" "https://matrix.example.org")"
 nextcloud="$(ask_https_address "Nextcloud address (for example https://cloud.example.org): " "Nextcloud" "https://cloud.example.org")"
 account="$(ask "Account user name on your single sign-on (for example walle): ")"
@@ -38,58 +40,42 @@ account="$(ask "Account user name on your single sign-on (for example walle): ")
 host="${homeserver#https://}"
 host="${host%%:*}"
 suggestion="@$account:${host#matrix.}"
-bot="$(ask "Matrix ID of the account [$suggestion] (press Enter to accept): ")"
+bot="$(ask "Matrix ID of the account, press Enter to accept $suggestion : ")"
 bot="${bot:-$suggestion}"
 [[ "$bot" =~ $WIZARD_MATRIX_ID ]] || fail "'$bot' is no Matrix ID; it looks like @name:example.org"
-tell "Type the account's password. You will not see it while you type; that is normal."
-ask_secret "Password: "
 
-step "3 of 5: test the sign-in"
-login_body="$(printf '%s' "$WIZARD_SECRET" | jq -Rrs --arg user "$bot" --arg url "$homeserver/_matrix/client/v3/login" \
-  '{type: "m.login.password", identifier: {type: "m.id.user", user: $user}, password: ., initial_device_display_name: "walle setup check"}
-   | tojson as $json
-   | "url = \($url | tojson)\nheader = \"Content-Type: application/json\"\ndata = \($json | tojson)"')"
-login="$(printf '%s\n' "$login_body" | secret_request)" ||
-  fail "could not reach $homeserver; check the address and your internet connection"
-unset login_body
-token="$(printf '%s' "$login" | jq -r '.access_token // empty' 2>/dev/null)" ||
-  fail "$homeserver gave no Matrix answer; check that the address is your Matrix server and run the wizard again"
-if [ -z "$token" ]; then
-  errcode="$(printf '%s' "$login" | jq -r '.errcode // "no error code"')"
-  fail "Matrix refused the sign-in of $bot ($errcode). Either the user name or the password is wrong, or this server lets this account sign in only through the single sign-on page; then use make setup-matrix with an access token instead"
-fi
-unset login
-[[ "$token" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || fail "$homeserver answered with an invalid token"
-printf 'url = "%s/_matrix/client/v3/logout"\nrequest = "POST"\nheader = "Authorization: Bearer %s"\ndata = "{}"\noutput = "/dev/null"\n' \
-  "$homeserver" "$token" | secret_request ||
-  tell "Note: the test device of $bot could not be signed out again; remove it in Element under All settings, then Sessions."
-unset token
-say "OK: Matrix accepts the password of $bot"
+step "3 of 6: sign the agent in to Matrix"
+matrix="$("$PYTHON_BIN" -I "$SSO_LOGIN" matrix --homeserver "$homeserver" --user "$bot" </dev/null)" ||
+  fail "the Matrix sign-in did not finish; run the wizard again"
+matrix_token="$(printf '%s' "$matrix" | jq -r '.access_token')"
+unset matrix
+[[ "$matrix_token" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || fail "$homeserver answered with an invalid token"
+say "OK: Matrix signed in $bot"
 
+step "4 of 6: give the agent a Nextcloud app password"
+cloud="$("$PYTHON_BIN" -I "$SSO_LOGIN" nextcloud --url "$nextcloud" --account "$account" </dev/null)" ||
+  fail "the Nextcloud grant did not finish; run the wizard again"
+WIZARD_SECRET="$(printf '%s' "$cloud" | jq -r '.app_password')"
+unset cloud
 dav_config="$(printf '%s' "$WIZARD_SECRET" | jq -Rrs --arg user "$account" --arg url "$nextcloud/remote.php/dav/files/$account/" \
   '"url = \($url | tojson)\nrequest = \"PROPFIND\"\nheader = \"Depth: 0\"\nuser = \(($user + ":" + .) | tojson)\noutput = \"/dev/null\"\nwrite-out = \"%{http_code}\""')"
 dav_code="$(printf '%s\n' "$dav_config" | secret_request)" ||
   fail "could not reach $nextcloud; check the address and your internet connection"
 unset dav_config
-case "$dav_code" in
-207) say "OK: Nextcloud accepts the password of $account" ;;
-401) fail "Nextcloud answered 401: the password is wrong, or two-factor login is on for $account; switch it off for this account and run the wizard again" ;;
-*) fail "Nextcloud answered with the unexpected code $dav_code; check the Nextcloud address and that $account has signed in there once" ;;
-esac
+[ "$dav_code" = 207 ] || fail "Nextcloud answered $dav_code to the new app password of $account; run the wizard again"
+say "OK: Nextcloud accepts the app password of $account"
 
-step "4 of 5: choose who may talk to the agent"
+step "5 of 6: choose who may talk to the agent"
 ask_matrix_users "$bot"
 
-step "5 of 5: encrypt the secrets"
-password="$WIZARD_SECRET"
-master="$(head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)"
-[ "${#master}" -eq 40 ] || fail "could not generate the vault master password; run the wizard again"
-vaulted_password="$(vault_secret account_password)"
-WIZARD_SECRET="$master"
-unset master
+step "6 of 6: encrypt the secrets"
+vaulted_app_password="$(vault_secret vault_nextcloud_app_password)"
+WIZARD_SECRET="$matrix_token"
+unset matrix_token
+vaulted_token="$(vault_secret matrix_access_token)"
+WIZARD_SECRET="$(head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)"
+[ "${#WIZARD_SECRET}" -eq 40 ] || fail "could not generate the vault master password; run the wizard again"
 vaulted_master="$(vault_secret vault_master_password)"
-WIZARD_SECRET="$password"
-unset password
 {
   tell "applications:" "  web-app-hermes:" "    services:" "      hermes:" \
     "        vault:" "          enabled: true" "          url: \"$nextcloud\"" "          user: \"$account\"" \
@@ -97,9 +83,11 @@ unset password
     "          allowed_users:"
   printf '            - "%s"\n' "${WIZARD_MATRIX_USERS[@]}"
   tell "    secrets:" "      credentials:"
-  printf '%s\n' "$vaulted_password" | indent 8
+  printf '%s\n' "$vaulted_token" | indent 8
+  printf '%s\n' "$vaulted_app_password" | indent 8
   printf '%s\n' "$vaulted_master" | indent 8
 } | show_inventory_lines
-tell "The account password and the agent's own KeePass master password are encrypted above. The master password was generated for you and is never shown." \
+tell "The Matrix access, the Nextcloud app password and the agent's own KeePass master password are encrypted above. None of them was shown." \
+  "To cut the agent off later, end its session in Element (All settings, Sessions) and delete its app password in Nextcloud (Settings, Security)." \
   "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, as README step 7 shows."
 say "OK: account $account set up for Matrix and Nextcloud with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

@@ -70,16 +70,17 @@ rights:
 
 accounts:
   sso:
-    reason: the agent's own account on the operator's single sign-on; one password signs it in to Matrix and Nextcloud
-    secrets:
-      - account_password
+    reason: the agent's own account on the operator's single sign-on, with two-factor login; the box never holds its password
+    secrets: []
   nextcloud:
-    reason: files, the whole account synced into the box, and the agent's KeePass database
+    reason: files, the whole account synced into the box, and the agent's KeePass database; reached with its own revocable app password
     secrets:
+      - vault_nextcloud_app_password
       - vault_master_password
   matrix:
-    reason: chat with the operator and the residents
-    secrets: []
+    reason: chat with the operator and the residents; reached with its own revocable access token
+    secrets:
+      - matrix_access_token
   telegram:
     reason: chat bot for the residents, created with BotFather
     secrets:
@@ -94,6 +95,7 @@ secrets:
     - api_server_key
     - webui_password
     - terminal_ssh_key
-    - account_password
+    - matrix_access_token
+    - vault_nextcloud_app_password
     - vault_master_password
     - telegram_bot_token

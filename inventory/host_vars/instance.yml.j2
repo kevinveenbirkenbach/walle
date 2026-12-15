@@ -33,6 +33,11 @@ applications:
     services:
       hermes:
         model: "{{ HERMES_MODEL }}"
+        charter:
+          enabled: true
+          repository: "https://github.com/kevinveenbirkenbach/walle.git"
+          branch: main
+          path: inner
 {% if terminal_mode %}
         terminal:
           mode: "{{ terminal_mode }}"
