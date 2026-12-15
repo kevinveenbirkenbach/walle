@@ -19,7 +19,6 @@ ask_https_address() {
 }
 
 wizard_require
-matrix_id='^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
 
 step "1 of 5: what you need before you start"
 tell "The agent signs in with its own account, the same way you sign in to your cloud. You give the wizard only the account's user name and password." \
@@ -41,7 +40,7 @@ host="${host%%:*}"
 suggestion="@$account:${host#matrix.}"
 bot="$(ask "Matrix ID of the account [$suggestion] (press Enter to accept): ")"
 bot="${bot:-$suggestion}"
-[[ "$bot" =~ $matrix_id ]] || fail "'$bot' is no Matrix ID; it looks like @name:example.org"
+[[ "$bot" =~ $WIZARD_MATRIX_ID ]] || fail "'$bot' is no Matrix ID; it looks like @name:example.org"
 tell "Type the account's password. You will not see it while you type; that is normal."
 ask_secret "Password: "
 
@@ -79,29 +78,7 @@ case "$dav_code" in
 esac
 
 step "4 of 5: choose who may talk to the agent"
-tell "Type the Matrix IDs of the people who may give the agent orders, one per line, for example @alice:example.org" \
-  "You may list several accounts, also on different servers. The agent ignores everybody else." \
-  "Press Enter on an empty line when you are done."
-allowed=()
-while :; do
-  user="$(ask "Matrix ID (empty line to finish): ")"
-  if [ -z "$user" ]; then
-    if [ "${#allowed[@]}" -gt 0 ]; then
-      break
-    fi
-    tell "Please type at least one Matrix ID."
-    continue
-  fi
-  if [[ ! "$user" =~ $matrix_id ]]; then
-    tell "'$user' is no Matrix ID; it looks like @name:example.org"
-    continue
-  fi
-  if [ "$user" = "$bot" ]; then
-    tell "That is the agent itself; type the people who may talk to it."
-    continue
-  fi
-  [[ " ${allowed[*]} " == *" $user "* ]] || allowed+=("$user")
-done
+ask_matrix_users "$bot"
 
 step "5 of 5: encrypt the secrets"
 password="$WIZARD_SECRET"
@@ -118,11 +95,11 @@ unset password
     "        vault:" "          enabled: true" "          url: \"$nextcloud\"" "          user: \"$account\"" \
     "        matrix:" "          enabled: true" "          homeserver: \"$homeserver\"" "          user: \"$bot\"" \
     "          allowed_users:"
-  printf '            - "%s"\n' "${allowed[@]}"
+  printf '            - "%s"\n' "${WIZARD_MATRIX_USERS[@]}"
   tell "    secrets:" "      credentials:"
   printf '%s\n' "$vaulted_password" | indent 8
   printf '%s\n' "$vaulted_master" | indent 8
 } | show_inventory_lines
 tell "The account password and the agent's own KeePass master password are encrypted above. The master password was generated for you and is never shown." \
   "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: see INSTANCE_LAN_EGRESS in README step 7."
-say "OK: account $account set up for Matrix and Nextcloud with ${#allowed[@]} allowed user(s)"
+say "OK: account $account set up for Matrix and Nextcloud with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

@@ -9,7 +9,6 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
 wizard_require
-matrix_id='^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
 
 step "1 of 4: sign in as the bot"
 tell "The agent needs its own Matrix account, separate from yours. If it has none yet, register one on your Matrix server like any new user." \
@@ -38,45 +37,23 @@ if [ -z "$bot" ]; then
   errcode="$(printf '%s' "$whoami" | jq -r '.errcode // "no error code"')"
   fail "$homeserver refused the token ($errcode); copy it again, check that you did not sign the bot out, and run the wizard again"
 fi
-[[ "$bot" =~ $matrix_id ]] || fail "$homeserver answered with an invalid user id"
+[[ "$bot" =~ $WIZARD_MATRIX_ID ]] || fail "$homeserver answered with an invalid user id"
 say "OK: the token works; it belongs to $bot"
 confirm="$(ask "Is $bot the bot's account and not your own? Type yes to go on: ")"
 [ "$confirm" = yes ] ||
   fail "stopped. If you pasted the token of your own account, sign that session out in Element so the token stops working, then run the wizard again as the bot"
 
 step "3 of 4: choose who may talk to the agent"
-tell "Type the Matrix IDs of the people who may give the agent orders, one per line, for example @alice:example.org" \
-  "You may list several accounts, also on different servers. The bot ignores everybody else." \
-  "Press Enter on an empty line when you are done."
-allowed=()
-while :; do
-  user="$(ask "Matrix ID (empty line to finish): ")"
-  if [ -z "$user" ]; then
-    if [ "${#allowed[@]}" -gt 0 ]; then
-      break
-    fi
-    tell "Please type at least one Matrix ID."
-    continue
-  fi
-  if [[ ! "$user" =~ $matrix_id ]]; then
-    tell "'$user' is no Matrix ID; it looks like @name:example.org"
-    continue
-  fi
-  if [ "$user" = "$bot" ]; then
-    tell "That is the bot itself; type the people who may talk to it."
-    continue
-  fi
-  [[ " ${allowed[*]} " == *" $user "* ]] || allowed+=("$user")
-done
+ask_matrix_users "$bot"
 
 step "4 of 4: encrypt the token"
 vaulted="$(vault_secret matrix_access_token)"
 {
   tell "applications:" "  web-app-hermes:" "    services:" "      hermes:" "        matrix:" \
     "          enabled: true" "          homeserver: \"$homeserver\"" "          user: \"$bot\"" "          allowed_users:"
-  printf '            - "%s"\n' "${allowed[@]}"
+  printf '            - "%s"\n' "${WIZARD_MATRIX_USERS[@]}"
   tell "    secrets:" "      credentials:"
   printf '%s\n' "$vaulted" | indent 8
 } | show_inventory_lines
 tell "Does your Matrix server run in your home network? Then also allow the box to reach it: see INSTANCE_LAN_EGRESS in README step 7."
-say "OK: Matrix set up for $bot with ${#allowed[@]} allowed user(s)"
+say "OK: Matrix set up for $bot with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

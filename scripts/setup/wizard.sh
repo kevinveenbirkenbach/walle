@@ -1,6 +1,36 @@
 #!/usr/bin/env bash
 # Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh
 # Param: WIZARD_SECRET  set by ask_secret, read by vault_secret and the wizards; unset on exit
+# Param: WIZARD_MATRIX_USERS  set by ask_matrix_users, the Matrix IDs allowed to talk to the agent
+
+WIZARD_MATRIX_ID='^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
+
+ask_matrix_users() {
+  local agent="$1" user
+  WIZARD_MATRIX_USERS=()
+  tell "Type the Matrix IDs of the people who may give the agent orders, one per line, for example @alice:example.org" \
+    "You may list several accounts, also on different servers. The agent ignores everybody else." \
+    "Press Enter on an empty line when you are done."
+  while :; do
+    user="$(ask "Matrix ID (empty line to finish): ")"
+    if [ -z "$user" ]; then
+      if [ "${#WIZARD_MATRIX_USERS[@]}" -gt 0 ]; then
+        return 0
+      fi
+      tell "Please type at least one Matrix ID."
+      continue
+    fi
+    if [[ ! "$user" =~ $WIZARD_MATRIX_ID ]]; then
+      tell "'$user' is no Matrix ID; it looks like @name:example.org"
+      continue
+    fi
+    if [ "$user" = "$agent" ]; then
+      tell "That is the agent itself; type the people who may talk to it."
+      continue
+    fi
+    [[ " ${WIZARD_MATRIX_USERS[*]} " == *" $user "* ]] || WIZARD_MATRIX_USERS+=("$user")
+  done
+}
 
 wizard_cleanup() {
   unset WIZARD_SECRET
