@@ -6,8 +6,8 @@ How people and programs reach the agent. Every channel ends at Hermes Agent insi
 | --- | --- | --- | --- |
 | Web dashboard | people in the LAN | `webui_password` (generated) | `make provision`, see [README.md](../README.md) step 6 |
 | OpenAI-compatible API | programs | `api_server_key` (generated) | `make provision` |
-| Matrix | people, from any Matrix client | `matrix_access_token` | `make setup-matrix` ([scripts/setup-matrix.sh](../scripts/setup-matrix.sh)) |
-| Telegram | people, from the Telegram app | `telegram_bot_token` | `make setup-telegram` ([scripts/setup-telegram.sh](../scripts/setup-telegram.sh)) |
+| Matrix | people, from any Matrix client | `matrix_access_token` | `make setup-matrix` ([scripts/setup/matrix.sh](../scripts/setup/matrix.sh)) |
+| Telegram | people, from the Telegram app | `telegram_bot_token` | `make setup-telegram` ([scripts/setup/telegram.sh](../scripts/setup/telegram.sh)) |
 | Nextcloud | files and the agent's KeePass vault | `vault_nextcloud_app_password`, `vault_master_password` | `HERMES_VAULT_URL` in `inventory/vars.yml` |
 
 ## OpenAI-compatible API
@@ -30,7 +30,7 @@ The agent gets its own Telegram bot from @BotFather. `make setup-telegram` expla
 - `services.hermes.telegram`: `enabled` and `allowed_users` (numeric Telegram user IDs);
 - `secrets.credentials.telegram_bot_token`, encrypted with the vault password.
 
-Telegram bot chats are not end-to-end encrypted: Telegram's servers see every message. Prefer Matrix for private matters.
+Telegram bot chats are not end-to-end encrypted: Telegram's servers see every message. Everything written to the bot goes to Telegram, which processes it on its own servers, which can be outside the EU. Prefer Matrix for private matters.
 
 ## Nextcloud
 

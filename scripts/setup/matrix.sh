@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh
+# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh; read through wizard.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source-path=SCRIPTDIR
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
 wizard_require
@@ -32,9 +32,10 @@ ask_secret "Access token: "
 [[ "$WIZARD_SECRET" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || fail "this does not look like an access token; copy it again and run the wizard again"
 whoami="$(printf 'url = "%s/_matrix/client/v3/account/whoami"\nheader = "Authorization: Bearer %s"\n' \
   "$homeserver" "$WIZARD_SECRET" | secret_request)" || fail "could not reach $homeserver; check the address and your internet connection"
-bot="$(printf '%s' "$whoami" | jq -r '.user_id // empty' 2>/dev/null || true)"
+bot="$(printf '%s' "$whoami" | jq -r '.user_id // empty' 2>/dev/null)" ||
+  fail "$homeserver gave no Matrix answer; check that the address is your Matrix server and run the wizard again"
 if [ -z "$bot" ]; then
-  errcode="$(printf '%s' "$whoami" | jq -r '.errcode // "no Matrix answer"' 2>/dev/null || printf 'no Matrix answer')"
+  errcode="$(printf '%s' "$whoami" | jq -r '.errcode // "no error code"')"
   fail "$homeserver refused the token ($errcode); copy it again, check that you did not sign the bot out, and run the wizard again"
 fi
 [[ "$bot" =~ $matrix_id ]] || fail "$homeserver answered with an invalid user id"

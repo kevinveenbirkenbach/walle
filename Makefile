@@ -42,7 +42,7 @@ status:
 	bash scripts/status.sh
 
 setup-telegram:
-	bash scripts/setup-telegram.sh
+	bash scripts/setup/telegram.sh
 
 setup-matrix:
-	bash scripts/setup-matrix.sh
+	bash scripts/setup/matrix.sh

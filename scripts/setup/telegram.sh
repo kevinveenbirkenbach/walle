@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh
+# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh; read through wizard.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-# shellcheck source-path=SCRIPTDIR
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
 wizard_require
@@ -77,7 +77,11 @@ bot="$(printf '%s' "$me" | jq -r '.result.username')"
 say "OK: the token works; it belongs to the bot @$bot"
 
 step "3 of 5: say hello to the bot"
-tell "Now everybody who should be allowed to talk to the agent does this on their own phone:" \
+tell "Privacy note: this wizard reads the numeric Telegram user ID and the first name of everybody who writes to @$bot," \
+  "only to build the list of people allowed to talk to the agent. It keeps them in memory, and only the IDs you pick end up in the inventory." \
+  "Tell the people you ask to write to the bot about this before they do." \
+  "" \
+  "Now everybody who should be allowed to talk to the agent does this on their own phone:" \
   "  1. Open Telegram and search for @$bot, or open https://t.me/$bot" \
   "  2. Tap Start, or send any message, for example: hello" \
   "The bot does not answer yet; that is normal. It only collects who wrote."

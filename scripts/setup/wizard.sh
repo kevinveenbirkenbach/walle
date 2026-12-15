@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Param: none  sourced by the setup wizards after lib.sh; reads ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST from config.sh
-# Param: WIZARD_SECRET  output of ask_secret, read by vault_secret and the wizards; memory only, unset on exit
+# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh
+# Param: WIZARD_SECRET  set by ask_secret, read by vault_secret and the wizards; unset on exit
 
 wizard_cleanup() {
-  stty echo </dev/tty 2>/dev/null || true
   unset WIZARD_SECRET
+  stty echo </dev/tty 2>/dev/null ||
+    printf 'FAIL: could not switch the terminal echo back on; type reset and press Enter if you cannot see what you type\n' >&2
 }
 
 wizard_require() {
