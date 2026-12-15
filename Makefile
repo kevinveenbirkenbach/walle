@@ -51,7 +51,7 @@ setup-account:
 	bash scripts/setup/account.sh
 
 check-inventory:
-	bash scripts/check-inventory.sh
+	bash scripts/check/inventory.sh
 
 test:
-	bash scripts/test.sh
+	bash scripts/check/test.sh

@@ -31,8 +31,8 @@
 # Param: HOSTS_SELF_RESOLVE          true when core implements requirement 150 and the inventory resolves the vhost itself; default false
 # Param: LOG_DIR                     deploy and step logs; default <repo>/logs
 # Param: PYTHON_BIN                  Python 3 with PyYAML for make check-inventory and make test; default /opt/venvs/infinito/bin/python
-# Param: CHECK_PI_VARS               Pi host_vars file make check-inventory compares with access.yml; default <INVENTORY_DIR>/vars/<PI_HOST>.yml
-# Param: CHECK_INSTANCE_VARS         instance host_vars file make check-inventory compares with access.yml; default <INVENTORY_DIR>/vars/<INSTANCE_HOST>.yml
+# Param: CHECK_PI_VARS               Pi host_vars file make check-inventory compares with access.yml; default <INVENTORY_DIR>/host_vars/<PI_HOST>.yml, the file deploy-pi deploys
+# Param: CHECK_INSTANCE_VARS         instance host_vars file make check-inventory compares with access.yml; default <INVENTORY_DIR>/host_vars/<INSTANCE_HOST>.yml, the file deploy-instance deploys
 # shellcheck disable=SC2034
 WALLE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WALLE_CONFIG="${WALLE_CONFIG:-$WALLE_ROOT/config.env}"
@@ -72,8 +72,8 @@ fi
 : "${HOSTS_SELF_RESOLVE:=false}"
 : "${LOG_DIR:=$WALLE_ROOT/logs}"
 : "${PYTHON_BIN:=/opt/venvs/infinito/bin/python}"
-: "${CHECK_PI_VARS:=$INVENTORY_DIR/vars/$PI_HOST.yml}"
-: "${CHECK_INSTANCE_VARS:=$INVENTORY_DIR/vars/$INSTANCE_HOST.yml}"
+: "${CHECK_PI_VARS:=$INVENTORY_DIR/host_vars/$PI_HOST.yml}"
+: "${CHECK_INSTANCE_VARS:=$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml}"
 
 PI_TARGET="$PI_ADMIN_USER@$PI_ADDRESS"
 PI_LOG="$LOG_DIR/deploy-$PI_HOST.log"

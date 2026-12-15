@@ -43,12 +43,12 @@ class BlindLoader(yaml.SafeLoader):
     pass
 
 
-def _blind(loader, suffix, node):
+def _blind(*_args):
     return PLACEHOLDER
 
 
 BlindLoader.add_multi_constructor("!", _blind)
-BlindLoader.add_constructor(None, lambda loader, node: PLACEHOLDER)
+BlindLoader.add_constructor(None, _blind)
 
 
 def load(path):
@@ -64,7 +64,11 @@ def load(path):
     """
     try:
         with open(path, encoding="utf-8") as handle:
-            return yaml.load(handle, Loader=BlindLoader)
+            loader = BlindLoader(handle)
+            try:
+                return loader.get_single_data()
+            finally:
+                loader.dispose()
     except FileNotFoundError:
         raise InventoryError(f"{path} is missing") from None
     except yaml.YAMLError as exc:
@@ -201,12 +205,30 @@ def compare_rules(report, where, granted, allowed, kind):
         )
 
 
+def as_flag(value):
+    """Read a flag the way the roles do.
+
+    Args:
+        value: the inventory value.
+
+    Returns:
+        True or False, or None when the value is no true or false.
+    """
+    if isinstance(value, bool):
+        return value
+    return {"true": True, "false": False}.get(str(value).strip().lower())
+
+
 def compare_flag(report, where, granted, allowed):
     if granted is None:
         report.warn(f"{where} is not set; the role default applies")
-    elif granted is True and allowed is not True:
+        return
+    flag = as_flag(granted)
+    if flag is None:
+        report.block(f"{where} is no true or false value, so it cannot be compared")
+    elif flag and not allowed:
         report.block(f"{where} is true, access.yml says false")
-    elif granted is not True and allowed is True:
+    elif not flag and allowed:
         report.warn(f"{where} is false, access.yml says true")
 
 
@@ -244,12 +266,17 @@ def check_pi(report, access, data, source, instance_host):
     if not isinstance(instance, dict):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}")
     where = f"{source}: instances.{instance_host}"
-    box = access["box"]
-    access_devices = access["devices"]
-    network = access["network"]
-
     for key in sorted(set(instance) - KNOWN_INSTANCE_KEYS):
         report.warn(f"{where}.{key} is unknown to this check")
+    check_box(report, where, instance, access["box"])
+    devices = instance.get("devices") or {}
+    if not isinstance(devices, dict):
+        raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")
+    check_devices(report, where, devices, access)
+    check_reach(report, where, instance, access)
+
+
+def check_box(report, where, instance, box):
     if instance.get("type") != box["type"]:
         report.block(f"{where}.type differs from access.yml box.type")
     if instance.get("image") != box["image"]:
@@ -267,9 +294,9 @@ def check_pi(report, access, data, source, instance_host):
         box["snapshot_certificate"]["enabled"],
     )
 
-    devices = instance.get("devices") or {}
-    if not isinstance(devices, dict):
-        raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")
+
+def check_devices(report, where, devices, access):
+    access_devices = access["devices"]
     for key in sorted(set(devices) - KNOWN_DEVICE_KEYS):
         report.block(f"{where}.devices.{key} is not covered by access.yml")
     if "gid" not in devices or devices["gid"] is None:
@@ -300,17 +327,19 @@ def check_pi(report, access, data, source, instance_host):
         report,
         f"{where}.devices.proxy",
         devices.get("proxy"),
-        network["proxies"],
+        access["network"]["proxies"],
         "proxy",
     )
+
+
+def check_reach(report, where, instance, access):
     compare_rules(
         report,
         f"{where}.lan_egress",
         instance.get("lan_egress"),
-        network["lan_egress"],
+        access["network"]["lan_egress"],
         "lan_egress",
     )
-
     if instance.get("shared_directory") is not None:
         report.block(f"{where}.shared_directory is set; access.yml grants none")
     compare_rules(
@@ -332,12 +361,18 @@ def check_instance(report, access, data, source):
         "device",
     )
 
-    where = f"{source}: applications.web-app-hermes.services.hermes.terminal"
-    rights = access["rights"]
-    allowed_mode = rights["terminal_mode"]["value"]
     hermes = dig(data, ["applications", "web-app-hermes", "services", "hermes"], source)
     terminal = hermes.get("terminal") if isinstance(hermes, dict) else None
-    terminal = terminal if isinstance(terminal, dict) else {}
+    check_terminal(
+        report,
+        f"{source}: applications.web-app-hermes.services.hermes.terminal",
+        terminal if isinstance(terminal, dict) else {},
+        access["rights"],
+    )
+
+
+def check_terminal(report, where, terminal, rights):
+    allowed_mode = rights["terminal_mode"]["value"]
     mode = terminal.get("mode") or "sandbox"
     if mode not in TERMINAL_RANK:
         report.block(f"{where}.mode is no known mode")
@@ -346,15 +381,25 @@ def check_instance(report, access, data, source):
         report.block(f"{where}.mode ranks above access.yml rights.terminal_mode")
     elif TERMINAL_RANK[mode] < TERMINAL_RANK[allowed_mode]:
         report.warn(f"{where}.mode ranks below access.yml rights.terminal_mode")
-    if mode == "sandbox":
-        return
-    snapshot = terminal.get("snapshot")
-    snapshot = snapshot if isinstance(snapshot, dict) else {}
-    required = snapshot.get("required", True)
-    allowed_required = rights["terminal_snapshot_required"]["value"]
-    if required is not True and allowed_required is True:
+    if mode != "sandbox":
+        snapshot = terminal.get("snapshot")
+        check_snapshot(
+            report,
+            where,
+            snapshot if isinstance(snapshot, dict) else {},
+            rights["terminal_snapshot_required"]["value"],
+        )
+
+
+def check_snapshot(report, where, snapshot, allowed_required):
+    required = as_flag(snapshot.get("required", True))
+    if required is None:
+        report.block(
+            f"{where}.snapshot.required is no true or false value, so it cannot be compared"
+        )
+    elif not required and allowed_required:
         report.block(f"{where}.snapshot.required is false, access.yml says true")
-    elif required is True and allowed_required is not True:
+    elif required and not allowed_required:
         report.warn(f"{where}.snapshot.required is true, access.yml says false")
 
 

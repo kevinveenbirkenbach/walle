@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "check"))
 
 import check_inventory
 
@@ -163,6 +163,24 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("limits.memory", out)
+
+    def test_quoted_true_flag_blocks(self):
+        instance_of(self.pi)["snapshot_certificate"] = "true"
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("snapshot_certificate is true", out)
+
+    def test_quoted_false_flag_passes(self):
+        instance_of(self.pi)["snapshot_certificate"] = "False"
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertNotIn("BLOCK:", out)
+
+    def test_vaulted_flag_blocks(self):
+        instance_of(self.pi)["snapshot_certificate"] = check_inventory.PLACEHOLDER
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("no true or false value", out)
 
     def test_higher_terminal_mode_blocks(self):
         self.instance["applications"]["web-app-hermes"]["services"]["hermes"][

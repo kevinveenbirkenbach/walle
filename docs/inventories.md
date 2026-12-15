@@ -34,7 +34,7 @@ It is written so that the agent can read it and rebuild the whole setup on its o
 - `WARN:` lines: narrowing or neutral drift, such as a missing device or port, a lower limit, another image, another autostart or no `gid`.
 - `OK: <file> matches access.yml` when nothing differs.
 
-It checks `inventory/live/vars/<PI_HOST>.yml` and `inventory/live/vars/<INSTANCE_HOST>.yml` by default; set `CHECK_PI_VARS` and `CHECK_INSTANCE_VARS` (in `config.env` or on the command line) to the host_vars files of your outer inventory.
+It checks the deployed `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` by default; set `CHECK_PI_VARS` and `CHECK_INSTANCE_VARS` (in `config.env` or on the command line) to the host_vars files of your outer inventory.
 
 ## Rules for the agent
 

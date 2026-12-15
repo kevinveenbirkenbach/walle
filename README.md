@@ -302,14 +302,14 @@ Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMo
 
 | Result | When |
 | --- | --- |
-| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting or snapshot certificate on where access.yml says off; a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
+| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting or snapshot certificate on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
 | `WARN:` | the inventory grants less or differs harmlessly: a device or port missing, a lower limit, another image, autostart, no `gid` |
 | `OK:` | the file matches access.yml |
 
-It checks `inventory/live/vars/<PI_HOST>.yml` and `inventory/live/vars/<INSTANCE_HOST>.yml` by default. Point it at your real inventory with `CHECK_PI_VARS` and `CHECK_INSTANCE_VARS`:
+It checks the deployed `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` by default. Point it at an inventory kept elsewhere with `CHECK_PI_VARS` and `CHECK_INSTANCE_VARS`:
 
 ```bash
-CHECK_PI_VARS=inventory/live/host_vars/<PI_HOST>.yml CHECK_INSTANCE_VARS=inventory/live/host_vars/<INSTANCE_HOST>.yml make check-inventory
+CHECK_PI_VARS=/path/to/inventory/host_vars/<PI_HOST>.yml CHECK_INSTANCE_VARS=/path/to/inventory/host_vars/<INSTANCE_HOST>.yml make check-inventory
 ```
 
 `make test` runs the unit tests of the check.
