@@ -219,6 +219,40 @@ def as_flag(value):
     return {"true": True, "false": False}.get(str(value).strip().lower())
 
 
+def ansible_bool(value):
+    """Read a value the way Ansible's bool filter does.
+
+    Args:
+        value: the inventory value.
+
+    Returns:
+        True only for what the bool filter turns into true, else False.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        value = value.lower()
+    return value in ("yes", "on", "1", "true", 1)
+
+
+def policy(value, key):
+    """Read a true or false value of access.yml.
+
+    Args:
+        value: the access.yml value.
+        key: its key path, for the error message.
+
+    Returns:
+        The value.
+
+    Raises:
+        InventoryError: the value is no YAML boolean.
+    """
+    if not isinstance(value, bool):
+        raise InventoryError(f"access.yml {key} must be true or false")
+    return value
+
+
 def compare_flag(report, where, granted, allowed):
     if granted is None:
         report.warn(f"{where} is not set; the role default applies")
@@ -285,13 +319,18 @@ def check_box(report, where, instance, box):
     if instance.get("autostart") != box["autostart"]:
         report.warn(f"{where}.autostart differs from access.yml box.autostart")
     compare_flag(
-        report, f"{where}.nesting", instance.get("nesting"), box["nesting"]["enabled"]
+        report,
+        f"{where}.nesting",
+        instance.get("nesting"),
+        policy(box["nesting"]["enabled"], "box.nesting.enabled"),
     )
     compare_flag(
         report,
         f"{where}.snapshot_certificate",
         instance.get("snapshot_certificate"),
-        box["snapshot_certificate"]["enabled"],
+        policy(
+            box["snapshot_certificate"]["enabled"], "box.snapshot_certificate.enabled"
+        ),
     )
 
 
@@ -307,7 +346,7 @@ def check_devices(report, where, devices, access):
         report,
         f"{where}.devices.gpu",
         devices.get("gpu"),
-        access_devices["gpu"]["enabled"],
+        policy(access_devices["gpu"]["enabled"], "devices.gpu.enabled"),
     )
     compare_set(
         report,
@@ -387,18 +426,19 @@ def check_terminal(report, where, terminal, rights):
             report,
             where,
             snapshot if isinstance(snapshot, dict) else {},
-            rights["terminal_snapshot_required"]["value"],
+            policy(
+                rights["terminal_snapshot_required"]["value"],
+                "rights.terminal_snapshot_required.value",
+            ),
         )
 
 
 def check_snapshot(report, where, snapshot, allowed_required):
-    required = as_flag(snapshot.get("required", True))
-    if required is None:
+    required = ansible_bool(snapshot.get("required", True))
+    if not required and allowed_required:
         report.block(
-            f"{where}.snapshot.required is no true or false value, so it cannot be compared"
+            f"{where}.snapshot.required is not true for the role, access.yml says true"
         )
-    elif not required and allowed_required:
-        report.block(f"{where}.snapshot.required is false, access.yml says true")
     elif required and not allowed_required:
         report.warn(f"{where}.snapshot.required is true, access.yml says false")
 

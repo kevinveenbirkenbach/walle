@@ -122,6 +122,7 @@ class CheckInventoryTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.pi = copy.deepcopy(PI)
         self.instance = copy.deepcopy(INSTANCE)
+        self.access = copy.deepcopy(ACCESS)
 
     def write(self, name, data, extra=""):
         path = Path(self.tmp.name) / name
@@ -131,7 +132,7 @@ class CheckInventoryTest(unittest.TestCase):
     def run_check(self, pi_extra=VAULT_BLOCK, instance_extra=VAULT_BLOCK):
         argv = [
             "--access",
-            self.write("access.yml", ACCESS),
+            self.write("access.yml", self.access),
             "--pi",
             self.write("pi.yml", self.pi, pi_extra),
             "--instance",
@@ -181,6 +182,21 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("no true or false value", out)
+
+    def test_quoted_access_flag_fails(self):
+        self.access["box"]["snapshot_certificate"]["enabled"] = "false"
+        instance_of(self.pi)["snapshot_certificate"] = True
+        code, _, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("box.snapshot_certificate.enabled must be true or false", err)
+
+    def test_padded_snapshot_required_blocks(self):
+        self.instance["applications"]["web-app-hermes"]["services"]["hermes"][
+            "terminal"
+        ]["snapshot"]["required"] = " true"
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("snapshot.required is not true for the role", out)
 
     def test_higher_terminal_mode_blocks(self):
         self.instance["applications"]["web-app-hermes"]["services"]["hermes"][
