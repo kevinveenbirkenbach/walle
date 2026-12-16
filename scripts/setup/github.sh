@@ -20,10 +20,10 @@ tell "The agent needs its own GitHub account, separate from yours, so everything
 pause
 
 step "2 of 4: create the token"
-tell "The token lets the agent fork repositories and open pull requests in its own name. It gets no right on your repositories." \
+tell "The token is the agent's full key to its own GitHub account: whatever you tick, the agent may do on its own, in every repository and organisation that account can reach." \
   "  1. In the private window open https://github.com/settings/tokens/new (Settings, Developer settings, Personal access tokens, Tokens (classic))." \
   "  2. Note: walle. Expiration: 90 days." \
-  "  3. Tick ONLY the box public_repo (inside repo). Leave every other box empty." \
+  "  3. Tick the scopes the agent may use. For full autonomy on its own account, tick all of them." \
   "  4. Click Generate token and copy the token that starts with ghp_." \
   "  5. Sign out of the private window and close it." \
   "The token is the agent's password on GitHub. Never send it to anybody and never paste it into a chat, also not into the agent's chat."
@@ -39,9 +39,8 @@ reply="$(printf 'url = "https://api.github.com/user"\nheader = "Authorization: B
 scopes="$(printf '%s' "$reply" | tr -d '\r' | awk 'tolower($0) ~ /^x-oauth-scopes:/ { sub(/^[^:]*: */, ""); print; exit }')"
 login="$(printf '%s' "$reply" | tr -d '\r' | awk 'f { print } /^$/ { f = 1 }' | jq -r '.login // empty' 2>/dev/null)" || login=""
 [ -n "$login" ] || fail "GitHub refused the token; copy it again, check that it has not expired, and run the wizard again"
-[ "$scopes" = public_repo ] ||
-  fail "the token has the scopes '$scopes', but the agent gets public_repo only; delete it at https://github.com/settings/tokens and create a new one as step 2 shows"
-say "OK: the token works, belongs to $login and has only the scope public_repo"
+say "OK: the token works and belongs to $login"
+tell "Its scopes: $scopes"
 confirm="$(ask "Is $login the agent's account and not your own? Type yes to go on: ")"
 [ "$confirm" = yes ] ||
   fail "stopped. If you pasted a token of your own account, delete it at https://github.com/settings/tokens, then run the wizard again as the agent"

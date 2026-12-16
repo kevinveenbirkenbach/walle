@@ -256,7 +256,7 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 
 ### 8. Optional: let the agent work on GitHub
 
-`make setup-github` walks you through giving the agent its own GitHub account with two-factor login and a token that may only fork public repositories and open pull requests (scope `public_repo`, 90 days). It checks the token's owner and scope with GitHub and prints the encrypted `github_token` lines for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`. The agent reads the token as `GITHUB_TOKEN`. Delete the token on GitHub to lock the agent out at once, and run the wizard again before the 90 days end.
+`make setup-github` walks you through giving the agent its own GitHub account with two-factor login and a classic token with the scopes you tick, for full autonomy on its own account all of them (90 days). It checks the token's owner with GitHub, shows its scopes and prints the encrypted `github_token` lines for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`. The agent reads the token as `GITHUB_TOKEN`. Delete the token on GitHub to lock the agent out at once, and run the wizard again before the 90 days end.
 
 ## If something goes wrong
 
