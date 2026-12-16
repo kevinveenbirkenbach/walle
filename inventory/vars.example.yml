@@ -20,6 +20,8 @@
 # Param: OLLAMA_MEM_RESERVATION              memory reservation of the local model server; default 2g
 # Param: OLLAMA_MEM_LIMIT                    memory limit of the local model server; default 4g
 # Param: LITELLM_VALIDATION                  probe every model at deploy time; slow on a Pi; default false
+# Param: LITELLM_QUOTAS                      provider -> one entry per key (api_key first, then api_keys) with expires YYYY-MM-DD, budget {amount, currency} or tokens, and per; the key that expires soonest is used first; default {}
+# Param: LITELLM_CHAIN                       order the router falls back in when a model fails: credit, paid, openrouter, free, local, each once; default [credit, paid, openrouter, free, local]
 # Param: HERMES_SNAPSHOT_API                 requirement 153: Incus API URL the instance snapshots itself through, needs INCUS_API_ENABLED and box.snapshot_certificate in access.yml (Incus >= 6.0.6); default ""
 # Param: HERMES_SNAPSHOT_SERVER_CERTIFICATE  requirement 153: path of the Pi's Incus server PEM certificate inside the instance, required once HERMES_SNAPSHOT_API is set; default ""
 # Param: HERMES_VAULT_URL                    requirement 152: URL of the agent's Nextcloud, e.g. https://cloud.example.org; set turns the credential vault on; empty renders nothing; default ""
@@ -46,6 +48,8 @@ OLLAMA_CPUS: "2.0"
 OLLAMA_MEM_RESERVATION: 2g
 OLLAMA_MEM_LIMIT: 4g
 LITELLM_VALIDATION: false
+LITELLM_QUOTAS: {}
+LITELLM_CHAIN: [credit, paid, openrouter, free, local]
 HERMES_SNAPSHOT_API: ""
 HERMES_SNAPSHOT_SERVER_CERTIFICATE: ""
 HERMES_VAULT_URL: ""

@@ -79,6 +79,9 @@ applications:
       litellm:
         validation:
           enabled: {{ LITELLM_VALIDATION | bool | to_json }}
+        quotas: {{ LITELLM_QUOTAS | to_json }}
+        routing:
+          chain: {{ LITELLM_CHAIN | to_json }}
 {% if HOSTS_SELF_RESOLVE | bool %}
   sys-hostname:
     services:
