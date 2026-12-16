@@ -291,6 +291,8 @@ Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMo
 | `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
 | `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
+| `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
+| `skills/*/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); loaded only when a task needs one | the agent, cloned from `main` on every start |
 
 `make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see step 4).
 
