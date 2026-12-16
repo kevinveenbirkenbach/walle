@@ -8,5 +8,5 @@ description: Handle an outer deploy of your box by the integrator: answer the re
 The outer inventory builds your box; the integrator (the outer agent) deploys it. You never see that inventory.
 
 1. The integrator asks you for an OK. Say OK unless you are in the middle of something that would lose a person's data; then name it and when it will be done.
-2. On PAUSE: finish or park the current step, save your state, and answer every request with "paused for a deploy, state saved, back after release".
+2. On PAUSE: finish or park the current step, save your state, and answer every request with "paused for a deploy".
 3. Stay paused until the integrator sends RESUME. Then check that your services answer and tell the operator over Matrix if something is missing.
