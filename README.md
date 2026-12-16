@@ -254,6 +254,10 @@ Two wizards walk you through it, one question at a time. They check every token 
 
 The printed `matrix` and `telegram` keys need a core checkout whose `web-app-hermes` role reads them; [docs/channels.md](docs/channels.md) has the details.
 
+### 8. Optional: let the agent work on GitHub
+
+`make setup-github` walks you through giving the agent its own GitHub account with two-factor login and a token that may only fork public repositories and open pull requests (scope `public_repo`, 90 days). It checks the token's owner and scope with GitHub and prints the encrypted `github_token` lines for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`. The agent reads the token as `GITHUB_TOKEN`. Delete the token on GitHub to lock the agent out at once, and run the wizard again before the 90 days end.
+
 ## If something goes wrong
 
 | What you see | What it means | What you do |
@@ -265,6 +269,12 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 | The deploy refuses because of a placeholder | A `<vault: ...>` is left in `host_vars`. | Do step 4.3 for the value it names. |
 | The browser cannot find `hermes.ai...` | Your computer does not know the address. | Run `make local-dns` again. |
 | The chat does not answer | The API key is wrong or out of credit. | Check the key in your provider's console, vault a new one, run `make deploy-instance`. |
+| The chat answers `HTTP 503 ... authentication database is temporarily unreachable` | LiteLLM lost its PostgreSQL container. | `make diagnose-containers` shows which containers run; `make db-up` starts PostgreSQL again and reconnects LiteLLM. |
+| `[Errno 28] No space left on device` | The Incus storage pool on the Pi is full. | `make diagnose-disk` shows where the space went; `make pool-grow SIZE=200GiB` grows the pool, then set the same `size` in the Pi's host_vars. |
+| The Pi rebooted by itself or the container did not start after a boot | Power, watchdog, crash or a stopped Incus daemon. | `make diagnose-reboot` collects the signals of the previous boot and the autostart state. |
+| You want to talk to walle from the terminal | | Write the message into a file and run `make ask MESSAGE=<file>`; message and answer land in `logs/ask.log`. |
+
+Every `make diagnose-*`, `db-up`, `pool-grow` and `snapshot` step runs its script from `scripts/pi/remote/` as root on the Pi and writes `logs/pi-<script>.log`. Run `make snapshot` before every `make deploy-instance`; it creates `pre-deploy-<UTC time>` of the container.
 
 The log files can contain passwords. Never post them online as a whole; copy only the error line. Delete `logs/` once a deploy is green and you no longer need it.
 
