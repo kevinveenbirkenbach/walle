@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account check-inventory test
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account check-inventory test quality
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -55,3 +55,6 @@ check-inventory:
 
 test:
 	bash scripts/check/test.sh
+
+quality:
+	quality check --staged
