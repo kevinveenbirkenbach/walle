@@ -118,7 +118,7 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
    cp inventory/vars.example.yml inventory/vars.yml
    ```
 
-6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [scripts/config.sh](scripts/config.sh) explains every value of `config.env` and its default. Git ignores both files, so your values never end up online.
+6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [config.env.example](config.env.example) explains every value of `config.env` and holds a working value for each; every script stops with the name of a missing one. Git ignores both files, so your values never end up online.
 
    What the box may reach (its size, devices, ports, LAN access and terminal rights) is not in these files: [access.yml](access.yml) lists it, each access with its reason. Change it only to grant or take away an access.
 
@@ -286,13 +286,13 @@ Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMo
 
 | File | Holds | Read by |
 | --- | --- | --- |
-| `config.env` | host names, addresses, paths; every value and its default is documented in [scripts/config.sh](scripts/config.sh) | every script |
+| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](config.env.example); a value set in the environment wins over the file | every script |
 | `access.yml` | every access of the box, each with its reason: type, image, limits, nesting, devices, ports, LAN egress, volumes, terminal rights, accounts and secrets | `make render`, `make check-inventory` |
 | `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
 | `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
-| `skills/*/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); loaded only when a task needs one | the agent, cloned from `main` on every start |
+| `inner/skills/*/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); loaded only when a task needs one | the agent, cloned from `main` on every start |
 
 `make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see step 4).
 

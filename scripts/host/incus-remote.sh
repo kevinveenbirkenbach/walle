@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_HOST PI_ADMIN_USER PI_LOG INCUS_REMOTE INCUS_PROJECT INCUS_SOCKET  see config.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 require_green "$PI_LOG" "$PI_HOST"
 ansible_pi -m ansible.builtin.user -a "name=$PI_ADMIN_USER groups=incus-admin append=true"

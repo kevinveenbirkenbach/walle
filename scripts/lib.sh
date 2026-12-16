@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Param: none  sourced by every script after config.sh; reads the variables config.sh documents
 umask 077
+export LOCAL_DNS_MARK="# walle-local-dns"
+
+count_matches() {
+  PATTERN="$1" awk '$0 ~ ENVIRON["PATTERN"] { n++ } END { print n + 0 }' "$2"
+}
 
 say() {
   printf '== %s %s\n' "$(date -Is)" "$*"
@@ -56,7 +60,7 @@ assert_no_placeholders() {
   local file count
   for file in "$@"; do
     [ -f "$file" ] || fail "$file is missing; run make render and make provision first"
-    count="$(grep -cE '<(vault|set):' "$file" || true)"
+    count="$(count_matches '<(vault|set):' "$file")"
     if [ "$count" -gt 0 ]; then
       grep -noE '<(vault|set):[^>]*>' "$file" >&2
       fail "$count placeholder(s) left in $file; replace them as the README describes"
@@ -76,10 +80,10 @@ require_green() {
 check_deploy_log() {
   local log="$1" host="$2" errors fatals failed ignored
   [ -s "$log" ] || fail "deploy log $log is missing or empty"
-  errors="$(grep -acE '^\[ERROR\]' "$log" || true)"
-  fatals="$(grep -acE 'fatal: \[' "$log" || true)"
-  failed="$(grep -acE 'FAILED!' "$log" || true)"
-  ignored="$(grep -acE '^\.\.\.ignoring' "$log" || true)"
+  errors="$(count_matches '^\[ERROR\]' "$log")"
+  fatals="$(count_matches 'fatal: \[' "$log")"
+  failed="$(count_matches 'FAILED!' "$log")"
+  ignored="$(count_matches '^\.\.\.ignoring' "$log")"
   say "log check $log: [ERROR]=$errors fatal=$fatals FAILED!=$failed ignored=$ignored"
   [ "$errors" -le "$ignored" ] || fail "$((errors - ignored)) [ERROR] line(s) not ignored in $log"
   [ "$fatals" -le "$ignored" ] || fail "$((fatals - ignored)) fatal task(s) not ignored in $log"

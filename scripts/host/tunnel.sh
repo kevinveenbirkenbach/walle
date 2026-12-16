@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_TARGET INCUS_REMOTE INCUS_SOCKET  see config.sh; keeps the tunnel open in the foreground until Ctrl-C
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 open_incus_tunnel
 incus info "$INCUS_REMOTE:" >/dev/null </dev/null || fail "incus on $PI_HOST does not answer through $INCUS_SOCKET"

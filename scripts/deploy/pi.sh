@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_HOST PI_TARGET INVENTORY_DIR MIN_FREE_GB PI_LOG DEPLOY_EXTRA_ARGS  see config.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 assert_no_placeholders "$INVENTORY_DIR/host_vars/$PI_HOST.yml"
 require_trusted_pi

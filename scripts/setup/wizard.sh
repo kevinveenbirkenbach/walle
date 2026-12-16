@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh
-# Param: WIZARD_SECRET  set by ask_secret, read by vault_secret and the wizards; unset on exit
-# Param: WIZARD_MATRIX_USERS  set by ask_matrix_users, the Matrix IDs allowed to talk to the agent
+# Param: WIZARD_SECRET - set by ask_secret, read by vault_secret and the wizards; unset on exit
+# Param: WIZARD_MATRIX_USERS - set by ask_matrix_users, the Matrix IDs allowed to talk to the agent
 
 WIZARD_MATRIX_ID='^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
 

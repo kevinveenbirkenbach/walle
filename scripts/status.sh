@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Param: PI_HOST PI_LOG INSTANCE_HOST INSTANCE_LOG  see config.sh; prints the PLAY RECAP line of each deploy log
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"
@@ -12,8 +11,11 @@ report() {
     printf '%s: not deployed yet (%s missing)\n' "$host" "$log"
     return 0
   fi
-  recap="$(grep -aE "^${host} +:" "$log" || true)"
-  printf '%s: %s\n' "$host" "${recap:-still running or ended without a recap, see $log}"
+  recap="$(HOST="$host" awk '$0 ~ "^" ENVIRON["HOST"] " +:"' "$log")"
+  if [ -z "$recap" ]; then
+    recap="still running or ended without a recap, see $log"
+  fi
+  printf '%s: %s\n' "$host" "$recap"
 }
 
 report "$PI_HOST" "$PI_LOG"

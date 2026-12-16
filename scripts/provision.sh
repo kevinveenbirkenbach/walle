@@ -1,20 +1,17 @@
 #!/usr/bin/env bash
-# Param: INVENTORY_DIR INVENTORY_FILE VAULT_PASSWORD_FILE PI_HOST INSTANCE_HOST PI_ADMIN_USER PI_APPS INSTANCE_APPS LOG_DIR  see config.sh
-# Param: REPROVISION  true re-applies the rendered values over an existing host_vars file, which brings the <vault: ...> placeholders back; default false
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-: "${REPROVISION:=false}"
 mkdir -p "$LOG_DIR"
 ensure_vault_password
 
 precheck() {
   local host="$1" vars="$INVENTORY_DIR/vars/$1.yml" count
   [ -f "$vars" ] || fail "$vars is missing; run make render first"
-  count="$(grep -c '<set:' "$vars" || true)"
+  count="$(count_matches '<set:' "$vars")"
   [ "$count" -eq 0 ] || fail "$count <set: ...> value(s) left in $vars; fill them in $VARS_FILE and run make render"
 }
 

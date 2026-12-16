@@ -50,7 +50,7 @@ The agent's own Nextcloud account holds its files and a KeePassXC database with 
 ## Both wizards
 
 - They read every secret without showing it and never write it unencrypted to disk; the token travels to `curl` and `ansible-vault` through a pipe, never as a command-line argument.
-- They encrypt with the vault password file `VAULT_PASSWORD_FILE` and the `ansible-vault` binary `ANSIBLE_VAULT_BIN`, both documented in [scripts/config.sh](../scripts/config.sh).
+- They encrypt with the vault password file `VAULT_PASSWORD_FILE` and the `ansible-vault` binary `ANSIBLE_VAULT_BIN`, both documented in [config.env.example](../config.env.example).
 - They change no file. Paste the printed lines into `inventory/live/host_vars/<INSTANCE_HOST>.yml` and run `make deploy-instance`.
 - The `matrix` and `telegram` keys take effect only with a `web-app-hermes` role that reads them.
 

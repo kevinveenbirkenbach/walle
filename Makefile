@@ -6,13 +6,13 @@ help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
 
 install-incus-client:
-	bash scripts/install-incus-client.sh
+	bash scripts/host/install-incus-client.sh
 
 unlock:
-	bash scripts/unlock.sh
+	bash scripts/pi/unlock.sh
 
 hostkey-verify:
-	bash scripts/hostkey-verify.sh
+	bash scripts/pi/hostkey-verify.sh
 
 render:
 	bash scripts/render.sh
@@ -21,22 +21,22 @@ provision:
 	bash scripts/provision.sh
 
 deploy-pi:
-	bash scripts/deploy-pi.sh
+	bash scripts/deploy/pi.sh
 
 incus-remote:
-	bash scripts/incus-remote.sh
+	bash scripts/host/incus-remote.sh
 
 local-dns:
-	bash scripts/local-dns.sh
+	bash scripts/host/local-dns.sh
 
 deploy-instance:
-	bash scripts/deploy-instance.sh
+	bash scripts/deploy/instance.sh
 
 deploy:
-	bash scripts/deploy-all.sh
+	bash scripts/deploy/all.sh
 
 tunnel:
-	bash scripts/tunnel.sh
+	bash scripts/host/tunnel.sh
 
 status:
 	bash scripts/status.sh

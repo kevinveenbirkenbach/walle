@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST PYTHON_BIN  see config.sh; read through wizard.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../config.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
@@ -10,7 +9,9 @@ set -euo pipefail
 
 SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
 
-# Param: $1 prompt  $2 label  $3 example  prints the validated https address without a trailing slash
+# Param: $1 - the prompt shown to the operator
+# Param: $2 - the service name used in the error message
+# Param: $3 - an example address used in the error message
 ask_https_address() {
   local address
   address="$(ask "$1")"
@@ -41,7 +42,9 @@ host="${homeserver#https://}"
 host="${host%%:*}"
 suggestion="@$account:${host#matrix.}"
 bot="$(ask "Matrix ID of the account, press Enter to accept $suggestion : ")"
-bot="${bot:-$suggestion}"
+if [ -z "$bot" ]; then
+  bot="$suggestion"
+fi
 [[ "$bot" =~ $WIZARD_MATRIX_ID ]] || fail "'$bot' is no Matrix ID; it looks like @name:example.org"
 
 step "3 of 6: sign the agent in to Matrix"

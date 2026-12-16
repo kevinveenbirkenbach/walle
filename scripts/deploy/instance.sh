@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_HOST PI_LOG INSTANCE_HOST INSTANCE_LOG INCUS_REMOTE INCUS_PROJECT INCUS_SOCKET INSTANCE_WAIT HERMES_FQDN HOSTS_SELF_RESOLVE INVENTORY_DIR DEPLOY_EXTRA_ARGS  see config.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 require_green "$PI_LOG" "$PI_HOST"
 assert_no_placeholders "$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml"
@@ -35,10 +34,8 @@ if [ "$HOSTS_SELF_RESOLVE" = true ]; then
   say "$INSTANCE_HOST: the inventory resolves $HERMES_FQDN itself (requirement 150)"
 else
   say "$INSTANCE_HOST: $HERMES_FQDN -> 127.0.0.1"
-  # shellcheck disable=SC2016
-  incus exec "$INCUS_REMOTE:$INSTANCE_HOST" --project "$INCUS_PROJECT" -- sh -c \
-    'line="127.0.0.1 $1 $2"; grep -qxF "$line" /etc/hosts || { sed -i "/ $2\$/d" /etc/hosts; printf "%s\n" "$line" >> /etc/hosts; }; getent hosts "$1"' \
-    sh "$HERMES_FQDN" "$LOCAL_DNS_MARK" </dev/null || fail "$HERMES_FQDN does not resolve inside $INSTANCE_HOST; check /etc/hosts there"
+  incus exec "$INCUS_REMOTE:$INSTANCE_HOST" --project "$INCUS_PROJECT" -- sh -s -- \
+    "$HERMES_FQDN" "$LOCAL_DNS_MARK" <"$(dirname "${BASH_SOURCE[0]}")/etc-hosts.sh" || fail "$HERMES_FQDN does not resolve inside $INSTANCE_HOST; check /etc/hosts there"
 fi
 
 run_deploy "$INSTANCE_HOST" "$INSTANCE_LOG"

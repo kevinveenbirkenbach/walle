@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_HOST PI_ADDRESS PI_TARGET BOOT_HOST_ALIAS PINNED_KNOWN_HOSTS SYSTEM_KNOWN_HOSTS UNLOCK_COMMAND UNLOCK_TIMEOUT LOG_DIR  see config.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/unlock.log") 2>&1
@@ -19,8 +18,9 @@ system_up() {
 
 system_fingerprint() {
   local scanned fingerprint boot
-  scanned="$(ssh-keyscan -T 5 -t ed25519 "$PI_ADDRESS" 2>/dev/null || true)"
-  [ -n "$scanned" ] || return 1
+  if ! scanned="$(ssh-keyscan -T 5 -t ed25519 "$PI_ADDRESS" 2>/dev/null)" || [ -z "$scanned" ]; then
+    return 1
+  fi
   fingerprint="$(ssh-keygen -lf - <<<"$scanned" | awk 'NR==1{print $2}')"
   [ -n "$fingerprint" ] || return 1
   boot="$(ssh-keygen -l -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS")"
@@ -32,7 +32,9 @@ system_fingerprint() {
 
 report_untrusted() {
   local fingerprint="$1" until="$2" known
-  known="$(ssh-keygen -l -F "$PI_ADDRESS" -f "$SYSTEM_KNOWN_HOSTS" 2>/dev/null || true)"
+  if ! known="$(ssh-keygen -l -F "$PI_ADDRESS" -f "$SYSTEM_KNOWN_HOSTS" 2>/dev/null)"; then
+    known=""
+  fi
   if grep -qF " $fingerprint" <<<"$known"; then
     while :; do
       sleep 5
@@ -61,9 +63,11 @@ if fingerprint="$(system_fingerprint)"; then
 fi
 
 say "type the LUKS passphrase when asked; it is neither echoed nor logged"
-ssh -o HostName="$PI_ADDRESS" -o User=root -o HostKeyAlias="$BOOT_HOST_ALIAS" \
+if ! ssh -o HostName="$PI_ADDRESS" -o User=root -o HostKeyAlias="$BOOT_HOST_ALIAS" \
   -o UserKnownHostsFile="$PINNED_KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
-  -t "$BOOT_HOST_ALIAS" "$UNLOCK_COMMAND" </dev/tty >/dev/tty 2>/dev/tty || true
+  -t "$BOOT_HOST_ALIAS" "$UNLOCK_COMMAND" </dev/tty >/dev/tty 2>/dev/tty; then
+  say "the initramfs session ended with an error, as it does when the unlock drops the connection; waiting for the system anyway"
+fi
 
 say "waiting up to $UNLOCK_TIMEOUT s for the unlocked system's sshd"
 deadline=$((SECONDS + UNLOCK_TIMEOUT))

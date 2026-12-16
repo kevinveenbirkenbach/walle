@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Param: none  installs the incus client on an Arch or Debian control host and refuses a running local daemon
 set -euo pipefail
 
 if command -v pacman >/dev/null; then

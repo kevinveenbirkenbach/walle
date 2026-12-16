@@ -25,7 +25,7 @@ class FakeServer:
         return False
 
     def handle_request(self):
-        sso_login.TokenCatcher.token = "login-token"  # noqa: S105
+        sso_login.TokenCatcher.token = "login-token"
 
 
 class SsoLoginTest(unittest.TestCase):

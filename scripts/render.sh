@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Param: VARS_FILE INVENTORY_DIR ANSIBLE_BIN PI_HOST INSTANCE_HOST PI_ADDRESS PI_ADMIN_USER DOMAIN_PRIMARY HERMES_FQDN INCUS_REMOTE INCUS_PROJECT HOSTS_SELF_RESOLVE  see config.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"

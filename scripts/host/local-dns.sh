@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_ADDRESS PI_HOST HERMES_FQDN HOSTS_SELF_RESOLVE  see config.sh; maps the Hermes vhost on the control host and on the Pi
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 line="$PI_ADDRESS $HERMES_FQDN $LOCAL_DNS_MARK"
 say "control host: $HERMES_FQDN -> $PI_ADDRESS"

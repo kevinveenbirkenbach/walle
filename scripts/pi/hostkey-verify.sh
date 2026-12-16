@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Param: PI_ADDRESS PI_TARGET SYSTEM_KNOWN_HOSTS LOG_DIR  see config.sh
 set -euo pipefail
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/hostkey-verify.log") 2>&1

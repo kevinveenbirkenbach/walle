@@ -123,20 +123,22 @@ class CheckInventoryTest(unittest.TestCase):
         self.pi = copy.deepcopy(PI)
         self.instance = copy.deepcopy(INSTANCE)
         self.access = copy.deepcopy(ACCESS)
+        self.pi_extra = VAULT_BLOCK
+        self.instance_extra = VAULT_BLOCK
 
     def write(self, name, data, extra=""):
         path = Path(self.tmp.name) / name
         path.write_text(yaml.safe_dump(data, sort_keys=False) + extra, encoding="utf-8")
         return str(path)
 
-    def run_check(self, pi_extra=VAULT_BLOCK, instance_extra=VAULT_BLOCK):
+    def run_check(self):
         argv = [
             "--access",
             self.write("access.yml", self.access),
             "--pi",
-            self.write("pi.yml", self.pi, pi_extra),
+            self.write("pi.yml", self.pi, self.pi_extra),
             "--instance",
-            self.write("instance.yml", self.instance, instance_extra),
+            self.write("instance.yml", self.instance, self.instance_extra),
             "--instance-host",
             HOST,
         ]
@@ -233,7 +235,8 @@ ROBOT_DEVICE_ALLOWLIST:
     {SECRET}
 """
         del self.instance["ROBOT_DEVICE_ALLOWLIST"]
-        code, out, err = self.run_check(instance_extra=VAULT_BLOCK + vaulted_allowlist)
+        self.instance_extra = VAULT_BLOCK + vaulted_allowlist
+        code, out, err = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn(check_inventory.PLACEHOLDER, out)
         self.assertNotIn(SECRET, out + err)

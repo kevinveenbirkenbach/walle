@@ -37,9 +37,9 @@ def request(url, data=None, headers=None, method=None):
     if isinstance(data, dict):
         body = json.dumps(data).encode()
         sent["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=body, headers=sent, method=method)  # noqa: S310
+    req = urllib.request.Request(url, data=body, headers=sent, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=40) as answer:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=40) as answer:
             status, raw = answer.status, answer.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()
@@ -75,7 +75,8 @@ class TokenCatcher(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        TokenCatcher.token = (query.get("loginToken") or [None])[0]
+        tokens = query.get("loginToken")
+        TokenCatcher.token = tokens[0] if tokens else None
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.end_headers()
@@ -127,7 +128,7 @@ def matrix_login(homeserver, user):
         },
     )
     if status != 200 or not (answer or {}).get("access_token"):
-        code = (answer or {}).get("errcode", status)
+        code = answer["errcode"] if answer and "errcode" in answer else status
         raise LoginError(f"Matrix did not accept the sign-in ({code})")
     if answer.get("user_id") != user:
         request(

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Param: ANSIBLE_VAULT_BIN VAULT_PASSWORD_FILE INVENTORY_DIR INSTANCE_HOST  see config.sh; read through wizard.sh
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../config.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
