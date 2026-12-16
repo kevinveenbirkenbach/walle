@@ -11,19 +11,16 @@ WALLE_CONFIG_KEYS=(
   CHECK_PI_VARS CHECK_INSTANCE_VARS REPROVISION
 )
 
-declare -A walle_environment=()
+walle_environment=()
 for walle_key in "${WALLE_CONFIG_KEYS[@]}"; do
   if [[ -v $walle_key ]]; then
-    walle_environment[$walle_key]="${!walle_key}"
+    walle_environment+=("$walle_key")
   fi
 done
 if [ -f "$WALLE_CONFIG_FILE" ]; then
   # shellcheck source=/dev/null
-  . "$WALLE_CONFIG_FILE"
+  . <(WALLE_SKIP="${walle_environment[*]}" awk 'BEGIN { n = split(ENVIRON["WALLE_SKIP"], k, " "); for (i = 1; i <= n; i++) s[k[i]] } { v = $0; sub(/=.*/, "", v) } !(v in s)' "$WALLE_CONFIG_FILE")
 fi
-for walle_key in "${!walle_environment[@]}"; do
-  printf -v "$walle_key" '%s' "${walle_environment[$walle_key]}"
-done
 for walle_key in "${WALLE_CONFIG_KEYS[@]}"; do
   if [[ ! -v $walle_key || -z ${!walle_key} ]]; then
     printf 'FAIL: %s is not set; copy config.env.example to %s and fill it in, or set it in the environment\n' "$walle_key" "$WALLE_CONFIG_FILE" >&2
