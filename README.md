@@ -82,6 +82,8 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | 5 | Install everything | `make deploy` |
 | 6 | Say hello in the browser | open `https://hermes.ai.<DOMAIN_PRIMARY>` |
 | 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-account` (or `make setup-matrix`) or `make setup-telegram` |
+| 8 | Optional: let the agent work on GitHub | `make setup-github` |
+| 9 | Optional: hand the agent your KeePass database | `make setup-vault` |
 
 Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
 
@@ -258,6 +260,10 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 
 `make setup-github` walks you through giving the agent its own GitHub account with two-factor login and a classic token with the scopes you tick, for full autonomy on its own account all of them (90 days). It checks the token's owner with GitHub, shows its scopes and prints the encrypted `github_token` lines for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`. The agent reads the token as `GITHUB_TOKEN`. Delete the token on GitHub to lock the agent out at once, and run the wizard again before the 90 days end.
 
+### 9. Optional: hand the agent your KeePass database
+
+`make setup-vault` points the agent's credential vault at a KeePass database you share with its Nextcloud account, with edit rights, alone or with its folder. The wizard gives the agent a new Nextcloud app password through a private browser window, lists every `.kdbx` file the agent sees, lets you pick one, checks that the agent can read it, asks for the database's master password without showing it and checks that it opens the file. It then asks you to delete the agent's older app passwords and prints the `vault` lines with `path` and the two encrypted secrets for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`.
+
 ## If something goes wrong
 
 | What you see | What it means | What you do |
@@ -364,7 +370,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Matrix bot token | log out all sessions of the bot, or deactivate the account | `make setup-matrix`, paste the new lines, `make deploy-instance` |
 | Telegram bot token | send `/revoke` to @BotFather and pick the bot | `make setup-telegram` with the new token, paste the new lines, `make deploy-instance` |
 | Generated application secrets (LiteLLM keys, Hermes API key, dashboard password) | `infinito administration inventory credentials reset --inventory-dir inventory/live --host <INSTANCE_HOST> --schema --include web-app-hermes svc-ai-litellm --backup --leaked`; `--leaked` makes the next deploy stop accepting the old secrets at once instead of keeping them for a grace window, leave it out for a routine rotation | with `HERMES_VAULT_URL` set, the reset also empties `vault_nextcloud_app_password` and `vault_master_password` (`--except` skips only whole applications), and the deploy refuses empty ones: copy both `!vault` blocks from the backup file back over the empty values in `inventory/live/host_vars/<INSTANCE_HOST>.yml`, or vault them anew as in step 4.3; then `make deploy-instance`, then delete the backup file |
-| Nextcloud app password, KeePassXC master password (requirement 152) | revoke the app password in Nextcloud, change the master password in KeePassXC | vault the new values, redeploy |
+| Nextcloud app password, KeePassXC master password (requirement 152) | change the master password in KeePassXC | `make setup-vault`, which also replaces and revokes the app password; paste the new lines, `make deploy-instance` |
 | Incus access of the control host | `incus remote remove <INCUS_REMOTE>` | remove `PI_ADMIN_USER` from `incus-admin` on the Pi |
 | SSH key of the admin user | remove the line from every `~/.ssh/authorized_keys` that holds it (on the Pi and in the container); put your new key into `ADMIN_SSH_PUBLIC_KEY` in `inventory/vars.yml` **and** under `users.administrator.authorized_keys` in both `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` | `make render`, `make deploy-pi`, `make deploy-instance` |
 | SSH key of the initramfs unlock | remove it from `/etc/dropbear/root_key` (or the distribution's dropbear authorized keys file) on the Pi and rebuild the initramfs | test `make unlock` with the remaining key |

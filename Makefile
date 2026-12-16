@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers db-up pool-grow snapshot ask
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers db-up pool-grow snapshot ask
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -52,6 +52,9 @@ setup-account:
 
 setup-github:
 	bash scripts/setup/github.sh
+
+setup-vault:
+	bash scripts/setup/vault.sh
 
 check-inventory:
 	bash scripts/check/inventory.sh
