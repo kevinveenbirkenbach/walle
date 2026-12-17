@@ -80,6 +80,13 @@ def entry(otp, user, url):
     return {"fields": {"UserName": user, "URL": url}, "password": PASSWORD, "otp": otp}
 
 
+def mirror_twice(vault, store):
+    first = sync.mirror(vault, "A/x", lambda: store)
+    second = sync.mirror(vault, "A/x", lambda: store)
+    assert (first["result"], second["result"]) == ("added", "updated"), (first, second)
+    return second
+
+
 class MirrorTest(unittest.TestCase):
     def test_sync_adds_login_with_exact_origin_and_otp(self):
         vault, store = FakeVault({"Accounts/microblog": entry(SEED, USER, URL)}), FakeStore()
@@ -92,10 +99,8 @@ class MirrorTest(unittest.TestCase):
         self.assertTrue(out["has_otp"])
 
     def test_sync_is_idempotent_and_updates(self):
-        vault, store = FakeVault({"A/x": entry(None, USER, URL)}), FakeStore()
-        first = sync.mirror(vault, "A/x", lambda: store)
-        second = sync.mirror(vault, "A/x", lambda: store)
-        self.assertEqual((first["result"], second["result"]), ("added", "updated"))
+        store = FakeStore()
+        mirror_twice(FakeVault({"A/x": entry(None, USER, URL)}), store)
         self.assertEqual(len(store.items), 1)
 
     def test_username_without_at_is_a_username(self):
@@ -182,10 +187,7 @@ class RealStoreTest(unittest.TestCase):
         except ImportError:
             self.skipTest("Hermes is not importable here")
         store = VaultStore(base_dir=Path(tmp))
-        vault = FakeVault({"A/x": entry(SEED, USER, URL)})
-        first = sync.mirror(vault, "A/x", lambda: store)
-        second = sync.mirror(vault, "A/x", lambda: store)
-        self.assertEqual((first["result"], second["result"]), ("added", "updated"))
+        second = mirror_twice(FakeVault({"A/x": entry(SEED, USER, URL)}), store)
         self.assertEqual(len(store.list_items()), 1)
         self.assertNotIn(PASSWORD, json.dumps(second))
 
