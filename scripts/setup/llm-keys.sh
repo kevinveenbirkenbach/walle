@@ -10,10 +10,10 @@ ACCOUNTS_FILE="$1"
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
 LABEL_PATTERN='^[A-Za-z0-9._ -]{1,40}$'
-DATE_PATTERN='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-CYCLE_PATTERN='^\*-\*-(0[1-9]|[12][0-9]|3[01])$'
-AMOUNT_PATTERN='^[0-9]{1,9}([.][0-9]{1,2})?$'
-CURRENCY_PATTERN='^(USD|EUR)$'
+DATE_PATTERN='^$|^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+RENEWS_PATTERN='^$|^never$|^\*-\*-(0[1-9]|[12][0-9]|3[01])$|^\*-\*~01$'
+AMOUNT_PATTERN='^$|^[0-9]{1,9}([.,][0-9]{1,2})?$'
+CURRENCY_PATTERN='^(USD|EUR|usd|eur)$'
 KEY_PATTERN='^[A-Za-z0-9_-]{20,300}$'
 EMAIL_PATTERN='^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
 
@@ -22,29 +22,49 @@ anthropic_quotas=()
 openrouter_vaults=()
 openrouter_quotas=()
 
+# Param: $1 - why the answer was refused, told before the question comes again
+refuse() {
+  printf 'Not taken: %s\n' "$1" >&2
+}
+
 # Param: $1 - provider, anthropic or openrouter; the key to check is WIZARD_SECRET
 check_key() {
   local provider="$1" code
-  [[ "$WIZARD_SECRET" =~ $KEY_PATTERN ]] ||
-    fail "this does not look like an API key (letters, digits, - and _ only); copy it again and run the wizard again"
+  if [[ ! "$WIZARD_SECRET" =~ $KEY_PATTERN ]]; then
+    refuse "this does not look like an API key (letters, digits, - and _ only); copy it again"
+    return 1
+  fi
   if [ "$provider" = anthropic ]; then
     code="$(printf 'url = "https://api.anthropic.com/v1/models"\nheader = "x-api-key: %s"\nheader = "anthropic-version: 2023-06-01"\noutput = "/dev/null"\nwrite-out = "%%{http_code}"\n' \
-      "$WIZARD_SECRET" | secret_request)" || fail "could not reach api.anthropic.com; check your internet connection"
+      "$WIZARD_SECRET" | secret_request)" || code="unreachable"
   else
     code="$(printf 'url = "https://openrouter.ai/api/v1/key"\nheader = "Authorization: Bearer %s"\noutput = "/dev/null"\nwrite-out = "%%{http_code}"\n' \
-      "$WIZARD_SECRET" | secret_request)" || fail "could not reach openrouter.ai; check your internet connection"
+      "$WIZARD_SECRET" | secret_request)" || code="unreachable"
   fi
-  [ "$code" = 200 ] ||
-    fail "$provider answered $code to this key; 401 means the key is wrong or deleted, 403 means it may not be used, 429 means wait a minute; check it in the provider's console and run the wizard again"
+  case "$code" in
+    200) return 0 ;;
+    unreachable) refuse "could not reach $provider; check your internet connection" ;;
+    *) refuse "$provider answered $code to this key; 401 means the key is wrong or deleted, 403 means it may not be used, 429 means wait a minute; check it in the provider's console" ;;
+  esac
+  return 1
 }
 
-# Param: $1 - question
-# Param: $2 - proposed answer, taken when Enter is pressed
-ask_proposed() {
-  local reply
-  reply="$(ask "$1 [$2]: ")"
-  [ -n "$reply" ] || reply="$2"
-  printf '%s' "$reply"
+# Param: $1 - question, without the closing colon
+# Param: $2 - pattern a valid answer matches; ^$ in it lets an empty answer through
+# Param: $3 - what a valid answer looks like, told after an invalid one
+# Param: $4 - proposed answer taken when Enter is pressed, or empty for none
+ask_valid() {
+  local reply prompt="$1: "
+  [ -z "$4" ] || prompt="$1 [$4]: "
+  while :; do
+    reply="$(ask "$prompt")"
+    [ -n "$reply" ] || reply="$4"
+    if [[ "$reply" =~ $2 ]]; then
+      printf '%s' "$reply"
+      return 0
+    fi
+    refuse "'$reply' is not $3"
+  done
 }
 
 # Param: $1 - email address of the account
@@ -54,8 +74,7 @@ label_of() {
 }
 
 ask_account() {
-  ACCOUNT_EMAIL="$(ask "Email address of the account this key belongs to: ")"
-  [[ "$ACCOUNT_EMAIL" =~ $EMAIL_PATTERN ]] || fail "'$ACCOUNT_EMAIL' is no email address; it looks like name@example.org"
+  ACCOUNT_EMAIL="$(ask_valid "Email address of the account this key belongs to" "$EMAIL_PATTERN" "an email address like name@example.org" "")"
 }
 
 # Param: $1 - provider, anthropic or openrouter
@@ -64,31 +83,23 @@ ask_account() {
 # Param: $4 - proposed renewal, *-*-DD from the hub, or empty to ask without a proposal
 collect_key() {
   local provider="$1" email="$3" proposed="$4" label renews expires budget currency=""
-  label="$(ask_proposed "Label for this key" "$(label_of "$email")")"
-  [[ "$label" =~ $LABEL_PATTERN ]] || fail "'$label' is no label; use up to 40 letters, digits, spaces and . _ -"
-  if [ -n "$proposed" ]; then
-    renews="$(ask_proposed "On which day does this key's monthly credit renew? Enter keeps the billing day from your hub, type never if it does not renew, or *-*-15 or *-*~01" "$proposed")"
-    [ "$renews" != never ] || renews=""
-  else
-    renews="$(ask "On which day does this key's monthly credit renew? *-*-15 for day 15 of every month, *-*~01 for the last day, or Enter if it does not renew: ")"
-  fi
-  if [ -n "$renews" ] && [[ ! "$renews" =~ $CYCLE_PATTERN ]] && [ "$renews" != '*-*~01' ]; then
-    fail "'$renews' is neither *-*-DD nor *-*~01"
-  fi
-  expires="$(ask "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end: ")"
-  if [ -n "$expires" ]; then
-    if [[ ! "$expires" =~ $DATE_PATTERN ]] || ! date -d "$expires" >/dev/null 2>&1; then
-      fail "'$expires' is no date YYYY-MM-DD"
-    fi
-  fi
-  budget="$(ask "Credit this key may spend per month, a number such as 50, or Enter for no limit: ")"
+  label="$(ask_valid "Label for this key" "$LABEL_PATTERN" "a label of up to 40 letters, digits, spaces and . _ -" "$(label_of "$email")")"
+  renews="$(ask_valid "On which day does this key's monthly credit renew? *-*-15 for day 15 of every month, *-*~01 for the last day, never or Enter if it does not renew" \
+    "$RENEWS_PATTERN" "*-*-DD, *-*~01 or never" "$proposed")"
+  [ "$renews" != never ] || renews=""
+  expires="$(ask_valid "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end" \
+    "$DATE_PATTERN" "a date YYYY-MM-DD" "")"
+  [ -z "$expires" ] || date -d "$expires" >/dev/null 2>&1 || fail "'$expires' is no day of the calendar"
+  budget="$(ask_valid "Credit this key may spend per month, a number such as 50, or Enter for no limit" \
+    "$AMOUNT_PATTERN" "a number such as 50 or 12.5" "")"
+  budget="${budget/,/.}"
   if [ -n "$budget" ]; then
-    [[ "$budget" =~ $AMOUNT_PATTERN ]] || fail "'$budget' is no amount; type a number such as 50 or 12.5"
-    currency="$(ask "Currency of that amount, USD or EUR: ")"
-    [[ "$currency" =~ $CURRENCY_PATTERN ]] || fail "'$currency' is not USD or EUR"
+    currency="$(ask_valid "Currency of that amount, USD or EUR" "$CURRENCY_PATTERN" "USD or EUR" "")"
+    currency="${currency^^}"
   fi
-  ask_secret "API key (you will not see it while you paste): "
-  check_key "$provider"
+  until ask_secret "API key (you will not see it while you paste): " && check_key "$provider"; do
+    tell "Paste the key again, or press Ctrl+C to stop the wizard."
+  done
   say "OK: $provider accepts the key '$label' of $email"
   if [ "$2" -eq 0 ]; then
     NEW_VAULT="# account: $email"$'\n'"$(vault_secret api_key)"
