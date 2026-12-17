@@ -90,7 +90,7 @@ collect_key() {
   expires="$(ask_valid "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end" \
     "$DATE_PATTERN" "a date YYYY-MM-DD" "")"
   [ -z "$expires" ] || date -d "$expires" >/dev/null 2>&1 || fail "'$expires' is no day of the calendar"
-  budget="$(ask_valid "Credit this key may spend per month, a number such as 50, or Enter for no limit" \
+  budget="$(ask_valid "Money walle may spend with this key per renewal month (in total, if it does not renew), a number such as 50, the currency comes next, or Enter for no limit" \
     "$AMOUNT_PATTERN" "a number such as 50 or 12.5" "")"
   budget="${budget/,/.}"
   if [ -n "$budget" ]; then
@@ -109,7 +109,7 @@ collect_key() {
   NEW_QUOTA="# account: $email"$'\n'"- label: \"$label\""
   [ -z "$renews" ] || NEW_QUOTA+=$'\n'"  renews: \"$renews\""
   [ -z "$expires" ] || NEW_QUOTA+=$'\n'"  expires: \"$expires\""
-  [ -z "$budget" ] || NEW_QUOTA+=$'\n'"  budget:"$'\n'"    amount: $budget"$'\n'"    currency: $currency"$'\n'"  per: 30d"
+  [ -z "$budget" ] || NEW_QUOTA+=$'\n'"  budget:"$'\n'"    amount: $budget"$'\n'"    currency: $currency"
 }
 
 # Param: $1 - provider, anthropic or openrouter
