@@ -31,6 +31,16 @@ Do not use this skill to bypass a login, MFA, CAPTCHA, access control, paywall, 
 3. A browser-vault login or payment item is already available for that origin.
 4. For a first-time binding, the operator has added the item through an interactive Hermes Desktop/TUI vault flow; headless sessions cannot approve a browser-vault save prompt.
 
+## Preferred integration order
+
+Use the narrowest supported bridge, in this order:
+
+1. Hermes `browser_vault` with its Hermes vault or a supported password-manager backend such as 1Password, Bitwarden, or the operating-system keychain.
+2. A dedicated real browser profile whose saved login is exposed to Hermes, only when the operator accepts that profile's session boundary.
+3. An operator-approved interactive login in Hermes Desktop, followed by a live browser session.
+
+A KeePass entry in the separate `credential_vault` is not automatically a browser-vault item. Do not copy it across systems. If KeePass is the source of truth, provision a narrowly scoped browser-vault/profile binding through an interactive user-controlled surface, then use only the resulting opaque browser handle.
+
 ## Procedure
 
 1. Open the exact service origin and confirm the hostname before entering anything.
