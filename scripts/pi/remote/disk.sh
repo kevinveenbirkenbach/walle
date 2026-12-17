@@ -20,6 +20,10 @@ incus storage list -f csv -c n | xargs -r -n1 incus storage info
 step "$INSTANCE disk usage and snapshots"
 incus info "$INSTANCE" --project "$PROJECT" | grep -iE 'disk|root|snapshot|pre-|Created' | head -n 40
 
+step "$INSTANCE root disk quota against its real use (df inside shows the whole pool)"
+echo "quota: $(incus config device get "$INSTANCE" root size --project "$PROJECT")"
+echo "used:  $("${IN[@]}" sh -c 'du -xsh / 2>/dev/null' | cut -f1)"
+
 step "filesystems inside $INSTANCE"
 "${IN[@]}" df -h -x tmpfs -x devtmpfs -x overlay -x fuse.fuse-overlayfs
 
