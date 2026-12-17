@@ -13,6 +13,7 @@ remote="$WALLE_ROOT/scripts/pi/remote/$1.sh"
 shift
 log="$LOG_DIR/pi-$(basename "$remote" .sh).log"
 mkdir -p "$LOG_DIR"
+find "$LOG_DIR" -maxdepth 1 -type f -mtime +7 -delete
 exec > >(tee "$log") 2>&1
 say "$(basename "$remote") as root on $PI_HOST for $INSTANCE_HOST; log $log"
 ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \

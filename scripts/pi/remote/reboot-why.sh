@@ -36,7 +36,7 @@ step "kernel crash records (pstore)"
 ls -la /sys/fs/pstore /var/lib/systemd/pstore
 
 step "wtmp records"
-last -x -n 12 reboot shutdown || wtmpdb last -n 12
+{ last -x -F -n 12 reboot shutdown || wtmpdb last -n 12; } | awk 'NF >= 5 && $1 ~ /^(reboot|shutdown)$/ { printf "%s", $1; for (i = 5; i <= NF; i++) printf " %s", $i; print "" }'
 
 step "watchdog origin"
 grep -rhsE '^[^#]*(RuntimeWatchdog|RebootWatchdog)' /etc/systemd/system.conf /etc/systemd/system.conf.d/ /usr/lib/systemd/system.conf.d/ || echo "no watchdog line in system.conf(.d)"

@@ -84,6 +84,7 @@ In commands, a word in `CAPITALS` (such as `PI_HOST`) is a setting from your `co
 | 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-account` (or `make setup-matrix`) or `make setup-telegram` |
 | 8 | Optional: let the agent work on GitHub | `make setup-github` |
 | 9 | Optional: hand the agent your KeePass database | `make setup-vault` |
+| 10 | Optional: give the gateway your AI provider keys | `make setup-llm-keys` |
 
 Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
 
@@ -264,6 +265,10 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 
 `make setup-vault` points the agent's credential vault at a KeePass database you share with its Nextcloud account, with edit rights, alone or with its folder. The wizard gives the agent a new Nextcloud app password through a private browser window, lists every `.kdbx` file the agent sees, lets you pick one, checks that the agent can read it, asks for the database's master password without showing it and checks that it opens the file. It then asks you to delete the agent's older app passwords and prints the `vault` lines with `path` and the two encrypted secrets for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`.
 
+### 10. Optional: give the gateway your AI provider keys
+
+`make setup-llm-keys` collects the API keys of the AI providers that walle's LiteLLM gateway uses: one or more Anthropic Console keys (for example one per Claude account, each with its own monthly credit) and, if you like, one OpenRouter key. These are your own keys at the provider, so they belong in your inventory, encrypted with your vault password, and not in the agent's KeePass database: the agent must not read or change them, and you revoke each one in the provider's console. For every key the wizard asks a label (for example the account name), when it expires (a date such as `2027-03-31`, a monthly cycle end such as `*-*-15` for day 15 of every month or `*-*~01` for the last day, or nothing) and an optional credit amount in USD or EUR. It checks each key with the provider, without ever putting the key on a command line, and prints the encrypted `API.anthropic.api_key`, `API.anthropic.api_keys` and `API.openrouter.api_key` lines plus a `quotas` list under `applications.svc-ai-litellm.services.litellm` with one entry per key, in key order, for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`.
+
 ## If something goes wrong
 
 | What you see | What it means | What you do |
@@ -277,7 +282,7 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 | The chat does not answer | The API key is wrong or out of credit. | Check the key in your provider's console, vault a new one, run `make deploy-instance`. |
 | The chat answers `HTTP 503 ... authentication database is temporarily unreachable` | LiteLLM lost its PostgreSQL container. | `make diagnose-containers` shows which containers run; `make db-up` starts PostgreSQL again and reconnects LiteLLM. |
 | `[Errno 28] No space left on device` | The Incus storage pool on the Pi is full. | `make diagnose-disk` shows where the space went; `make pool-grow SIZE=200GiB` grows the pool, then set the same `size` in the Pi's host_vars. |
-| The Pi rebooted by itself or the container did not start after a boot | Power, watchdog, crash or a stopped Incus daemon. | `make diagnose-reboot` collects the signals of the previous boot and the autostart state. |
+| The Pi rebooted by itself or the container did not start after a boot | Power, watchdog, crash or a stopped Incus daemon. | `make diagnose-reboot` collects the signals of the previous boot and the autostart state; it keeps no user names or addresses, and `make diagnose-containers` reports only counts and classes of errors, no log text. Every run of these diagnoses deletes files in `logs/` that are older than 7 days. |
 | You want to talk to walle from the terminal | | Write the message into a file and run `make ask MESSAGE=<file>`; message and answer land in `logs/ask.log`. |
 
 Every `make diagnose-*`, `db-up`, `pool-grow` and `snapshot` step runs its script from `scripts/pi/remote/` as root on the Pi and writes `logs/pi-<script>.log`. Run `make snapshot` before every `make deploy-instance`; it creates `pre-deploy-<UTC time>` of the container.
