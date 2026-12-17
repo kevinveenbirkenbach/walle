@@ -29,6 +29,15 @@ class GroupLanguageTest(unittest.TestCase):
         for part in ("## Choose", "## Ask when unsure", "explicitly always wins", "one-to-one"):
             self.assertIn(part, SKILL)
 
+    def test_charter_requires_plain_restatement_of_foreign_orders(self):
+        self.assertIn("work order", SOUL)
+        self.assertIn("plain, simple words", SOUL)
+
+    def test_skill_restates_foreign_orders_briefly(self):
+        self.assertIn("## Restate foreign-language orders in plain words", SKILL)
+        self.assertIn("Two to four short sentences", SKILL)
+        self.assertIn("Skip it when the order already is in the group language", SKILL)
+
     def test_every_skill_directory_is_listed_in_the_readme(self):
         readme = (ROOT / "README.md").read_text()
         self.assertIn("inner/skills/*/SKILL.md", readme)
