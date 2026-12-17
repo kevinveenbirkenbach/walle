@@ -11,7 +11,7 @@ ACCOUNTS_FILE="$1"
 
 LABEL_PATTERN='^[A-Za-z0-9._ -]{1,40}$'
 DATE_PATTERN='^$|^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
-RENEWS_PATTERN='^$|^never$|^\*-\*-(0[1-9]|[12][0-9]|3[01])$|^\*-\*~01$'
+RENEWS_PATTERN='^$|^never$|^daily$|^\*-\*-\*$|^\*-\*-(0[1-9]|[12][0-9]|3[01])$|^\*-\*~01$'
 AMOUNT_PATTERN='^$|^[0-9]{1,9}([.,][0-9]{1,2})?$'
 CURRENCY_PATTERN='^(USD|EUR|usd|eur)$'
 KEY_PATTERN='^[A-Za-z0-9_-]{20,300}$'
@@ -100,13 +100,14 @@ ask_account() {
 collect_key() {
   local provider="$1" email="$3" proposed="$4" label renews expires budget currency="" digest
   label="$(ask_valid "Label for this key" "$LABEL_PATTERN" "a label of up to 40 letters, digits, spaces and . _ -" "$(label_of "$email")")"
-  renews="$(ask_valid "On which day does this key's monthly credit renew? *-*-15 for day 15 of every month, *-*~01 for the last day, never or Enter if it does not renew" \
-    "$RENEWS_PATTERN" "*-*-DD, *-*~01 or never" "$proposed")"
+  renews="$(ask_valid "When does this key's credit or limit renew? *-*-15 for day 15 of every month, *-*~01 for the last day, daily for every day (OpenRouter free models reset at 00:00 UTC), never or Enter if it does not renew" \
+    "$RENEWS_PATTERN" "*-*-DD, *-*~01, daily or never" "$proposed")"
   [ "$renews" != never ] || renews=""
+  [ "$renews" != daily ] || renews="*-*-*"
   expires="$(ask_valid "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end" \
     "$DATE_PATTERN" "a date YYYY-MM-DD" "")"
   [ -z "$expires" ] || date -d "$expires" >/dev/null 2>&1 || fail "'$expires' is no day of the calendar"
-  budget="$(ask_valid "Money walle may spend with this key per renewal month (in total, if it does not renew), a number such as 50, the currency comes next, or Enter for no limit" \
+  budget="$(ask_valid "Money walle may spend with this key per renewal period (in total, if it does not renew), a number such as 50, the currency comes next, or Enter for no limit" \
     "$AMOUNT_PATTERN" "a number such as 50 or 12.5" "")"
   budget="${budget/,/.}"
   if [ -n "$budget" ]; then
@@ -163,7 +164,7 @@ step "1 of 4: what this wizard collects"
 tell "walle's LiteLLM gateway forwards the agent's questions to AI providers, and it needs your own API keys for that." \
   "These keys belong in your inventory, encrypted with your vault password, and not in the agent's KeePass database:" \
   "they are your keys at the provider, the agent must not read or change them, and you can revoke each one in the provider's console." \
-  "For every key the wizard asks a label, the day its monthly credit renews, the date it stops working for good, and an optional spending cap (Enter for no limit)." \
+  "For every key the wizard asks a label, when its credit renews (a day of the month or daily), the date it stops working for good, and an optional spending cap (Enter for no limit)." \
   "The gateway uses these to spread the work over your keys and to skip a key that is used up or expired." \
   "At the end the wizard writes the keys and quotas into $TARGET itself."
 pause
@@ -173,7 +174,11 @@ tell "Open https://console.anthropic.com/settings/keys in each of your accounts,
   "You can add as many accounts as you have, one key per account." \
   "Every proposal in [brackets] is taken when you press Enter."
 hub_accounts=()
-if [ -s "$ACCOUNTS_FILE" ]; then
+keep_anthropic=""
+if [ "$(ask "Enter Anthropic keys now? Press Enter for yes, or type keep to leave the Anthropic keys in $TARGET as they are: ")" = keep ]; then
+  keep_anthropic=yes
+  tell "The Anthropic keys in $TARGET stay as they are."
+elif [ -s "$ACCOUNTS_FILE" ]; then
   mapfile -t hub_accounts < <(jq -r '[.[] | select(.provider == "claude")] | sort_by(.created) | .[]
     | [.email, ((.resubscribe // "") | split("-") | .[2] // "")] | @tsv' "$ACCOUNTS_FILE")
   tell "Your hub lists ${#hub_accounts[@]} Claude account(s); the wizard goes through them one by one."
@@ -190,8 +195,8 @@ for row in "${hub_accounts[@]}"; do
   anthropic_vaults+=("$NEW_VAULT")
   anthropic_quotas+=("$NEW_QUOTA")
 done
-while [ "${#anthropic_vaults[@]}" -eq 0 ] ||
-  [ "$(ask "Add a key of an Anthropic account not listed above? Type yes to add one, or press Enter to go on: ")" = yes ]; do
+while [ -z "$keep_anthropic" ] && { [ "${#anthropic_vaults[@]}" -eq 0 ] ||
+  [ "$(ask "Add a key of an Anthropic account not listed above? Type yes to add one, or press Enter to go on: ")" = yes ]; }; do
   ask_account
   collect_key anthropic "${#anthropic_vaults[@]}" "$ACCOUNT_EMAIL" ""
   anthropic_vaults+=("$NEW_VAULT")
@@ -208,15 +213,20 @@ if [ "$(ask "Add an OpenRouter key? Type yes to add one, or press Enter to skip:
 fi
 
 step "4 of 4: writing the inventory"
+[ "$((${#anthropic_vaults[@]} + ${#openrouter_vaults[@]}))" -gt 0 ] || fail "no key entered; $TARGET stays as it was"
 FRAGMENT="$(mktemp --suffix=.yml)"
 {
   tell "API:"
-  print_provider anthropic "${anthropic_vaults[@]}"
+  if [ "${#anthropic_vaults[@]}" -gt 0 ]; then
+    print_provider anthropic "${anthropic_vaults[@]}"
+  fi
   if [ "${#openrouter_vaults[@]}" -gt 0 ]; then
     print_provider openrouter "${openrouter_vaults[@]}"
   fi
   tell "applications:" "  svc-ai-litellm:" "    services:" "      litellm:" "        quotas:"
-  print_quotas anthropic "${anthropic_quotas[@]}"
+  if [ "${#anthropic_quotas[@]}" -gt 0 ]; then
+    print_quotas anthropic "${anthropic_quotas[@]}"
+  fi
   if [ "${#openrouter_quotas[@]}" -gt 0 ]; then
     print_quotas openrouter "${openrouter_quotas[@]}"
   fi
@@ -229,7 +239,7 @@ rm -f "$FRAGMENT"
 say "checking every key in $TARGET once more: it must work at its provider and differ from all others"
 "$PYTHON_BIN" "$(dirname "${BASH_SOURCE[0]}")/verify_keys.py" "$TARGET" "$VAULT_PASSWORD_FILE" ||
   fail "a key in $TARGET does not work or repeats (FAIL lines above); run the wizard again for it"
-tell "The keys replace the Anthropic and OpenRouter keys that were in $TARGET; every other line stays as it was." \
+tell "The keys you entered replace that provider's keys in $TARGET; every other line, kept providers included, stays as it was." \
   "The quota lists have one entry per key, in the same order as the keys." \
   "To stop a key at once, delete it in the provider's console. Then install the change with: make deploy-instance"
 say "OK: ${#anthropic_vaults[@]} Anthropic key(s) and ${#openrouter_vaults[@]} OpenRouter key(s) checked and encrypted"
