@@ -158,8 +158,6 @@ class ToolTest(unittest.TestCase):
 
 
 class RealStoreTest(unittest.TestCase):
-    """Runs against the real Hermes VaultStore when Hermes is importable (>= 1.0)."""
-
     def test_mirror_twice_keeps_one_item(self):
         try:
             import os
