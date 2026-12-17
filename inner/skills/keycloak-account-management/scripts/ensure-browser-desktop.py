@@ -30,12 +30,12 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="check without changing anything")
     args = parser.parse_args()
     if not args.check:
-        parser.error("--check is required; placement is managed by services.hermes.bot_desktop.placement")
+        parser.error("--check is required; placement is managed by services.hermes.bot_desktop.location")
 
     current = hermes("config", "get", KEY, "--raw")
-    print(json.dumps({"key": KEY, "inventory_key": "services.hermes.bot_desktop.placement", "current": current, "expected": TARGET}, sort_keys=True))
+    print(json.dumps({"key": KEY, "inventory_key": "services.hermes.bot_desktop.location", "current": current, "expected": TARGET}, sort_keys=True))
     if current != TARGET:
-        print(f"check failed: {KEY}={current!r}; set services.hermes.bot_desktop.placement in the inventory", file=sys.stderr)
+        print(f"check failed: {KEY}={current!r}; set services.hermes.bot_desktop.location in the inventory", file=sys.stderr)
         return 1
     return 0
 
