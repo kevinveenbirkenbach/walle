@@ -31,6 +31,30 @@ def _credential_store() -> object:
     return _load("infinito_credential_store", Path(path))
 
 
+def _request(args: dict) -> tuple[str, str]:
+    action = args.get("action")
+    entry = str(args.get("entry") or "")
+    if action not in ACTIONS or not entry:
+        raise ValueError(f"needs an action ({', '.join(ACTIONS)}) and an entry")
+    return action, entry
+
+
+def _vault(vault_factory) -> object:
+    if vault_factory is not None:
+        return vault_factory()
+    store = _credential_store()
+    return store.Vault(store.Settings(dict(os.environ)))
+
+
+def _account(args: dict, sync: object) -> object:
+    username = str(args.get("username") or "")
+    url = str(args.get("url") or "")
+    length = args.get("length")
+    if not username or not url or length is None:
+        raise ValueError("register needs a username, a url and a length (16 to 128)")
+    return sync.Account(username, url, int(length))
+
+
 def handle(args: dict, vault_factory=None, store_factory=None) -> str:
     """Args:
         args: the tool call arguments of the agent.
@@ -42,38 +66,23 @@ def handle(args: dict, vault_factory=None, store_factory=None) -> str:
     """
     try:
         sync = _sync_module()
-        action = args.get("action")
-        entry = str(args.get("entry") or "")
-        if action not in ACTIONS or not entry:
-            raise ValueError(f"needs an action ({', '.join(ACTIONS)}) and an entry")
-        if vault_factory is None:
-            store = _credential_store()
-            vault = store.Vault(store.Settings(dict(os.environ)))
-        else:
-            vault = vault_factory()
-        extra = {} if store_factory is None else {"store_factory": store_factory}
+        action, entry = _request(args)
+        vault = _vault(vault_factory)
+        store_factory = store_factory or sync.browser_vault
         if action == "sync":
-            return json.dumps(sync.mirror(vault, entry, **extra))
-        length = int(args.get("length") or 32)
-        return json.dumps(
-            sync.register(
-                vault,
-                entry,
-                str(args.get("username") or ""),
-                str(args.get("url") or ""),
-                length,
-                **extra,
-            )
-        )
-    except Exception as error:  # noqa: BLE001 - the tool answers, it never raises
+            result = sync.mirror(vault, entry, store_factory)
+        else:
+            result = sync.register(vault, entry, _account(args, sync), store_factory)
+        return json.dumps(result)
+    except Exception as error:
         return json.dumps({"error": f"{type(error).__name__}: {error}"})
 
 
 SCHEMA = {
     "description": (
         "Makes a KeePass login usable by the browser vault. sync: mirror an existing KeePass entry "
-        "(needs a user name and URL) and get its handle. register: generate a password, store it in "
-        "KeePass and mirror it, for a new account. Fill the form with browser_vault_fill; "
+        "(needs a user name and URL) and get its handle. register: generate a password of the given length, "
+        "store it in KeePass and mirror it, for a new account (needs user name, URL and length). Fill the form with browser_vault_fill; "
         "the password and TOTP seed never appear in an answer."
     ),
     "parameters": {
@@ -91,9 +100,6 @@ SCHEMA = {
 
 
 def register(ctx: object) -> None:
-    """Args:
-    ctx: the Hermes plugin context.
-    """
     ctx.register_tool(
         name=TOOL_NAME,
         toolset=TOOLSET,

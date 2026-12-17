@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 LABEL_PREFIX = "keepass:"
 
 
-def _default_store() -> object:
+@dataclass(frozen=True)
+class Account:
+    username: str
+    url: str
+    length: int
+
+
+def browser_vault() -> object:
     from agent.vault_store import get_vault_store
 
     return get_vault_store()
@@ -14,7 +22,7 @@ def _default_store() -> object:
 def _otp(vault: object, entry: str) -> str:
     try:
         return vault._read("show", "-s", "-a", "otp", entry).strip()
-    except Exception:  # noqa: BLE001 - an entry without a TOTP seed is normal
+    except Exception:
         return ""
 
 
@@ -25,12 +33,12 @@ def _identifier_type(username: str) -> str:
 def mirror(
     vault: object,
     entry: str,
-    store_factory: Callable[[], object] = _default_store,
+    store_factory: Callable[[], object],
 ) -> dict:
     """Args:
         vault: the KeePass vault (credential_store.Vault).
         entry: the KeePass entry path; needs a user name and a URL.
-        store_factory: builds the Hermes browser vault; the profile's by default.
+        store_factory: builds the Hermes browser vault.
 
     Returns:
         The metadata of the mirrored item. It carries no secret.
@@ -61,7 +69,7 @@ def mirror(
         meta = store.add_item("login", label, secret, origin=url)
     except ImportError as error:
         raise ValueError("this Hermes has no browser vault (needs 1.0 or newer)") from error
-    except Exception as error:  # noqa: BLE001 - the store raises its own VaultError
+    except Exception as error:
         raise ValueError(f"browser vault refused {entry}: {type(error).__name__}") from error
     return {"entry": entry, "origin": meta.origin, "handle": meta.id, "result": result, "has_otp": meta.has_otp}
 
@@ -69,23 +77,19 @@ def mirror(
 def register(
     vault: object,
     entry: str,
-    username: str,
-    url: str,
-    length: int,
-    store_factory: Callable[[], object] = _default_store,
+    account: Account,
+    store_factory: Callable[[], object],
 ) -> dict:
     """Args:
         vault: the KeePass vault.
         entry: the new entry path.
-        username: the account's user name or e-mail address.
-        url: the service's URL.
-        length: the length of the generated password.
+        account: the user name or e-mail address, the service URL and the password length.
         store_factory: builds the Hermes browser vault.
 
     Returns:
         The metadata of the new, mirrored item. It carries no secret.
     """
-    if not username or not url:
+    if not account.username or not account.url:
         raise ValueError("register needs a username and a url")
-    vault.add(entry, username=username, url=url, length=length)
+    vault.add(entry, username=account.username, url=account.url, length=account.length)
     return mirror(vault, entry, store_factory)

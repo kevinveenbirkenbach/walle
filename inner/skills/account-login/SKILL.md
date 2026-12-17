@@ -13,7 +13,7 @@ You never see passwords or TOTP seeds. KeePass holds them, the browser vault fil
 3. If a TOTP field appears, `browser_vault_fill` again; Hermes computes the code.
 
 ## New account
-1. `browser_vault_sync action=register entry=Accounts/<service> username=<mail> url=<origin>`. It generates the password, stores it in KeePass and mirrors it.
+1. `browser_vault_sync action=register entry=Accounts/<service> username=<mail> url=<origin> length=32`. The length is required, 16 to 128. It generates the password, stores it in KeePass and mirrors it.
 2. Fill the sign-up form with `browser_vault_fill`.
 3. Verification mail: read it in the agent mailbox at webmail.veen.world and follow the link. Open it yourself; do not paste links into chat.
 

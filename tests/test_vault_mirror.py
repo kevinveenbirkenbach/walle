@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import json
 import sys
@@ -5,9 +6,13 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 PLUGIN = Path(__file__).resolve().parents[1] / "inner" / "plugins" / "vault-mirror"
 PASSWORD = "S3cret-Passw0rd-DO-NOT-LEAK"
 SEED = "JBSWY3DPEHPK3PXP"
+USER = "walle@veen.world"
+URL = "https://microblog.veen.world"
 
 
 def load(name, filename):
@@ -47,7 +52,7 @@ class FakeVault:
             raise RuntimeError("no otp")
         return entry["otp"] + "\n"
 
-    def add(self, entry, username="", url="", notes="", length=32):
+    def add(self, entry, username, url, length):
         self.added.append((entry, length))
         self.entries[entry] = {
             "fields": {"UserName": username, "URL": url},
@@ -71,13 +76,13 @@ class FakeStore:
         return self.items.pop(item_id, None) is not None
 
 
-def entry(otp=None, user="walle@veen.world", url="https://microblog.veen.world"):
+def entry(otp, user, url):
     return {"fields": {"UserName": user, "URL": url}, "password": PASSWORD, "otp": otp}
 
 
 class MirrorTest(unittest.TestCase):
     def test_sync_adds_login_with_exact_origin_and_otp(self):
-        vault, store = FakeVault({"Accounts/microblog": entry(otp=SEED)}), FakeStore()
+        vault, store = FakeVault({"Accounts/microblog": entry(SEED, USER, URL)}), FakeStore()
         out = sync.mirror(vault, "Accounts/microblog", lambda: store)
         self.assertEqual(out["result"], "added")
         stored = store.items[out["handle"]]
@@ -87,25 +92,26 @@ class MirrorTest(unittest.TestCase):
         self.assertTrue(out["has_otp"])
 
     def test_sync_is_idempotent_and_updates(self):
-        vault, store = FakeVault({"A/x": entry()}), FakeStore()
+        vault, store = FakeVault({"A/x": entry(None, USER, URL)}), FakeStore()
         first = sync.mirror(vault, "A/x", lambda: store)
         second = sync.mirror(vault, "A/x", lambda: store)
         self.assertEqual((first["result"], second["result"]), ("added", "updated"))
         self.assertEqual(len(store.items), 1)
 
     def test_username_without_at_is_a_username(self):
-        vault, store = FakeVault({"A/x": entry(user="walle")}), FakeStore()
+        vault, store = FakeVault({"A/x": entry(None, "walle", URL)}), FakeStore()
         out = sync.mirror(vault, "A/x", lambda: store)
         self.assertEqual(store.items[out["handle"]]["secret"]["identifier_type"], "username")
 
     def test_entry_without_url_is_refused(self):
-        vault = FakeVault({"A/x": entry(url="")})
+        vault = FakeVault({"A/x": entry(None, USER, "")})
         with self.assertRaises(ValueError):
             sync.mirror(vault, "A/x", lambda: FakeStore())
 
     def test_register_generates_stores_and_mirrors(self):
         vault, store = FakeVault(), FakeStore()
-        out = sync.register(vault, "Accounts/pictures", "walle@veen.world", "https://pictures.veen.world", 40, lambda: store)
+        account = sync.Account("walle@veen.world", "https://pictures.veen.world", 40)
+        out = sync.register(vault, "Accounts/pictures", account, lambda: store)
         self.assertEqual(vault.added, [("Accounts/pictures", 40)])
         self.assertEqual(out["origin"], "https://pictures.veen.world")
 
@@ -114,20 +120,20 @@ class MirrorTest(unittest.TestCase):
             raise ImportError("agent.vault_store")
 
         with self.assertRaises(ValueError) as caught:
-            sync.mirror(FakeVault({"A/x": entry()}), "A/x", missing)
+            sync.mirror(FakeVault({"A/x": entry(None, USER, URL)}), "A/x", missing)
         self.assertIn("1.0", str(caught.exception))
 
 
 class ToolTest(unittest.TestCase):
     def call(self, args, vault=None, store=None):
-        vault = vault or FakeVault({"A/x": entry(otp=SEED)})
+        vault = vault or FakeVault({"A/x": entry(SEED, USER, URL)})
         store = store or FakeStore()
         return plugin.handle(args, lambda: vault, lambda: store)
 
     def test_answers_never_contain_password_or_seed(self):
         for args in (
             {"action": "sync", "entry": "A/x"},
-            {"action": "register", "entry": "A/new", "username": "w@veen.world", "url": "https://webmail.veen.world"},
+            {"action": "register", "entry": "A/new", "username": "w@veen.world", "url": "https://webmail.veen.world", "length": 32},
         ):
             answer = self.call(args)
             self.assertNotIn(PASSWORD, answer)
@@ -138,6 +144,13 @@ class ToolTest(unittest.TestCase):
         answer = self.call({"action": "sync", "entry": "Missing/entry"})
         self.assertIn("error", json.loads(answer))
         self.assertNotIn(PASSWORD, answer)
+
+    def test_register_without_length_is_refused(self):
+        args = {"action": "register", "entry": "A/new", "username": "w@veen.world", "url": "https://webmail.veen.world"}
+        vault = FakeVault({})
+        answer = json.loads(self.call(args, vault))
+        self.assertIn("length", answer["error"])
+        self.assertEqual(vault.added, [])
 
     def test_unknown_action_is_refused(self):
         self.assertIn("error", json.loads(self.call({"action": "show", "entry": "A/x"})))
@@ -169,7 +182,7 @@ class RealStoreTest(unittest.TestCase):
         except ImportError:
             self.skipTest("Hermes is not importable here")
         store = VaultStore(base_dir=Path(tmp))
-        vault = FakeVault({"A/x": entry(otp=SEED)})
+        vault = FakeVault({"A/x": entry(SEED, USER, URL)})
         first = sync.mirror(vault, "A/x", lambda: store)
         second = sync.mirror(vault, "A/x", lambda: store)
         self.assertEqual((first["result"], second["result"]), ("added", "updated"))
@@ -178,16 +191,31 @@ class RealStoreTest(unittest.TestCase):
 
 
 class StructureTest(unittest.TestCase):
-    def test_manifest_and_files_exist(self):
-        for name in ("plugin.yaml", "__init__.py", "browser_sync.py"):
-            self.assertTrue((PLUGIN / name).is_file(), name)
-        self.assertIn("name: vault-mirror", (PLUGIN / "plugin.yaml").read_text())
+    def test_plugin_registers_as_its_manifest_declares(self):
+        manifest = yaml.safe_load((PLUGIN / "plugin.yaml").read_text())
+        registered = []
+
+        class Ctx:
+            def register_tool(self, **kwargs):
+                registered.append(kwargs)
+
+        plugin.register(Ctx())
+        self.assertEqual(manifest["name"], PLUGIN.name)
+        self.assertEqual([tool["name"] for tool in registered], [plugin.TOOL_NAME])
+        self.assertEqual(registered[0]["handler"], plugin.handle)
 
     def test_sources_never_print_or_log_secrets(self):
         for name in ("__init__.py", "browser_sync.py"):
-            text = (PLUGIN / name).read_text()
-            for banned in ("print(", "logging", "logger"):
-                self.assertNotIn(banned, text, f"{name} uses {banned}")
+            tree = ast.parse((PLUGIN / name).read_text())
+            printed = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+            imported = [
+                alias.name
+                for n in ast.walk(tree)
+                if isinstance(n, (ast.Import, ast.ImportFrom))
+                for alias in n.names
+                if alias.name.split(".")[0] == "logging"
+            ]
+            self.assertEqual((printed, imported), ([], []), name)
 
 
 if __name__ == "__main__":
