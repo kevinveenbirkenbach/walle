@@ -17,6 +17,7 @@ CURRENCY_PATTERN='^(USD|EUR|usd|eur)$'
 KEY_PATTERN='^[A-Za-z0-9_-]{20,300}$'
 EMAIL_PATTERN='^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
 
+KEY_DIGESTS=()
 anthropic_vaults=()
 anthropic_quotas=()
 openrouter_vaults=()
@@ -67,6 +68,21 @@ ask_valid() {
   done
 }
 
+key_digest() {
+  printf '%s' "$WIZARD_SECRET" | sha256sum | cut -d' ' -f1
+}
+
+# Param: $1 - sha256 of the pasted key; KEY_DIGESTS holds those of the keys taken so far
+fresh_key() {
+  local seen
+  for seen in "${KEY_DIGESTS[@]}"; do
+    if [ "$seen" = "$1" ]; then
+      refuse "this key was entered before; paste the key of this account"
+      return 1
+    fi
+  done
+}
+
 # Param: $1 - email address of the account
 label_of() {
   local local_part="${1%@*}"
@@ -82,7 +98,7 @@ ask_account() {
 # Param: $3 - email address of the account the key belongs to
 # Param: $4 - proposed renewal, *-*-DD from the hub, or empty to ask without a proposal
 collect_key() {
-  local provider="$1" email="$3" proposed="$4" label renews expires budget currency=""
+  local provider="$1" email="$3" proposed="$4" label renews expires budget currency="" digest
   label="$(ask_valid "Label for this key" "$LABEL_PATTERN" "a label of up to 40 letters, digits, spaces and . _ -" "$(label_of "$email")")"
   renews="$(ask_valid "On which day does this key's monthly credit renew? *-*-15 for day 15 of every month, *-*~01 for the last day, never or Enter if it does not renew" \
     "$RENEWS_PATTERN" "*-*-DD, *-*~01 or never" "$proposed")"
@@ -97,9 +113,11 @@ collect_key() {
     currency="$(ask_valid "Currency of that amount, USD or EUR" "$CURRENCY_PATTERN" "USD or EUR" "")"
     currency="${currency^^}"
   fi
-  until ask_secret "API key (you will not see it while you paste): " && check_key "$provider"; do
+  until ask_secret "API key (you will not see it while you paste): " && digest="$(key_digest)" &&
+    fresh_key "$digest" && check_key "$provider"; do
     tell "Paste the key again, or press Ctrl+C to stop the wizard."
   done
+  KEY_DIGESTS+=("$digest")
   say "OK: $provider accepts the key '$label' of $email"
   if [ "$2" -eq 0 ]; then
     NEW_VAULT="# account: $email"$'\n'"$(vault_secret api_key)"
@@ -137,13 +155,17 @@ print_quotas() {
 }
 
 wizard_require
+TARGET="$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml"
+[ -f "$TARGET" ] || fail "$TARGET is missing; run make render and make provision first"
+"$PYTHON_BIN" -c 'import ruamel.yaml' 2>/dev/null || fail "$PYTHON_BIN has no ruamel.yaml to write $TARGET; install Infinito.Nexus as README step 1 describes"
 
 step "1 of 4: what this wizard collects"
 tell "walle's LiteLLM gateway forwards the agent's questions to AI providers, and it needs your own API keys for that." \
   "These keys belong in your inventory, encrypted with your vault password, and not in the agent's KeePass database:" \
   "they are your keys at the provider, the agent must not read or change them, and you can revoke each one in the provider's console." \
-  "For every key the wizard asks a label, the day its monthly credit renews, the date it stops working for good, and an optional monthly credit amount." \
-  "The gateway uses these to spread the work over your keys and to skip a key that is used up or expired."
+  "For every key the wizard asks a label, the day its monthly credit renews, the date it stops working for good, and an optional spending cap (Enter for no limit)." \
+  "The gateway uses these to spread the work over your keys and to skip a key that is used up or expired." \
+  "At the end the wizard writes the keys and quotas into $TARGET itself."
 pause
 
 step "2 of 4: Anthropic keys"
@@ -185,7 +207,8 @@ if [ "$(ask "Add an OpenRouter key? Type yes to add one, or press Enter to skip:
   openrouter_quotas+=("$NEW_QUOTA")
 fi
 
-step "4 of 4: the inventory lines"
+step "4 of 4: writing the inventory"
+FRAGMENT="$(mktemp --suffix=.yml)"
 {
   tell "API:"
   print_provider anthropic "${anthropic_vaults[@]}"
@@ -197,8 +220,16 @@ step "4 of 4: the inventory lines"
   if [ "${#openrouter_quotas[@]}" -gt 0 ]; then
     print_quotas openrouter "${openrouter_quotas[@]}"
   fi
-} | show_inventory_lines
-tell "The quota lists have one entry per key, in the same order as the keys: the first entry belongs to api_key, the next ones to api_keys." \
-  "A key you delete or replace later needs its quota entry removed or replaced as well." \
-  "To stop a key at once, delete it in the provider's console."
+} >"$FRAGMENT"
+if ! "$PYTHON_BIN" "$(dirname "${BASH_SOURCE[0]}")/inventory_put.py" "$TARGET" "$FRAGMENT"; then
+  show_inventory_lines <"$FRAGMENT"
+  fail "could not write $TARGET; the lines above, also kept in $FRAGMENT, hold everything you entered"
+fi
+rm -f "$FRAGMENT"
+say "checking every key in $TARGET once more: it must work at its provider and differ from all others"
+"$PYTHON_BIN" "$(dirname "${BASH_SOURCE[0]}")/verify_keys.py" "$TARGET" "$VAULT_PASSWORD_FILE" ||
+  fail "a key in $TARGET does not work or repeats (FAIL lines above); run the wizard again for it"
+tell "The keys replace the Anthropic and OpenRouter keys that were in $TARGET; every other line stays as it was." \
+  "The quota lists have one entry per key, in the same order as the keys." \
+  "To stop a key at once, delete it in the provider's console. Then install the change with: make deploy-instance"
 say "OK: ${#anthropic_vaults[@]} Anthropic key(s) and ${#openrouter_vaults[@]} OpenRouter key(s) checked and encrypted"
