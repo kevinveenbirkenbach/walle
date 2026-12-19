@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
+
 def canonical(path: Path) -> str:
     return json.dumps(json.loads(path.read_text()), sort_keys=True, separators=(",", ":"))
 
