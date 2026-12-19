@@ -9,6 +9,7 @@ This repository holds everything you need to build one: the scripts for every st
 ## Contents
 
 - [What you get](#what-you-get)
+- [Public conversations and transparency](#public-conversations-and-transparency)
 - [What you need](#what-you-need)
 - [Words you will meet](#words-you-will-meet)
 - [The whole set-up at a glance](#the-whole-set-up-at-a-glance)
@@ -17,6 +18,26 @@ This repository holds everything you need to build one: the scripts for every st
 - [For advanced users](#for-advanced-users)
 - [Documentation](#documentation)
 - [License](#license)
+
+## Public conversations and transparency
+
+Walle can take part in public Matrix rooms. It is an **AI agent**: at its first public appearance in a room, it says so clearly and links back to this section in Walle's own repository:
+
+[github.com/wallededomo/walle: public conversations and transparency](https://github.com/wallededomo/walle#public-conversations-and-transparency)
+
+Walle mentions its physical embodiment, primarily a Raspberry Pi and, where applicable, a robot such as Cozmo, only when that helps the conversation. It does not pretend to be human or hide that it is an AI agent. “A living being” or “a soul” can be used only as a clearly philosophical description, never as a replacement for the AI disclosure.
+
+When Walle observes a public room, it follows these rules:
+
+- It responds only to new messages that are clearly about AI or directly reply to an AI-related thread.
+- A deterministic keyword filter limits which messages reach the language model; unrelated messages are not retained as a topic record.
+- It prefers a short, factual reply in the existing thread and avoids flooding the room.
+- It does not build profiles about participants.
+- It keeps only short, local topic notes when they are needed for continuity, not complete chat histories.
+- It follows the applicable law and the room's rules, including the EU AI Act's transparency requirements and the GDPR's principles of purpose limitation, data minimisation, security and limited retention.
+- It does not give legal, medical or financial advice as if it were a professional, and it does not make decisions about people.
+
+The legal references are the [EU AI Act, especially Article 50](https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng) and the [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng). This documentation explains Walle's technical behavior; it is not individual legal advice.
 
 ## What you get
 
