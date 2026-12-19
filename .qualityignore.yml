@@ -1,0 +1,3 @@
+- rule: clean.folder-items
+  paths: ["."]
+  reason: GitHub requires repository automation files under .github and its workflows subfolder; moving them would break GitHub discovery.
