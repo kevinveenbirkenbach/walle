@@ -1,6 +1,10 @@
+import os
 import sys
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from ruamel.yaml import YAML
 
@@ -60,6 +64,35 @@ class TestVerify(unittest.TestCase):
         for key in ("key-a", "key-b", "key-c", "key-r"):
             with self.subTest(key=key):
                 self.assertFalse(any(key in line for line in lines))
+
+
+class _Redirector(BaseHTTPRequestHandler):
+    hits: list[tuple[str, str | None]] = []
+
+    def do_GET(self) -> None:
+        self.hits.append((self.path, self.headers.get("x-api-key")))
+        self.send_response(302 if self.path == "/start" else 200)
+        if self.path == "/start":
+            self.send_header("Location", "/elsewhere")
+        self.end_headers()
+
+    def log_message(self, *args: object) -> None:
+        return None
+
+
+class TestProbe(unittest.TestCase):
+    def test_a_redirect_is_answered_and_the_key_stays_home(self):
+        _Redirector.hits = []
+        server = HTTPServer(("127.0.0.1", 0), _Redirector)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/start"
+        probes = {"anthropic": (url, lambda key: {"x-api-key": key})}
+        with patch.dict(verify_keys.PROBES, probes), patch.dict(os.environ, {"no_proxy": "*", "NO_PROXY": "*"}):
+            status = verify_keys.probe("anthropic", "key-a")
+        self.assertEqual(status, 302)
+        self.assertEqual(_Redirector.hits, [("/start", "key-a")])
 
 
 if __name__ == "__main__":

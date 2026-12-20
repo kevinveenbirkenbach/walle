@@ -13,7 +13,12 @@ step() {
 }
 
 step "root disk quota before"
-incus config device get "$INSTANCE" root size --project "$PROJECT"
+before="$(incus config device get "$INSTANCE" root size --project "$PROJECT")"
+echo "$before"
+if [[ "$before" =~ ^([0-9]+)GiB$ ]] && [ "${SIZE%GiB}" -le "${BASH_REMATCH[1]}" ]; then
+  echo "FAIL: $SIZE does not grow the current quota $before" >&2
+  exit 1
+fi
 
 step "set root disk quota to $SIZE"
 incus config device set "$INSTANCE" root size="$SIZE" --project "$PROJECT" || { echo "FAIL: incus refused the new size"; exit 1; }

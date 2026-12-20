@@ -20,10 +20,13 @@ say "walle's answer"
 body="$(jq -n --rawfile text "$message_file" --arg conv "$conversation" '{model: "hermes-agent", input: $text, conversation: $conv}')"
 answer="$(mktemp)"
 trap 'rm -f "$answer"' EXIT
-code="$(curl -sS --max-time 1800 --cacert "$HERMES_CLIENT_DIR/ca.crt" -H @"$HERMES_CLIENT_DIR/auth.header" \
-  -H 'Content-Type: application/json' -d "$body" -o "$answer" -w '%{http_code}' "https://$HERMES_FQDN/v1/responses")"
+if ! code="$(curl -sS --max-time 1800 --cacert "$HERMES_CLIENT_DIR/ca.crt" -H @"$HERMES_CLIENT_DIR/auth.header" \
+  -H 'Content-Type: application/json' -d "$body" -o "$answer" -w '%{http_code}' "https://$HERMES_FQDN/v1/responses")"; then
+  say "no answer from walle (HTTP $code); he did not get the message, send it again once make status is green"
+  exit 1
+fi
 if jq -e . "$answer" >/dev/null 2>&1; then
-  jq -r '[.output[]? | select(.type == "message") | .content[]? | .text? // empty] | join("\n") as $t | if $t == "" then (.error // .) else $t end' "$answer"
+  jq -r '. as $r | [$r.output[]? | select(.type == "message") | .content[]? | .text? // empty] | join("\n") as $t | if $t == "" then ($r.error // $r) else $t end' "$answer"
 else
   say "HTTP $code without a JSON answer; walle did not get the message, send it again once make status is green"
   head -c 200 "$answer" | tr -d '\r' | sed -e 's/<[^>]*>//g'

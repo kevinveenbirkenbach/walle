@@ -106,7 +106,11 @@ collect_key() {
   [ "$renews" != daily ] || renews="*-*-*"
   expires="$(ask_valid "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end" \
     "$DATE_PATTERN" "a date YYYY-MM-DD" "")"
-  [ -z "$expires" ] || date -d "$expires" >/dev/null 2>&1 || fail "'$expires' is no day of the calendar"
+  until [ -z "$expires" ] || date -d "$expires" >/dev/null 2>&1; do
+    tell "'$expires' is no day of the calendar."
+    expires="$(ask_valid "On which date does this key stop working for good? A date like 2027-03-31, or Enter if it has no end" \
+      "$DATE_PATTERN" "a date YYYY-MM-DD" "")"
+  done
   budget="$(ask_valid "Money walle may spend with this key per renewal period (in total, if it does not renew), a number such as 50, the currency comes next, or Enter for no limit" \
     "$AMOUNT_PATTERN" "a number such as 50 or 12.5" "")"
   budget="${budget/,/.}"

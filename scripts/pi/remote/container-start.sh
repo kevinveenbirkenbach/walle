@@ -21,8 +21,8 @@ for container in "$@"; do
   step "$container before"
   "${IN[@]}" docker inspect "$container" --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} finished={{.State.FinishedAt}} error={{printf "%.160s" .State.Error}}' || { echo "FAIL: no container $container"; exit 1; }
 
-  step "$container last server lines (quoted values masked)"
-  "${IN[@]}" sh -c "docker logs --tail 15 $container 2>&1 | sed -E 's/\"[^\"]*\"/\"<q>\"/g' | cut -c1-200"
+  step "$container error classes in its last 200 log lines (counts only, no log text)"
+  "${IN[@]}" sh -c "docker logs --tail 200 $container 2>&1 | grep -i -o -E '(Traceback|[A-Za-z]+Error|FATAL|PANIC|Killed|No space left|out of memory|exited with code [0-9]+)' | sort | uniq -c | sort -rn | head -20"
 
   workdir="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
   service="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.service"}}')"
@@ -43,12 +43,14 @@ for container in "$@"; do
   "${COMPOSE[@]}" up -d "$service" || { echo "FAIL: compose up $service"; exit 1; }
   echo "networks: $(networks_of "$container")"
 
-  step "wait up to 180 s for $container to report healthy"
-  for _ in $(seq 36); do
-    "${IN[@]}" docker ps --filter "name=^${container}\$" --format '{{.Status}}' | grep -q '(healthy)' && break
+  step "wait up to 600 s, the longest start period of the stack, for $container to report healthy"
+  healthy=false
+  for _ in $(seq 120); do
+    "${IN[@]}" docker ps --filter "name=^${container}\$" --format '{{.Status}}' | grep -q '(healthy)' && { healthy=true; break; }
     sleep 5
   done
   "${IN[@]}" docker ps -a --filter "name=^${container}\$" --format '{{.Names}} | {{.Status}}'
+  $healthy || { echo "FAIL: $container did not report healthy within 600 s; the containers after it were not touched"; exit 1; }
 done
 
 step "containers"

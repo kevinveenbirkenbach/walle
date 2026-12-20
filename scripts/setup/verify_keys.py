@@ -17,18 +17,27 @@ PROBES = {
 TIMEOUT = 40
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def probe(provider: str, key: str) -> int:
     """Args:
         provider: anthropic or openrouter.
         key: the plain key.
 
     Returns:
-        The HTTP status the provider answers, 0 when it cannot be reached.
+        The HTTP status the provider answers, 0 when it cannot be reached; a
+        redirect is answered with its own status, so the key never follows it.
     """
     url, headers = PROBES[provider]
     request = urllib.request.Request(url, headers=headers(key))
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with OPENER.open(request, timeout=TIMEOUT) as response:
             return response.status
     except urllib.error.HTTPError as error:
         return error.code
