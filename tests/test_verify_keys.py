@@ -59,6 +59,13 @@ class TestVerify(unittest.TestCase):
         self.assertFalse(good)
         self.assertTrue(lines[3].startswith("FAIL"))
 
+    def test_a_value_that_is_not_vaulted_fails_without_a_crash(self):
+        data = YAML().load(HOST_VARS.format(third="key-c"))
+        lines, good = verify_keys.verify(data, lambda value: None if value == "key-a" else str(value), lambda _p, _k: 200)
+        self.assertFalse(good)
+        self.assertIn("not vault-encrypted", lines[0])
+        self.assertEqual(4, len(lines))
+
     def test_the_report_never_carries_a_key(self):
         lines, _good = _verify("key-c", ALL_WORK)
         for key in ("key-a", "key-b", "key-c", "key-r"):
@@ -71,6 +78,9 @@ class _Redirector(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.hits.append((self.path, self.headers.get("x-api-key")))
+        if self.path == "/drop":
+            self.close_connection = True
+            return
         self.send_response(302 if self.path == "/start" else 200)
         if self.path == "/start":
             self.send_header("Location", "/elsewhere")
@@ -81,18 +91,23 @@ class _Redirector(BaseHTTPRequestHandler):
 
 
 class TestProbe(unittest.TestCase):
-    def test_a_redirect_is_answered_and_the_key_stays_home(self):
+    def _probe(self, path):
         _Redirector.hits = []
         server = HTTPServer(("127.0.0.1", 0), _Redirector)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        url = f"http://127.0.0.1:{server.server_port}/start"
+        url = f"http://127.0.0.1:{server.server_port}{path}"
         probes = {"anthropic": (url, lambda key: {"x-api-key": key})}
         with patch.dict(verify_keys.PROBES, probes), patch.dict(os.environ, {"no_proxy": "*", "NO_PROXY": "*"}):
-            status = verify_keys.probe("anthropic", "key-a")
-        self.assertEqual(status, 302)
+            return verify_keys.probe("anthropic", "key-a")
+
+    def test_a_redirect_is_answered_and_the_key_stays_home(self):
+        self.assertEqual(self._probe("/start"), 302)
         self.assertEqual(_Redirector.hits, [("/start", "key-a")])
+
+    def test_a_dropped_answer_counts_as_unreachable(self):
+        self.assertEqual(self._probe("/drop"), 0)
 
 
 if __name__ == "__main__":

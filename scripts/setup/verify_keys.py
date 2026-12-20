@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import sys
 import urllib.error
 import urllib.request
@@ -31,8 +32,9 @@ def probe(provider: str, key: str) -> int:
         key: the plain key.
 
     Returns:
-        The HTTP status the provider answers, 0 when it cannot be reached; a
-        redirect is answered with its own status, so the key never follows it.
+        The HTTP status the provider answers, 0 when it cannot be reached or
+        drops the answer; a redirect is answered with its own status, so the
+        key never follows it.
     """
     url, headers = PROBES[provider]
     request = urllib.request.Request(url, headers=headers(key))
@@ -42,7 +44,7 @@ def probe(provider: str, key: str) -> int:
     except urllib.error.HTTPError as error:
         with error:
             return error.code
-    except urllib.error.URLError:
+    except (OSError, http.client.HTTPException):
         return 0
 
 
@@ -75,12 +77,12 @@ def _entries(data: object) -> list[tuple[str, int, str, object]]:
 
 def verify(
     data: object,
-    decrypt: Callable[[object], str],
+    decrypt: Callable[[object], str | None],
     check: Callable[[str, str], int],
 ) -> tuple[list[str], bool]:
     """Args:
         data: the loaded host_vars document.
-        decrypt: turns a vaulted value into its plain key.
+        decrypt: turns a vaulted value into its plain key, None for a value that is not vaulted.
         check: answers the provider's HTTP status for a provider and a key.
 
     Returns:
@@ -90,6 +92,10 @@ def verify(
     for provider, index, label, vaulted in _entries(data):
         key = decrypt(vaulted)
         name = f"{provider}[{index}] '{label}'"
+        if key is None:
+            good = False
+            lines.append(f"FAIL: {name} is not vault-encrypted, still a placeholder or plain text")
+            continue
         twin = seen.setdefault(hashlib.sha256(key.encode()).hexdigest(), name)
         repeated = twin != name
         status = check(provider, key)
@@ -102,10 +108,10 @@ def verify(
 
 def _decrypter(password_file: Path) -> Callable[[object], str]:
     from ansible.constants import DEFAULT_VAULT_ID_MATCH
-    from ansible.parsing.vault import VaultLib, VaultSecret
+    from ansible.parsing.vault import VaultLib, VaultSecret, is_encrypted
 
     vault = VaultLib([(DEFAULT_VAULT_ID_MATCH, VaultSecret(password_file.read_bytes().strip()))])
-    return lambda vaulted: vault.decrypt(str(vaulted).encode()).decode()
+    return lambda vaulted: vault.decrypt(str(vaulted).encode()).decode() if is_encrypted(str(vaulted)) else None
 
 
 def main(argv: list[str]) -> int:
