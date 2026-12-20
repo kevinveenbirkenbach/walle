@@ -26,9 +26,10 @@ for container in "$@"; do
 
   workdir="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
   service="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.service"}}')"
-  [ -n "$workdir" ] && [ -n "$service" ] || { echo "FAIL: $container carries no compose labels"; exit 1; }
-  echo "compose project $workdir, service $service"
-  COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" --cwd "$workdir" -- docker compose)
+  project="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project"}}')"
+  [ -n "$workdir" ] && [ -n "$service" ] && [ -n "$project" ] || { echo "FAIL: $container carries no compose labels"; exit 1; }
+  echo "compose project $project in $workdir, service $service"
+  COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
 
   step "stop and remove $container; its volumes stay"
   "${COMPOSE[@]}" rm -s -f "$service" || { echo "FAIL: compose rm $service"; exit 1; }
