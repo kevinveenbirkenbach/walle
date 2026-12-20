@@ -16,13 +16,13 @@ journalctl --list-boots --no-pager -q | tail -n 8
 
 step "first and last journal line of the previous boot"
 journalctl -b -1 --no-pager -q -o short-iso -t kernel -t systemd | head -n 1
-journalctl -b -1 --no-pager -q -o short-iso -n 1
+journalctl -b -1 --no-pager -q -o short-iso -n 1 -t kernel -t systemd -t systemd-shutdown
 
 step "reboot, power and crash signals of the previous boot"
 journalctl -b -1 --no-pager -q -o short-iso "${IDS[@]}" -g "$PATTERN" | tail -n 40
 
 step "last 30 kernel and systemd lines of the previous boot"
-journalctl -b -1 --no-pager -q -o short-iso -n 30 -t kernel -t systemd -t systemd-shutdown -t systemd-logind
+journalctl -b -1 --no-pager -q -o short-iso -n 30 -t kernel -t systemd -t systemd-shutdown
 
 step "power and watchdog signals of the current boot"
 journalctl -b 0 --no-pager -q -o short-iso -t kernel -g 'under-voltage|Undervoltage|throttl|watchdog|panic|Out of memory|oom-kill|thermal|EXT4-fs error|I/O error|brownout|pmic' | tail -n 20
@@ -49,4 +49,4 @@ systemctl is-enabled incus.service incus.socket incus-startup.service
 systemctl is-active incus.service incus.socket incus-startup.service
 journalctl -b 0 --no-pager -q -o short-iso -u incus.service -u incus-startup.service -n 25
 incus config get "$INSTANCE" boot.autostart --project "$PROJECT"
-incus list --project "$PROJECT" -f compact
+incus list --project "$PROJECT" -f compact -c ns

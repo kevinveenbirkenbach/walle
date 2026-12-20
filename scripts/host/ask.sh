@@ -27,6 +27,10 @@ if ! code="$(curl -sS --max-time 1800 --cacert "$HERMES_CLIENT_DIR/ca.crt" -H @"
 fi
 if jq -e . "$answer" >/dev/null 2>&1; then
   jq -r '. as $r | [$r.output[]? | select(.type == "message") | .content[]? | .text? // empty] | join("\n") as $t | if $t == "" then ($r.error // $r) else $t end' "$answer"
+  if [ "$code" -ge 400 ]; then
+    say "HTTP $code: walle did not take the message (error above); send it again once make status is green"
+    exit 1
+  fi
 else
   say "HTTP $code without a JSON answer; walle did not get the message, send it again once make status is green"
   head -c 200 "$answer" | tr -d '\r' | sed -e 's/<[^>]*>//g'

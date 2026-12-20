@@ -65,9 +65,11 @@ ask() {
 
 ask_secret() {
   WIZARD_SECRET=""
-  read -r -s -p "$1" WIZARD_SECRET </dev/tty
-  printf '\n' >/dev/tty
-  [ -n "$WIZARD_SECRET" ] || fail "nothing was pasted; run the wizard again"
+  until [ -n "$WIZARD_SECRET" ]; do
+    read -r -s -p "$1" WIZARD_SECRET </dev/tty
+    printf '\n' >/dev/tty
+    [ -n "$WIZARD_SECRET" ] || printf 'Nothing was pasted; paste it again, or press Ctrl+C to stop.\n' >/dev/tty
+  done
 }
 
 pause() {

@@ -40,7 +40,8 @@ def probe(provider: str, key: str) -> int:
         with OPENER.open(request, timeout=TIMEOUT) as response:
             return response.status
     except urllib.error.HTTPError as error:
-        return error.code
+        with error:
+            return error.code
     except urllib.error.URLError:
         return 0
 

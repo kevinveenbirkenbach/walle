@@ -11,7 +11,7 @@ step "kernel I/O, loop, btrfs, nvme and memory errors today"
 journalctl -k --since today --no-pager -o short-iso | grep -i -E 'loop|btrfs|nvme|i/o error|blk_update|csum|EXT4-fs error|oom|hung_task' | tail -60
 
 step "btrfs device error counters of every btrfs pool"
-incus storage list -f csv -c nd | grep ',btrfs$' | cut -d, -f1 | xargs -r -I{} btrfs device stats /var/lib/incus/storage-pools/{}
+incus storage list -f csv -c nD | grep ',btrfs$' | cut -d, -f1 | xargs -r -I{} btrfs device stats /var/lib/incus/storage-pools/{}
 
 step "loop devices"
 losetup -l --noheadings -O NAME,SIZELIMIT,BACK-FILE,DIO
