@@ -19,20 +19,33 @@ networks_of() {
 
 for container in "$@"; do
   step "$container before"
-  "${IN[@]}" docker inspect "$container" --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} finished={{.State.FinishedAt}} error={{printf "%.160s" .State.Error}}' || { echo "FAIL: no container $container"; exit 1; }
+  if "${IN[@]}" docker inspect "$container" --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} finished={{.State.FinishedAt}} error={{printf "%.160s" .State.Error}}'; then
+    step "$container error classes in its last 200 log lines (counts only, no log text)"
+    "${IN[@]}" sh -c "docker logs --tail 200 $container 2>&1 | grep -i -o -E '(Traceback|[A-Za-z]+Error|FATAL|PANIC|Killed|No space left|out of memory|exited with code [0-9]+)' | sort | uniq -c | sort -rn | head -20"
 
-  step "$container error classes in its last 200 log lines (counts only, no log text)"
-  "${IN[@]}" sh -c "docker logs --tail 200 $container 2>&1 | grep -i -o -E '(Traceback|[A-Za-z]+Error|FATAL|PANIC|Killed|No space left|out of memory|exited with code [0-9]+)' | sort | uniq -c | sort -rn | head -20"
+    workdir="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
+    service="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.service"}}')"
+    project="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project"}}')"
+    [ -n "$workdir" ] && [ -n "$service" ] && [ -n "$project" ] || { echo "FAIL: $container carries no compose labels"; exit 1; }
+    services=("$service")
+    echo "compose project $project in $workdir, service $service"
+    COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
 
-  workdir="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
-  service="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.service"}}')"
-  project="$("${IN[@]}" docker inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project"}}')"
-  [ -n "$workdir" ] && [ -n "$service" ] && [ -n "$project" ] || { echo "FAIL: $container carries no compose labels"; exit 1; }
-  echo "compose project $project in $workdir, service $service"
-  COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
+    step "stop and remove $container; its volumes stay"
+    "${COMPOSE[@]}" rm -s -f "$service" || { echo "FAIL: compose rm $service"; exit 1; }
+  else
+    workdir="/opt/compose/$container"
+    project="$container"
+    services=()
+    echo "no container $container: recreating its deployed compose project $project in $workdir"
+    COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
 
-  step "stop and remove $container; its volumes stay"
-  "${COMPOSE[@]}" rm -s -f "$service" || { echo "FAIL: compose rm $service"; exit 1; }
+    step "named volumes of $project still present, so no empty database is created"
+    declared="$("${COMPOSE[@]}" config --volumes)" || { echo "FAIL: no compose project in $workdir"; exit 1; }
+    present="$("${IN[@]}" docker volume ls -q --filter "label=com.docker.compose.project=$project")"
+    echo "declared: ${declared:-none}; present: ${present:-none}"
+    [ -z "$declared" ] || [ -n "$present" ] || { echo "FAIL: the volumes of $project are gone; starting it would create empty ones"; exit 1; }
+  fi
 
   step "drop the endpoint named $container that a hard kill left behind in any network"
   for network in $("${IN[@]}" docker network ls --format '{{.Name}}'); do
@@ -40,7 +53,7 @@ for container in "$@"; do
   done
 
   step "create $container from its compose project, which attaches its networks"
-  "${COMPOSE[@]}" up -d "$service" || { echo "FAIL: compose up $service"; exit 1; }
+  "${COMPOSE[@]}" up -d "${services[@]}" || { echo "FAIL: compose up $project ${services[*]}"; exit 1; }
   echo "networks: $(networks_of "$container")"
 
   step "wait up to 600 s, the longest start period of the stack, for $container to report healthy"
