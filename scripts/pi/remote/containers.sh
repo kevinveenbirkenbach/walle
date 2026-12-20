@@ -5,7 +5,6 @@ set -uo pipefail
 INSTANCE="$1"
 PROJECT="$2"
 IN=(incus exec "$INSTANCE" --project "$PROJECT" --)
-MASK='s/(sk-|Bearer |syt_|token=|key=|password=)[A-Za-z0-9._~+\/=-]+/\1***/g'
 
 step() {
   printf '\n== %s\n' "$1"
@@ -18,13 +17,17 @@ step "load and memory inside $INSTANCE"
 "${IN[@]}" uptime
 "${IN[@]}" free -h
 
-step "error, timeout and rate-limit lines of every container (last 30 min, masked, cut to 220 chars)"
+CLASSES=(error exception timeout 'timed out' 429 'rate.?limit' cooldown fallback 'no space' errno)
+
+step "count of matching log lines per error class and container (last 30 min, no message text)"
 for container in $("${IN[@]}" docker ps --format '{{.Names}}'); do
   echo "-- $container"
-  "${IN[@]}" docker logs --since 30m "$container" 2>&1 \
-    | grep -iE 'error|exception|timeout|timed out|429|rate.?limit|cooldown|fallback|no space|errno' \
-    | tail -n 25 | cut -c1-220 | sed -E "$MASK"
+  logs="$("${IN[@]}" docker logs --since 30m "$container" 2>&1)"
+  for class in "${CLASSES[@]}"; do
+    count="$(printf '%s\n' "$logs" | grep -ciE "$class")"
+    [ "$count" -eq 0 ] || echo "$class: $count"
+  done
 done
 
-step "container-removing commands in the hermes log (last 5 h)"
-"${IN[@]}" sh -c 'docker logs --since 5h hermes 2>&1 | grep -nE "docker (system |container |volume |image )?(prune|rm)|compose down" | tail -n 15 | cut -c1-200' | sed -E "$MASK"
+step "count of container-removing commands in the hermes log (last 5 h, no message text)"
+"${IN[@]}" sh -c 'docker logs --since 5h hermes 2>&1 | grep -cE "docker (system |container |volume |image )?(prune|rm)|compose down"'

@@ -1,6 +1,8 @@
 SHELL := /bin/bash
+CONVERSATION := walle-terminal
+HUB_ACCOUNTS := $(HOME)/.local/state/kvb-orchestrator/accounts.json
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers db-up pool-grow snapshot ask
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres disk-grow hermes-start db-up pool-grow snapshot ask
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -56,6 +58,9 @@ setup-github:
 setup-vault:
 	bash scripts/setup/vault.sh
 
+setup-llm-keys:
+	bash scripts/setup/llm-keys.sh "$(HUB_ACCOUNTS)"
+
 check-inventory:
 	bash scripts/check/inventory.sh
 
@@ -68,8 +73,23 @@ diagnose-disk:
 diagnose-containers:
 	bash scripts/pi/run.sh containers
 
+diagnose-io:
+	bash scripts/pi/run.sh io
+
+diagnose-hermes:
+	bash scripts/pi/run.sh hermes
+
+diagnose-postgres:
+	bash scripts/pi/run.sh postgres
+
+disk-grow:
+	bash scripts/pi/run.sh disk-grow "$(SIZE)"
+
+hermes-start:
+	bash scripts/pi/run.sh container-start hermes
+
 db-up:
-	bash scripts/pi/run.sh db-up
+	bash scripts/pi/run.sh container-start postgres litellm
 
 pool-grow:
 	bash scripts/pi/run.sh pool-grow "$(SIZE)"
@@ -78,7 +98,7 @@ snapshot:
 	bash scripts/pi/run.sh snapshot "pre-deploy-$$(date -u +%Y%m%d-%H%M)"
 
 ask:
-	bash scripts/host/ask.sh "$(MESSAGE)"
+	bash scripts/host/ask.sh "$(MESSAGE)" "$(CONVERSATION)"
 
 test:
 	bash scripts/check/test.sh
