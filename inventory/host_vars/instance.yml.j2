@@ -16,7 +16,7 @@ API:
   openrouter:
     api_key: "{{ '<vault: OpenRouter API key>' if API_OPENROUTER else '' }}"
 applications:
-  sys-ctl-hlth-runtime:
+  svc-ctl-hlth-runtime:
     services:
       runtime:
         host_excludes: {{ INSTANCE_RUNTIME_HOST_EXCLUDES | to_json }}
