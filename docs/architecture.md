@@ -18,7 +18,7 @@ walle stacks four layers. Each layer trusts the one below it and nothing above i
 ## Box
 
 - An unprivileged Incus system container with its own network namespace. Root inside the box is an unprivileged user on the host.
-- Every access of the box is listed in [access.yml](../access.yml), each with its reason: hardware reaches the box only through its `devices` allowlist (`unix_char`, `gpu`, `usb`, `gid`).
+- Every access of the box is listed in [access.yml](../access.yml), each with its reason: hardware reaches the box only through its `devices` allowlist (`unix_char`, `gpu`, `usb`, `hotplug`, `gid`), and reaches Hermes only through `agent.allowlist` and `agent.hotplug`.
 - Docker inside the box needs `security.nesting` (`box.nesting` in access.yml).
 - Snapshots of the box are the rollback point before every change the agent makes to itself (`box.snapshot_certificate` and `rights.terminal_snapshot_required` in access.yml, `HERMES_SNAPSHOT_*` in the template values).
 

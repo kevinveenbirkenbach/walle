@@ -33,7 +33,7 @@ KNOWN_INSTANCE_KEYS = {
     "lan_egress",
     "snapshot_certificate",
 }
-KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy"}
+KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "hotplug", "proxy"}
 
 
 class Report:
@@ -197,6 +197,13 @@ def check_devices(report, where, devices, access):
         entries(access_devices["usb"], "id"),
         "usb id",
     )
+    compare_set(
+        report,
+        f"{where}.devices.hotplug",
+        entries(devices.get("hotplug"), "id"),
+        entries(access_devices["hotplug"], "id"),
+        "hotplug id",
+    )
     compare_rules(
         report,
         f"{where}.devices.proxy",
@@ -231,8 +238,15 @@ def check_instance(report, access, data, source):
         report,
         f"{source}: ROBOT_DEVICE_ALLOWLIST",
         entries(allowlist, "path"),
-        entries(access["devices"]["unix_char"], "path"),
+        entries(access["devices"]["agent"]["allowlist"], "path"),
         "device",
+    )
+    compare_set(
+        report,
+        f"{source}: ROBOT_DEVICE_HOTPLUG",
+        entries(dig(data, ["ROBOT_DEVICE_HOTPLUG"], source), "class"),
+        entries(access["devices"]["agent"]["hotplug"], "class"),
+        "hotplug class",
     )
 
     hermes = dig(data, ["applications", "web-app-hermes", "services", "hermes"], source)

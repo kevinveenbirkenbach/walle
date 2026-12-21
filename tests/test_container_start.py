@@ -28,16 +28,32 @@ def _start(volumes):
         return result, log.read_text().splitlines()
 
 
+def _started(calls):
+    """Args:
+        calls: the commands the incus stub received, one per line.
+
+    Returns:
+        (directory, project) of every compose project the script brought up.
+    """
+    started = []
+    for call in calls:
+        words = call.split()
+        if "up" not in words or "--chdir" not in words or "--project" not in words:
+            continue
+        started.append((words[words.index("--chdir") + 1], words[words.index("--project") + 1]))
+    return started
+
+
 class TestMissingContainer(unittest.TestCase):
     def test_a_removed_container_comes_back_from_its_deployed_project(self):
         result, calls = _start("postgres_data")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("compose --chdir /opt/compose/postgres --project postgres -- up -d", calls)
+        self.assertEqual([("/opt/compose/postgres", "postgres")], _started(calls))
 
     def test_a_removed_container_without_its_volumes_is_not_started(self):
         result, calls = _start("")
         self.assertEqual(result.returncode, 1)
-        self.assertFalse(any(" up -d" in call for call in calls))
+        self.assertEqual([], _started(calls))
 
 
 if __name__ == "__main__":

@@ -24,11 +24,11 @@ It is written so that the agent can read it and rebuild the whole setup on its o
 
 ## access.yml
 
-[access.yml](../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
+[access.yml](../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
 
 ## make check-inventory
 
-`make check-inventory` compares an outer inventory with access.yml. It reads only `applications.svc-virt-incus.services.incus.instances.<INSTANCE_HOST>` from the Pi's host_vars and `ROBOT_DEVICE_ALLOWLIST` plus `applications.web-app-hermes.services.hermes.terminal` from the instance's host_vars. Vaulted values are replaced before parsing, and a message names only the key path and the offending device path, USB id, port or limit.
+`make check-inventory` compares an outer inventory with access.yml. It reads only `applications.svc-virt-incus.services.incus.instances.<INSTANCE_HOST>` from the Pi's host_vars and `ROBOT_DEVICE_ALLOWLIST`, `ROBOT_DEVICE_HOTPLUG` plus `applications.web-app-hermes.services.hermes.terminal` from the instance's host_vars. Vaulted values are replaced before parsing, and a message names only the key path and the offending device path, USB id, port or limit.
 
 - `BLOCK:` lines, exit 1: a widening. The inventory passes a device, USB id, port, LAN egress entry or allowlist path that access.yml lacks; turns on GPU, nesting or the snapshot certificate where access.yml keeps them off; sets a limit above access.yml or none; uses another `gid` or instance type; sets a shared directory or a volume access.yml lacks; ranks the terminal mode higher (sandbox, user, root); or drops required snapshots.
 - `WARN:` lines: narrowing or neutral drift, such as a missing device or port, a lower limit, another image, another autostart or no `gid`.

@@ -21,8 +21,6 @@ devices:
     enabled: true
     reason: /dev/dri for HDMI to the projector, video decoding and the projector UI
   unix_char:
-    - path: /dev/video0
-      reason: 360-degree camera; unplugged means blind
     - path: /dev/gpiochip0
       reason: GPIO for the perception LED and the mute button
     - path: /dev/gpiochip4
@@ -35,17 +33,31 @@ devices:
       reason: HDMI 1 audio control
     - path: /dev/snd/pcmC1D0p
       reason: HDMI 1 audio playback
-    - path: /dev/snd/controlC2
-      reason: camera microphone array control
     - path: /dev/snd/pcmC2D0c
-      reason: camera microphone array capture
+      reason: camera microphone array capture; udev gives PCM nodes no USB vendor id, so hotplug misses them
     - path: /dev/snd/pcmC2D0p
-      reason: camera speaker playback
+      reason: camera speaker playback; udev gives PCM nodes no USB vendor id, so hotplug misses them
     - path: /dev/snd/timer
       reason: ALSA timer every sound client needs
   usb:
     - id: 1d6b:b206
       reason: 360-degree camera as a USB device, for resets from inside the box
+  hotplug:
+    - id: 1d6b:b206
+      reason: 360-degree camera; its video node follows the camera in and out, whatever number it gets
+    - id: 05e3:0011
+      reason: camera audio; its sound control node follows the device in and out, whatever card number it gets
+  agent:
+    allowlist:
+      - path: /dev/gpiochip0
+        reason: perception LED and mute button
+      - path: /dev/gpiochip4
+        reason: GPIO header of the Raspberry Pi 5
+      - path: /dev/snd
+        reason: every sound node the box has when Hermes is created, whatever card numbers they got
+    hotplug:
+      - class: video4linux
+        reason: the camera reaches Hermes when it is plugged in at Hermes' creation; absent, Hermes starts blind instead of failing
 
 network:
   proxies:
