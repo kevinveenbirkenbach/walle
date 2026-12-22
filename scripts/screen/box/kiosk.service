@@ -5,7 +5,6 @@ Description=walle screen kiosk: cage with one full-screen browser
 User=walle-screen
 Group=walle-screen
 SupplementaryGroups=video render audio
-UMask=0002
 EnvironmentFile=/etc/walle/screen.env
 Environment=WALLE_SCREEN_CONFIG=/etc/walle/screen.env
 Environment=PYTHONPATH=/usr/local/lib/walle-screen
