@@ -35,7 +35,9 @@ class MediaCopyTest(unittest.TestCase):
         shutil.copytree(ROOT / "scripts", root / "walle" / "scripts")
         shutil.copytree(ROOT / "make", root / "walle" / "make")
         shutil.copy(ROOT / "Makefile", root / "walle")
-        shutil.copy(ROOT / "config.env.example", root / "walle" / "config.env")
+        shutil.copy(
+            ROOT / "inventory/config.env.example", root / "walle" / "config.env"
+        )
         self.script = root / "walle" / "scripts" / "pi" / "media-copy.sh"
         (self.source / "big film.mkv").write_bytes(os.urandom(FILM_SIZE))
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))

@@ -2,10 +2,10 @@
 # Param: $1 - folder on this computer whose content is copied
 # Param: $2 - kind of media: films, music, games or photos
 set -uo pipefail
-# shellcheck source-path=SCRIPTDIR source=../config.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"  # nocheck: coding.shell-lint -- the check follows no sourced file, shellcheck -x does
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"  # nocheck: coding.shell-lint -- the check follows no sourced file, shellcheck -x does
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 HOME_DISK=/srv/homedisk
 from="${1:-}"

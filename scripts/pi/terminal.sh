@@ -2,10 +2,10 @@
 # Param: $1 - tool under scripts/pi, a Python package with a __main__.py, run as root on the Pi in this terminal with the instance and its project as first arguments
 # Param: $2... - further arguments of that tool
 set -uo pipefail
-# shellcheck source-path=SCRIPTDIR source=../config.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"  # nocheck: coding.shell-lint -- the check follows no sourced file, shellcheck -x does
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"  # nocheck: coding.shell-lint -- the check follows no sourced file, shellcheck -x does
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 [ "$#" -ge 2 ] || fail "usage: terminal.sh <tool> <arguments>"
 tool="$1"

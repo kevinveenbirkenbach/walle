@@ -21,7 +21,9 @@ class TerminalTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shutil.copytree(ROOT / "scripts", self.root / "walle" / "scripts")
-        shutil.copy(ROOT / "config.env.example", self.root / "walle" / "config.env")
+        shutil.copy(
+            ROOT / "inventory/config.env.example", self.root / "walle" / "config.env"
+        )
         self.called = self.root / "ssh was called"
         ssh = self.root / "bin" / "ssh"
         ssh.parent.mkdir()
