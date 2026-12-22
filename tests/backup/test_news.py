@@ -81,6 +81,14 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(self.names(healthy() | {"stuck": "x"}), {"stuck"})
         self.assertEqual(self.names(healthy() | {"deletions": {"why": "x"}}), {"deletions"})
 
+        self.assertEqual(self.names(healthy() | {"lost": ["2026-11"]}), {"lost"})
+        self.assertEqual(self.names(healthy() | {"many": "x"}), {"many"})
+
+    def test_a_test_that_did_not_end_and_a_copy_from_the_future_are_told(self):
+        self.assertEqual(self.names(healthy() | {"testing": ago(hours=7)}), set())
+        self.assertEqual(self.names(healthy() | {"testing": ago(hours=9)}), {"testing"})
+        self.assertEqual(self.names(healthy() | {"newest": ago(days=-3)}), {"clock"})
+
     def test_a_backup_that_never_ran_is_told_after_the_same_time(self):
         self.assertEqual(self.names(FIRST | {"installed": ago(hours=35)}), set())
         self.assertEqual(self.names(FIRST | {"installed": ago(days=50)}), {"copy", "second", "trial"})
@@ -99,6 +107,8 @@ class DiskTest(unittest.TestCase):
             self.assertEqual(set(news.disk_problem(folder / "away")), {"gone"})
             self.assertEqual(set(news.disk_problem(folder)), {"gone"})
             (folder / "config").touch()
+            with mock.patch.object(news.shutil, "disk_usage", side_effect=OSError("Input/output error")):
+                self.assertEqual(set(news.disk_problem(folder)), {"gone"})
             for free, found in ((9, {"disk"}), (11, set())):
                 usage = namedtuple("usage", "total free")(100, free)
                 with self.subTest(free=free), mock.patch.object(news.shutil, "disk_usage", return_value=usage):
@@ -152,6 +162,21 @@ class ReportTest(unittest.TestCase):
         news.report(self.config, self.state, NOW)
         self.assertEqual(len(self.server.taken), 2)
 
+    def test_a_problem_that_lasts_is_told_again_after_a_week(self):
+        self.state["cut"] = ""
+        for days, count in ((0, 1), (6, 1), (8, 2), (9, 2)):
+            news.report(self.config, self.state, NOW + datetime.timedelta(days=days))
+            self.assertEqual(len([taken for taken in self.server.taken if "No good copy" in taken[2]["body"]]), count)
+
+    def test_the_reason_reaches_the_owner_and_the_address_of_the_server_does_not(self):
+        self.state["night"] = {"at": "", "ok": False, "why": "disk full"}
+        self.state["second"] = there(days=5) | {"why": "ssh: host.example.org"}
+        news.report(self.config, self.state, NOW)
+        text = self.server.taken[0][2]["body"]
+        self.assertIn("disk full", text)
+        self.assertNotIn("host.example.org", text)
+        self.assertIn("host.example.org", news.status(self.config, self.state, NOW))
+
     def test_the_night_stays_quiet_and_the_morning_tells(self):
         news.report(self.config, self.state, NOW.replace(hour=3))
         self.assertEqual(self.server.taken, [])
@@ -163,9 +188,11 @@ class ReportTest(unittest.TestCase):
         with self.assertRaises(Failure) as caught:
             news.report(self.config, self.state, NOW)
         self.assertNotIn("invented-token", str(caught.exception))
+        self.assertIn("500", news.status(self.config, self.state, NOW))
         self.server.status = 200
         news.report(self.config, self.state, NOW)
         self.assertEqual(len(self.server.taken), 2)
+        self.assertNotIn("500", news.status(self.config, self.state, NOW))
 
     def test_both_messengers_get_the_text_at_their_own_address(self):
         news.tell(self.config, "hello")

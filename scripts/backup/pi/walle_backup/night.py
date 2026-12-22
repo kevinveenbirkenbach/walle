@@ -4,6 +4,7 @@ import contextlib
 import datetime
 import os
 import shutil
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -16,19 +17,21 @@ from .repo import (
     GOOD,
     NIGHT,
     OWNERS,
+    SAFETY,
     Copy,
     Repo,
     changed,
     mend,
     stored,
 )
-from .run import Failure, named
+from .run import Failure, call, named
 
 RESERVE = ".reserve"
 RESERVE_BYTES = 256 << 20
 FLOOR = 2 << 30
 EXTRA_DAYS = 14
 TONIGHT = datetime.timedelta(hours=5)
+AWAY = 2 * 3600
 GIB = 1 << 30
 PERIODS = (
     lambda copy: copy.time.date(),
@@ -105,7 +108,7 @@ def need_space(folder: Path, box_bytes: int, first: bool) -> None:
 @contextlib.contextmanager
 def reserve(folder: Path):
     """Args:
-        folder: the folder of the copies, where a file keeps room to clean up on a full disk.
+    folder: the folder of the copies, where a file keeps room to clean up on a full disk.
     """
     path = folder / RESERVE
     if not path.exists():
@@ -120,13 +123,16 @@ def reserve(folder: Path):
 
 def tidy(repo: Repo, finished: bool) -> None:
     """Args:
-        repo: the copies on this machine.
-        finished: whether the last run came to its end, so that nothing half-written lies about.
+    repo: the copies on this machine.
+    finished: whether the last run came to its end, so that nothing half-written lies about.
     """
     repo.unlock()
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
+    repo.forget(unfinished)
     if unfinished or not finished:
-        repo.delete(unfinished)
+        # Exception: restic refuses to prune while a copy misses pieces, which the steps after this one mend.
+        with contextlib.suppress(Failure):
+            repo.prune()
 
 
 def reread(repo: Repo, folder: Path) -> set[Path]:
@@ -135,11 +141,12 @@ def reread(repo: Repo, folder: Path) -> set[Path]:
         folder: their folder.
 
     Returns:
-        The files that were read back and are in order. Copies that lost a piece are marked damaged.
+        The files that were read back and are in order. Copies that lost a piece or a whole file are marked damaged.
     """
     files = stored(folder)
-    broken = changed(files)
-    if broken:
+    # Exception: a loose cable changes bytes on the way, so a file counts as damaged only after a second look.
+    broken = changed(set(changed(files)))
+    if broken or not repo.sound():
         mend(repo, broken)
         regrade(repo, [copy for copy in repo.copies() if copy.good])
         files = stored(folder)
@@ -148,8 +155,8 @@ def reread(repo: Repo, folder: Path) -> set[Path]:
 
 def regrade(repo: Repo, copies: list[Copy]) -> None:
     """Args:
-        repo: the copies on this machine.
-        copies: those whose mark may no longer be true.
+    repo: the copies on this machine.
+    copies: those whose mark may no longer be true.
     """
     for copy in copies:
         whole = repo.whole(copy.id)
@@ -157,6 +164,36 @@ def regrade(repo: Repo, copies: list[Copy]) -> None:
             repo.mark(copy.id, GOOD, DAMAGED)
         elif copy.good and not whole:
             repo.mark(copy.id, DAMAGED, GOOD)
+
+
+def close(repo: Repo) -> None:
+    """Args:
+    repo: the copies on this machine, with a new good one.
+    """
+    regrade(repo, [copy for copy in repo.copies() if copy.hurt])
+    for copy in repo.copies():
+        if copy.hurt:
+            repo.patch(copy.id)
+
+
+def set_right(repo: Repo, now: datetime.datetime) -> None:
+    """Args:
+        repo: the copies on this machine.
+        now: the present moment; a copy with a later date was made while the clock was wrong.
+
+    Raises:
+        Failure: when the clock may be the wrong one now.
+    """
+    ahead = [copy for copy in repo.copies() if copy.time > now]
+    if not ahead:
+        return
+    if call(["timedatectl", "show", "--property=NTPSynchronized", "--value"]).strip() != "yes":
+        raise Failure(
+            f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from "
+            f"{ahead[-1].name} exists; the Pi needs the internet once to set its clock"
+        )
+    for copy in ahead:
+        repo.redate(copy.id, now)
 
 
 def make(config: Config, repo: Repo, kind: str) -> str:
@@ -169,14 +206,15 @@ def make(config: Config, repo: Repo, kind: str) -> str:
         The id of the new copy, not yet marked good.
     """
     # Exception: a copy with lost pieces would pass its unchanged files on to the next one, with the same hole.
-    afresh = any(DAMAGED in copy.tags for copy in repo.copies())
+    afresh = any(copy.hurt for copy in repo.copies())
     with Box(config.box, config.project).frozen() as (path, owners):
         return repo.add(str(path), (kind, FRESH, OWNERS + pack_owners(owners)), afresh)
 
 
-def save(config: Config, kind: str, now: datetime.datetime) -> None:
+def save(config: Config, repo: Repo, kind: str, now: datetime.datetime) -> None:
     """Args:
         config: the settings.
+        repo: the copies on this machine.
         kind: night or before-restore.
         now: the present moment.
 
@@ -184,22 +222,21 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
         Failure: when the copy could not be made or read back.
     """
     folder = Path(config.folder)
-    repo = Repo(config.folder)
     own = Box(config.box, config.project)
     own.shut_out(folder)
     with reserve(folder):
         read = reread(repo, folder)
+        set_right(repo, now)
         copies = repo.copies()
-        if copies and copies[-1].time > now:
-            raise Failure(f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from {copies[-1].name} exists")
         need_space(folder, shutil.disk_usage(own.disk()).used, not copies)
         fresh = make(config, repo, kind)
         if changed(stored(folder) - read) or not repo.whole(fresh):
             raise Failure("the data disk gave back other bytes than were written")
         repo.mark(fresh, GOOD, FRESH)
-        regrade(repo, [copy for copy in repo.copies() if DAMAGED in copy.tags])
+        close(repo)
         keep = (config.keep_daily, config.keep_weekly, config.keep_monthly)
-        repo.delete([copy.id for copy in expired(repo.copies(), keep, now)])
+        repo.forget([copy.id for copy in expired(repo.copies(), keep, now)])
+        repo.prune()
 
 
 def newest(repo: Repo) -> dict[str, str]:
@@ -218,7 +255,7 @@ def newest(repo: Repo) -> dict[str, str]:
 
 def fresh_enough(repo: Repo, now: datetime.datetime) -> bool:
     good = [copy for copy in repo.copies() if copy.good and copy.kind == NIGHT]
-    return bool(good) and now - good[-1].time < TONIGHT
+    return any(datetime.timedelta() <= now - copy.time < TONIGHT for copy in good)
 
 
 def attempt(config: Config, kind: str, again: bool) -> str:
@@ -234,7 +271,8 @@ def attempt(config: Config, kind: str, again: bool) -> str:
         Failure: when no good copy came out; the reason is noted for the news.
     """
     now = datetime.datetime.now().astimezone()
-    repo = Repo(config.folder)
+    # Exception: walle is away while his state is saved before a restore, and he can fill his disk with endless files.
+    repo = Repo(config.folder, end=time.monotonic() + AWAY if kind == SAFETY else None)
     finished = read_state()["night"]["ok"]
     note({"night": {"at": now.isoformat(), "ok": False, "why": "the run was cut off"}})
     said = "OK: the copy is made, read back and marked good"
@@ -243,13 +281,13 @@ def attempt(config: Config, kind: str, again: bool) -> str:
             stored(Path(config.folder))
             tidy(repo, finished)
             if again or not fresh_enough(repo, now):
-                save(config, kind, now)
+                save(config, repo, kind, now)
             else:
                 said = "OK: tonight's copy is there already"
     except Failure as error:
         note({"night": {"at": now.isoformat(), "ok": False, "why": error.short}, **newest(repo)})
         with contextlib.suppress(Failure):
-            tidy(repo, finished=False)
+            tidy(Repo(config.folder), finished=False)
         raise
     note({"night": {"at": now.isoformat(), "ok": True, "why": ""}, **newest(repo)})
     return said
@@ -267,10 +305,14 @@ def night(config: Config, again: bool) -> str:
         Failure: when one of the two places did not get its copy.
     """
     withdrawn.collect(config)
-    said = attempt(config, NIGHT, again)
     try:
-        second.send(config)
+        said = attempt(config, NIGHT, again)
+    except Failure:
+        with contextlib.suppress(Failure):
+            second.send(config, second.LONG)
+        raise
+    try:
+        second.send(config, second.LONG)
     except Failure as error:
         raise Failure(f"{said}, but it did not reach the second place: {error}") from error
     return said
-

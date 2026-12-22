@@ -11,7 +11,9 @@ from .run import Failure
 NAME = "withdrawn.csv"
 KEPT = STATE.parent / NAME
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
-MOST = 1 << 20
+MOST = 1 << 16
+PEOPLE = 1000
+MANY = 5
 LONG = 1800
 
 
@@ -26,7 +28,7 @@ def parse(text: str) -> dict[str, str]:
         Failure: when a line holds anything but the two dates.
     """
     found = {}
-    for number, line in enumerate(text[:MOST].splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         match = LINE.match(line)
         if not match:
             raise Failure(f"line {number} of the deletion list is not two dates")
@@ -69,9 +71,16 @@ def keep(entries: dict[str, str], folder: Path) -> None:
     """Args:
         entries: entries to add to the list on the system disk and to the one beside the copies.
         folder: the folder of the copies; it is left out while its disk is away.
+
+    Raises:
+        Failure: when the list would grow longer than any household needs.
     """
     before = known(KEPT)
     whole = {**before, **known(folder / NAME), **entries}
+    if len(whole) > PEOPLE:
+        raise Failure(f"the list of deletions names more than {PEOPLE} people, so nothing was added to it")
+    if len(whole) - len(before) > MANY and before:
+        note({"many": f"{len(whole) - len(before)} people at once"})
     if whole != before:
         write_atomic(KEPT, write(whole))
         note({"unsent": True})
@@ -98,6 +107,19 @@ def collect(config: Config) -> str:
         why = error.short
     note({"deletions": {"why": why}})
     return why
+
+
+def late(config: Config, own: Box) -> int:
+    """Args:
+        config: the settings.
+        own: walle's box, stopped, so that its list can no longer change.
+
+    Returns:
+        How many people that list names whom the Pi did not know. It knows them afterwards.
+    """
+    before = known(KEPT)
+    keep(sift(own.read(f"{config.agent_data}/people/{NAME}", MOST))[0], Path(config.folder))
+    return len(known(KEPT)) - len(before)
 
 
 def apply(config: Config, box: Box) -> str:

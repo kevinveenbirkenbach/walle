@@ -180,10 +180,46 @@ class SettingsTest(Folder):
 class SingleTest(Folder):
     def test_a_second_run_stops_and_the_lock_is_free_afterwards(self):
         with mock.patch.object(run, "LOCK", self.folder / "lock"):
-            with run.single(), self.assertRaises(Failure), run.single():
+            with run.single(0), self.assertRaises(Failure), run.single(0):
                 self.fail("two runs at once")
-            with run.single():
+            with run.single(0):
                 pass
+
+
+class CallTest(unittest.TestCase):
+    def test_endless_output_and_endless_time_are_stopped(self):
+        for words, limits in ((("yes",), {}), (("sleep", "60"), {"timeout": 0.2})):
+            with self.subTest(words), mock.patch.object(run, "MOST", 1 << 20), self.assertRaises(Failure):
+                run.call(words, **limits)
+
+    def test_input_and_folder_reach_the_command(self):
+        self.assertEqual(run.call(["cat"], stdin=b"x" * 200_000), "x" * 200_000)
+        self.assertEqual(run.call(["pwd"], cwd=Path("/usr")).strip(), "/usr")
+
+    def test_a_reason_steers_no_terminal(self):
+        with self.assertRaises(Failure) as caught:
+            run.call(["sh", "-c", r"printf '\\033[2Jgr\303\274n\n' >&2; exit 3"])
+        self.assertNotIn("\x1b", str(caught.exception))
+        self.assertIn("grün", str(caught.exception))
+
+
+class BoxFileTest(Folder):
+    def read(self, path):
+        own = box.Box("box", "p")
+        with mock.patch.object(own, "root", return_value=self.folder):
+            return own.read(path, 100)
+
+    def test_a_file_is_read_and_a_missing_one_is_empty(self):
+        (self.folder / "a").mkdir()
+        (self.folder / "a/list").write_text("x", encoding="utf-8")
+        self.assertEqual((self.read("/a/list"), self.read("/b/list")), ("x", ""))
+
+    def test_a_link_is_never_followed(self):
+        (self.folder / "etc").symlink_to("/etc")
+        (self.folder / "list").symlink_to("/etc/passwd")
+        for path in ("/etc/passwd", "/list"):
+            with self.subTest(path), self.assertRaises(OSError):
+                self.read(path)
 
 
 class DeletionListTest(Folder):
@@ -217,6 +253,17 @@ class DeletionListTest(Folder):
         withdrawn.keep(self.LINES, self.folder)
         self.assertEqual(self.noted, {})
 
+    def test_a_flood_of_deletions_is_told_and_an_endless_one_refused(self):
+        withdrawn.keep(self.LINES, self.folder)
+        self.noted.clear()
+        more = {f"20260101T0000{number:02}Z": "2026-10-01" for number in range(withdrawn.MANY + 1)}
+        withdrawn.keep(more, self.folder)
+        self.assertTrue(self.noted["many"])
+        endless = {f"20260102T000{number:03}Z": "2026-10-01" for number in range(withdrawn.PEOPLE)}
+        with self.assertRaises(Failure):
+            withdrawn.keep(endless, self.folder)
+        self.assertEqual(withdrawn.known(self.kept), self.LINES | more)
+
     def test_one_bad_line_does_not_hide_the_good_ones(self):
         good, why = withdrawn.sift(withdrawn.write(self.LINES) + "a name\n")
         self.assertEqual((good, bool(why)), (self.LINES, True))
@@ -245,7 +292,7 @@ class SecondPlaceTest(unittest.TestCase):
 
     def test_a_missing_second_place_is_an_error_only_when_it_is_asked(self):
         alone = config.Config(**VALUES)
-        second.send(alone)
+        second.send(alone, 60)
         with self.assertRaises(Failure):
             second.fetch(alone, "newest")
 
@@ -258,7 +305,7 @@ class SecondPlaceTest(unittest.TestCase):
             mock.patch.object(second, "deliver", side_effect=Failure("away")),
             self.assertRaises(Failure),
         ):
-            second.send(away)
+            second.send(away, 60)
         self.assertEqual((state["second"]["reached"], state["second"]["why"]), ("then", "away"))
 
 

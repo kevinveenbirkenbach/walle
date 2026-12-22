@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import os
 from pathlib import Path
 
 from .run import Failure, call
@@ -60,7 +61,7 @@ class Box:
 
     def attached(self) -> list[str]:
         """Returns:
-            Where the box sees disks other than its own. No copy holds them.
+        Where the box sees disks other than its own. No copy holds them.
         """
         disks = [disk for disk in self.query()["expanded_devices"].values() if disk["type"] == "disk"]
         return sorted(disk["path"] for disk in disks if disk["path"] != "/")
@@ -91,6 +92,41 @@ class Box:
             raise Failure(f"{self.name} never ran, so nobody knows whom its files belong to; start it once")
         return noted[OWNER]
 
+    def read(self, path: str, most: int) -> str:
+        """Args:
+            path: a file inside the box, which is stopped.
+            most: the most bytes to read.
+
+        Returns:
+            Its content, empty when it is not there.
+
+        Raises:
+            OSError: when a link stands in the way.
+        """
+        place = os.open(self.root(), os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in Path(path).parts[1:]:
+                # Exception: a link made in the box would lead to a file of the Pi, and a pipe would never answer.
+                inner = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=place)
+                os.close(place)
+                place = inner
+            return os.pread(place, most, 0).decode(errors="replace")
+        except FileNotFoundError:
+            return ""
+        finally:
+            os.close(place)
+
+    def clear(self) -> Path:
+        """Returns:
+        The path of the root folder, which is gone now with everything in it.
+        """
+        root = self.root()
+        # Exception: root in the box can make read-only subvolumes, and nobody can delete a file in those.
+        own = ("-execdir", "btrfs", "property", "set", "-ts", "{}", "ro", "false", ";")
+        call(["find", str(root), "-type", "d", "-inum", "256", *own])
+        call(["rm", "-rf", "--", str(root)])
+        return root
+
     def saved(self, snapshot: str) -> Path:
         return self._place("containers-snapshots") / snapshot / "rootfs"
 
@@ -108,7 +144,7 @@ class Box:
     @contextlib.contextmanager
     def frozen(self):
         """Returns:
-            The root folder of the box as it was at one moment, and the owner map of its files.
+        The root folder of the box as it was at one moment, and the owner map of its files.
         """
         self.drop_snapshot(FROZEN)
         self.incus("snapshot", "create", self.name, FROZEN)

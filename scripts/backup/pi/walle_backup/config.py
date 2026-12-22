@@ -16,12 +16,16 @@ FIRST = {
     "newest": "",
     "night": {"at": "", "ok": True, "why": "no run took place"},
     "second": {"newest": "", "reached": "", "damaged": [], "why": ""},
-    "trial": {"at": "", "passed": "", "ok": True, "why": ""},
+    "trial": {"at": "", "passed": "", "ok": True, "why": "", "counts": {}},
     "deletions": {"why": ""},
     "unsent": False,
+    "testing": "",
+    "many": "",
+    "lost": [],
+    "silent": "",
     "cut": "",
     "stuck": "",
-    "told": [],
+    "told": {},
 }
 
 
@@ -82,7 +86,7 @@ def read_state() -> dict:
 
 def note(changes: dict) -> None:
     """Args:
-        changes: the values to replace in the state file.
+    changes: the values to replace in the state file.
     """
     STATE.parent.mkdir(parents=True, exist_ok=True)
     with (STATE.parent / ".lock").open("w", encoding="ascii") as lock:
@@ -92,8 +96,8 @@ def note(changes: dict) -> None:
 
 def write_atomic(path: Path, text: str) -> None:
     """Args:
-        path: the file to replace, readable by root only.
-        text: its new content.
+    path: the file to replace, readable by root only.
+    text: its new content.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")

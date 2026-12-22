@@ -131,7 +131,7 @@ class ForgetTest(unittest.TestCase):
         record = other.read_text(encoding="utf-8")
         kept = "Quillon Other likes tea\n§\nQuillon is allergic"
         notes = self.write("memories/MEMORY.md", f"{kept}\n§\nQuillon Testmann left")
-        self.assertEqual(forget.withdraw(self.data, QUILLON), 1)
+        self.assertTrue(forget.withdraw(self.data, QUILLON))
         self.assertEqual(other.read_text(encoding="utf-8"), record)
         self.assertEqual(notes.read_text(encoding="utf-8"), kept)
 
@@ -150,10 +150,10 @@ class ForgetTest(unittest.TestCase):
             json.dumps({"names": ["Mark", "Mark Test"], "contacts": ["@mark:example.org"]}),
         )
         skill = self.write("skills/tidy/SKILL.md", "Mark every box.\nAsk Mark Test first.\n")
-        settings = self.write("config.yaml", 'mark: true\nallowed:\n  - "@mark:example.org"\n')
+        settings = self.write("config.yaml", 'mark: true\nallowed:\n  - "@mark:example.org"\nowner: Mark Test\n')
         forget.withdraw(self.data, QUILLON)
         self.assertEqual(skill.read_text(encoding="utf-8"), "Mark every box.\n")
-        self.assertEqual(settings.read_text(encoding="utf-8").splitlines()[0], "mark: true")
+        self.assertEqual(settings.read_text(encoding="utf-8").splitlines()[::3], ["mark: true", "owner: deleted"])
         self.assertNotIn("@mark", settings.read_text(encoding="utf-8"))
 
     def test_packed_logs_that_name_the_person_go(self):
@@ -184,11 +184,68 @@ class ForgetTest(unittest.TestCase):
                 self.assertNotEqual(self.run_script(*args, stdin=stdin).returncode, 0)
                 self.assertEqual(sorted(self.data.rglob("*")), before)
 
-    def test_a_broken_record_stops_before_anything_is_deleted(self):
-        self.write(f"people/{QUILLON}/person.json", "{broken")
-        self.assertNotEqual(self.run_script("withdraw", QUILLON).returncode, 0)
-        self.assertTrue((self.data / "people" / QUILLON / "voice.txt").exists())
-        self.assertFalse((self.data / "people/withdrawn.csv").exists())
+    def test_a_wrong_record_stops_before_anything_is_deleted(self):
+        notes = self.write("memories/MEMORY.md", "a cat\n§\nQuillon is here")
+        records = (
+            "{broken",
+            '{"names": "Quillon", "contacts": []}',
+            '{"name": ["Quillon"], "contacts": []}',
+            '{"names": ["Quillon"], "contacts": [4910000001]}',
+        )
+        for record in records:
+            with self.subTest(record):
+                self.write(f"people/{QUILLON}/person.json", record)
+                self.assertNotEqual(self.run_script("withdraw", QUILLON).returncode, 0)
+                self.assertTrue((self.data / "people" / QUILLON / "voice.txt").exists())
+                self.assertFalse((self.data / "people/withdrawn.csv").exists())
+                self.assertEqual(notes.read_text(encoding="utf-8"), "a cat\n§\nQuillon is here")
+
+    def test_somebody_who_gave_no_name_can_go_too(self):
+        self.write(f"people/{QUILLON}/person.json", '{"names": [], "contacts": []}')
+        self.assertTrue(forget.withdraw(self.data, QUILLON))
+        self.assertFalse((self.data / "people" / QUILLON).exists())
+        self.assertEqual(forget.withdraw(self.data, BRISA), "")
+
+    def test_a_folder_without_a_record_still_goes_from_an_old_copy(self):
+        (self.data / "people" / QUILLON / "person.json").unlink()
+        self.assertEqual(self.run_script("apply", "-", stdin=f"{QUILLON},2026-10-01\n").returncode, 0)
+        self.assertFalse((self.data / "people" / QUILLON).exists())
+
+    def test_a_file_that_cannot_be_searched_is_named_and_the_next_try_ends_the_work(self):
+        broken = self.write("cache.db", "")
+        broken.write_bytes(b"SQLite format 3\x00" + b"junk" * 300)
+        notes = self.write("notes/plan.md", "tea for Quillon\nbins\n")
+        done = self.run_script("withdraw", QUILLON)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("cache.db", done.stderr)
+        self.assertEqual(notes.read_text(encoding="utf-8"), "bins\n")
+        self.assertTrue((self.data / "people" / QUILLON).exists())
+        broken.unlink()
+        self.assertEqual(self.run_script("withdraw", QUILLON).returncode, 0)
+        self.assertFalse((self.data / "people" / QUILLON).exists())
+
+    def test_file_names_word_endings_and_packed_values_count_too(self):
+        for name in ("notes/quillon_testmann.md", "notes/Quillon Testmann.txt"):
+            self.write(name, "likes tea")
+        letter = self.write("notes/list.md", "Quillons Geburtstag\nQuillon's key\nbins\n")
+        db = sqlite3.connect(self.data / "vectors.db")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE facts (id INTEGER PRIMARY KEY, body BLOB)")
+        db.execute("CREATE TABLE calls (number INTEGER PRIMARY KEY)")
+        db.executemany("INSERT INTO facts(body) VALUES (?)", [(b"\xff\x00Quillon\x00",), (b"\xff\x00bins",)])
+        db.executemany("INSERT INTO calls VALUES (?)", [(4910000001,), (4910000002,)])
+        db.commit()
+        self.assertEqual(self.run_script("withdraw", QUILLON).returncode, 0)
+        self.assertEqual([path.name for path in (self.data / "notes").iterdir()], ["list.md"])
+        self.assertEqual(letter.read_text(encoding="utf-8"), "bins\n")
+        self.assertEqual([row[0] for row in db.execute("SELECT body FROM facts")], [b"", b"\xff\x00bins"])
+        self.assertEqual(db.execute("SELECT number FROM calls").fetchall(), [(4910000002,)])
+
+    def test_a_contact_two_people_share_deletes_nothing_of_the_other(self):
+        self.write(f"people/{BRISA}/person.json", json.dumps({"names": ["Brisa"], "contacts": ["4910000001"]}))
+        notes = self.write("notes/phone.md", "4910000001 is the phone of Brisa\n")
+        self.assertTrue(forget.withdraw(self.data, QUILLON))
+        self.assertEqual(notes.read_text(encoding="utf-8"), "4910000001 is the phone of Brisa\n")
 
     def test_two_people_never_share_a_time_of_consent(self):
         first, second = forget.add(self.data), forget.add(self.data)

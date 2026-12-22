@@ -1,0 +1,153 @@
+import datetime
+import os
+import shutil
+import unittest
+from unittest import mock
+
+from scripts.backup.pi.walle_backup import config, night, repo
+from scripts.backup.pi.walle_backup.run import Failure
+from tests.backup.bench import Bench, FakeRepo
+
+
+def ago(**span):
+    return datetime.datetime.now().astimezone() - datetime.timedelta(**span)
+
+
+class NightTest(Bench):
+    def setUp(self):
+        super().setUp()
+        self.repo = FakeRepo()
+        self.files, self.wrong = {"a"}, []
+        self.swap(night, "Repo", self.repo)
+        self.swap(night, "stored", lambda _folder: set(self.files))
+        self.swap(night, "changed", lambda _files: self.wrong.pop(0) if self.wrong else [])
+        self.mend = self.swap(night, "mend", mock.Mock())
+
+    def night(self, kind=repo.NIGHT, again=True):
+        return night.attempt(self.config, kind, again)
+
+    def good(self):
+        return [copy.good for copy in self.repo.copies()]
+
+    def night_of(self, days):
+        self.night()
+        self.repo.redate(self.repo.copies()[-1].id, ago(days=days))
+
+    def test_one_evening_makes_one_copy_by_itself_and_one_more_when_asked(self):
+        self.night()
+        self.night(again=False)
+        self.assertEqual(len(self.repo.calls), 1)
+        self.night()
+        self.assertEqual((len(self.repo.calls), self.good()), (2, [True]))
+        self.assertTrue(config.read_state()["night"]["ok"])
+
+    def test_a_copy_that_does_not_come_back_right_never_counts(self):
+        self.night_of(1)
+        self.wrong = [[], [], ["b"]]
+        with self.assertRaises(Failure):
+            self.night()
+        self.repo.torn = {f"copy{number}" for number in range(1, 9)}
+        with self.assertRaises(Failure):
+            self.night()
+        self.assertEqual(self.good(), [True])
+        self.assertFalse(config.read_state()["night"]["ok"])
+        self.assertEqual(config.read_state()["newest"], self.repo.copies()[0].time.isoformat())
+
+    def test_a_full_disk_leaves_the_good_copies(self):
+        self.night_of(1)
+        self.repo.dies = True
+        with self.assertRaises(Failure):
+            self.night()
+        self.assertEqual(self.good(), [True])
+
+    def test_what_a_killed_run_left_never_counts(self):
+        self.night_of(1)
+        self.repo.add("/box", (repo.NIGHT, repo.FRESH), afresh=False)
+        self.assertEqual(self.good(), [True, False])
+        self.night()
+        self.assertEqual(self.good(), [True, True])
+
+    def test_a_copy_that_lost_a_piece_is_marked_and_every_file_is_read_afresh_once(self):
+        self.night_of(1)
+        self.wrong, self.repo.torn = [["a"], ["a"]], {self.repo.copies()[0].id}
+        self.night_of(0)
+        self.assertEqual((self.good(), self.mend.call_count), ([False, True], 1))
+        self.night()
+        self.assertEqual((self.repo.calls, self.mend.call_count), ([False, True, False], 1))
+
+    def test_one_wrong_read_of_a_good_file_changes_nothing(self):
+        self.night_of(1)
+        self.wrong = [["a"], []]
+        self.night()
+        self.assertEqual((self.good(), self.mend.called), ([True, True], False))
+
+    def test_old_copies_go_and_the_newest_of_each_period_stays(self):
+        for days in (300, 200, 170, 1):
+            self.night_of(days)
+        self.night()
+        self.assertEqual(len(self.good()), 5)
+        with mock.patch.object(night, "expired", side_effect=lambda copies, *_: copies[:-1]) as asked:
+            self.night()
+        self.assertEqual((asked.call_args.args[1], len(self.good())), ((7, 4, 6), 1))
+
+    def test_a_copy_from_a_wrong_clock_stops_nothing_once_the_clock_is_right(self):
+        self.night_of(-300)
+        with mock.patch.object(night, "call", return_value="no\n"), self.assertRaises(Failure):
+            self.night()
+        with mock.patch.object(night, "call", return_value="yes\n"):
+            self.night(again=False)
+        self.assertEqual(len(self.repo.calls), 2)
+        self.assertLessEqual(self.repo.copies()[-1].time, ago())
+
+    def test_a_failed_copy_still_sends_what_is_good(self):
+        self.repo.dies = True
+        with mock.patch.object(night.second, "send") as send, self.assertRaises(Failure):
+            night.night(self.config, again=True)
+        send.assert_called_once()
+
+
+@unittest.skipUnless(shutil.which("restic"), "restic is not installed")
+class DamageTest(Bench):
+    def setUp(self):
+        super().setUp()
+        self.repo = repo.Repo(self.config.folder)
+        self.repo.restic("init")
+        self.put("big", os.urandom(2_000_000))
+        self.night()
+
+    def put(self, name, content):
+        (self.box.root / name).write_bytes(content)
+
+    def night(self):
+        night.attempt(self.config, repo.NIGHT, again=True)
+
+    def pack(self):
+        packs = [path for path in repo.stored(self.place / "copies") if path.parts[-3] == "data"]
+        return max(packs, key=lambda path: path.stat().st_size)
+
+    def spoil(self, path):
+        path.chmod(0o600)
+        content = path.read_bytes()
+        middle = len(content) // 2
+        path.write_bytes(content[:middle] + bytes([content[middle] ^ 1]) + content[middle + 1 :])
+
+    def test_a_lost_file_is_mended_from_the_box(self):
+        self.pack().unlink()
+        self.night()
+        self.assertEqual([copy.good for copy in self.repo.copies()], [True])
+        self.assertTrue(self.repo.sound())
+
+    def test_what_nothing_can_mend_stays_marked_and_stops_no_later_night(self):
+        self.repo.redate(self.repo.copies()[0].id, ago(days=1))
+        self.put("small", b"small")
+        (self.box.root / "big").unlink()
+        self.spoil(self.pack())
+        self.night()
+        self.night()
+        self.assertEqual([copy.good for copy in self.repo.copies()], [False, True])
+        self.assertTrue(self.repo.sound())
+        self.assertEqual(self.repo.restic("dump", self.repo.copies()[-1].id, str(self.box.root / "small")), "small")
+
+
+if __name__ == "__main__":
+    unittest.main()

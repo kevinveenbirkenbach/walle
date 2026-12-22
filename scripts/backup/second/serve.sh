@@ -26,11 +26,23 @@ check() {
   done || fail "could not read back the copies of $1"
 }
 
-serve() {
-  if [ ! -d "$STORE/$1" ]; then
-    [ "$1" = "$(date +%Y-%m)" ] || fail "the Pi may only open the current month, not $1"
+prepare() {
+  if [ "$1" != "$(date +%Y-%m)" ]; then
+    [ -f "$STORE/$1/config" ] || fail "the Pi may only open the current month, not $1"
+    chmod -R a-w "$STORE/$1" || fail "could not close the month $1"
+  elif [ -f "$STORE/$1/config" ]; then
+    chmod a-w "$STORE/$1/keys" || fail "could not close the keys of $1"
+  else
+    [ -z "$(find "$STORE/$1/snapshots" "$STORE/$1/data" -type f -print -quit 2>/dev/null)" ] ||
+      fail "$1 holds copies and no config"
+    # Exception: a first run that was cut off leaves a key without a config, and restic never starts over by itself.
+    rm -rf -- "${STORE:?}/$1"
     mkdir -p "$STORE/$1" || fail "could not create the month $1"
   fi
+}
+
+serve() {
+  prepare "$1"
   exec rclone serve restic --stdio --append-only "$STORE/$1"
 }
 

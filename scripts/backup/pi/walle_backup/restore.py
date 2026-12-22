@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import shutil
+import datetime
+import os
 from pathlib import Path
 
 from . import withdrawn
@@ -8,26 +9,27 @@ from .box import OWNER, QUICK, Box
 from .config import Config, note
 from .night import attempt
 from .repo import SAFETY, Copy, Repo
-from .run import Failure, call, named
+from .run import Failure, call, clean, named
 from .trial import examine, judge, pick, second_box, wake
 
 BEFORE = "walle-before-restore"
 CLEAN = "clean"
 START = "boot.autostart"
-FRESH = "rootfs.new"
-OLD = "rootfs.old"
 MARK = "user.walle-backup.restore"
 HALTED = "halted"
 REPLACING = "replacing"
 RUNNING = "running"
 STOPPED = "stopped"
 PATIENCE = 120
+STAMP = "%Y%m%dT%H%M%SZ"
+SAVED = "the present state, as one more copy; make backup-list shows it"
 
 
-def plan(config: Config, day: str) -> str:
+def plan(config: Config, day: str, unsaved: bool) -> str:
     """Args:
         config: the settings.
         day: the day of a copy, or its day and time.
+        unsaved: whether the present state goes without a copy of it.
 
     Returns:
         What a restore would replace, one fact per line.
@@ -35,15 +37,22 @@ def plan(config: Config, day: str) -> str:
     copy = pick(Repo(config.folder).copies(), day)
     listed = withdrawn.collect(config)
     attached = Box(config.box, config.project).attached()
-    people = len(withdrawn.known(withdrawn.KEPT, Path(config.folder) / withdrawn.NAME))
+    people = withdrawn.known(withdrawn.KEPT, Path(config.folder) / withdrawn.NAME)
+    later = [consent for consent in people if consent > copy.time.astimezone(datetime.UTC).strftime(STAMP)]
+    saved = "NOTHING, as you asked; the present state is gone for good" if unsaved else SAVED
     return "\n".join(
         [
             f"date: {copy.day}",
             f"copy: {copy.name}",
             f"replaced: everything in {config.box}: chats, databases, memory, skills, settings and programs",
             f"lost: what {config.box} learned after {copy.name}",
-            "saved first: the present state, as one more copy; make backup-list shows it",
-            f"deletions: {people} people took back their consent and stay deleted",
+            f"saved first: {saved}",
+            f"deletions: {len(people)} people took back their consent and stay deleted",
+            *(
+                [f"warning: {len(later)} of them said yes after this copy; look yourself for older traces"]
+                if later
+                else []
+            ),
             *([f"not replaced: {' '.join(attached)}, because no copy holds an attached disk"] if attached else []),
             *([f"warning: the newest list of deletions could not be read: {listed}"] if listed else []),
         ]
@@ -67,22 +76,20 @@ def rehearse(config: Config, copy: Copy, second: Box) -> str:
     second.incus("snapshot", "create", second.name, CLEAN)
     judge(copy, examine(config, second))
     second.incus("stop", second.name, "--force")
-    return f"People on the list of deletions, {gone}"
+    return f"People on the list of deletions, {clean(gone)}"
 
 
 def swap(own: Box, source: Path, owners: str) -> None:
     """Args:
-        own: walle's box, stopped.
-        source: the root folder to bring back, on the same storage pool.
-        owners: the owner map of its files.
+    own: walle's box, stopped, with a snapshot of its state.
+    source: the root folder to bring back, on the same storage pool.
+    owners: the owner map of its files.
     """
-    root = own.root()
-    fresh, old = root.with_name(FRESH), root.with_name(OLD)
-    call(["cp", "-a", "--reflink=always", str(source), str(fresh)])
-    root.rename(old)
-    fresh.rename(root)
+    # Exception: the disk limit of the box counts both, so the old files go before the new ones come.
+    root = own.clear()
+    os.sync()
+    call(["cp", "-a", "--reflink=always", str(source), str(root)])
     own.incus("config", "set", own.name, f"{OWNER}={owners}")
-    shutil.rmtree(old)
 
 
 def halt(own: Box) -> None:
@@ -114,10 +121,25 @@ def undo(config: Config) -> bool:
     return bool(mark)
 
 
-def replace(config: Config, second: Box) -> None:
+def preserve(config: Config, own: Box) -> None:
+    """Args:
+        config: the settings.
+        own: walle's box, stopped.
+
+    Raises:
+        Failure: when somebody took back their consent since the restore began, or the state cannot be saved.
+    """
+    late = withdrawn.late(config, own)
+    if late:
+        raise Failure(f"{late} people took back their consent while the copy was checked; run the restore again")
+    attempt(config, SAFETY, again=True)
+
+
+def replace(config: Config, second: Box, unsaved: bool) -> None:
     """Args:
         config: the settings.
         second: the second box, stopped, with the snapshot of the state to bring back.
+        unsaved: whether the present state goes without a copy of it and without a look at its list of deletions.
 
     Raises:
         Failure: when a step failed. It says whether the state before is back.
@@ -128,7 +150,8 @@ def replace(config: Config, second: Box) -> None:
     own.incus("config", "set", own.name, f"{MARK}={HALTED} {before}")
     try:
         halt(own)
-        attempt(config, SAFETY, again=True)
+        if not unsaved:
+            preserve(config, own)
         own.incus("snapshot", "create", own.name, BEFORE)
         started = own.setting(START)
         own.incus("config", "set", own.name, f"{START}=false", f"{MARK}={REPLACING} {before}")
@@ -147,11 +170,12 @@ def replace(config: Config, second: Box) -> None:
     own.drop_snapshot(BEFORE)
 
 
-def restore(config: Config, day: str, typed: str) -> str:
+def restore(config: Config, day: str, typed: str, unsaved: bool) -> str:
     """Args:
         config: the settings.
         day: the day of a copy, or its day and time.
         typed: the date the owner typed after reading the plan.
+        unsaved: whether the present state goes without a copy of it.
 
     Returns:
         What was checked and brought back.
@@ -165,7 +189,7 @@ def restore(config: Config, day: str, typed: str) -> str:
     warning = withdrawn.collect(config)
     with named(), second_box(config, copy) as second:
         checked = rehearse(config, copy, second)
-        replace(config, second)
-    note({"cut": ""})
+        replace(config, second, unsaved)
+        note({"cut": ""})
     said = f"\nWARNING: the newest list of deletions could not be read: {warning}" if warning else ""
     return f"{checked}{said}\nOK: {config.box} is back as he was at {copy.name}"

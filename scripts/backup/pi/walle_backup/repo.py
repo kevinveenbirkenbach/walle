@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import dataclasses
 import datetime
 import hashlib
 import json
 import os
 import re
+import tempfile
+import time
 from pathlib import Path
 
 from .config import HOME
@@ -17,6 +20,7 @@ READERS = 2
 GOOD = "good"
 DAMAGED = "damaged"
 FRESH = "unchecked"
+PATCHED = "repaired"
 NIGHT = "night"
 SAFETY = "before-restore"
 LIST = "withdrawn"
@@ -36,6 +40,10 @@ class Copy:
     @property
     def good(self) -> bool:
         return GOOD in self.tags
+
+    @property
+    def hurt(self) -> bool:
+        return DAMAGED in self.tags and PATCHED not in self.tags
 
     @property
     def kind(self) -> str:
@@ -82,25 +90,28 @@ def parse(text: str) -> list[Copy]:
 
 
 class Repo:
-    def __init__(self, address: str, *options: str):
+    def __init__(self, address: str, *options: str, end: float | None = None):
         self.address = address
         self.options = options
+        self.end = end
         self.key = HOME / "key"
 
-    def restic(self, *args: str) -> str:
+    def restic(self, *args: str, cwd: Path | None = None) -> str:
         """Args:
             args: the restic command and its arguments.
+            cwd: the folder restic works in.
 
         Returns:
             What restic prints.
 
         Raises:
-            Failure: when the key is missing or restic reports an error.
+            Failure: when the key is missing, the time is over or restic reports an error.
         """
         if not self.key.is_file():
             raise Failure(f"{self.key} is missing; run make backup-install")
         place = {"RESTIC_REPOSITORY": self.address, "RESTIC_PASSWORD_FILE": str(self.key)}
-        return call(["restic", *args[:1], "--no-cache", *self.options, *args[1:]], env=place)
+        left = None if self.end is None else max(1, self.end - time.monotonic())
+        return call(["restic", *args[:1], "--no-cache", *self.options, *args[1:]], env=place, cwd=cwd, timeout=left)
 
     def unlock(self) -> None:
         self.restic("unlock", "--remove-all")
@@ -128,10 +139,28 @@ class Repo:
     def mark(self, copy_id: str, add: str, remove: str) -> None:
         self.restic("tag", "--add", add, "--remove", remove, copy_id)
 
-    def delete(self, ids: list[str]) -> None:
+    def redate(self, copy_id: str, moment: datetime.datetime) -> None:
+        self.restic("rewrite", "--forget", "--new-time", moment.strftime("%Y-%m-%d %H:%M:%S"), copy_id)
+
+    def patch(self, copy_id: str) -> None:
+        self.restic("repair", "snapshots", "--forget", copy_id)
+
+    def forget(self, ids: list[str]) -> None:
         if ids:
             self.restic("forget", *ids)
+
+    def prune(self) -> None:
         self.restic("prune", "--max-unused", "10%")
+
+    def sound(self) -> bool:
+        """Returns:
+        Whether every file the index names is there and every copy finds its pieces.
+        """
+        try:
+            self.restic("check")
+        except Failure:
+            return False
+        return True
 
     def whole(self, copy_id: str) -> bool:
         """Args:
@@ -145,11 +174,14 @@ class Repo:
 
 def _hash_of(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as source:
-        # Exception: the page cache would answer with what was written, not with what the disk holds.
-        os.posix_fadvise(source.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
-        while chunk := source.read(CHUNK):
-            digest.update(chunk)
+    try:
+        with path.open("rb") as source:
+            # Exception: the page cache would answer with what was written, not with what the disk holds.
+            os.posix_fadvise(source.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            while chunk := source.read(CHUNK):
+                digest.update(chunk)
+    except OSError as error:
+        raise Failure(f"the data disk cannot read {path}: {error.strerror}; it may be about to die") from error
     return digest.hexdigest()
 
 
@@ -174,6 +206,9 @@ def changed(files: set[Path]) -> list[Path]:
 
     Returns:
         Those whose bytes no longer fit their name.
+
+    Raises:
+        Failure: when the disk gives an error, because such a file may be fine at the next try.
     """
     ordered = sorted(files)
     with concurrent.futures.ThreadPoolExecutor(READERS) as pool:
@@ -183,7 +218,7 @@ def changed(files: set[Path]) -> list[Path]:
 def mend(repo: Repo, damaged: list[Path]) -> None:
     """Args:
         repo: the repository on this machine.
-        damaged: its files with changed bytes.
+        damaged: its files with changed bytes. Missing files are found without being named.
 
     Raises:
         Failure: when a key file is damaged, which nothing here can mend.
@@ -191,11 +226,22 @@ def mend(repo: Repo, damaged: list[Path]) -> None:
     kinds = {path: path.relative_to(repo.address).parts[0] for path in damaged}
     if "keys" in kinds.values():
         raise Failure("the key file of the copies is damaged; take the copies of the second place")
+    packs = [path for path, kind in kinds.items() if kind == "data"]
+    if packs:
+        salvage(repo, packs)
     for path, kind in kinds.items():
         if kind in ("index", "snapshots"):
             path.unlink()
-    if "index" in kinds.values():
-        repo.restic("repair", "index")
-    packs = [path.name for path, kind in kinds.items() if kind == "data"]
-    if packs:
-        repo.restic("repair", "packs", *packs)
+    repo.restic("repair", "index")
+
+
+def salvage(repo: Repo, packs: list[Path]) -> None:
+    """Args:
+    repo: the repository on this machine.
+    packs: its damaged pack files; their good pieces are saved when restic can read them.
+    """
+    with tempfile.TemporaryDirectory() as folder, contextlib.suppress(Failure):
+        # Exception: restic leaves a copy of each pack in the folder it works in and stops when one is there.
+        repo.restic("repair", "packs", *(path.name for path in packs), cwd=Path(folder))
+    for path in packs:
+        path.unlink(missing_ok=True)

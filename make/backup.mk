@@ -16,7 +16,7 @@ backup-list:
 	bash scripts/backup/run.sh list
 
 backup-restore:
-	bash scripts/backup/restore.sh "$(DATE)"
+	bash scripts/backup/restore.sh "$(DATE)" "$(SAVE)"
 
 backup-test:
 	bash scripts/backup/run.sh test newest

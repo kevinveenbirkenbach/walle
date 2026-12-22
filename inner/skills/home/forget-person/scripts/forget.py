@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -21,6 +22,7 @@ RECORD = "person.json"
 LIST = "withdrawn.csv"
 CONSENT = re.compile(r"^\d{8}T\d{6}Z$")
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
+APART = re.compile(r"[_.-]+")
 QUOTED = re.compile(r'"([^"\n]+)"')
 SQLITE = b"SQLite format 3\x00"
 GZIP = b"\x1f\x8b"
@@ -28,6 +30,7 @@ HEAD = 8192
 PROGRAMS = ("skills", "plugins", "hooks", "installs", "runtime", "SOUL.md")
 ENTRY = "\n§\n"
 GONE = "[deleted]"
+PLAIN = "deleted"
 CHATS = ("messages", "responses", "conversations")
 WHO = ("user_id", "chat_id", "session_key", "display_name", "origin_json")
 CACHES = ("audio_cache", "image_cache", "video_cache", "cache/audio", "cache/images", "cache/vision", "cache/videos")
@@ -82,10 +85,16 @@ def save_list(data: Path, entries: dict[str, str]) -> None:
 
 
 def pattern(words: set[str]) -> re.Pattern | None:
+    """Args:
+        words: names and contacts.
+
+    Returns:
+        What finds each of them as a whole word, also with the s of "Quillon's"; None without any word.
+    """
     if not words:
         return None
     both = sorted(words | {json.dumps(word)[1:-1] for word in words}, key=len, reverse=True)
-    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, both)) + r")(?!\w)", re.IGNORECASE)
+    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, both)) + r")(?:['’]?s)?(?!\w)", re.IGNORECASE)
 
 
 def words_of(record: Path) -> tuple[set[str], set[str]]:
@@ -93,52 +102,49 @@ def words_of(record: Path) -> tuple[set[str], set[str]]:
         record: the person.json of one person.
 
     Returns:
-        The names and the contacts in it, both empty when there is no record.
+        The names and the contacts in it.
 
     Raises:
-        Refused: when the record cannot be read.
+        Refused: when it is missing or written in another way than the skill says.
     """
-    if not record.is_file():
-        return set(), set()
     try:
         values = json.loads(record.read_text(encoding="utf-8"))
-        names, contacts = ({str(word).strip() for word in values.get(key, [])} - {""} for key in ("names", "contacts"))
-    except (ValueError, AttributeError, TypeError) as error:
-        raise Refused(f"{record} is no valid record, so nothing was deleted") from error
+        lists = [values["names"], values["contacts"]]
+        if not all(isinstance(words, list) and all(isinstance(word, str) for word in words) for words in lists):
+            raise TypeError
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Refused(f'{record} must hold {{"names": [...], "contacts": [...]}} with texts in quotes') from error
+    names, contacts = ({word.strip() for word in words if len(word.strip()) > 1} for words in lists)
     return names, contacts
 
 
 def repair(record: Path) -> None:
     """Args:
-        record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
-
-    Raises:
-        Refused: when it is broken and names nobody.
+    record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
     """
-    try:
+    with contextlib.suppress(Refused):
         words_of(record)
-    except Refused:
-        found = set(QUOTED.findall(record.read_text(encoding="utf-8", errors="replace"))) - {"names", "contacts"}
-        if not found:
-            raise
-        write_same_owner(record, json.dumps({"names": [], "contacts": sorted(found)}))
+        return
+    text = record.read_text(encoding="utf-8", errors="replace") if record.is_file() else ""
+    found = set(QUOTED.findall(text)) - {"names", "contacts"}
+    write_same_owner(record, json.dumps({"names": [], "contacts": sorted(found)}))
 
 
-def shared_names(data: Path, consent: str) -> set[str]:
+def shared_words(data: Path, consent: str) -> set[str]:
     """Args:
         data: the agent's data folder.
         consent: the time of the person's consent.
 
     Returns:
-        The names of the person that somebody else in the records has too.
+        The names and contacts of the person that somebody else in the records has too.
     """
-    mine, _ = words_of(data / PEOPLE / consent / RECORD)
+    mine = set().union(*words_of(data / PEOPLE / consent / RECORD))
     others: set[str] = set()
     for record in (data / PEOPLE).glob(f"*/{RECORD}"):
         if record.parent.name != consent:
             with contextlib.suppress(Refused):
-                others |= {name.casefold() for name in words_of(record)[0]}
-    return {name for name in mine if name.casefold() in others}
+                others |= {word.casefold() for word in set().union(*words_of(record))}
+    return {word for word in mine if word.casefold() in others}
 
 
 def names(value: object, words: re.Pattern) -> bool:
@@ -149,6 +155,8 @@ def names(value: object, words: re.Pattern) -> bool:
     Returns:
         Whether it names the person; a number counts from five digits on, as account numbers have.
     """
+    if isinstance(value, bytes):
+        value = value.decode(errors="ignore")
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         return False
     text = str(value)
@@ -168,6 +176,17 @@ def without(value: object, words: re.Pattern) -> object:
     if isinstance(value, list):
         return [without(item, words) for item in value]
     return stripped(str(value), words) if names(value, words) else value
+
+
+def emptied(value: object, words: re.Pattern) -> object:
+    """Args:
+        value: a value of a database that names the person.
+        words: the names and contacts of the person.
+
+    Returns:
+        What takes its place; a packed value is gone as a whole.
+    """
+    return b"" if isinstance(value, bytes) else stripped(str(value), words)
 
 
 def stripped(text: str, words: re.Pattern) -> str:
@@ -200,17 +219,17 @@ def clean_text(path: Path, words: re.Pattern) -> None:
     if path.parent.name == "memories":
         text = ENTRY.join(entry for entry in text.split(ENTRY) if not words.search(entry))
     else:
-        text = words.sub(GONE, text) if is_fragile(path) else stripped(text, words)
+        text = words.sub(PLAIN, text) if is_fragile(path) else stripped(text, words)
     write_same_owner(path, text)
 
 
 def clean_packed(path: Path, words: re.Pattern) -> None:
-    # Exception: packed logs and exported chats are second copies, so one that names the person goes as a whole.
+    # Exception: packed logs and exported chats are second copies, so one that names the person or is broken goes whole.
     try:
         with gzip.open(path, "rt", encoding="utf-8", errors="replace") as lines:
             named = any(words.search(line) for line in lines)
-    except (OSError, EOFError):
-        return
+    except (OSError, EOFError, zlib.error):
+        named = True
     if named:
         path.unlink()
 
@@ -245,7 +264,7 @@ def quoted(name: str) -> str:
 
 def clean_own_chats(db: sqlite3.Connection) -> None:
     """Args:
-        db: a database; when it is the chat database, every message of a chat between the person and walle goes.
+    db: a database; when it is the chat database, every message of a chat between the person and walle goes.
     """
     if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(
         db, "messages"
@@ -262,14 +281,18 @@ def clean_table(db: sqlite3.Connection, table: str) -> None:
         return
     for column in columns:
         change = f"SET {column} = without_word({column}) WHERE has_word({column})"
-        db.execute(f"UPDATE OR REPLACE {quoted(table)} {change}")
+        try:
+            db.execute(f"UPDATE OR REPLACE {quoted(table)} {change}")
+        except sqlite3.IntegrityError:
+            # Exception: a number that must stay one, such as the key of a row, takes no text.
+            db.execute(f"DELETE FROM {quoted(table)} WHERE has_word({column})")
 
 
 def clean_database(path: Path, words: re.Pattern) -> None:
     db = sqlite3.connect(path, timeout=BUSY, isolation_level=None)
     try:
         db.create_function("has_word", 1, lambda value: names(value, words))
-        db.create_function("without_word", 1, lambda value: stripped(str(value), words))
+        db.create_function("without_word", 1, lambda value: emptied(value, words))
         db.execute("PRAGMA secure_delete = ON")
         db.execute("BEGIN IMMEDIATE")
         clean_own_chats(db)
@@ -314,20 +337,41 @@ def files_of(data: Path, person: Path) -> Iterator[Path]:
                 yield path
 
 
+def clean_one(path: Path, words: re.Pattern) -> None:
+    """Args:
+    path: a file.
+    words: the names and contacts of the person; a file that is named after them goes as a whole.
+    """
+    if words.search(APART.sub(" ", path.name)) or words.search(path.name):
+        path.unlink()
+    else:
+        clean_file(path, words)
+
+
 def forget(data: Path, consent: str) -> None:
     """Args:
         data: the agent's data folder.
-        consent: the time of consent of a person who has a folder.
+        consent: the time of consent of a person who has a folder with a record.
+
+    Raises:
+        Refused: when a file could not be searched. The others are done, and the folder stays for the next try.
     """
     folder = data / PEOPLE / consent
     names, contacts = words_of(folder / RECORD)
-    every = pattern(names - shared_names(data, consent) | contacts)
-    sure = pattern({name for name in names if " " in name} - shared_names(data, consent) | contacts)
+    shared = shared_words(data, consent)
+    every = pattern((names | contacts) - shared)
+    sure = pattern(({name for name in names if " " in name} | contacts) - shared)
+    failed = []
     for path in files_of(data, folder):
         careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
         words = sure if careful else every
-        if words:
-            clean_file(path, words)
+        try:
+            if words:
+                clean_one(path, words)
+        except (OSError, sqlite3.Error, ValueError) as error:
+            failed.append(f"{path.relative_to(data)} ({error})")
+    if failed:
+        raise Refused(f"not yet deleted from {', '.join(failed)}; look there and run this step again")
     clean_caches(data)
     shutil.rmtree(folder)
 
@@ -348,13 +392,29 @@ def add(data: Path) -> Path:
             time.sleep(1)
 
 
-def withdraw(data: Path, consent: str) -> int:
+def advice(data: Path, consent: str) -> str:
     """Args:
         data: the agent's data folder.
         consent: the time of the person's consent.
 
     Returns:
-        How many of their names somebody else has too. Entries with only such a name stay.
+        What walle has to look for himself, empty when the script finds everything.
+    """
+    if not set().union(*words_of(data / PEOPLE / consent / RECORD)):
+        return f"look yourself: the record of {consent} names nobody, so only the folder is gone"
+    shared = len(shared_words(data, consent))
+    if shared:
+        return f"look yourself: somebody else has {shared} names or contacts of {consent} too, so those entries stayed"
+    return ""
+
+
+def withdraw(data: Path, consent: str) -> str:
+    """Args:
+        data: the agent's data folder.
+        consent: the time of the person's consent.
+
+    Returns:
+        What walle has to look for himself, empty when everything is gone.
 
     Raises:
         Refused: when nobody consented at that time.
@@ -363,29 +423,31 @@ def withdraw(data: Path, consent: str) -> int:
         raise Refused(f"{consent} is no time of consent such as 20260814T193207Z")
     if not (data / PEOPLE / consent).is_dir():
         raise Refused(f"nobody in {data / PEOPLE} consented at {consent}")
-    shared = len(shared_names(data, consent))
+    left = advice(data, consent)
     save_list(data, {consent: datetime.date.today().isoformat()})
     forget(data, consent)
-    return shared
+    return left
 
 
-def apply(data: Path, text: str) -> int:
+def apply(data: Path, text: str) -> list[str]:
     """Args:
         data: the agent's data folder, as an old copy brought it back.
         text: the deletion list.
 
     Returns:
-        How many people of the list were in the copy and are gone now.
+        How many people of the list were in the copy and are gone now, and what is left to look for.
     """
     entries = read_list(text)
     (data / PEOPLE).mkdir(mode=0o700, exist_ok=True)
     save_list(data, entries)
     known = read_list((data / PEOPLE / LIST).read_text(encoding="utf-8"))
     here = [consent for consent in known if (data / PEOPLE / consent).is_dir()]
+    left = []
     for consent in here:
         repair(data / PEOPLE / consent / RECORD)
+        left.append(advice(data, consent))
         forget(data, consent)
-    return len(here)
+    return [f"gone: {len(here)}", *filter(None, left)]
 
 
 def main(argv: list[str]) -> int:
@@ -402,13 +464,11 @@ def main(argv: list[str]) -> int:
         if args.step == "add":
             print(add(args.data))
         elif args.step == "withdraw":
-            shared = withdraw(args.data, args.consent)
-            print(f"gone: the person who consented at {args.consent}")
-            if shared:
-                print(f"look yourself: {shared} of their names belong to somebody else too, so those entries stayed")
+            left = withdraw(args.data, args.consent)
+            print(f"gone: the person who consented at {args.consent}", *filter(None, [left]), sep="\n")
         else:
             text = sys.stdin.read() if args.list == "-" else Path(args.list).read_text(encoding="utf-8")
-            print(f"gone: {apply(args.data, text)}")
+            print(*apply(args.data, text), sep="\n")
     except (Refused, OSError, sqlite3.Error) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

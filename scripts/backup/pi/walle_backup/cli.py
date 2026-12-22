@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import os
 import sys
@@ -11,6 +12,8 @@ from .box import Box
 from .config import Config, load, note, read_state
 from .repo import Copy, Repo
 from .run import Failure, named, single
+
+PATIENCE = {"night": 4 * 3600, "monthly": 6 * 3600}
 
 
 def set_up(folder: Path) -> list[Copy]:
@@ -100,6 +103,8 @@ def settle(config: Config) -> None:
         Failure: when what a killed run left behind cannot be put in order.
     """
     recover(config)
+    with contextlib.suppress(Failure):
+        trial.remove()
     if (Path(config.folder) / "config").is_file():
         Repo(config.folder).unlock()
 
@@ -111,18 +116,25 @@ def watch(config: Config) -> str:
     Returns:
         What the hourly look found.
     """
-    now = datetime.datetime.now().astimezone()
     withdrawn.collect(config)
     late = ""
     try:
-        with single():
+        with single(0):
             settle(config)
-            state = read_state()
-            if state["second"]["why"] or (state["unsent"] and config.second != second.NONE):
-                second.send(config)
     except Failure as error:
         late = f"; {error}"
-    return news.report(config, read_state(), now) + late
+    said = news.report(config, read_state(), datetime.datetime.now().astimezone()) + late
+    state = read_state()
+    if config.second != second.NONE and (state["second"]["why"] or state["unsent"]):
+        with single(0):
+            second.send(config, second.HOURLY)
+    return said
+
+
+def monthly(config: Config) -> str:
+    said = trial.trial(config, second.NEWEST)
+    second.survey(config)
+    return said
 
 
 def parser() -> argparse.ArgumentParser:
@@ -135,6 +147,8 @@ def parser() -> argparse.ArgumentParser:
     bring = steps.add_parser("restore")
     bring.add_argument("day")
     bring.add_argument("typed")
+    for name in ("plan", "restore"):
+        steps.choices[name].add_argument("--unsaved", action="store_true")
     steps.add_parser("fetch").add_argument("month")
     return top
 
@@ -157,7 +171,7 @@ def run(config: Config, args: argparse.Namespace) -> str:
     looks = {
         "list": lambda: listing(config),
         "status": lambda: news.status(config, read_state(), datetime.datetime.now().astimezone()),
-        "plan": lambda: restore.plan(config, args.day),
+        "plan": lambda: restore.plan(config, args.day, args.unsaved),
         "watch": lambda: watch(config),
         "news-test": lambda: greet(config),
     }
@@ -165,14 +179,16 @@ def run(config: Config, args: argparse.Namespace) -> str:
         "prepare": lambda: prepare(config),
         "night": lambda: night.night(config, again=False),
         "now": lambda: night.night(config, again=True),
-        "monthly": lambda: trial.trial(config, "newest"),
+        "monthly": lambda: monthly(config),
         "test": lambda: trial.trial(config, args.day),
-        "restore": lambda: restore.restore(config, args.day, args.typed),
+        "restore": lambda: restore.restore(config, args.day, args.typed, args.unsaved),
         "fetch": lambda: second.fetch(config, args.month),
     }
     if args.step in looks:
         return looks[args.step]()
-    with single():
+    if args.step == "monthly":
+        note({"testing": datetime.datetime.now().astimezone().isoformat()})
+    with single(PATIENCE[args.step] if args.step in PATIENCE else 0):
         settle(config)
         return works[args.step]()
 

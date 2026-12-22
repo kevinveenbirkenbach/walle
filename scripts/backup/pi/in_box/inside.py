@@ -53,7 +53,7 @@ def start_docker() -> None:
     raise Wrong("Docker did not start")
 
 
-def postgres(container: str) -> str:
+def postgres(container: str) -> tuple[str, int]:
     start_docker()
     names = run("docker", "ps", "-a", "--format", "{{.Names}}").splitlines()
     if container not in names:
@@ -76,7 +76,7 @@ def postgres(container: str) -> str:
         run("docker", "exec", container, "pg_dump", "-U", "postgres", "-f", "/dev/null", name)
     if tables == 0:
         raise Wrong(f"the database in {container} holds no table")
-    return f"{len(databases)} databases, {tables} tables, {rows} rows"
+    return f"{len(databases)} databases, {tables} tables, {rows} rows", rows
 
 
 def sqlite_files(data: str) -> list[str]:
@@ -92,7 +92,7 @@ def sqlite_files(data: str) -> list[str]:
     return found
 
 
-def chats(data: str) -> str:
+def chats(data: str) -> tuple[str, int]:
     if not os.path.isfile(os.path.join(data, CHAT)):
         raise Wrong(f"the copy holds no chat database {CHAT}")
     messages = 0
@@ -109,10 +109,10 @@ def chats(data: str) -> str:
             raise Wrong(f"{os.path.relpath(path, data)} cannot be read: {error}") from error
         finally:
             db.close()
-    return f"{len(files)} files intact, {messages} chat messages"
+    return f"{len(files)} files intact, {messages} chat messages", messages
 
 
-def memory(data: str) -> str:
+def memory(data: str) -> tuple[str, int]:
     folder = os.path.join(data, "memories")
     if not os.path.isdir(folder):
         raise Wrong("the copy holds no folder memories")
@@ -122,17 +122,17 @@ def memory(data: str) -> str:
             with open(os.path.join(folder, name), encoding="utf-8") as source:
                 text = source.read().strip()
             entries += len(text.split("\n§\n")) if text else 0
-    return f"{entries} entries"
+    return f"{entries} entries", entries
 
 
-def skills(data: str) -> str:
+def skills(data: str) -> tuple[str, int]:
     found = [path for path in glob.glob(f"{data}/skills/**/SKILL.md", recursive=True) if os.path.getsize(path) > 0]
     if not found:
         raise Wrong("the copy holds no skill")
-    return f"{len(found)} skills"
+    return f"{len(found)} skills", len(found)
 
 
-def settings(data: str) -> str:
+def settings(data: str) -> tuple[str, int]:
     path = os.path.join(data, "config.yaml")
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
         raise Wrong("the copy holds no settings file config.yaml")
@@ -140,7 +140,7 @@ def settings(data: str) -> str:
         keys = [line for line in source if line[:1].isalpha() and ":" in line]
     if not keys:
         raise Wrong("config.yaml holds no setting")
-    return f"{len(keys)} groups"
+    return f"{len(keys)} groups", len(keys)
 
 
 def main(data: str, container: str) -> None:
@@ -154,9 +154,9 @@ def main(data: str, container: str) -> None:
     results = []
     for name, check in checks:
         try:
-            results.append([name, True, check()])
+            results.append([name, True, *check()])
         except (Wrong, OSError, ValueError) as error:
-            results.append([name, False, str(error)])
+            results.append([name, False, str(error), 0])
     print(json.dumps(results))
 
 

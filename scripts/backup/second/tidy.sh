@@ -16,7 +16,7 @@ filled() {
 }
 
 for month in $(filled | tail -n "+$((KEEP + 1))"); do
-  if ! rm -rf -- "${STORE:?}/$month"; then
+  if ! { chmod -R u+w "$STORE/$month" && rm -rf -- "${STORE:?}/$month"; }; then
     echo "FAIL: could not delete $month" >&2
     exit 1
   fi

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import shlex
+import time
 from pathlib import Path
 
 from . import withdrawn
@@ -12,7 +13,8 @@ from .run import Failure, call, named
 NONE = "none"
 NEWEST = "newest"
 SHORT = 60
-LONG = 6 * 3600
+LONG = 10 * 3600
+HOURLY = 3 * 3600
 CHOICES = (
     "BatchMode=yes",
     "IdentitiesOnly=yes",
@@ -23,22 +25,23 @@ CHOICES = (
 
 
 class Place:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, seconds: float):
         if config.second == NONE:
             raise Failure("no second place is set; fill in BACKUP_SECOND and run make backup-install")
         choices = [*CHOICES, f"UserKnownHostsFile={HOME / 'known_hosts'}", f"Port={config.second_port}"]
         login = [part for choice in choices for part in ("-o", choice)]
         self.command = ["ssh", "-i", str(HOME / "second_key"), *login, config.second]
+        self.end = time.monotonic() + seconds
 
     def damaged(self, month: str) -> list[str]:
-        return call([*self.command, "check", month], timeout=LONG).split()
+        return call([*self.command, "check", month], timeout=max(1, self.end - time.monotonic())).split()
 
     def months(self) -> list[str]:
         return call([*self.command, "months"], timeout=SHORT).split()
 
     def repo(self, month: str) -> Repo:
         program = shlex.join([*self.command, "month", month])
-        return Repo("rclone:", "-o", f"rclone.program={program}")
+        return Repo("rclone:", "-o", f"rclone.program={program}", end=self.end)
 
 
 def chosen(copies: list[Copy], month: str) -> list[str]:
@@ -53,9 +56,10 @@ def chosen(copies: list[Copy], month: str) -> list[str]:
     return [copy.id for copy in good if copy.time.strftime("%Y-%m") == month] or [copy.id for copy in good[-1:]]
 
 
-def deliver(config: Config) -> dict:
+def deliver(config: Config, seconds: float) -> dict:
     """Args:
         config: the settings.
+        seconds: how long all of it may take.
 
     Returns:
         The time of the newest copy in the second place and whether all its bytes are in order.
@@ -63,7 +67,7 @@ def deliver(config: Config) -> dict:
     Raises:
         Failure: when the second place cannot be reached or refuses.
     """
-    place = Place(config)
+    place = Place(config, seconds)
     month = datetime.datetime.now().strftime("%Y-%m")
     repo = place.repo(month)
     origin = ("--from-repo", config.folder, "--from-password-file", str(repo.key))
@@ -88,12 +92,13 @@ def read_list(repo: Repo) -> dict[str, str]:
     """
     if '"id"' not in repo.restic("snapshots", "--no-lock", "--json", "--tag", LIST):
         return {}
-    return withdrawn.parse(repo.restic("dump", "--tag", LIST, "latest", str(withdrawn.KEPT)))
+    return withdrawn.parse(repo.restic("dump", "--no-lock", "--tag", LIST, "latest", str(withdrawn.KEPT)))
 
 
-def send(config: Config) -> None:
+def send(config: Config, seconds: float) -> None:
     """Args:
         config: the settings.
+        seconds: how long all of it may take.
 
     Raises:
         Failure: when the second place cannot be reached or refuses; the reason is noted for the news.
@@ -104,11 +109,27 @@ def send(config: Config) -> None:
     before = read_state()["second"]
     try:
         with named():
-            result = deliver(config)
+            result = deliver(config, seconds)
     except Failure as error:
         note({"second": {**before, "why": error.short}})
         raise
     note({"second": {**result, "reached": now, "why": ""}, "unsent": False})
+
+
+def survey(config: Config) -> None:
+    """Args:
+    config: the settings. The months whose copies lack a file in the second place are noted for the news.
+    """
+    if config.second == NONE:
+        return
+    place = Place(config, HOURLY)
+    lost = []
+    for month in place.months():
+        try:
+            place.repo(month).restic("check", "--no-lock")
+        except Failure:
+            lost.append(month)
+    note({"lost": lost})
 
 
 def fetch(config: Config, month: str) -> str:
@@ -122,15 +143,21 @@ def fetch(config: Config, month: str) -> str:
     Raises:
         Failure: when the second place holds no good copy of that month.
     """
-    place = Place(config)
+    place = Place(config, LONG)
     months = sorted(place.months(), reverse=True)
+    unread = []
     for name in months:
-        withdrawn.keep(read_list(place.repo(name)), Path(config.folder))
+        try:
+            withdrawn.keep(read_list(place.repo(name)), Path(config.folder))
+        except Failure:
+            unread.append(name)
     for name in months if month == NEWEST else [name for name in months if name == month]:
         far = place.repo(name)
         ids = [copy.id for copy in far.copies() if copy.good]
         if ids:
             origin = ("--from-repo", far.address, "--from-password-file", str(far.key))
-            Repo(config.folder, *far.options).restic("copy", *origin, *ids)
-            return f"OK: {len(ids)} copies of {name} are on the data disk now"
+            Repo(config.folder, *far.options, end=place.end).restic("copy", "--no-lock", *origin, *ids)
+            people = len(withdrawn.known(withdrawn.KEPT))
+            warning = f"\nWARNING: the list of deletions of {' '.join(unread)} could not be read" if unread else ""
+            return f"OK: {len(ids)} copies of {name} are here now; the list of deletions names {people} people{warning}"
     raise Failure(f"the second place holds no good copy of {month}; the months there: {' '.join(months)}")
