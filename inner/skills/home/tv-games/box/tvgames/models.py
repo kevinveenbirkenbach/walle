@@ -103,9 +103,10 @@ def watch(base: str, stop: threading.Event, say: Callable[[str], object]) -> Non
     while not stop.is_set():
         try:
             for name, stays in loaded(base, datetime.now(UTC)).items():
-                away[name] = away.get(name, False) or stays
                 unload(base, name)
-                say(f"unloaded {name}")
+                if name not in away:
+                    say(f"unloaded {name}")
+                away[name] = away.get(name, False) or stays
         except ModelError as error:
             say(f"not unloaded: {error}")
         stop.wait(LOOK_EVERY)
