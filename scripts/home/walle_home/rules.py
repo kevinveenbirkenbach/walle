@@ -5,16 +5,29 @@ from dataclasses import dataclass, field
 MINUTE, HOUR = 60.0, 3600.0
 DAY = 24 * HOUR
 FRIDGE, BATTERY, SILENT, DEAF = "fridge", "battery", "silent", "deaf"
-WAITS = {FRIDGE: 3 * MINUTE, BATTERY: 0.0, SILENT: DAY, DEAF: 10 * MINUTE}
-REPEATS = {FRIDGE: 30 * MINUTE, BATTERY: 3 * DAY, SILENT: DAY, DEAF: DAY}
+NO_SIREN = "no siren"
+WAITS = {
+    FRIDGE: 3 * MINUTE,
+    BATTERY: 0.0,
+    SILENT: DAY,
+    DEAF: 10 * MINUTE,
+    NO_SIREN: 10 * MINUTE,
+}
+REPEATS = {
+    FRIDGE: 30 * MINUTE,
+    BATTERY: 3 * DAY,
+    SILENT: DAY,
+    DEAF: DAY,
+    NO_SIREN: DAY,
+}
 NOT_AT_NIGHT = frozenset({BATTERY, SILENT})
 LOW_BATTERY = 15.0
-ZHA_GONE_AFTER = 6 * HOUR
 TEXTS = {
     FRIDGE: "{label} is open.",
     BATTERY: "The battery of {label} is low.",
     SILENT: "{label} has been silent for a day. Check its battery and its place.",
     DEAF: "I can no longer hear {label}. It would not warn you now.",
+    NO_SIREN: "There is {label}, but no siren that I can reach. I cannot make noise.",
 }
 
 

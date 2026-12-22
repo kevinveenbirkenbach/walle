@@ -1,0 +1,66 @@
+import asyncio
+import json
+import ssl
+import sys
+
+from aiohttp import web
+
+NOTES: list[dict] = []
+CHANGED = asyncio.Condition()
+
+
+def _who(request: web.Request) -> str:
+    return request.headers["Authorization"].removeprefix("Bearer ")
+
+
+async def _add(sender: str, text: str) -> None:
+    async with CHANGED:
+        NOTES.append(
+            {
+                "type": "m.room.message",
+                "sender": sender,
+                "content": {"msgtype": "m.text", "body": text},
+            }
+        )
+        CHANGED.notify_all()
+
+
+async def send(request: web.Request) -> web.Response:
+    body = await request.json()
+    await _add(_who(request), body["body"])
+    return web.json_response({"event_id": f"${len(NOTES)}"})
+
+
+async def sync(request: web.Request) -> web.Response:
+    since = int(request.query.get("since", "0"))
+    seconds = int(request.query["timeout"]) / 1000
+    room = json.loads(request.query["filter"])["room"]["rooms"][0]
+    async with CHANGED:
+        try:
+            async with asyncio.timeout(seconds):
+                await CHANGED.wait_for(lambda: len(NOTES) > since)
+        except TimeoutError:
+            pass
+    events = {"timeline": {"events": NOTES[since:]}}
+    return web.json_response(
+        {"next_batch": str(len(NOTES)), "rooms": {"join": {room: events}}}
+    )
+
+
+async def log(_request: web.Request) -> web.Response:
+    return web.json_response(NOTES)
+
+
+def main() -> None:
+    certificate, key = sys.argv[1:]
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(certificate, key)
+    app = web.Application()
+    base = "/_matrix/client/v3"
+    app.router.add_put(f"{base}/rooms/{{room}}/send/m.room.message/{{number}}", send)
+    app.router.add_get(f"{base}/sync", sync)
+    app.router.add_get("/log", log)
+    web.run_app(app, port=8448, ssl_context=context)
+
+
+main()

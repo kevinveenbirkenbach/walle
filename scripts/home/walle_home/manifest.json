@@ -1,9 +1,13 @@
 {
   "domain": "walle_home",
   "name": "walle home",
+  "after_dependencies": [
+    "mcp_server",
+    "zha"
+  ],
   "codeowners": [],
   "config_flow": true,
-  "dependencies": ["http", "mcp_server"],
+  "dependencies": [],
   "documentation": "https://github.com/kevinveenbirkenbach/walle/blob/main/docs/developer/smart-home.md",
   "integration_type": "service",
   "iot_class": "local_push",
