@@ -34,7 +34,7 @@ class Server(BaseHTTPRequestHandler):
             self._answer(401, {})
         elif self.path.endswith("/account/whoami"):
             self._answer(200, {"user_id": HOME})
-        elif (kind := self.path.rpartition("/")[2]) in type(self).room:
+        elif (kind := self.path.rpartition("/")[2].partition("?")[0]) in self.room:
             self._answer(200, type(self).room[kind])
         elif self.path.endswith("/m.room.encryption") and type(self).encrypted:
             self._answer(200, {"algorithm": "x"})
@@ -97,6 +97,9 @@ class ChatTest(unittest.TestCase):
             ({"m.room.join_rules": {"join_rule": "public"}}, False),
             ({"m.room.power_levels": {"users": {WALLE: 100}}}, False),
             ({"m.room.power_levels": {"users_default": 50}}, False),
+            ({"m.room.create": {"sender": WALLE, "content": {}}}, False),
+            ({"m.room.create": {"additional_creators": [WALLE]}}, False),
+            ({"m.room.create": {"sender": RESIDENT, "content": {}}}, True),
             ({"m.room.power_levels": {"users": {WALLE: 0}, "kick": 0}}, False),
             ({"m.room.power_levels": {"users": {RESIDENT: 100}}}, True),
         ):

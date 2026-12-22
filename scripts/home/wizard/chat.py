@@ -117,6 +117,10 @@ def _only_residents_rule(matrix: Matrix, place: str, agent: str) -> None:
     joining = matrix.ask("GET", f"/rooms/{place}/state/m.room.join_rules") or {}
     if joining.get("join_rule") == "public":
         raise Stop("anybody can join this room; make it one that needs an invitation")
+    made = matrix.ask("GET", f"/rooms/{place}/state/m.room.create?format=event") or {}
+    start = made.get("content", made)
+    if agent in (made.get("sender"), *start.get("additional_creators", [])):
+        raise Stop(f"{agent} made this room, so he rules it; let a resident make one")
     levels = matrix.ask("GET", f"/rooms/{place}/state/m.room.power_levels") or {}
     his = levels.get("users", {}).get(agent, levels.get("users_default", 0))
     if his >= min(levels.get(what, 50) for what in ("kick", "ban", "redact")):
