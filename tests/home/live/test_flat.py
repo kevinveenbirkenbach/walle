@@ -19,15 +19,17 @@ from .stand import (
 )
 
 FLOOD = """
-import http.client, resource, socket
+import http.client, json, resource, socket
 resource.setrlimit(resource.RLIMIT_NOFILE, (5000, 5000))
 token = open("/token").read()
 answers = {}
-for kind in (b"\\xff", token.encode()):
-    for _ in range(40):
+many = {"name": {}, "arguments": {}} | {f"key{number}": number for number in range(3000)}
+odd = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "prompts/get", "params": many})
+for kind, text in ((b"\\xff", "["), (token.encode(), "[" * 20000), (token.encode(), odd)):
+    for _ in range(22):
         call = http.client.HTTPConnection("home", 8092, timeout=20)
         head = {"Authorization": b"Bearer " + kind, "Accept": "application/json"}
-        call.request("POST", "/mcp", "[" * 20000, head | {"Content-Type": "application/json"})
+        call.request("POST", "/mcp", text, head | {"Content-Type": "application/json"})
         status = call.getresponse().status
         answers[status] = answers.get(status, 0) + 1
         call.close()
@@ -203,6 +205,8 @@ class WhatWalleMayDo(Flat):
 
     def test_a_flood_of_connections_and_broken_requests_changes_nothing(self) -> None:
         since = docker("inspect", "-f", "{{.State.StartedAt}}", self.home)
+        log = self.config / "home-assistant.log"
+        size = log.stat().st_size
         seen = docker("exec", self.walle_box, "python3", "-c", FLOOD)
         print(f"\n{seen}")
         self.flat("show", key="smoke-contact", state="on")
@@ -210,6 +214,7 @@ class WhatWalleMayDo(Flat):
         self.is_now("siren.siren", "on", 1)
         now = docker("inspect", "-f", "{{.State.StartedAt}}", self.home)
         self.assertEqual(since, now)
+        self.assertLess(log.stat().st_size - size, 100_000)
 
         def back() -> bool:
             return self.walle("list")["devices"] != []
@@ -247,12 +252,15 @@ class WhenSomethingNeedsCare(Flat):
         before = len(self.heard())
         self.hub.ask("walle_home/hello")
         self.assertEqual(len(self.heard()), before + 1)
+        before = self.notes()
         self.flat("show", key="water-contact", state="on")
         self.is_now("siren.siren", "on", 5)
-        self.write("@walle:chat", "over", None)
+        alarm = self.question(before)
+        self.write("@walle:chat", "over", alarm)
+        self.write(RESIDENT, "over", None)
         time.sleep(1)
         self.assertEqual(self.state("siren.siren")["state"], "on")
-        self.write(RESIDENT, "over", None)
+        self.write(RESIDENT, "over", alarm)
         self.is_now("siren.siren", "off", 5)
         self.flat("show", key="water-contact", state="off")
 

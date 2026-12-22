@@ -168,9 +168,16 @@ class Alarms(Inside):
         await self.smoke("off")
 
     async def smoke(self, state: str) -> list[str]:
+        return await self.sensor(SMOKE, state, "smoke")
+
+    async def sensor(self, entity_id: str, state: str, kind: str) -> list[str]:
         return await self.after(
-            lambda: self.hass.states.async_set(SMOKE, state, {"device_class": "smoke"})
+            lambda: self.hass.states.async_set(entity_id, state, {"device_class": kind})
         )
+
+    def alarm(self) -> str:
+        lines = self.home._outbox._lines
+        return [line.number for line in lines if guard.HOW in line.text][-1]
 
     async def after(self, action: object) -> list[str]:
         self.calls.clear()
@@ -184,29 +191,47 @@ class Alarms(Inside):
 
     async def test_quiet_holds_for_ten_minutes_and_a_new_alarm_ends_it(self) -> None:
         self.assertEqual(await self.smoke("on"), ["turn_on"])
-        await self.says("quiet", "@walle:chat")
+        await self.says("quiet", "@walle:chat", self.alarm())
+        await self.says("quiet")
         self.assertEqual(await self.later(1), ["turn_on"])
-        await self.says("Quiet!")
+        await self.says("Quiet!", line=self.alarm())
         self.assertEqual(await self.later(9), [])
         self.assertEqual(await self.later(1), ["turn_on"])
-        await self.says("quiet")
+        await self.says("quiet", line=self.alarm())
         await self.smoke("off")
         self.assertEqual(await self.smoke("on"), ["turn_on"])
 
     async def test_over_holds_until_the_sensor_was_calm_once(self) -> None:
         await self.smoke("on")
-        await self.says("over", "@stranger:chat")
-        self.assertEqual(await self.later(1), ["turn_on"])
+        await self.says("over", "@stranger:chat", self.alarm())
         await self.says("over")
+        self.assertEqual(await self.later(1), ["turn_on"])
+        await self.says("over", line=self.alarm())
         self.assertEqual(await self.later(60), [])
         await self.smoke("unavailable")
         self.assertEqual(await self.smoke("on"), [])
         await self.smoke("off")
         self.assertEqual(await self.smoke("on"), ["turn_on"])
 
+    async def test_a_word_about_one_alarm_leaves_the_other_one_ringing(self) -> None:
+        leak = "binary_sensor.leak"
+        for word in ("quiet", "over"):
+            with self.subTest(word):
+                await self.sensor(leak, "on", "moisture")
+                water = self.alarm()
+                await self.smoke("on")
+                self.calls.clear()
+                await self.says(word, line=water)
+                self.assertNotIn("turn_off", self.calls)
+                self.assertEqual(await self.later(1), ["turn_on"])
+                await self.says(word, line=self.alarm())
+                self.assertEqual(await self.later(1), [])
+                await self.sensor(leak, "off", "moisture")
+                await self.smoke("off")
+
     async def test_a_restart_does_not_forget_what_is_over(self) -> None:
         await self.smoke("on")
-        await self.says("over")
+        await self.says("over", line=self.alarm())
         again = guard.Guard(self.home)
         self.calls.clear()
         await again.start()
@@ -242,7 +267,7 @@ class Alarms(Inside):
             self.hass.states.async_set(SIREN, "off")
 
         self.assertEqual(await self.after(back), ["turn_on"])
-        await self.says("quiet")
+        await self.says("quiet", line=self.alarm())
         await self.after(lambda: self.hass.states.async_set(SIREN, "unavailable"))
         self.assertEqual(await self.after(back), [])
 
@@ -399,6 +424,25 @@ class Devices(Inside):
                 members = {"entity_id": ["switch.oven"]}
                 self.hass.states.async_set(entity.entity_id, "off", members)
         self.assertEqual(self.rules("flat:box"), {"flat:box": "never"})
+
+    async def test_an_alarm_of_a_hidden_sensor_tells_the_room_alone(self) -> None:
+        leak = entity_registry.async_get(self.hass).async_get_or_create(
+            "binary_sensor",
+            "flat",
+            "leak",
+            device_id=self.device,
+            original_device_class="moisture",
+        )
+        line = policy.Entry("safe", "bedroom", policy.NEVER, "", None, None)
+        people = self.home._last_good.chat
+        self.home._last_good = policy.Policy({}, people, ("0", "0"), {"flat:box": line})
+        for state in ("on", "off"):
+            self.hass.states.async_set(leak.entity_id, state)
+            self.home._guard._look(leak.entity_id)
+        self.assertEqual(len(self.written()), 2)
+        for text in self.written():
+            self.assertIn("bedroom", text)
+            self.assertNotIn("safe", text)
 
     async def test_the_name_of_a_hidden_device_stays_out_of_the_chat(self) -> None:
         self.add("left")

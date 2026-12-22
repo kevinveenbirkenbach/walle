@@ -34,6 +34,10 @@ WORDS = {
     "carbon_monoxide": "CARBON MONOXIDE",
     "moisture": "WATER",
 }
+HOW = (
+    "Use Reply on this message: quiet stops the noise for 10 minutes, "
+    "over ends the alarm when somebody looked and all is well."
+)
 HIDDEN = "A device that walle must not see needs care. Look into Home Assistant."
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,7 +53,7 @@ class Guard:
         self._store: Store[dict[str, Any]] = Store(self._hass, 1, f"{DOMAIN}.guard")
         self._watch = rules.Watch()
         self._heard: dict[str, float] = {}
-        self._active: dict[str, str] = {}
+        self._active: dict[str, str | None] = {}
         self._peace: dict[str, float] = {}
         self._lost: dict[str, float] = {}
         self._judged: dict[str, float] = {}
@@ -100,23 +104,21 @@ class Guard:
         elif entity_id in self._judged:
             return
         if state.state == STATE_ON and entity_id not in self._active:
-            self._active[entity_id] = kind
+            self._active[entity_id] = None
             self._peace.clear()
             self._ring()
-            self._tell(
-                f"{WORDS[kind]}: {self._home.label(entity_id)}! "
-                "Write quiet to stop the noise for 10 minutes. "
-                "Write over when somebody looked and all is well."
+            self._active[entity_id] = self._tell(
+                entity_id, f"{WORDS[kind]}: {{}}! {HOW}"
             )
         elif state.state == "off":
             self._over(entity_id, "the alarm is over")
 
     def _over(self, entity_id: str, why: str) -> None:
-        if self._active.pop(entity_id, None) is None:
+        if entity_id not in self._active:
             return
-        self._peace.pop(entity_id, None)
-        self._lost.pop(entity_id, None)
-        self._tell(f"{self._home.label(entity_id)}: {why}.")
+        for memory in (self._active, self._peace, self._lost):
+            memory.pop(entity_id, None)
+        self._tell(entity_id, f"{{}}: {why}.")
         if not self._active:
             self._command("turn_off", {})
 
@@ -137,32 +139,44 @@ class Guard:
         new = event.data["new_state"]
         if new is None or new.state != "off" or event.context.user_id is None:
             return
-        self.hush()
+        self.hush(list(self._active))
 
-    def hush(self) -> bool:
-        """
-        Returns:
-            Whether an alarm was running; it is quiet for some minutes now.
-        """
-        if self._active:
-            until = time.time() + PEACE_SECONDS
-            self._peace = dict.fromkeys(self._active, until)
-            self._command("turn_off", {})
-            self._tell("Somebody silenced the alarm. It rings again in 10 minutes.")
+    @property
+    def rings(self) -> bool:
         return bool(self._active)
 
-    def judge(self) -> bool:
+    def meant(self, line: str | None) -> list[str]:
         """
+        Args:
+            line: our message that a resident replied to, or None.
+
         Returns:
-            Whether an alarm was running; its sensor is ignored until it is calm.
+            The sensors whose running alarm this message told.
         """
-        now, running = time.time(), list(self._active)
-        for entity_id in running:
-            self._judged[entity_id] = now
+        return [e for e, told in self._active.items() if line and told == line]
+
+    def hush(self, sensors: list[str]) -> None:
+        """
+        Args:
+            sensors: their alarms are quiet for some minutes; others go on.
+        """
+        until = time.time() + PEACE_SECONDS
+        for entity_id in sensors:
+            self._peace[entity_id] = until
+            self._tell(entity_id, "{}: silent now. It rings again in 10 minutes.")
+        if sensors and not self._loud():
+            self._command("turn_off", {})
+
+    def judge(self, sensors: list[str]) -> None:
+        """
+        Args:
+            sensors: their alarms are over; each is ignored until it is calm.
+        """
+        for entity_id in sensors:
+            self._judged[entity_id] = time.time()
             self._over(entity_id, "a resident ended the alarm")
-        if running:
+        if sensors:
             self._hass.async_create_task(self._save())
-        return bool(running)
 
     @callback
     def _again(self, _now: object) -> None:
@@ -171,9 +185,12 @@ class Guard:
             self._over(entity, "it broke off during its alarm, so look there yourself")
         self._ring_if_needed()
 
-    def _ring_if_needed(self) -> None:
+    def _loud(self) -> bool:
         now = time.time()
-        if any(now >= self._peace.get(entity, 0.0) for entity in self._active):
+        return any(now >= self._peace.get(entity, 0.0) for entity in self._active)
+
+    def _ring_if_needed(self) -> None:
+        if self._loud():
             self._ring()
 
     def _ring(self) -> None:
@@ -212,9 +229,9 @@ class Guard:
         if not self._active:
             self._command("turn_off", {})
 
-    def _tell(self, text: str) -> None:
-        self._note(text)
-        self._home.write(text)
+    def _tell(self, entity_id: str, text: str) -> str | None:
+        self._note(text.format(self._home.label(entity_id)))
+        return self._home.write(text.format(self._home.place(entity_id)))
 
     def _note(self, text: str) -> None:
         persistent_notification.async_create(self._hass, text, "walle home")
@@ -265,7 +282,8 @@ class Guard:
             facts.append(self._mute(watching, now))
         for entity_id, since in self._judged.items():
             label = self._home.label(entity_id)
-            facts.append(rules.Fact(rules.JUDGED, entity_id, label, since, False))
+            private = label != self._home.place(entity_id)
+            facts.append(rules.Fact(rules.JUDGED, entity_id, label, since, private))
         return facts
 
     def _mute(self, watching: int, now: float) -> rules.Fact:

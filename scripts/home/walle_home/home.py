@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 LOOK_AGAIN = timedelta(seconds=5)
 QUIET = frozenset({"quiet", "leise", "ruhe"})
 OVER = frozenset({"over", "vorbei"})
+WHICH = "Use Reply on the alarm that you mean. I ended nothing."
 HELLO = "Hello from your home. Alarms and questions will come here."
 SHA256 = re.compile(r"[0-9a-f]{64}")
 NO_QUIET = ("00:00", "00:00")
@@ -89,13 +90,17 @@ class Home:
     def quiet(self) -> tuple[str, str]:
         return self._last_good.quiet if self._last_good else NO_QUIET
 
-    def write(self, text: str) -> None:
+    def write(self, text: str) -> str | None:
         """
         Args:
             text: goes into the chat, later when the chat or the network is not there yet.
+
+        Returns:
+            The number of this line, or None without a chat.
         """
         if self._last_good is None or self._last_good.chat is not None:
-            self._outbox.put(text, None)
+            return self._outbox.put(text, None)
+        return None
 
     def entry(self, key: str) -> rulebook.Entry | None:
         """
@@ -136,11 +141,30 @@ class Home:
         Returns:
             The name of its device.
         """
-        for unit in devices.units(self.hass):
-            if entity_id in unit.readings.values():
-                return self.name(unit)
+        if (unit := self._reader(entity_id)) is not None:
+            return self.name(unit)
         entry = entity_registry.async_get(self.hass).async_get(entity_id)
         return (entry and (entry.name or entry.original_name)) or entity_id
+
+    def place(self, entity_id: str) -> str:
+        """
+        Args:
+            entity_id: a sensor that raised an alarm.
+
+        Returns:
+            Its label for the chat; walle reads there, so of a hidden one only the room.
+        """
+        unit = self._reader(entity_id)
+        if unit is None or unit.key not in self.hidden():
+            return self.label(entity_id)
+        entry = self.entry(unit.key)
+        return f"a sensor ({entry.room})" if entry else "a sensor"
+
+    def _reader(self, entity_id: str) -> devices.Unit | None:
+        for unit in devices.units(self.hass):
+            if entity_id in unit.readings.values():
+                return unit
+        return None
 
     def visible(self) -> list[devices.Thing]:
         if self.policy is None:
@@ -207,9 +231,14 @@ class Home:
         if settings is None or sender not in settings.residents:
             _LOGGER.warning("somebody who is no resident wanted to stop an alarm")
             return
-        stopped = self._guard.hush() if word in QUIET else self._guard.judge()
-        if not stopped and self.chat is not None:
-            self.chat.say("No alarm is running.", time.time() + 60)
+        meant = self._guard.meant(line)
+        if meant and word in QUIET:
+            self._guard.hush(meant)
+        elif meant:
+            self._guard.judge(meant)
+        elif self.chat is not None:
+            what = WHICH if self._guard.rings else "This alarm is over already."
+            self.chat.say(what, time.time() + 60)
 
     async def _reload(self, _now: object = None) -> None:
         async with self._loading:

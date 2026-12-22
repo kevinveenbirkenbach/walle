@@ -99,10 +99,9 @@ class Outbox:
             line: it stands in the chat now.
             event_id: how the chat calls it.
         """
-        if line.until is not None:
-            self._sent[event_id] = line.number
-            for old in list(self._sent)[:-KEEP]:
-                del self._sent[old]
+        self._sent[event_id] = line.number
+        for old in list(self._sent)[:-KEEP]:
+            del self._sent[old]
         self.drop(line)
 
     def number_of(self, event_id: str | None) -> str | None:
@@ -242,7 +241,11 @@ class Chat:
                 "rooms": [room],
                 "ephemeral": {"types": []},
                 "account_data": {"types": []},
-                "timeline": {"types": ["m.room.message"]},
+                "timeline": {
+                    "types": ["m.room.message"],
+                    "senders": sorted(self._settings.residents),
+                    "limit": KEEP,
+                },
             },
         }
         while True:
@@ -261,7 +264,9 @@ class Chat:
             if since is not None:
                 joined = answer.get("rooms", {}).get("join", {}).get(room, {})
                 for event in joined.get("timeline", {}).get("events", []):
-                    await _pass_on(event, heard, self._outbox)
+                    self._hass.async_create_task(
+                        _pass_on(event, heard, self._outbox), "walle_home heard"
+                    )
             since = following
 
 

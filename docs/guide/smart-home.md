@@ -41,13 +41,13 @@ Two things need a chat: the yes for a device on ask, and a message when nobody i
 
 Does your Matrix server stand in your own home? The wizard notices it, writes its address into `inventory/live/home/lan.yml` and asks you to run `make deploy-home` once more.
 
-Residents can write this:
+Residents can answer the home. **Always use Reply on the message you mean.** Two alarms can run at once, and "over" for the wet bathroom must not end the smoke alarm.
 
-| You write | What happens |
-|---|---|
-| Reply to a question with `yes` or `no` | the device is switched, or stays as it is. After 5 minutes it counts as no |
-| `quiet` | a running alarm is silent for 10 minutes |
-| `over` | the alarm ends. Its sensor is ignored until it has been calm once |
+| You reply to | with | What happens |
+|---|---|---|
+| a question | `yes` or `no` | the device is switched, or stays as it is. After 5 minutes it counts as no |
+| an alarm | `quiet` | this alarm is silent for 10 minutes |
+| an alarm | `over` | this alarm ends. Its sensor is ignored until it has been calm once |
 
 Only the people you named count, and only messages of the last 5 minutes. German words work too: `ja`, `nein`, `leise`, `vorbei`.
 
@@ -85,7 +85,7 @@ They run in Home Assistant alone, without walle.
 | sensor silent for a day | one chirp, not at night | after the chirp |
 | detector or siren cannot be reached for 10 minutes | one chirp, at night only in the morning | at once |
 
-You silence an alarm in two ways: write `quiet` in the chat, or switch a siren off in Home Assistant. It rings again after 10 minutes, as long as the sensor still reports.
+You silence an alarm in two ways: reply `quiet` to its message in the chat, or switch a siren off in Home Assistant, which silences all alarms. They ring again after 10 minutes, as long as the sensor still reports.
 
 **What cannot work without internet:** a message to your phone when you are away, and the yes in the chat when your Matrix server is outside of your home. The message waits and is sent when the internet is back. The sirens, the lamps by hand and the rules above need no internet. walle himself needs it to understand you.
 
