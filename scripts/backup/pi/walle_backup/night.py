@@ -141,8 +141,10 @@ def make(config: Config, repo: Repo, kind: str) -> str:
     Returns:
         The id of the new copy, not yet marked good.
     """
+    # A copy with lost pieces would pass its unchanged files on to the next one, with the same hole.
+    afresh = any(DAMAGED in copy.tags for copy in repo.copies())
     with Box(config.box, config.project).frozen() as (path, owners):
-        return repo.add(str(path), (kind, FRESH, OWNERS + pack_owners(owners)))
+        return repo.add(str(path), (kind, FRESH, OWNERS + pack_owners(owners)), afresh)
 
 
 def save(config: Config, kind: str, now: datetime.datetime) -> None:

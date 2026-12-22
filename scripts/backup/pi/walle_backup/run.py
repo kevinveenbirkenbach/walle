@@ -34,7 +34,7 @@ def call(
     Raises:
         Failure: when the command is missing, runs too long or ends with an error.
     """
-    name = " ".join(args[:3])
+    name = " ".join(args[:2])
     try:
         done = subprocess.run(
             list(args),

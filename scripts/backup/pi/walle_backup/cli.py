@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ def prepare(config: Config) -> str:
     folder = Path(config.folder)
     if not folder.is_dir():
         raise Failure(f"{folder} is no folder; connect the data disk or change BACKUP_DIR")
+    folder.chmod(0o700)
     repo = Repo(config.folder)
     if (folder / "config").is_file():
         copies = [copy for copy in repo.copies() if copy.good]
@@ -129,6 +131,7 @@ def run(config: Config, args: argparse.Namespace) -> str:
 
 
 def main() -> None:
+    os.umask(0o077)
     args = parser().parse_args()
     try:
         print(run(load(), args))

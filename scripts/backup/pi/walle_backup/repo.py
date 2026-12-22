@@ -74,10 +74,9 @@ class Repo:
         self.options = options
         self.key = key
 
-    def restic(self, *args: str, env: dict[str, str] | None = None) -> str:
+    def restic(self, *args: str) -> str:
         """Args:
             args: the restic command and its arguments.
-            env: variables added to the environment.
 
         Returns:
             What restic prints.
@@ -87,22 +86,23 @@ class Repo:
         """
         if not self.key.is_file():
             raise Failure(f"{self.key} is missing; run make backup-install")
-        command = ["restic", "--no-cache", "-r", self.address, "--password-file", str(self.key)]
-        return call([*command, *self.options, *args], env=env)
+        place = {"RESTIC_REPOSITORY": self.address, "RESTIC_PASSWORD_FILE": str(self.key)}
+        return call(["restic", *args[:1], "--no-cache", *self.options, *args[1:]], env=place)
 
     def copies(self) -> list[Copy]:
         return parse(self.restic("snapshots", "--no-lock", "--json"))
 
-    def add(self, path: str, tags: tuple[str, ...]) -> str:
+    def add(self, path: str, tags: tuple[str, ...], afresh: bool) -> str:
         """Args:
             path: the folder to copy.
             tags: the marks the copy starts with; good is never one of them.
+            afresh: whether to read every file, also those the last copy holds already.
 
         Returns:
             The id of the new copy.
         """
         marks = [part for tag in tags for part in ("--tag", tag)]
-        out = self.restic("backup", "--json", "--no-scan", *marks, path)
+        out = self.restic("backup", "--json", "--no-scan", *(["--force"] if afresh else []), *marks, path)
         for line in reversed(out.splitlines()):
             entry = json.loads(line)
             if entry.get("message_type") == "summary":

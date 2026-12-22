@@ -97,6 +97,9 @@ def build(repo: Repo, copy: Copy, pool: str, settings: dict[str, str]) -> Box:
 
     Returns:
         The second box, filled but not started. Its project blocks every network card.
+
+    Raises:
+        Failure: when a part of the copy is damaged or missing.
     """
     walls = [part for key, value in WALLS.items() for part in ("-c", f"{key}={value}")]
     call(["incus", "project", "create", NAME, *walls])
@@ -109,7 +112,10 @@ def build(repo: Repo, copy: Copy, pool: str, settings: dict[str, str]) -> Box:
     box.incus("config", "set", NAME, f"volatile.last_state.idmap={owners}")
     root = box.root()
     root.mkdir(exist_ok=True)
-    repo.restic("restore", f"{copy.id}:{copy.path}", "--target", str(root), "--sparse")
+    try:
+        repo.restic("restore", f"{copy.id}:{copy.path}", "--target", str(root), "--sparse")
+    except Failure as error:
+        raise Failure(f"the copy of {copy.name} did not come back whole: {error}") from error
     return box
 
 
