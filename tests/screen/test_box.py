@@ -111,8 +111,14 @@ class Installer(unittest.TestCase):
         words = set(",".join(created[0]).split(","))
         self.assertEqual(words & {"video", "render", "audio", "input", "gpio", "plugdev"}, set())
 
+    def test_kiosk_account_of_an_earlier_install_loses_its_old_groups(self) -> None:
+        self.tool("id", '[ "$1" = -u ] && echo 0 && exit 0\n[ "$1" = walle-screen ] && exit 0\nexit 1')
+        calls = self.calls("none")
+        self.assertEqual([call for call in calls if call[0] == "useradd"], [])
+        self.assertIn(["usermod", "-G", "walle-screen"], calls)
+
     def test_named_users_join_the_group_that_may_switch(self) -> None:
-        joined = [call for call in self.calls("walle-voice") if call[0] == "usermod"]
+        joined = [call for call in self.calls("walle-voice") if call[:2] == ["usermod", "-aG"]]
         self.assertEqual([(call[-2], call[-1]) for call in joined], [("walle-screen", "walle-voice")])
 
     def test_old_bytecode_is_removed_and_the_code_closed_to_other_users(self) -> None:

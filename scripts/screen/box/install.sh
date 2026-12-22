@@ -26,9 +26,12 @@ apt-get install -y --no-install-recommends cage chromium v4l-utils grim wtype fo
   || fail "apt-get could not install the kiosk packages; read its output above"
 
 getent group "$account" >/dev/null || groupadd --system "$account" || fail "cannot create the group $account"
-id "$account" >/dev/null 2>&1 \
-  || useradd --system --gid "$account" --home-dir "$home" --shell /usr/sbin/nologin "$account" \
-  || fail "cannot create the user $account"
+if id "$account" >/dev/null 2>&1; then
+  usermod -G "" "$account" || fail "cannot take the user $account out of the groups of an earlier install"
+else
+  useradd --system --gid "$account" --home-dir "$home" --shell /usr/sbin/nologin "$account" \
+    || fail "cannot create the user $account"
+fi
 for name in "${names[@]}"; do
   usermod -aG "$account" "$name" || fail "cannot add $name to the group $account"
 done
