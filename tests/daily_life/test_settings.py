@@ -3,7 +3,8 @@ from unittest import mock
 
 from .case import ProgramCase
 
-SETTINGS = ("state_dir", "timezone", "dav_path", "task_list", "shared_calendars", "birthday_calendar", "bin_calendar", "latitude", "longitude", "chat", "calendars")
+CLOUD = ("dav_path", "task_list", "shared_calendars", "birthday_calendar", "bin_calendar")
+SETTINGS = ("state_dir", "timezone", *CLOUD, "latitude", "longitude", "chat", "calendars")
 
 
 class TestSettings(ProgramCase):

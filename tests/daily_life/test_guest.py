@@ -44,7 +44,15 @@ if words[0] == "start" and not closed:
     running.touch()
 """
 HOLD = "import sys; held = open(sys.argv[1]); print('ready', flush=True); sys.stdin.read()"
-HOLD_MAPPED = "import mmap, sys; f = open(sys.argv[1], 'rb'); m = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ); f.close(); import os; os.closerange(3, 9); print('ready', flush=True); sys.stdin.read()"
+HOLD_MAPPED = """
+import mmap, os, sys
+source = open(sys.argv[1], "rb")
+kept = mmap.mmap(source.fileno(), 0, prot=mmap.PROT_READ)
+source.close()
+os.closerange(3, 9)
+print("ready", flush=True)
+sys.stdin.read()
+"""
 
 
 class GuestCase(unittest.TestCase):
@@ -211,10 +219,10 @@ class TestStatus(GuestCase):
             self.fails("status")
 
     def test_a_camera_that_was_pulled_out_or_only_mapped_is_found_too(self):
-        for program in (HOLD, HOLD_MAPPED):
-            with self.subTest(program=program):
+        for holding in (HOLD, HOLD_MAPPED):
+            with self.subTest(holding=holding):
                 self.camera.write_text("picture", encoding="utf-8")
-                process = self.hold(program)
+                process = self.hold(holding)
                 self.camera.unlink()
                 self.assertIn(str(process.pid), self.works("status"))
 

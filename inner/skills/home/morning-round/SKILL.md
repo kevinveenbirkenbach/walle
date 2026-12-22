@@ -19,13 +19,14 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 1. What starts within the next two hours, with its time.
 2. Umbrella (`umbrella` is true: say from when until when), snow, or gusts over 60 km/h.
 3. Bins of today, then of tomorrow ("put out tonight").
-4. Birthdays.
-5. The next entries by time. From the fourth on say only how many more there are.
+4. Birthdays: the name only, not the year in brackets and no age.
+5. The other entries by time: three at most, then how many more there are.
 6. The temperature, then the number of things on the shopping list.
 
-- Nothing at all: one sentence with the weather and a good morning.
+- No entry at all: a good morning, then line 6 in one sentence.
 - `missing` names a source that did not answer: say so in one short sentence at the end.
 - `shopping_copy_from` holds a time: the number is from then, so leave it out when that is older than a day.
+- Put the titles into the language of the listener, short, the way people say them.
 - Say times and numbers the way people speak: "half past eight", "halb neun".
 
 ## What stays quiet

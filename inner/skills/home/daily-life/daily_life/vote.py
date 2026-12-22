@@ -1,4 +1,4 @@
-from .errors import DailyError
+from . import DailyError
 from .store import locked
 
 

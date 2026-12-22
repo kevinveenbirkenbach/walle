@@ -7,7 +7,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
-from .errors import Away, DailyError
+from . import Away, DailyError
 
 TIMEOUT = 8
 MAX_BYTES = 8 * 1024 * 1024

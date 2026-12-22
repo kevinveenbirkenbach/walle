@@ -3,7 +3,7 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
-from .errors import DailyError
+from . import DailyError
 
 MAX_COUNT = 999
 MAX_NAME = 80

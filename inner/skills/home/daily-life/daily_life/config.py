@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .errors import DailyError
+from . import DailyError
 
 MAX_LATITUDE = 85
 MAX_LONGITUDE = 180

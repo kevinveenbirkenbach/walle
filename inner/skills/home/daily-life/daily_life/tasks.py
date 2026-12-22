@@ -2,8 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from . import ical
-from .errors import DailyError
+from . import DailyError, ical
 from .words import Item, parse
 
 KIND = "VTODO"

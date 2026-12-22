@@ -2,9 +2,8 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from . import tasks
+from . import Away, DailyError, tasks
 from .dav import Refused
-from .errors import Away, DailyError
 from .store import locked
 from .words import Item, parse
 

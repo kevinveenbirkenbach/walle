@@ -5,7 +5,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .errors import Away
+from . import Away
 
 TIMEOUT = 8
 MAX_BYTES = 1024 * 1024

@@ -2,8 +2,7 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import ical, weather
-from .errors import Away, DailyError
+from . import Away, DailyError, ical, weather
 
 KIND = "VEVENT"
 SECRET = ("PRIVATE", "CONFIDENTIAL")

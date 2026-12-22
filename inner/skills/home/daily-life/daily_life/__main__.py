@@ -3,9 +3,8 @@ import json
 import sys
 from datetime import UTC, datetime
 
-from . import config
+from . import DailyError, config
 from .dav import Cloud
-from .errors import DailyError
 from .shopping import Shopping
 from .today import Day
 from .vote import Vote

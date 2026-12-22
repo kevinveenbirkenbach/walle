@@ -5,7 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .errors import DailyError
+from . import DailyError
 
 
 @contextlib.contextmanager
