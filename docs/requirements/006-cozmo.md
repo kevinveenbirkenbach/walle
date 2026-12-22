@@ -41,7 +41,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 
 ### Table
 
-17. **Proposal: the table gets a rim.** The one cliff sensor sees an edge the robot drives straight at, but not one it comes to at a flat angle. No code can make up for that. So the guide asks for a rim about 1 cm high all around. Without one, somebody stands next to the table while the robot drives.
+17. **Proposal: the table gets a rim.** The one cliff sensor sees an edge the robot drives straight at, but not one it comes to at a flat angle. The stop at an edge cannot make up for that. So the guide asks for a rim about 1 cm high all around. Without one, somebody stands next to the table while the robot drives.
 
 ## Out of scope
 
