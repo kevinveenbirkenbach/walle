@@ -4,7 +4,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 11613,
+     "nwk": 16608,
      "ieee": "02:00:00:00:00:00:00:01",
      "pairing_status": "PAIRED"
     }
@@ -13,7 +13,7 @@
     "type": "log_output",
     "log_entry": {
      "message": [
-      "New device 0x2d5d (02:00:00:00:00:00:00:01) joined the network"
+      "New device 0x40e0 (02:00:00:00:00:00:00:01) joined the network"
      ]
     }
    },
@@ -32,7 +32,7 @@
      "ieee": "02:00:00:00:00:00:00:01",
      "manufacturer": "Virtual",
      "model": "lamp",
-     "device_reg_id": "5b1dcb819280d24ba8413bbf0953724f",
+     "device_reg_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -46,7 +46,11 @@
     "switch": "light.virtual_lamp",
     "readings": {},
     "battery": null,
-    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
+    "device_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:01",
+     "zha:02:00:00:00:00:00:00:01-1"
+    ]
    }
   ]
  },
@@ -63,7 +67,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 49280,
+     "nwk": 55234,
      "ieee": "02:00:00:00:00:00:00:02",
      "pairing_status": "PAIRED"
     }
@@ -83,7 +87,7 @@
      "ieee": "02:00:00:00:00:00:00:02",
      "manufacturer": "Virtual",
      "model": "plug",
-     "device_reg_id": "85bd32d7c4e400f85734b1f3446b0af1",
+     "device_reg_id": "38093f0bc96b297ac408bd47b7c4fa66",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -97,7 +101,11 @@
     "switch": "light.virtual_lamp",
     "readings": {},
     "battery": null,
-    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
+    "device_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:01",
+     "zha:02:00:00:00:00:00:00:01-1"
+    ]
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -107,7 +115,11 @@
     "switch": "switch.virtual_plug",
     "readings": {},
     "battery": null,
-    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
+    "device_id": "38093f0bc96b297ac408bd47b7c4fa66",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:02",
+     "zha:02:00:00:00:00:00:00:02-1"
+    ]
    }
   ]
  },
@@ -116,7 +128,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 12044,
+     "nwk": 23438,
      "ieee": "02:00:00:00:00:00:00:03",
      "pairing_status": "PAIRED"
     }
@@ -125,7 +137,7 @@
     "type": "log_output",
     "log_entry": {
      "message": [
-      "New device 0x2f0c (02:00:00:00:00:00:00:03) joined the network"
+      "New device 0x5b8e (02:00:00:00:00:00:00:03) joined the network"
      ]
     }
    },
@@ -144,7 +156,7 @@
      "ieee": "02:00:00:00:00:00:00:03",
      "manufacturer": "Virtual",
      "model": "smoke",
-     "device_reg_id": "b7dff0640d1b950aed6587b003926d8b",
+     "device_reg_id": "8b222a179114837bae93cab293540302",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -158,7 +170,11 @@
     "switch": "light.virtual_lamp",
     "readings": {},
     "battery": null,
-    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
+    "device_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:01",
+     "zha:02:00:00:00:00:00:00:01-1"
+    ]
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -168,7 +184,11 @@
     "switch": "switch.virtual_plug",
     "readings": {},
     "battery": null,
-    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
+    "device_id": "38093f0bc96b297ac408bd47b7c4fa66",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:02",
+     "zha:02:00:00:00:00:00:00:02-1"
+    ]
    },
    {
     "key": "zha:02:00:00:00:00:00:00:03",
@@ -180,7 +200,10 @@
      "smoke": "binary_sensor.virtual_smoke"
     },
     "battery": "sensor.virtual_smoke_battery",
-    "device_id": "b7dff0640d1b950aed6587b003926d8b"
+    "device_id": "8b222a179114837bae93cab293540302",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:03"
+    ]
    }
   ]
  },
@@ -189,7 +212,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 13939,
+     "nwk": 38255,
      "ieee": "02:00:00:00:00:00:00:01",
      "pairing_status": "PAIRED"
     }
@@ -198,7 +221,7 @@
     "type": "log_output",
     "log_entry": {
      "message": [
-      "Device 0x3673 (02:00:00:00:00:00:00:01) joined the network"
+      "Device 0x956f (02:00:00:00:00:00:00:01) joined the network"
      ]
     }
    },
@@ -208,7 +231,7 @@
      "ieee": "02:00:00:00:00:00:00:01",
      "manufacturer": "Virtual",
      "model": "lamp",
-     "device_reg_id": "5b1dcb819280d24ba8413bbf0953724f",
+     "device_reg_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -222,7 +245,11 @@
     "switch": "light.virtual_lamp",
     "readings": {},
     "battery": null,
-    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
+    "device_id": "ba7d506cee0c97540ecf6502f3d7bc9a",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:01",
+     "zha:02:00:00:00:00:00:00:01-1"
+    ]
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -232,7 +259,11 @@
     "switch": "switch.virtual_plug",
     "readings": {},
     "battery": null,
-    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
+    "device_id": "38093f0bc96b297ac408bd47b7c4fa66",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:02",
+     "zha:02:00:00:00:00:00:00:02-1"
+    ]
    },
    {
     "key": "zha:02:00:00:00:00:00:00:03",
@@ -244,7 +275,10 @@
      "smoke": "binary_sensor.virtual_smoke"
     },
     "battery": "sensor.virtual_smoke_battery",
-    "device_id": "b7dff0640d1b950aed6587b003926d8b"
+    "device_id": "8b222a179114837bae93cab293540302",
+    "aliases": [
+     "zha:02:00:00:00:00:00:00:03"
+    ]
    }
   ]
  }

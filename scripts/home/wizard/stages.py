@@ -5,10 +5,10 @@ from pathlib import Path
 from zoneinfo import available_timezones
 
 from ..walle_home.policy import CLOCK, LAMP, SOCKET
-from ..walle_home.rules import DANGERS
+from ..walle_home.rules import dangers
 from . import chat, entries, lan, zigbee
 from .book import Book, Safe, Secrets
-from .hub import Hub
+from .hub import Hub, HubError
 from .pairing import Pairing
 from .terminal import Stop, Terminal
 
@@ -57,11 +57,13 @@ class Stages:
             self._night()
         if self._book.open().chat is None:
             self._chat()
+        self._hub.save("secrets.yml", self._secrets.for_home())
         self._hub.save("policy.yml", self._book.text)
         self._terminal.step("Zigbee")
         if not zigbee.ready(self._hub):
             self._terminal.tell("I set up the stick. This takes a minute.")
-            zigbee.form(self._hub, PORT)
+            old = self._safe.read(self._network) if self._network.exists() else None
+            zigbee.begin(self._hub, PORT, old)
         pairing = Pairing(self._terminal, self._hub, self._book)
         pairing.run()
         pairing.others()
@@ -98,12 +100,20 @@ class Stages:
         settings, token = chat.settle(self._terminal)
         if settings is None or token is None:
             return
-        self._book.talk(settings)
         self._secrets.matrix(token)
-        self._hub.save("secrets.yml", self._secrets.for_home())
+        self._book.talk(settings)
 
     def _keep_network(self) -> None:
-        self._safe.write(self._network, zigbee.save(self._hub))
+        fresh = zigbee.save(self._hub)
+        if self._network.exists() and not zigbee.same(
+            fresh, self._safe.read(self._network)
+        ):
+            raise Stop(
+                f"the stick runs another network than {self._network}. I do not "
+                "overwrite it: run make home-restore to bring it back, or move the "
+                "file away if you want to keep the new network"
+            )
+        self._safe.write(self._network, fresh)
         self._terminal.tell(
             f"Your Zigbee network is saved, encrypted, in {self._network}.",
             "Copy your live inventory to a second place, for example a USB disk.",
@@ -112,7 +122,7 @@ class Stages:
     def _alarms(self) -> None:
         self._terminal.step("Alarms")
         units = self._hub.ask("walle_home/units")
-        watching = [unit for unit in units if DANGERS & unit["readings"].keys()]
+        watching = [unit for unit in units if dangers(unit["readings"])]
         states = self._hub.rest("GET", "/api/states", None)
         sirens = [s["entity_id"] for s in states if s["entity_id"].startswith("siren.")]
         self._terminal.tell(
@@ -123,15 +133,20 @@ class Stages:
                 "WITHOUT A SIREN I CANNOT MAKE NOISE. Only the detectors beep. Pair one."
             )
         elif self._terminal.yes("May the sirens ring for 2 seconds now? It is loud."):
-            for siren in sirens:
-                self._hub.switch(siren, "on")
-            time.sleep(2)
-            for siren in sirens:
-                self._hub.switch(siren, "off")
+            self._ring(sirens)
             if not self._terminal.yes("Did every siren ring?"):
                 self._terminal.tell("Check its battery and pair it again.")
         if (settings := self._book.open().chat) is not None:
             chat.greet(self._terminal, self._hub, settings.homeserver, self._ways)
+
+    def _ring(self, sirens: list[str]) -> None:
+        for action in ("on", "off"):
+            for siren in sirens:
+                try:
+                    self._hub.switch(siren, action)
+                except HubError as err:
+                    self._terminal.tell(f"{siren} did not go {action}: {err}")
+            time.sleep(2)
 
     def _next_stage(self) -> None:
         self._terminal.step("What walle may switch")

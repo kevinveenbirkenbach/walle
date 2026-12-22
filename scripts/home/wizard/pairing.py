@@ -19,7 +19,7 @@ WORDS = {
 RULES = (
     (rulebook.ALONE, "alone: walle switches it when somebody tells him to"),
     (rulebook.ASK, "ask: a resident has to say yes in the chat each time"),
-    (rulebook.NEVER, "never: walle does not even see it"),
+    (rulebook.NEVER, "never: walle does not even see it; take this for a heat lamp"),
 )
 
 
@@ -137,10 +137,12 @@ class Pairing:
         what = ", ".join(sorted(unit["readings"]))
         self._terminal.tell(f"It is {words} {what}".rstrip() + ".")
         line = self._rule(unit)
+        here = {other["key"] for other in self._hub.ask("walle_home/units")}
+        gone = [key for key in unit["aliases"] if key not in here]
         while True:
             place = self._place()
             try:
-                self._book.put(unit["key"], place | line)
+                self._book.put(unit["key"], place | line, gone)
                 break
             except rulebook.PolicyError as err:
                 self._terminal.tell(f"That does not work: {err}. Try another name.")

@@ -60,6 +60,8 @@ class WhichRuleHolds(unittest.TestCase):
         for name, rule in (
             ("stove light", ALONE),
             ("Backofenlampe", ALONE),
+            ("Kochinsel", ALONE),
+            ("theatre lamp", ALONE),
             ("heat lamp", NEVER),
             ("heater lamp", NEVER),
             ("Heizlampe", NEVER),
@@ -81,6 +83,15 @@ class WhichRuleHolds(unittest.TestCase):
             "hot plate",
             "Elektroheizung",
             "hair straightener",
+            "Airfryer",
+            "Heißluftfritteuse",
+            "Herdplatte",
+            "hotplate",
+            "heaters",
+            "Infrarotheizung",
+            "Tauchsieder",
+            "Ovens",
+            "Elektroherd",
         ):
             with self.subTest(thing):
                 found = rule_for(SOCKET, False, entry(plugged_in=thing))

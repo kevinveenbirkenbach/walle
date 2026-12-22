@@ -10,9 +10,12 @@ CONTAINER=homeassistant
 
 provision_home() {
   local apps vars="$INVENTORY_DIR/vars/$HOME_HOST.yml"
-  if [ -f "$HOME_VARS" ]; then
+  if grep -q '^ansible_connection:' "$HOME_VARS" 2>/dev/null; then
     say "$HOME_HOST: kept the existing $HOME_VARS"
     return 0
+  elif [ -f "$HOME_VARS" ]; then
+    say "$HOME_HOST: an earlier run stopped halfway, $HOME_VARS is made again"
+    rm -f "$HOME_VARS" || fail "could not remove $HOME_VARS"
   fi
   "$ANSIBLE_BIN" localhost -i localhost, -c local -m ansible.builtin.template \
     -a "src='$WALLE_ROOT/inventory/host_vars/home.yml.j2' dest='$vars' mode=0600" \

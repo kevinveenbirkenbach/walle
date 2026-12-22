@@ -7,12 +7,16 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import aiohttp
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as clock
+
+from . import DOMAIN
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -24,6 +28,8 @@ RETRY_SECONDS = 5
 RETRY_MOST = 60
 KEEP = 50
 OLD_SECONDS = 5 * 60
+LATE_SECONDS = 2 * 60
+Heard = Callable[[str, str, str | None], Awaitable[None]]
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -31,7 +37,96 @@ _LOGGER = logging.getLogger(__name__)
 class Line:
     text: str
     until: float | None
+    made: float
     number: str
+
+
+class Outbox:
+    def __init__(self, hass: HomeAssistant) -> None:
+        """
+        Args:
+            hass: Home Assistant.
+        """
+        self._store: Store[list[dict[str, Any]]] = Store(hass, 1, f"{DOMAIN}.outbox")
+        self._lines: deque[Line] = deque(maxlen=KEEP)
+        self._sent: dict[str, str] = {}
+        self._wake = asyncio.Event()
+
+    async def load(self) -> None:
+        saved = await self._store.async_load() or []
+        self._lines.extend(Line(**line) for line in saved)
+
+    def put(self, text: str, until: float | None) -> str:
+        """
+        Args:
+            text: what to write; it is kept until the network is back.
+            until: the time after which it must no longer be sent, or None.
+
+        Returns:
+            The number of this line.
+        """
+        now = time.time()
+        for old in [line for line in self._lines if line.until and line.until <= now]:
+            self._lines.remove(old)
+        line = Line(text, until, now, uuid.uuid4().hex)
+        self._lines.append(line)
+        self._wake.set()
+        self._keep()
+        return line.number
+
+    async def first(self) -> Line:
+        """
+        Returns:
+            The oldest line; it waits for one.
+        """
+        while not self._lines:
+            self._wake.clear()
+            await self._wake.wait()
+        return self._lines[0]
+
+    def drop(self, line: Line) -> None:
+        """
+        Args:
+            line: it was sent or came too late.
+        """
+        if self._lines and self._lines[0] is line:
+            self._lines.popleft()
+            self._keep()
+
+    def sent(self, line: Line, event_id: str) -> None:
+        """
+        Args:
+            line: it stands in the chat now.
+            event_id: how the chat calls it.
+        """
+        if line.until is not None:
+            self._sent[event_id] = line.number
+            for old in list(self._sent)[:-KEEP]:
+                del self._sent[old]
+        self.drop(line)
+
+    def number_of(self, event_id: str | None) -> str | None:
+        """
+        Args:
+            event_id: the message that somebody replies to.
+
+        Returns:
+            The number of our own line, or None when it is not ours.
+        """
+        return self._sent.get(event_id)
+
+    def clear(self) -> None:
+        if self._lines:
+            self._lines.clear()
+            self._keep()
+
+    def texts(self) -> list[str]:
+        return [line.text for line in self._lines]
+
+    def _keep(self) -> None:
+        self._store.async_delay_save(
+            lambda: [asdict(line) for line in self._lines if line.until is None], 1
+        )
 
 
 class Chat:
@@ -40,28 +135,30 @@ class Chat:
         hass: HomeAssistant,
         settings: Settings,
         token: str,
-        heard: Callable[[str, str], Awaitable[None]],
+        outbox: Outbox,
     ) -> None:
         """
         Args:
             hass: Home Assistant.
             settings: the chat section of the policy.
             token: the Matrix token of the home's own account.
-            heard: called with sender and text of every new message.
+            outbox: what waits to be written.
         """
         self._hass = hass
         self._settings = settings
         self._base = f"{settings.homeserver}/_matrix/client/v3"
         self._headers = {"Authorization": f"Bearer {token}"}
-        self._heard = heard
-        self._waiting: deque[Line] = deque(maxlen=KEEP)
-        self._wake = asyncio.Event()
+        self._outbox = outbox
         self._tasks: list[asyncio.Task[None]] = []
 
-    def start(self) -> None:
-        for name, loop in (("speak", self._speak), ("listen", self._listen)):
+    def start(self, heard: Heard) -> None:
+        """
+        Args:
+            heard: called with sender, text and the line of ours that it replies to.
+        """
+        for name, loop in (("speak", self._speak()), ("listen", self._listen(heard))):
             self._tasks.append(
-                self._hass.async_create_background_task(loop(), f"walle_home {name}")
+                self._hass.async_create_background_task(loop, f"walle_home {name}")
             )
 
     async def stop(self) -> None:
@@ -70,14 +167,16 @@ class Chat:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
 
-    def say(self, text: str, until: float | None) -> None:
+    def say(self, text: str, until: float | None) -> str:
         """
         Args:
             text: what to write; it is kept until the network is back.
             until: the time after which it must no longer be sent, or None.
+
+        Returns:
+            The number of this line.
         """
-        self._waiting.append(Line(text, until, uuid.uuid4().hex))
-        self._wake.set()
+        return self._outbox.put(text, until)
 
     async def _call(
         self,
@@ -97,11 +196,14 @@ class Chat:
             response.raise_for_status()
             return await response.json()
 
-    async def send(self, text: str, number: str) -> None:
+    async def send(self, text: str, number: str) -> str:
         """
         Args:
             text: what to write.
             number: the server drops a second message with the same number.
+
+        Returns:
+            How the chat calls the message.
 
         Raises:
             aiohttp.ClientError: the server refused or cannot be reached.
@@ -109,28 +211,27 @@ class Chat:
         """
         room = quote(self._settings.room, safe="")
         path = f"/rooms/{room}/send/m.room.message/{number}"
-        await self._call("PUT", path, None, {"msgtype": "m.text", "body": text})
+        body = {"msgtype": "m.text", "body": text}
+        return (await self._call("PUT", path, None, body))["event_id"]
 
     async def _speak(self) -> None:
         pause = RETRY_SECONDS
         while True:
-            if not self._waiting:
-                self._wake.clear()
-                await self._wake.wait()
-            line = self._waiting[0]
-            if line.until is None or time.time() < line.until:
+            line = await self._outbox.first()
+            if line.until is not None and time.time() >= line.until:
+                self._outbox.drop(line)
+            else:
                 try:
-                    await self.send(line.text, line.number)
-                except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                    event_id = await self.send(_dated(line), line.number)
+                except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as err:
                     _LOGGER.warning("a chat message is still waiting: %s", err)
                     await asyncio.sleep(pause)
                     pause = min(pause * 2, RETRY_MOST)
                     continue
+                self._outbox.sent(line, event_id)
             pause = RETRY_SECONDS
-            if self._waiting and self._waiting[0] is line:
-                self._waiting.popleft()
 
-    async def _listen(self) -> None:
+    async def _listen(self, heard: Heard) -> None:
         since: str | None = None
         pause = RETRY_SECONDS
         room = self._settings.room
@@ -158,24 +259,35 @@ class Chat:
                 continue
             pause = RETRY_SECONDS
             if since is not None:
-                await self._pass_on(answer, room)
+                joined = answer.get("rooms", {}).get("join", {}).get(room, {})
+                for event in joined.get("timeline", {}).get("events", []):
+                    await _pass_on(event, heard, self._outbox)
             since = following
 
-    async def _pass_on(self, answer: dict[str, Any], room: str) -> None:
-        joined = answer.get("rooms", {}).get("join", {}).get(room, {})
-        oldest = (time.time() - OLD_SECONDS) * 1000
-        for event in joined.get("timeline", {}).get("events", []):
-            content = event.get("content", {})
-            sender, text = event.get("sender"), content.get("body")
-            if (
-                event.get("type") == "m.room.message"
-                and event.get("origin_server_ts", 0) >= oldest
-                and content.get("msgtype") == "m.text"
-                and content.get("m.relates_to", {}).get("rel_type") != "m.replace"
-                and isinstance(sender, str)
-                and isinstance(text, str)
-            ):
-                await self._heard(sender, _without_quote(text))
+
+async def _pass_on(event: dict[str, Any], heard: Heard, outbox: Outbox) -> None:
+    try:
+        content = event["content"]
+        related = content.get("m.relates_to") or {}
+        fresh = event["origin_server_ts"] >= (time.time() - OLD_SECONDS) * 1000
+        if (
+            event["type"] == "m.room.message"
+            and fresh
+            and content["msgtype"] == "m.text"
+            and related.get("rel_type") != "m.replace"
+        ):
+            question = (related.get("m.in_reply_to") or {}).get("event_id")
+            line = outbox.number_of(question)
+            await heard(event["sender"], _without_quote(content["body"]), line)
+    except Exception:
+        _LOGGER.exception("one chat message could not be handled")
+
+
+def _dated(line: Line) -> str:
+    if time.time() - line.made < LATE_SECONDS:
+        return line.text
+    when = clock.as_local(clock.utc_from_timestamp(line.made))
+    return f"{when:%Y-%m-%d %H:%M}: {line.text}"
 
 
 def _without_quote(text: str) -> str:

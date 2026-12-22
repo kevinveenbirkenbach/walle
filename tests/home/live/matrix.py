@@ -14,23 +14,25 @@ def _who(request: web.Request) -> str:
     return request.headers["Authorization"].removeprefix("Bearer ")
 
 
-async def _add(sender: str, text: str) -> None:
+async def _add(sender: str, content: dict) -> str:
     async with CHANGED:
+        event_id = f"${len(NOTES) + 1}"
         NOTES.append(
             {
+                "event_id": event_id,
                 "type": "m.room.message",
                 "sender": sender,
                 "origin_server_ts": int(time.time() * 1000),
-                "content": {"msgtype": "m.text", "body": text},
+                "content": {"msgtype": "m.text", **content},
             }
         )
         CHANGED.notify_all()
+    return event_id
 
 
 async def send(request: web.Request) -> web.Response:
-    body = await request.json()
-    await _add(_who(request), body["body"])
-    return web.json_response({"event_id": f"${len(NOTES)}"})
+    event_id = await _add(_who(request), await request.json())
+    return web.json_response({"event_id": event_id})
 
 
 async def sync(request: web.Request) -> web.Response:

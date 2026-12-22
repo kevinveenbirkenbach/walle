@@ -37,12 +37,32 @@ TEXTS = {
 }
 
 
+def dangers(readings: dict[str, str]) -> set[str]:
+    """
+    Args:
+        readings: the entity of each kind that a device measures.
+
+    Returns:
+        What it can raise an alarm for; the value of a soil or gas meter is no alarm.
+    """
+    return {
+        kind
+        for kind, entity_id in readings.items()
+        if kind in DANGERS and entity_id.startswith("binary_sensor.")
+    }
+
+
 @dataclass(frozen=True)
 class Fact:
     kind: str
     key: str
     label: str
     since: float
+    private: bool
+
+    @property
+    def text(self) -> str:
+        return TEXTS[self.kind].format(label=self.label)
 
 
 def quiet_now(clock: str, quiet: tuple[str, str]) -> bool:
@@ -82,7 +102,9 @@ class Watch:
     told: dict[tuple[str, str], float] = field(default_factory=dict)
     owed: set[tuple[str, str]] = field(default_factory=set)
 
-    def due(self, facts: list[Fact], now: float, quiet: bool) -> tuple[list[str], bool]:
+    def due(
+        self, facts: list[Fact], now: float, quiet: bool
+    ) -> tuple[list[Fact], bool]:
         """
         Args:
             facts: everything that is wrong right now, with the time it began.
@@ -110,7 +132,7 @@ class Watch:
             if told is not None and now - told < REPEATS[fact.kind]:
                 continue
             self.told[key] = now
-            due.append(TEXTS[fact.kind].format(label=fact.label))
+            due.append(fact)
             if quiet and fact.kind in MUTE_AT_NIGHT:
                 self.owed.add(key)
             else:

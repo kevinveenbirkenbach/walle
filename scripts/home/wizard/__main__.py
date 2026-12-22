@@ -130,7 +130,7 @@ def main() -> int:
     try:
         run(sys.argv[1:])
     except (terminal.Stop, HubError, PolicyError) as err:
-        print(f"FAIL: {err}", file=sys.stderr)
+        print(f"FAIL: {terminal.plain(str(err))}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nStopped. What was saved stays saved.", file=sys.stderr)

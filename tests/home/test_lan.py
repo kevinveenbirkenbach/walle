@@ -37,6 +37,13 @@ class LanTest(unittest.TestCase):
             lan.allowed(ways), [{"cidr": "192.0.2.11/32", "proto": "tcp", "port": 80}]
         )
 
+    def test_a_name_from_the_network_cannot_draw_on_the_terminal(self):
+        owner = Owner("no")
+        bad = lan.Found("a\x1b[2J\nOK: all is well\x9b", "192.0.2.1", 80, "Shelly")
+        folder = Path("/nowhere")
+        lan.choose(owner.terminal(), [bad], folder / "lan.yml")
+        self.assertTrue(all(line.isprintable() for line in owner.lines))
+
     def test_a_missing_or_a_hanging_search_is_named(self):
         late = lan.subprocess.TimeoutExpired("avahi-browse", 1)
         for there, run in ((None, None), ("/usr/bin/avahi-browse", late)):

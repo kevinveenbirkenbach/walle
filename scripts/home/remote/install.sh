@@ -24,6 +24,9 @@ services:
   $service:
     volumes:
       - /dev:/dev:rslave
+    tmpfs:
+      - /dev/pts
+      - /dev/incus
     device_cgroup_rules:
       - "c 188:* rmw"
       - "c 166:* rmw"

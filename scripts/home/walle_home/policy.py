@@ -18,12 +18,17 @@ DEVICE_KEYS = {"name", "room", "rule", "plugged_in", "hot", "guard"}
 CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 MATRIX_ID = re.compile(r"@[^\s:]+:[^\s]+")
 HOT_WORDS = frozenset(
-    "oven stove hob cooker iron radiator boiler kettle toaster fryer grill "
+    "oven stove hob cooker iron radiator boiler kettle toaster grill "
+    "hotplate herdplatte microwave mikrowelle raclette fondue coffee kaffeemaschine waffle "
     "griddle hairdryer dryer sauna fireplace soldering espresso blanket hot "
     "straightener curler fön föhn frittöse fritteuse kamin kochplatte kochfeld lötkolben "
-    "lockenstab".split()
+    "lockenstab tauchsieder warmhalteplatte".split()
 )
 HOT_ENDINGS = (
+    "heater",
+    "heating",
+    "fryer",
+    "fritteuse",
     "ofen",
     "herd",
     "kocher",
@@ -34,7 +39,15 @@ HOT_ENDINGS = (
     "heizung",
 )
 HOT_LAMPS = ("heat", "heiz", "infra", "wärmelampe", "rotlicht")
-HOT_BEGINNINGS = ("bügel", "wasserkoch", *HOT_LAMPS)
+HOT_BEGINNINGS = (
+    "bügel",
+    "wasserkoch",
+    "heiss",
+    "herd",
+    "ofen",
+    "backofen",
+    *HOT_LAMPS,
+)
 LIGHT = re.compile(r"\b(light|lights|lamp|lamps|bulb|spot|led)\b|licht|lampe|leuchte")
 
 
@@ -92,9 +105,11 @@ def hot_word(*texts: str) -> str | None:
         The first word that names something hot, or None.
     """
     for word in re.findall(r"\w+", " ".join(texts).casefold()):
+        one = word.removesuffix("s")
         if (
-            word in HOT_WORDS
-            or word.endswith(HOT_ENDINGS)
+            {word, one} & HOT_WORDS
+            or "heiz" in word
+            or one.endswith(HOT_ENDINGS)
             or word.startswith(HOT_BEGINNINGS)
         ):
             return word

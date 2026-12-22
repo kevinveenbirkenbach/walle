@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.home.walle_home import policy
-from scripts.home.wizard import pairing, stages
+from scripts.home.wizard import entries, pairing, stages
 from scripts.home.wizard.book import Book
 from scripts.home.wizard.hub import HubError
 
@@ -167,7 +167,86 @@ class StagesTest(unittest.TestCase):
 
     def work(self, hub: Playback, *answers: str) -> stages.Stages:
         self.owner = Owner(*answers)
-        return stages.Stages(self.owner.terminal(), hub, self.book, None, self.folder)
+        safe = mock.Mock(read=Path.read_text, write=Path.write_text)
+        return stages.Stages(self.owner.terminal(), hub, self.book, safe, self.folder)
+
+    def network(self, key: str) -> str:
+        info = {"network_key": {"key": key}, "extended_pan_id": "1"}
+        return json.dumps({"network_info": info})
+
+    def test_the_saved_network_is_never_replaced_by_another_one(self):
+        saved = self.folder / "zigbee-network.json"
+        for fresh, kept in (("a", "a"), ("b", "a")):
+            saved.write_text(self.network("a"))
+            work = self.work(Playback())
+            with (
+                self.subTest(fresh),
+                mock.patch.object(
+                    stages.zigbee, "save", return_value=self.network(fresh)
+                ),
+            ):
+                if fresh == kept:
+                    work._keep_network()
+                else:
+                    self.assertRaises(stages.Stop, work._keep_network)
+                self.assertEqual(saved.read_text(), self.network(kept))
+
+    def test_a_new_home_assistant_gets_the_saved_network_back(self):
+        zigbee = stages.zigbee
+        for there, saved, called in (
+            ([], None, "form"),
+            ([], "old", "restore"),
+            ([{"state": "loaded"}], "old", None),
+        ):
+            with (
+                self.subTest(called),
+                mock.patch.object(zigbee.entries, "of", return_value=there),
+                mock.patch.object(zigbee, "form") as form,
+                mock.patch.object(zigbee, "restore") as restore,
+            ):
+                zigbee.begin(mock.Mock(), "/dev/zigbee", saved)
+                self.assertEqual(form.called, called == "form")
+                self.assertEqual(restore.called, called == "restore")
+
+    def test_one_dead_siren_does_not_leave_the_other_one_ringing(self):
+        hub, done = Playback(), []
+
+        def switch(entity_id: str, action: str) -> None:
+            if entity_id == "siren.dead":
+                raise HubError("no answer")
+            done.append(action)
+
+        with (
+            mock.patch.object(hub, "switch", switch),
+            mock.patch.object(stages.time, "sleep"),
+        ):
+            self.work(hub)._ring(["siren.dead", "siren.good"])
+        self.assertEqual(done, ["on", "off"])
+
+    def test_a_tool_server_of_the_owner_is_not_deleted(self):
+        ours, theirs = [{"state": "loaded"}], [{"title": "Assist", "entry_id": "1"}]
+        hub = mock.Mock()
+        found = {"walle_home": ours, "mcp_server": theirs}
+        with mock.patch.object(
+            entries, "of", side_effect=lambda _hub, domain: found[domain]
+        ):
+            self.assertRaisesRegex(HubError, "Assist", entries.ensure, hub)
+        hub.rest.assert_not_called()
+
+    def test_the_chat_is_asked_again_when_its_token_could_not_be_kept(self):
+        self.book.begin(QUIET)
+        self.book.open()
+        work = self.work(Playback())
+        settings = {"homeserver": "https://a", "room": "!a:a", "agent": "@w:a"}
+        settle = mock.Mock(return_value=(settings | {"residents": ["@r:a"]}, "token"))
+        with (
+            mock.patch.object(stages.chat, "settle", settle),
+            mock.patch.object(
+                work._secrets, "matrix", side_effect=stages.Stop("no vault")
+            ),
+        ):
+            self.assertRaises(stages.Stop, work._chat)
+        self.assertIsNone(self.book.open().chat)
 
     def test_a_home_without_lamps_can_switch_on_its_sockets(self):
         self.book.begin(QUIET)

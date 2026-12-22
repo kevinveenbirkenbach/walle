@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components import persistent_notification
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -35,6 +34,7 @@ WORDS = {
     "carbon_monoxide": "CARBON MONOXIDE",
     "moisture": "WATER",
 }
+HIDDEN = "A device that walle must not see needs care. Look into Home Assistant."
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -79,6 +79,7 @@ class Guard:
         if entity_id.startswith("binary_sensor."):
             self._look(entity_id)
         elif entity_id.startswith("siren."):
+            self._came_back(event)
             self._silenced(event)
 
     @callback
@@ -125,6 +126,13 @@ class Guard:
         return next((kind for kind in (known, shown) if kind in rules.DANGERS), None)
 
     @callback
+    def _came_back(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        away = old is None or old.state in devices.GONE
+        if away and new is not None and new.state not in devices.GONE:
+            self._ring_if_needed()
+
+    @callback
     def _silenced(self, event: Event[EventStateChangedData]) -> None:
         new = event.data["new_state"]
         if new is None or new.state != "off" or event.context.user_id is None:
@@ -161,6 +169,10 @@ class Guard:
         now = time.time()
         for entity in [e for e, at in self._lost.items() if now - at >= LOST_SECONDS]:
             self._over(entity, "it broke off during its alarm, so look there yourself")
+        self._ring_if_needed()
+
+    def _ring_if_needed(self) -> None:
+        now = time.time()
         if any(now >= self._peace.get(entity, 0.0) for entity in self._active):
             self._ring()
 
@@ -185,8 +197,10 @@ class Guard:
             await self._hass.services.async_call(
                 "siren", action, {"entity_id": siren, **values}, blocking=True
             )
-        except (HomeAssistantError, TimeoutError) as err:
-            _LOGGER.error("%s did not follow %s: %s", siren, action, err)
+        except Exception as err:
+            _LOGGER.exception(
+                "%s did not follow %s: %s", siren, action, type(err).__name__
+            )
 
     def _chirp(self) -> None:
         if self._active:
@@ -199,9 +213,11 @@ class Guard:
             self._command("turn_off", {})
 
     def _tell(self, text: str) -> None:
+        self._note(text)
+        self._home.write(text)
+
+    def _note(self, text: str) -> None:
         persistent_notification.async_create(self._hass, text, "walle home")
-        if self._home.chat is not None:
-            self._home.chat.say(text, None)
 
     async def _check(self, _now: object) -> None:
         now = time.time()
@@ -210,8 +226,9 @@ class Guard:
         due, noise = self._watch.due(facts, now, quiet)
         if noise:
             self._chirp()
-        for text in due:
-            self._tell(text)
+        for fact in due:
+            self._note(fact.text)
+            self._home.write(HIDDEN if fact.private else fact.text)
         if due or now - self._saved >= SAVE_SECONDS:
             await self._save()
 
@@ -227,27 +244,31 @@ class Guard:
 
     def _facts(self, now: float) -> list[rules.Fact]:
         facts: list[rules.Fact] = []
-        dangers = 0
+        watching, hidden = 0, self._home.hidden()
         for unit in devices.units(self._hass):
-            danger = bool(rules.DANGERS & unit.readings.keys())
-            dangers += danger
+            danger = bool(rules.dangers(unit.readings))
+            watching += danger
             entry = self._home.entry(unit.key)
             if entry is None and not danger:
                 continue
-            label = self._home.name(unit)
-            facts += self._power(unit, label, now)
+            begun = self._power(unit, now)
             if unit.kind == SENSOR:
-                facts += self._silence(unit, label, danger, now)
+                begun |= self._silence(unit, danger, now)
             if entry is not None and entry.guard == rules.FRIDGE:
-                facts += self._open(unit, label)
-        if dangers and not self._sirens():
-            facts.append(self._mute(dangers, now))
+                begun |= self._open(unit)
+            label, private = self._home.name(unit), unit.key in hidden
+            facts += [
+                rules.Fact(kind, unit.key, label, since, private)
+                for kind, since in begun.items()
+            ]
+        if watching and not self._sirens():
+            facts.append(self._mute(watching, now))
         for entity_id, since in self._judged.items():
             label = self._home.label(entity_id)
-            facts.append(rules.Fact(rules.JUDGED, entity_id, label, since))
+            facts.append(rules.Fact(rules.JUDGED, entity_id, label, since, False))
         return facts
 
-    def _mute(self, dangers: int, now: float) -> rules.Fact:
+    def _mute(self, watching: int, now: float) -> rules.Fact:
         since = max(
             (
                 state.last_changed.timestamp()
@@ -255,44 +276,44 @@ class Guard:
             ),
             default=self._started,
         )
-        label = f"a warning sensor ({dangers} in all)"
-        return rules.Fact(rules.NO_SIREN, "siren", label, min(since, now))
+        label = f"a warning sensor ({watching} in all)"
+        return rules.Fact(rules.NO_SIREN, "siren", label, min(since, now), False)
 
-    def _power(self, unit: devices.Unit, label: str, now: float) -> list[rules.Fact]:
+    def _power(self, unit: devices.Unit, now: float) -> dict[str, float]:
         if unit.battery is None:
-            return []
+            return {}
         state = self._hass.states.get(unit.battery)
         binary = unit.battery.startswith("binary_sensor.")
         if state is None or not rules.battery_low(state.state, binary):
-            return []
-        return [rules.Fact(rules.BATTERY, unit.key, label, now)]
+            return {}
+        return {rules.BATTERY: now}
 
     def _silence(
-        self, unit: devices.Unit, label: str, danger: bool, now: float
-    ) -> list[rules.Fact]:
+        self, unit: devices.Unit, danger: bool, now: float
+    ) -> dict[str, float]:
         heard = devices.last_heard(self._hass, unit)
         saved = self._heard.get(unit.key)
         starting = now - self._started < GRACE_SECONDS
         if saved is None or (heard is not None and not starting):
             self._heard[unit.key] = max(heard or self._started, saved or 0.0)
-        facts = [rules.Fact(rules.SILENT, unit.key, label, self._heard[unit.key])]
+        begun = {rules.SILENT: self._heard[unit.key]}
         if danger:
             lost = [
                 state.last_changed.timestamp()
-                for kind, entity in unit.readings.items()
-                if kind in rules.DANGERS
-                and (state := self._hass.states.get(entity)) is not None
+                for kind in rules.dangers(unit.readings)
+                if (state := self._hass.states.get(unit.readings[kind])) is not None
                 and state.state in devices.GONE
             ]
             if lost:
-                facts.append(rules.Fact(rules.DEAF, unit.key, label, min(lost)))
-        return facts
+                begun[rules.DEAF] = min(lost)
+        return begun
 
-    def _open(self, unit: devices.Unit, label: str) -> list[rules.Fact]:
-        return [
-            rules.Fact(rules.FRIDGE, unit.key, label, state.last_changed.timestamp())
+    def _open(self, unit: devices.Unit) -> dict[str, float]:
+        since = [
+            state.last_changed.timestamp()
             for kind, entity in unit.readings.items()
             if kind in rules.OPENINGS
             and (state := self._hass.states.get(entity)) is not None
             and state.state == STATE_ON
         ]
+        return {rules.FRIDGE: min(since)} if since else {}

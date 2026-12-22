@@ -9,6 +9,17 @@ class Stop(RuntimeError):
     pass
 
 
+def plain(text: str) -> str:
+    """
+    Args:
+        text: it may hold a name that a device in the network gave itself.
+
+    Returns:
+        The same without anything that moves the cursor or colours the terminal.
+    """
+    return "".join(sign if sign.isprintable() else " " for sign in text)
+
+
 class Terminal:
     def __init__(
         self,
@@ -22,16 +33,17 @@ class Terminal:
             hide: the same without showing what is typed.
             write: prints one line.
         """
-        self._read = read
-        self._hide = hide
-        self._write = write
+        self._read = lambda question: read(plain(question))
+        self._hide = lambda question: hide(plain(question))
+        self._write = lambda line: write(plain(line))
 
     def tell(self, *lines: str) -> None:
         for line in lines:
             self._write(line)
 
     def step(self, title: str) -> None:
-        self._write(f"\n=== {title} ===")
+        self._write("")
+        self._write(f"=== {title} ===")
 
     def text(self, question: str) -> str:
         """

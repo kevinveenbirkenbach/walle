@@ -75,7 +75,8 @@ def ensure(hub: Hub) -> list[str]:
         What was set up now; empty when everything was there.
 
     Raises:
-        HubError: our component is not installed or does not run.
+        HubError: our component is not installed or does not run, or the owner
+            has a tool server of their own.
     """
     fresh = []
     if not of(hub, OURS):
@@ -86,7 +87,11 @@ def ensure(hub: Hub) -> list[str]:
     servers = of(hub, SERVER)
     if servers and [entry["title"] for entry in servers] == ["walle home"]:
         return fresh
-    for entry in servers:
-        hub.rest("DELETE", f"{ENTRIES}/{entry['entry_id']}", None)
+    if servers:
+        raise HubError(
+            f"Home Assistant already has an MCP server, {servers[0]['title']}, and it "
+            "can have only one. Delete it in Home Assistant under Settings, Devices "
+            "and services, Model Context Protocol Server, then start this again"
+        )
     step(hub, begin(hub, SERVER), WANTED)
     return [*fresh, SERVER]

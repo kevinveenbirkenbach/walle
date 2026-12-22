@@ -99,24 +99,24 @@ class Book:
         self._data = _yaml().load(self.text)
         return policy
 
-    def put(self, key: str, line: dict[str, Any]) -> None:
+    def put(self, key: str, line: dict[str, Any], gone: list[str]) -> None:
         """
         Args:
             key: the key of a device.
             line: its name, room, rule and what is plugged in.
+            gone: keys under which the same device stood before.
 
         Raises:
             PolicyError: the policy would be wrong with it; nothing is written.
         """
-        before = self._data["devices"].get(key)
+        before = copy.deepcopy(self._data)
+        for old in gone:
+            self._data["devices"].pop(old, None)
         self._data["devices"][key] = _quoted(line)
         try:
             self._save()
         except rulebook.PolicyError:
-            if before is None:
-                del self._data["devices"][key]
-            else:
-                self._data["devices"][key] = before
+            self._data = before
             raise
 
     def stage(self, name: str) -> None:

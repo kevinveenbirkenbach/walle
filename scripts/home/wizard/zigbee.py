@@ -101,7 +101,7 @@ def _wait(hub: Hub) -> None:
     end = time.monotonic() + FLOW_SECONDS
     while not ready(hub):
         if time.monotonic() > end:
-            raise HubError("the Zigbee network did not start")
+            raise HubError("the Zigbee network does not run; is the stick plugged in?")
         time.sleep(1)
 
 
@@ -140,6 +140,36 @@ def _network(backup: dict[str, Any]) -> tuple[str, str]:
     return info["network_key"]["key"], info["extended_pan_id"]
 
 
+def same(one: str, other: str) -> bool:
+    """
+    Args:
+        one: what save returned.
+        other: what save returned another time.
+
+    Returns:
+        Whether both are the same network.
+    """
+    return _network(json.loads(one)) == _network(json.loads(other))
+
+
+def begin(hub: Hub, port: str, saved: str | None) -> None:
+    """
+    Args:
+        hub: the signed-in connection.
+        port: where Home Assistant finds the stick.
+        saved: the saved network, or None for a new one.
+
+    Raises:
+        HubError: the stick does not answer or was refused.
+    """
+    if entries.of(hub, ZHA):
+        _wait(hub)
+    elif saved is None:
+        form(hub, port)
+    else:
+        restore(hub, port, saved)
+
+
 def freshest(saved: str, listed: list[dict[str, Any]], now: datetime) -> str:
     """
     Args:
@@ -152,9 +182,9 @@ def freshest(saved: str, listed: list[dict[str, Any]], now: datetime) -> str:
         everything the old stick can have sent, or the devices would ignore it.
     """
     first = json.loads(saved)
-    same = [backup for backup in listed if _network(backup) == _network(first)]
+    ours = [backup for backup in listed if _network(backup) == _network(first)]
     best = max(
-        [first, *same], key=lambda one: datetime.fromisoformat(one["backup_time"])
+        [first, *ours], key=lambda one: datetime.fromisoformat(one["backup_time"])
     )
     age = now - datetime.fromisoformat(best["backup_time"])
     best["network_info"]["network_key"]["tx_counter"] += FRAMES_A_DAY * (
@@ -190,5 +220,5 @@ def restore(hub: Hub, port: str, saved: str) -> None:
     else:
         walk.run(entries.FLOW, entries.begin(hub, ZHA))
     _wait(hub)
-    if _network(json.loads(save(hub))) != _network(json.loads(saved)):
+    if not same(save(hub), saved):
         raise HubError("the stick runs another network than the saved one")

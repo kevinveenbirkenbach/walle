@@ -19,6 +19,7 @@ ROOM = "!room:example.org"
 
 class Server(BaseHTTPRequestHandler):
     encrypted = False
+    room: dict[str, dict] = {}
 
     def _answer(self, code: int, body: dict) -> None:
         text = json.dumps(body).encode()
@@ -32,6 +33,8 @@ class Server(BaseHTTPRequestHandler):
             self._answer(401, {})
         elif self.path.endswith("/account/whoami"):
             self._answer(200, {"user_id": HOME})
+        elif (kind := self.path.rpartition("/")[2]) in type(self).room:
+            self._answer(200, type(self).room[kind])
         elif self.path.endswith("/m.room.encryption") and type(self).encrypted:
             self._answer(200, {"algorithm": "x"})
         else:
@@ -51,6 +54,7 @@ class ChatTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.addCleanup(setattr, Server, "encrypted", False)
+        self.addCleanup(setattr, Server, "room", {})
         self.server = f"http://127.0.0.1:{server.server_port}"
 
     def settle(self, *answers: str) -> tuple:
@@ -85,6 +89,23 @@ class ChatTest(unittest.TestCase):
         Server.encrypted = True
         with self.assertRaises(Stop):
             self.settle("yes", "https://matrix.example.org", "good", *people)
+
+    def test_a_room_that_walle_or_anybody_rules_is_refused(self):
+        start = ("yes", "https://matrix.example.org", "good", WALLE, RESIDENT, "", ROOM)
+        for room, good in (
+            ({"m.room.join_rules": {"join_rule": "public"}}, False),
+            ({"m.room.power_levels": {"users": {WALLE: 100}}}, False),
+            ({"m.room.power_levels": {"users_default": 50}}, False),
+            ({"m.room.power_levels": {"users": {WALLE: 0}, "kick": 0}}, False),
+            ({"m.room.power_levels": {"users": {RESIDENT: 100}}}, True),
+        ):
+            Server.room = room
+            with self.subTest(room):
+                if good:
+                    self.assertEqual(self.settle(*start)[1], "good")
+                    continue
+                with self.assertRaises(Stop):
+                    self.settle(*start)
 
     def test_a_server_without_tls_is_refused(self):
         with self.assertRaises(Stop):

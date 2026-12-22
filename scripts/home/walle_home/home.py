@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import logging
 import re
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -21,7 +22,7 @@ from . import DOMAIN
 from . import policy as rulebook
 from . import things as devices
 from .ask import Asks, may_switch
-from .chat import Chat
+from .chat import Chat, Outbox
 from .door import Door
 from .guard import Guard
 from .tools import WalleAPI
@@ -51,16 +52,18 @@ class Home:
         self.token_hash: str | None = None
         self.chat: Chat | None = None
         self.asks = Asks(self)
+        self._outbox = Outbox(hass)
         self._last_good: rulebook.Policy | None = None
         self._folder = Path(hass.config.path(DOMAIN))
-        self._seen: tuple[str | None, str | None] | None = None
-        self._chat_from: tuple[rulebook.Chat | None, str | None] = (None, None)
+        self._seen: tuple[bytes | None, bytes | None] | None = None
+        self._chat_from: tuple[rulebook.Chat | None, str | None] | None = None
         self._loading = asyncio.Lock()
         self._guard = Guard(self)
         self._door = Door(self)
         self._undo: list[Callable[[], None]] = []
 
     async def start(self) -> None:
+        await self._outbox.load()
         await self._guard.start()
         await self._reload()
         websocket_api.async_register_command(self.hass, _list_units)
@@ -86,6 +89,14 @@ class Home:
     def quiet(self) -> tuple[str, str]:
         return self._last_good.quiet if self._last_good else NO_QUIET
 
+    def write(self, text: str) -> None:
+        """
+        Args:
+            text: goes into the chat, later when the chat or the network is not there yet.
+        """
+        if self._last_good is None or self._last_good.chat is not None:
+            self._outbox.put(text, None)
+
     def entry(self, key: str) -> rulebook.Entry | None:
         """
         Args:
@@ -106,6 +117,16 @@ class Home:
         """
         entry = self.entry(unit.key)
         return f"{entry.name} ({entry.room})" if entry else unit.label
+
+    def hidden(self) -> set[str]:
+        """
+        Returns:
+            The keys of the devices that walle must not see.
+        """
+        if self._last_good is None:
+            return set()
+        found = devices.things(self.hass, self._last_good)
+        return {thing.unit.key for thing in found if thing.rule == rulebook.NEVER}
 
     def label(self, entity_id: str) -> str:
         """
@@ -177,18 +198,18 @@ class Home:
             raise rulebook.PolicyError("no chat is set up")
         await self.chat.send(HELLO, uuid.uuid4().hex)
 
-    async def _heard(self, sender: str, text: str) -> None:
+    async def _heard(self, sender: str, text: str, line: str | None) -> None:
         settings = self._last_good.chat if self._last_good else None
         word = text.casefold().strip(" .!")
         if word not in QUIET | OVER:
-            await self.asks.heard(sender, text)
+            await self.asks.heard(sender, word, line)
             return
         if settings is None or sender not in settings.residents:
             _LOGGER.warning("somebody who is no resident wanted to stop an alarm")
             return
         stopped = self._guard.hush() if word in QUIET else self._guard.judge()
         if not stopped and self.chat is not None:
-            self.chat.say("No alarm is running.", None)
+            self.chat.say("No alarm is running.", time.time() + 60)
 
     async def _reload(self, _now: object = None) -> None:
         async with self._loading:
@@ -204,16 +225,16 @@ class Home:
         try:
             self.token_hash, token = _secrets(_there("secrets.yml", secrets_text))
             self._fine("secrets")
-        except rulebook.PolicyError as err:
+        except Exception as err:  # noqa: BLE001
             self.token_hash = None
-            self._complain("secrets", str(err))
+            self._complain("secrets", _why("secrets.yml", err))
         try:
             text = _there("policy.yml", policy_text)
             self.policy = self._last_good = rulebook.parse(text)
             self._fine("policy")
-        except rulebook.PolicyError as err:
+        except Exception as err:  # noqa: BLE001
             self.policy = None
-            self._complain("policy", f"policy.yml: {err}")
+            self._complain("policy", _why("policy.yml", err))
         await self._talk(self._last_good.chat if self._last_good else None, token)
 
     async def _talk(self, settings: rulebook.Chat | None, token: str | None) -> None:
@@ -224,8 +245,10 @@ class Home:
             await self.chat.stop()
             self.chat = None
         if settings is not None and token is not None:
-            self.chat = Chat(self.hass, settings, token, self._heard)
-            self.chat.start()
+            self.chat = Chat(self.hass, settings, token, self._outbox)
+            self.chat.start(self._heard)
+        elif settings is None and self._last_good is not None:
+            self._outbox.clear()
 
     def _complain(self, topic: str, text: str) -> None:
         _LOGGER.error("%s", text)
@@ -266,17 +289,22 @@ async def _say_hello(
         connection.send_result(message["id"])
 
 
-def _there(name: str, text: str | None) -> str:
+def _why(name: str, err: Exception) -> str:
+    known = isinstance(err, rulebook.PolicyError)
+    return f"{name}: {err if known else type(err).__name__}"
+
+
+def _there(name: str, text: bytes | None) -> str:
     if text is None:
-        raise rulebook.PolicyError(f"{name} is missing")
-    return text
+        raise rulebook.PolicyError("it is missing")
+    return text.decode("utf-8")
 
 
-def _read(folder: Path) -> tuple[str | None, str | None]:
-    texts: list[str | None] = []
+def _read(folder: Path) -> tuple[bytes | None, bytes | None]:
+    texts: list[bytes | None] = []
     for name in ("policy.yml", "secrets.yml"):
         try:
-            texts.append((folder / name).read_text(encoding="utf-8"))
+            texts.append((folder / name).read_bytes())
         except OSError:
             texts.append(None)
     return texts[0], texts[1]
@@ -286,12 +314,12 @@ def _secrets(text: str) -> tuple[str, str | None]:
     try:
         values = yaml.safe_load(text)
     except yaml.YAMLError as err:
-        raise rulebook.PolicyError("secrets.yml is no valid YAML") from err
+        raise rulebook.PolicyError("it is no valid YAML") from err
     if not isinstance(values, dict) or values.keys() != {"walle", "matrix"}:
-        raise rulebook.PolicyError("secrets.yml needs exactly walle and matrix")
+        raise rulebook.PolicyError("it needs exactly walle and matrix")
     walle, matrix = values["walle"], values["matrix"]
     if not isinstance(walle, str) or not SHA256.fullmatch(walle):
-        raise rulebook.PolicyError("secrets.yml: walle is no SHA-256 hash")
+        raise rulebook.PolicyError("walle is no SHA-256 hash")
     if matrix is not None and not isinstance(matrix, str):
-        raise rulebook.PolicyError("secrets.yml: matrix is no text")
+        raise rulebook.PolicyError("matrix is no text")
     return walle, matrix

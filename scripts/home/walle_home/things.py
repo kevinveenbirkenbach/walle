@@ -3,21 +3,21 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import device_registry, entity_registry
 
 from . import policy as rulebook
-from .rules import DANGERS
+from .rules import dangers
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 FORBIDDEN = frozenset({"lock", "alarm_control_panel", "climate", "water_heater"})
 KINDS = {"light": rulebook.LAMP, "switch": rulebook.SOCKET}
+HELPERS = frozenset({"group", "template", "switch_as_x"})
 NO_ROOM = "new"
 OTHER = "other"
 GONE = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
@@ -36,6 +36,7 @@ class Unit:
     readings: dict[str, str]
     battery: str | None
     device_id: str | None
+    aliases: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,11 @@ class Thing:
 
 
 def _device_key(device: device_registry.DeviceEntry) -> str:
-    return ":".join(str(part) for part in sorted(device.identifiers)[0])
+    return _joined(sorted(device.identifiers)[0])
+
+
+def _joined(identifier: tuple[str, ...]) -> str:
+    return ":".join(str(part) for part in identifier)
 
 
 def _class_of(entity: entity_registry.RegistryEntry) -> str | None:
@@ -55,9 +60,10 @@ def _class_of(entity: entity_registry.RegistryEntry) -> str | None:
 
 
 def _readings(entities: list[entity_registry.RegistryEntry]) -> dict[str, str]:
+    alarms_last = sorted(entities, key=lambda entity: entity.domain != "sensor")
     return {
         _class_of(entity): entity.entity_id
-        for entity in entities
+        for entity in alarms_last
         if entity.domain in ("sensor", "binary_sensor")
         and entity.entity_category is None
         and _class_of(entity)
@@ -74,40 +80,73 @@ def _battery(entities: list[entity_registry.RegistryEntry]) -> str | None:
     return min(found, default=None)
 
 
+def _own(entity: entity_registry.RegistryEntry) -> str:
+    return f"{entity.platform}:{entity.unique_id}"
+
+
 def _units_of(
-    label: str, key: str | None, entities: list[entity_registry.RegistryEntry]
+    label: str,
+    key: str | None,
+    entities: list[entity_registry.RegistryEntry],
+    aliases: tuple[str, ...],
 ) -> list[Unit]:
     main = [entity for entity in entities if entity.entity_category is None]
     domains = {entity.domain for entity in main}
-    readings, battery = _readings(entities), _battery(entities)
-    danger = bool(DANGERS & readings.keys())
-    device = entities[0].device_id
+    readings = _readings(entities)
     switches = [entity for entity in main if entity.domain in KINDS]
-    own = key or f"{entities[0].platform}:{entities[0].unique_id}"
-    if danger:
-        return [
-            Unit(own, label, rulebook.SENSOR, False, None, readings, battery, device)
-        ]
+    whole = Unit(
+        key=key or _own(entities[0]),
+        label=label,
+        kind=rulebook.SENSOR,
+        forbidden=False,
+        switch=None,
+        readings=readings,
+        battery=_battery(entities),
+        device_id=entities[0].device_id,
+        aliases=aliases,
+    )
+    if dangers(readings):
+        return [whole]
     if "siren" in domains or FORBIDDEN & domains:
-        return [Unit(own, label, OTHER, True, None, {}, battery, device)]
-    if not switches and readings:
-        return [
-            Unit(own, label, rulebook.SENSOR, False, None, readings, battery, device)
-        ]
+        return [replace(whole, kind=OTHER, forbidden=True, readings={})]
+    if not switches:
+        return [whole] if readings else []
     single = key is not None and len(switches) == 1
     return [
-        Unit(
-            key=own if single else f"{entity.platform}:{entity.unique_id}",
+        replace(
+            whole,
+            key=whole.key if single else _own(entity),
             label=label if single else f"{label} {entity.name or entity.original_name}",
             kind=KINDS[entity.domain],
-            forbidden=False,
             switch=entity.entity_id,
             readings={},
-            battery=battery,
-            device_id=device,
         )
         for entity in switches
     ]
+
+
+def _aliases(
+    device: device_registry.DeviceEntry | None,
+    entities: list[entity_registry.RegistryEntry],
+) -> tuple[str, ...]:
+    halves = {_own(entity) for entity in entities if entity.domain in KINDS}
+    wholes = {_joined(one) for one in device.identifiers} if device else set()
+    return tuple(sorted(halves | wholes))
+
+
+def _switches_others(
+    hass: HomeAssistant, entity: entity_registry.RegistryEntry
+) -> bool:
+    if entity.domain not in KINDS:
+        return False
+    state = hass.states.get(entity.entity_id)
+    members = state is not None and ATTR_ENTITY_ID in state.attributes
+    return (
+        entity.device_id is None
+        or entity.platform in HELPERS
+        or "zha_group" in entity.unique_id
+        or members
+    )
 
 
 def units(hass: HomeAssistant) -> list[Unit]:
@@ -121,17 +160,21 @@ def units(hass: HomeAssistant) -> list[Unit]:
     devices = device_registry.async_get(hass)
     groups: dict[str, list[entity_registry.RegistryEntry]] = defaultdict(list)
     for entity in entity_registry.async_get(hass).entities.values():
-        if entity.disabled_by is None:
+        if not _switches_others(hass, entity):
             groups[entity.device_id or entity.entity_id].append(entity)
     found: list[Unit] = []
     for group in groups.values():
-        entities = sorted(group, key=lambda entity: entity.unique_id)
+        there = [entity for entity in group if entity.disabled_by is None]
+        if not there:
+            continue
+        entities = sorted(there, key=lambda entity: entity.unique_id)
         device = devices.async_get(entities[0].device_id or "")
         if device and device.entry_type is device_registry.DeviceEntryType.SERVICE:
             continue
         key = _device_key(device) if device and device.identifiers else None
         label = device and (device.name_by_user or device.name)
-        found += _units_of(label or entities[0].original_name or OTHER, key, entities)
+        name = label or entities[0].original_name or OTHER
+        found += _units_of(name, key, entities, _aliases(device, group))
     return found
 
 
@@ -145,11 +188,14 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
         Every device with its room, its name and its rule.
     """
     result = []
-    for unit in units(hass):
+    found = units(hass)
+    lost = policy.devices.keys() - {unit.key for unit in found}
+    for unit in found:
         entry = policy.devices.get(unit.key)
         name = entry.name if entry else f"{unit.label} ({unit.key[-5:]})"
         rule = rulebook.rule_for(unit.kind, unit.forbidden, entry)
-        if entry is None and rulebook.sounds_hot(unit.kind, unit.label):
+        changed = entry is None and not lost.isdisjoint(unit.aliases)
+        if changed or rulebook.sounds_hot(unit.kind, unit.label):
             rule = rulebook.NEVER
         result.append(
             Thing(
@@ -208,8 +254,8 @@ async def switch(hass: HomeAssistant, entity_id: str, action: str) -> dict[str, 
                 "homeassistant", "update_entity", target, blocking=True
             )
         answered = True
-    except (HomeAssistantError, TimeoutError) as err:
-        _LOGGER.warning("%s did not answer: %s", entity_id, err)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("%s did not answer: %s", entity_id, type(err).__name__)
         answered = False
     settled = await _settled(hass, entity_id, action)
     state = hass.states.get(entity_id)

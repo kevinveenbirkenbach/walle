@@ -1,4 +1,3 @@
-import re
 import secrets
 import time
 
@@ -19,6 +18,30 @@ from .stand import (
     until,
 )
 
+FLOOD = """
+import http.client, resource, socket
+resource.setrlimit(resource.RLIMIT_NOFILE, (5000, 5000))
+token = open("/token").read()
+answers = {}
+for kind in (b"\\xff", token.encode()):
+    for _ in range(40):
+        call = http.client.HTTPConnection("home", 8092, timeout=20)
+        head = {"Authorization": b"Bearer " + kind, "Accept": "application/json"}
+        call.request("POST", "/mcp", "[" * 20000, head | {"Content-Type": "application/json"})
+        status = call.getresponse().status
+        answers[status] = answers.get(status, 0) + 1
+        call.close()
+lines = []
+for _ in range(3000):
+    line = socket.socket()
+    line.settimeout(5)
+    try:
+        line.connect(("home", 8092))
+        lines.append(line)
+    except OSError:
+        line.close()
+print(answers, len(lines), "connections")
+"""
 COMPONENT = ROOT / "scripts" / "home" / "walle_home"
 DEVICES = {
     "flat:lamp": {"name": "lamp", "room": "kitchen", "rule": "alone"},
@@ -93,10 +116,9 @@ class Flat(Stand):
         self.hub.save("policy.yml", policy(**changes))
         time.sleep(6)
 
-    def code(self, before: int) -> str:
+    def question(self, before: dict[str, str]) -> str:
         def asked() -> str | None:
-            found = re.search(r"yes (\d{4})", "\n".join(self.heard()[before:]))
-            return found and found[1]
+            return next(iter(self.notes().keys() - before.keys()), None)
 
         return until("the question in the chat", 10, asked)
 
@@ -116,20 +138,26 @@ class WhatWalleMayDo(Flat):
         self.assertEqual((answer["result"], answer["state"]), ("failed", "off"))
 
     def test_a_socket_on_ask_waits_for_the_yes_of_a_resident(self) -> None:
-        before = len(self.heard())
+        before = self.notes()
         answer = self.walle("switch", "office", "fan", "on")
         self.assertEqual(answer["result"], "waiting")
-        code = self.code(before)
-        self.write(STRANGER, f"yes {code}")
-        self.write("@walle:chat", f"yes {code}")
+        question = self.question(before)
+        self.write(STRANGER, "yes", question)
+        self.write("@walle:chat", "yes", question)
+        self.write(RESIDENT, "yes", None)
+        self.write(RESIDENT, "yes", self.forged(self.notes()[question]))
         time.sleep(1)
         self.assertEqual(self.state("switch.smart_plug")["state"], "off")
         waiting = self.walle("check", answer["request"], "--wait", "0")
         self.assertEqual(waiting["result"], "waiting")
-        self.write(RESIDENT, f"yes {code}")
+        self.write(RESIDENT, "Yes", question)
         done = self.walle("check", answer["request"], "--wait", "20")
         self.assertEqual(done, {"result": "done", "state": "on"})
         self.assertEqual(self.state("switch.smart_plug")["state"], "on")
+
+    def forged(self, text: str) -> str:
+        self.write("@walle:chat", text.replace("fan", "lamp"), None)
+        return self.chat("GET", "/log", HOUSE, None)[-1]["event_id"]
 
     def test_an_oven_on_never_is_not_visible(self) -> None:
         names = {row["device"] for row in self.walle("list")["devices"]}
@@ -173,6 +201,21 @@ class WhatWalleMayDo(Flat):
                 "list",
             )
 
+    def test_a_flood_of_connections_and_broken_requests_changes_nothing(self) -> None:
+        since = docker("inspect", "-f", "{{.State.StartedAt}}", self.home)
+        seen = docker("exec", self.walle_box, "python3", "-c", FLOOD)
+        print(f"\n{seen}")
+        self.flat("show", key="smoke-contact", state="on")
+        self.addCleanup(self.flat, "show", key="smoke-contact", state="off")
+        self.is_now("siren.siren", "on", 1)
+        now = docker("inspect", "-f", "{{.State.StartedAt}}", self.home)
+        self.assertEqual(since, now)
+
+        def back() -> bool:
+            return self.walle("list")["devices"] != []
+
+        until("walle's way in", 60, back)
+
 
 class WhenEverythingElseIsDown(Flat):
     def test_smoke_rings_without_walle_and_network_and_the_message_follows(
@@ -206,10 +249,10 @@ class WhenSomethingNeedsCare(Flat):
         self.assertEqual(len(self.heard()), before + 1)
         self.flat("show", key="water-contact", state="on")
         self.is_now("siren.siren", "on", 5)
-        self.write("@walle:chat", "over")
+        self.write("@walle:chat", "over", None)
         time.sleep(1)
         self.assertEqual(self.state("siren.siren")["state"], "on")
-        self.write(RESIDENT, "over")
+        self.write(RESIDENT, "over", None)
         self.is_now("siren.siren", "off", 5)
         self.flat("show", key="water-contact", state="off")
 

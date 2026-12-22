@@ -148,7 +148,7 @@ class Stand(unittest.TestCase):
         return box
 
     @classmethod
-    def chat(cls, method: str, path: str, sender: str, text: str | None) -> list:
+    def chat(cls, method: str, path: str, sender: str, body: dict | None) -> list:
         address = docker(
             "inspect",
             "-f",
@@ -160,7 +160,7 @@ class Stand(unittest.TestCase):
         request = urllib.request.Request(
             f"https://{address}:8448{path}",
             method=method,
-            data=None if text is None else json.dumps({"body": text}).encode(),
+            data=None if body is None else json.dumps(body).encode(),
             headers={
                 "Authorization": f"Bearer {sender}",
                 "Content-Type": "application/json",
@@ -173,15 +173,23 @@ class Stand(unittest.TestCase):
             return json.load(reply)
 
     @classmethod
-    def write(cls, sender: str, text: str) -> None:
+    def write(cls, sender: str, text: str, reply_to: str | None) -> None:
         number = secrets.token_hex(4)
+        body = {"body": text}
+        if reply_to is not None:
+            body["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
         room = f"/_matrix/client/v3/rooms/{ROOM}/send/m.room.message/{number}"
-        cls.chat("PUT", room, sender, text)
+        cls.chat("PUT", room, sender, body)
 
     @classmethod
     def heard(cls) -> list[str]:
+        return list(cls.notes().values())
+
+    @classmethod
+    def notes(cls) -> dict[str, str]:
         notes = cls.chat("GET", "/log", HOUSE, None)
-        return [n["content"]["body"] for n in notes if n["sender"] == HOUSE]
+        ours = [note for note in notes if note["sender"] == HOUSE]
+        return {note["event_id"]: note["content"]["body"] for note in ours}
 
     @classmethod
     def start_walle(cls, token: str) -> str:

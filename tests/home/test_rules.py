@@ -7,7 +7,7 @@ NOW = 100 * DAY
 
 
 def fact(kind: str, age: float) -> Fact:
-    return Fact(kind, "zha:1", "sensor", NOW - age)
+    return Fact(kind, "zha:1", "sensor", NOW - age, False)
 
 
 class WhatIsTold(unittest.TestCase):

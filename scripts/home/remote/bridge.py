@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import aiohttp
@@ -33,8 +34,23 @@ class Bridge:
         self._session = session
         self._access: str | None = None
         self._refresh: str | None = None
+        self._until = 0.0
         self._socket: aiohttp.ClientWebSocketResponse | None = None
         self._tasks: set[asyncio.Task[None]] = set()
+
+    async def _trade(self, **grant: str) -> None:
+        given = {"client_id": CLIENT, **grant}
+        _, tokens = await self._http("POST", "/auth/token", data=given)
+        self._access = tokens["access_token"]
+        self._refresh = tokens.get("refresh_token", self._refresh)
+        self._until = time.monotonic() + tokens["expires_in"] / 2
+
+    async def _renewed(
+        self, method: str, path: str, **body: object
+    ) -> tuple[int, dict | list | str]:
+        if self._refresh is not None and time.monotonic() > self._until:
+            await self._trade(grant_type="refresh_token", refresh_token=self._refresh)
+        return await self._http(method, path, **body)
 
     async def _http(
         self, method: str, path: str, **body: object
@@ -61,13 +77,7 @@ class Bridge:
         if result.get("type") != "create_entry":
             tell(number, error="Home Assistant refused this name and password")
             return
-        trade = {
-            "grant_type": "authorization_code",
-            "code": result["result"],
-            "client_id": CLIENT,
-        }
-        _, tokens = await self._http("POST", "/auth/token", data=trade)
-        self._access, self._refresh = tokens["access_token"], tokens["refresh_token"]
+        await self._trade(grant_type="authorization_code", code=result["result"])
         self._socket = await self._session.ws_connect(
             f"{BASE}/api/websocket", max_msg_size=0
         )
@@ -93,7 +103,7 @@ class Bridge:
                 tell(data["id"], error=data["error"]["message"])
 
     async def rest(self, number: int, method: str, path: str, body: object) -> None:
-        status, answer = await self._http(method, path, json=body)
+        status, answer = await self._renewed(method, path, json=body)
         if status < 400:
             tell(number, answer=answer)
         else:
@@ -102,7 +112,7 @@ class Bridge:
     async def upload(self, number: int, name: str, text: str) -> None:
         form = aiohttp.FormData()
         form.add_field("file", text, filename=name, content_type="application/json")
-        status, answer = await self._http("POST", "/api/file_upload", data=form)
+        status, answer = await self._renewed("POST", "/api/file_upload", data=form)
         if status == 200:
             tell(number, answer=answer["file_id"])
         else:
@@ -126,7 +136,13 @@ class Bridge:
             else:
                 calls = {"login": self.login, "rest": self.rest, "upload": self.upload}
                 await calls[call](number, **question)
-        except (aiohttp.ClientError, OSError, KeyError, AttributeError) as err:
+        except (
+            aiohttp.ClientError,
+            OSError,
+            LookupError,
+            AttributeError,
+            TypeError,
+        ) as err:
             tell(number, error=f"{type(err).__name__}: {err}")
 
     async def close(self) -> None:

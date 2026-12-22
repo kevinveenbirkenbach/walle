@@ -49,21 +49,21 @@ class BookTest(Folder):
     def test_what_the_owner_wrote_by_hand_stays(self):
         self.path.write_text(self.book.text + "# my own note\n")
         self.book.open()
-        self.book.put("zha:1", LINE)
+        self.book.put("zha:1", LINE, [])
         self.assertIn("# my own note", self.book.text)
         self.assertEqual(policy.load(self.path).devices["zha:1"].name, "lamp")
 
     def test_a_second_device_with_the_same_name_is_not_written(self):
-        self.book.put("zha:1", LINE)
+        self.book.put("zha:1", LINE, [])
         before = self.book.text
         with self.assertRaises(policy.PolicyError):
-            self.book.put("zha:2", LINE)
+            self.book.put("zha:2", LINE, [])
         self.assertEqual(self.book.text, before)
-        self.book.put("zha:2", LINE | {"name": "strip"})
+        self.book.put("zha:2", LINE | {"name": "strip"}, [])
         self.assertEqual(len(policy.load(self.path).devices), 2)
 
     def test_names_that_yaml_reads_as_something_else_stay_text(self):
-        self.book.put("zha:1", LINE | {"name": "on", "room": "12"})
+        self.book.put("zha:1", LINE | {"name": "on", "room": "12"}, [])
         entry = policy.load(self.path).devices["zha:1"]
         self.assertEqual((entry.name, entry.room), ("on", "12"))
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -17,8 +16,9 @@ VALID_SECONDS = 5 * 60
 REST_SECONDS = 10 * 60
 KEEP_SECONDS = 60 * 60
 MOST_OPEN = 3
+MOST_UNANSWERED = 6
 YES = frozenset({"yes", "ja"})
-ANSWER = re.compile(r"(yes|ja|no|nein)\s+([0-9]{4})", re.IGNORECASE)
+NO = frozenset({"no", "nein"})
 WAITING, SWITCHING = "waiting", "switching"
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 @dataclass
 class Request:
     number: str
-    code: str
+    line: str
     key: str
     room: str
     name: str
@@ -56,6 +56,12 @@ class Asks:
         }
         return [request for request in self._requests.values() if request.open(now)]
 
+    def _unanswered(self, now: float) -> int:
+        return sum(
+            request.answer["result"] == WAITING and now >= request.until
+            for request in self._requests.values()
+        )
+
     def ask(self, thing: devices.Thing, action: str) -> dict[str, Any]:
         """
         Args:
@@ -75,25 +81,27 @@ class Asks:
         if len(opened) >= MOST_OPEN:
             return _refused("too many questions are open")
         if now < self._rest.get(thing.unit.key, 0.0):
-            return _refused("a resident said no a few minutes ago")
-        taken = {request.code for request in opened}
-        code = next(c for c in iter(_code, None) if c not in taken)
+            return _refused("the residents were asked a few minutes ago")
+        if self._unanswered(now) >= MOST_UNANSWERED:
+            return _refused("nobody has answered for a while")
+        until = now + VALID_SECONDS
         request = Request(
             number=secrets.token_hex(4),
-            code=code,
+            line=self._home.chat.say(
+                f"walle wants to switch {action}: {thing.name} ({thing.room}). "
+                "Use Reply on this message and write yes or no. "
+                "After 5 minutes it counts as no.",
+                until,
+            ),
             key=thing.unit.key,
             room=thing.room,
             name=thing.name,
             action=action,
-            until=now + VALID_SECONDS,
+            until=until,
             answer={"result": WAITING},
         )
         self._requests[request.number] = request
-        self._home.chat.say(
-            f"walle wants to switch {action}: {thing.name} ({thing.room}). "
-            f"Write: yes {code} or no {code}. After 5 minutes it counts as no.",
-            request.until,
-        )
+        self._rest[request.key] = until + REST_SECONDS
         return {"result": WAITING, "request": request.number}
 
     def check(self, number: str) -> dict[str, Any]:
@@ -111,24 +119,27 @@ class Asks:
             return {"result": "expired"}
         return request.answer
 
-    async def heard(self, sender: str, text: str) -> None:
+    async def heard(self, sender: str, word: str, line: str | None) -> None:
         """
         Args:
             sender: the Matrix ID that wrote it.
-            text: the message.
+            word: the message in small letters.
+            line: the message of the home that it replies to, or None.
         """
-        match = ANSWER.fullmatch(text)
-        policy = self._home.policy
-        if match is None or policy is None or policy.chat is None:
+        policy, opened = self._home.policy, self._open(time.time())
+        if word not in YES | NO or policy is None or policy.chat is None:
             return
         if sender not in policy.chat.residents:
             _LOGGER.warning("an answer came from somebody who is no resident")
             return
-        for request in self._open(time.time()):
-            if request.code == match[2]:
-                await self._answered(request, match[1].lower() in YES)
+        for request in opened:
+            if request.line == line:
+                await self._answered(request, word in YES)
                 return
-        self._say("This number belongs to no open question.")
+        if line is not None:
+            self._say("This question is closed.")
+        elif opened:
+            self._say("Use Reply on my question, so that I know what you mean.")
 
     async def _answered(self, request: Request, yes: bool) -> None:
         place = f"{request.name} ({request.room})"
@@ -137,6 +148,7 @@ class Asks:
             self._rest[request.key] = time.time() + REST_SECONDS
             self._say(f"{place} stays as it is.")
             return
+        self._rest.pop(request.key, None)
         request.answer = {"result": SWITCHING}
         thing = self._home.find_key(request.key)
         if thing is None or not self._home.may_ask(thing):
@@ -155,11 +167,7 @@ class Asks:
 
     def _say(self, text: str) -> None:
         if self._home.chat is not None:
-            self._home.chat.say(text, None)
-
-
-def _code() -> str:
-    return f"{secrets.randbelow(10000):04d}"
+            self._home.chat.say(text, time.time() + VALID_SECONDS)
 
 
 def _refused(reason: str) -> dict[str, Any]:
