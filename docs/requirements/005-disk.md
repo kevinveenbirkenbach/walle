@@ -66,7 +66,7 @@ An unprivileged container sees shifted owners: its root is a high number on the 
 
 A read-only mount is not enough: ext4 replays its journal even then. So the disk is closed for writing in the kernel (`blockdev --setro`), opened with `cryptsetup --readonly` and mounted with `ro,noload`, or with the same option of xfs and btrfs. When a journal waits, the report says that the newest files may be missing.
 
-An LVM group that lies on more than one disk is not started, because that could change what runs on the other one.
+An LVM group that lies on more than one disk is not started, because that could change what runs on the other one. A volume with a snapshot is shown as one volume, because its inner parts look empty.
 
 ### The same disk until the end
 
@@ -113,7 +113,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
 - [ ] While the disk is missing, the box sees an empty folder and nothing of the system disk.
 - [ ] `make disk-adopt` keeps every file and formats nothing. Outside of `shared/` nobody but the owner's login gets to read more of the old files than before. It refuses a disk with a copy of itself next to it.
-- [ ] A second Ctrl-C, a lost connection or a damaged file system leaves no disk open and hides no other disk.
+- [ ] Ctrl-C at any moment, once or twice, a lost connection or a damaged file system leaves no disk open and hides no other disk.
 - [ ] The box reads `shared/`, cannot write it, and does not see `backup/`.
 
 ### Films
