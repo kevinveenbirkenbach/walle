@@ -6,7 +6,7 @@ Status: built and tested without a microphone. Every decision below is a proposa
 
 ## What was tried
 
-Two ways were tried on the same recordings, made with piper voices.
+Two ways were tried on the same recordings, made with piper voices. B was tuned with some of them; the table under [Measured](#measured) uses recordings it had not met.
 
 | | A: Hermes' own terminal surface | B: a small listener in front of his API |
 | --- | --- | --- |
