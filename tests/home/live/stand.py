@@ -96,7 +96,9 @@ class Stand(unittest.TestCase):
     def keep_log(cls, box: str) -> None:
         if (folder := os.environ.get("HOME_LIVE_LOGS")) is None:
             return
-        done = subprocess.run(["docker", "logs", box], capture_output=True, text=True)
+        done = subprocess.run(
+            ["docker", "logs", box], capture_output=True, text=True, check=False
+        )
         path = Path(folder) / f"{cls.__name__}-{box.rpartition('-')[2]}.log"
         path.write_text(done.stdout + done.stderr)
 
@@ -115,7 +117,9 @@ class Stand(unittest.TestCase):
 
         def up() -> bool:
             words = ["docker", "exec", home, "python3", "-c", look]
-            return subprocess.run(words, capture_output=True).returncode == 0
+            return (
+                subprocess.run(words, capture_output=True, check=False).returncode == 0
+            )
 
         until("the start of Home Assistant", 120, up)
 

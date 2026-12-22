@@ -215,7 +215,10 @@ class ControllerApplication(zigpy.application.ControllerApplication):
     async def _watch(self) -> None:
         while True:
             await asyncio.sleep(0.1)
-            if PRESSED.exists() and self._open_until > asyncio.get_running_loop().time():
+            if (
+                PRESSED.exists()
+                and self._open_until > asyncio.get_running_loop().time()
+            ):
                 self._join(PRESSED.read_text().strip())
                 PRESSED.unlink()
             if BY_HAND.exists():
@@ -235,16 +238,16 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         air.save()
         if device["network"] == self._key:
             report = b"\x18\x01\x0a\x00\x00\x10" + bytes([device["on"]])
-            self._hear(device["nwk"], 1, 1, 260, 6, report)
+            self._hear(device["nwk"], (1, 1), 260, 6, report)
 
     def _hear(
-        self, nwk: int, src: int, dst: int, profile: int, cluster: int, data: bytes
+        self, nwk: int, ends: tuple[int, int], profile: int, cluster: int, data: bytes
     ) -> None:
         packet = t.ZigbeePacket(
             src=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(nwk)),
-            src_ep=src,
+            src_ep=ends[0],
             dst=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(0)),
-            dst_ep=dst,
+            dst_ep=ends[1],
             tsn=data[1],
             profile_id=profile,
             cluster_id=cluster,
@@ -260,7 +263,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             if device["nwk"] == nwk and device["network"] == self._key:
                 address = t.EUI64.convert(ieee).serialize()
                 data = body[:1] + OK + address + body[1:3]
-                self._hear(nwk, 0, 0, 0, zdo.ZDOCmd.IEEE_addr_rsp, data)
+                self._hear(nwk, (0, 0), 0, zdo.ZDOCmd.IEEE_addr_rsp, data)
 
     async def send_packet(self, packet: t.ZigbeePacket) -> None:
         body, nwk = packet.data.serialize(), packet.dst.address
@@ -277,4 +280,4 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             answer, cluster = _zcl(device, packet.cluster_id, body), packet.cluster_id
         air.save()
         ends = packet.dst_ep, packet.src_ep
-        self._hear(nwk, *ends, packet.profile_id, cluster, answer)
+        self._hear(nwk, ends, packet.profile_id, cluster, answer)

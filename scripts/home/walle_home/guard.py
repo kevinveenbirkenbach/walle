@@ -64,9 +64,7 @@ class Guard:
             self._look(state.entity_id)
         if (saved := await self._store.async_load()) is not None:
             self._heard = saved["heard"]
-            self._watch.told = {
-                (kind, key): told for kind, key, told in saved["told"]
-            }
+            self._watch.told = {(kind, key): told for kind, key, told in saved["told"]}
 
     def stop(self) -> None:
         for undo in self._undo:

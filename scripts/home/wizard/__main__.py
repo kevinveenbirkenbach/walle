@@ -47,7 +47,9 @@ def stick(command: list[str]) -> None:
     """
 
     def look() -> str:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        done = subprocess.run(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False
+        )
         if done.returncode:
             raise terminal.Stop("the USB devices of the Pi could not be listed")
         return done.stdout.decode("utf-8", "replace")

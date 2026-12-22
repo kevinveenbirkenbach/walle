@@ -55,8 +55,9 @@ PathChanged=/dev
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl daemon-reload && systemctl enable walle-zigbee.service walle-zigbee.path && systemctl restart walle-zigbee.service walle-zigbee.path ||
-  fail "the stick cannot be watched"
+systemctl daemon-reload || fail "the stick cannot be watched"
+systemctl enable walle-zigbee.service walle-zigbee.path || fail "the stick cannot be watched"
+systemctl restart walle-zigbee.service walle-zigbee.path || fail "the stick cannot be watched"
 
 "$COMPOSE" --chdir "$folder" --project "$project" up -d "$service" || fail "Home Assistant did not start"
 docker restart "$CONTAINER" >/dev/null || fail "Home Assistant did not restart"

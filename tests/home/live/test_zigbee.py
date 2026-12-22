@@ -66,7 +66,7 @@ class ZigbeeTest(RadioStand):
         with self.subTest("the lamp comes back unpaired as soon as it speaks"):
             zigbee.restore(self.hub, "/config/stick-d", saved)
             self.by_hand()
-            until("the return of the lamp", 60, lambda: self.answering())
+            until("the return of the lamp", 60, self.answering)
             self.switch_lamp("on")
             self.lamp_is(True)
 

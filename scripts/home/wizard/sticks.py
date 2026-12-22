@@ -79,7 +79,9 @@ def _leader(terminal: Terminal, found: list[Stick]) -> Stick:
     if len(found) == 1:
         return found[0]
     lines = [f"{stick.name}, {stick.usb.label}" for stick in found]
-    chosen = terminal.choose("More than one stick is in. Which one leads your network?", lines)
+    chosen = terminal.choose(
+        "More than one stick is in. Which one leads your network?", lines
+    )
     for index, stick in enumerate(found):
         if index != chosen:
             terminal.tell(f"Not leading, {stick.name}: {good_for[stick.radio]}")
@@ -118,9 +120,7 @@ def find(terminal: Terminal, look: Callable[[], str]) -> Stick:
         now = parse(look())
         fresh = [usb for usb in now if usb not in before]
         sticks = [stick for usb in fresh if (stick := recognise(usb))]
-        others = [
-            stick for usb in now if usb in before and (stick := recognise(usb))
-        ]
+        others = [stick for usb in now if usb in before and (stick := recognise(usb))]
         zigbee = [s for s in [*sticks, *others] if s.radio == "zigbee"]
         if sticks and zigbee:
             leader = _leader(terminal, [*sticks, *others])

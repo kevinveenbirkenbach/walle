@@ -85,7 +85,9 @@ class Flat(Stand):
         until(f"{entity_id} {state}", seconds, reached)
 
     def flat(self, service: str, **values: object) -> None:
-        self.hub.ask("call_service", domain="flat", service=service, service_data=values)
+        self.hub.ask(
+            "call_service", domain="flat", service=service, service_data=values
+        )
 
     def rules(self, **changes: object) -> None:
         self.hub.save("policy.yml", policy(**changes))
@@ -173,7 +175,9 @@ class WhatWalleMayDo(Flat):
 
 
 class WhenEverythingElseIsDown(Flat):
-    def test_smoke_rings_without_walle_and_network_and_the_message_follows(self) -> None:
+    def test_smoke_rings_without_walle_and_network_and_the_message_follows(
+        self,
+    ) -> None:
         docker("stop", "-t", "0", self.walle_box)
         docker("network", "disconnect", self.mark, self.home)
         for key, wet in (("smoke-contact", "smoke"), ("water-contact", "water")):

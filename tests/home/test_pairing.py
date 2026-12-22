@@ -11,9 +11,7 @@ from scripts.home.wizard.hub import HubError
 
 from .owner import Owner
 
-RECORDED = json.loads(
-    (Path(__file__).parent / "recorded" / "pairing.json").read_text()
-)
+RECORDED = json.loads((Path(__file__).parent / "recorded" / "pairing.json").read_text())
 LAMP = RECORDED["lamp"]["units"][0]["key"]
 QUIET = {"from": "22:00", "to": "07:00"}
 

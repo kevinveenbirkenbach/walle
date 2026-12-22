@@ -50,7 +50,8 @@ into_home() {
 
 give_files() {
   local token secrets policy
-  token="$(wizard token)" && secrets="$(wizard secrets)" || fail "the token of walle was not made"
+  token="$(wizard token)" || fail "the token of walle was not made"
+  secrets="$(wizard secrets)" || fail "the token of walle was not made"
   in_walle sh -c 'umask 077; mkdir -p /etc/walle && chmod 0755 /etc/walle && cat >/etc/walle/home-token && chown hermes: /etc/walle/home-token' <<<"$token" ||
     fail "could not give walle his token"
   into_home secrets.yml <<<"$secrets"

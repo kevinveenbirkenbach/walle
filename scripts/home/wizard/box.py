@@ -94,7 +94,9 @@ def fits(meminfo: str, limits: dict[str, int], own: str, reserve: int) -> None:
     )
 
 
-def put(path: Path, name: str, block: dict[str, Any], meminfo: str, reserve: int) -> None:
+def put(
+    path: Path, name: str, block: dict[str, Any], meminfo: str, reserve: int
+) -> None:
     """
     Args:
         path: the host_vars file of the Pi.

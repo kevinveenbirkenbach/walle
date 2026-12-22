@@ -87,7 +87,9 @@ def settle(terminal: Terminal) -> tuple[dict[str, Any] | None, str | None]:
     if not terminal.yes("Do you have a Matrix room and an account for the home?"):
         terminal.tell("Then walle cannot switch devices on ask. You can add it later.")
         return None, None
-    homeserver = terminal.text("Address of the Matrix server (https://...):").rstrip("/")
+    homeserver = terminal.text("Address of the Matrix server (https://...):").rstrip(
+        "/"
+    )
     if not homeserver.startswith("https://"):
         raise Stop("the address does not start with https://")
     token = terminal.secret("Access token of the home's account (not shown):")
