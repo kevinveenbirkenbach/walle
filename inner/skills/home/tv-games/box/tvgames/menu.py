@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape, quoteattr
 from tvgames import platforms, settings
 
 STARTER = "/usr/bin/python3 -m tvgames.game"
+START_WITH = {"Theme": ("string", "linear-es-de"), "ThemeVariant": ("string", "carousel")}
 LINE = re.compile(r'^<(bool|int|float|string) name="([^"]+)" value="[^"]*" ?/>$')
 
 
@@ -44,20 +45,19 @@ def systems(chosen: Mapping[str, platforms.Platform]) -> str:
     return f'<?xml version="1.0"?>\n<loadExclusive/>\n<systemList>\n{body}</systemList>\n'
 
 
-def merged(current: str, wanted: Mapping[str, tuple[str, str]]) -> str:
+def merged(current: str, wanted: Mapping[str, tuple[str, str]], start_with: Mapping[str, tuple[str, str]]) -> str:
     """Args:
         current: the menu's settings file, empty on the first start.
         wanted: kind and value by the name of the setting.
+        start_with: the same for settings the household may change later; they only fill a gap.
 
     Returns:
         The same file with the wanted settings; every other setting stays as the household set it.
     """
-    kept = [
-        line
-        for line in current.splitlines()
-        if (match := LINE.match(line.strip())) and match.group(2) not in wanted
-    ]
-    own = [f"<{kind} name={quoteattr(name)} value={quoteattr(value)} />" for name, (kind, value) in wanted.items()]
+    known = {match.group(2): line for line in current.splitlines() if (match := LINE.match(line.strip()))}
+    kept = [line for name, line in known.items() if name not in wanted]
+    missing = {name: setting for name, setting in start_with.items() if name not in known}
+    own = [f"<{kind} name={quoteattr(name)} value={quoteattr(value)} />" for name, (kind, value) in {**missing, **wanted}.items()]
     return "\n".join(['<?xml version="1.0"?>', *kept, *own]) + "\n"
 
 
@@ -91,7 +91,7 @@ def prepare(home: Path, environment: Mapping[str, str]) -> int:
     (lists / "es_systems.xml").write_text(systems(chosen), encoding="utf-8")
     target = own / "es_settings.xml"
     current = target.read_text(encoding="utf-8") if target.exists() else ""
-    target.write_text(merged(current, wanted), encoding="utf-8")
+    target.write_text(merged(current, wanted, START_WITH), encoding="utf-8")
     return count
 
 

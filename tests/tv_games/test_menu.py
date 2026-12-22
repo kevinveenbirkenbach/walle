@@ -48,6 +48,11 @@ class MenuTest(unittest.TestCase):
         menu.prepare(self.home, self.environment)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), first)
 
+    def test_the_first_start_shows_big_pictures(self):
+        menu.prepare(self.home, self.environment)
+        values = setting_values(self.settings.read_text(encoding="utf-8"))
+        self.assertEqual((values["ThemeVariant"], values["MediaDirectory"]), ("carousel", self.environment["GAMES_PICTURES_DIR"]))
+
     def test_a_missing_folder_is_named(self):
         for key in ("GAMES_ROMS_DIR", "GAMES_SAVES_DIR", "GAMES_PICTURES_DIR"):
             gone = {**self.environment, key: str(self.root / "gone")}

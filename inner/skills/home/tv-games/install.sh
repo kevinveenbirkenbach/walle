@@ -3,6 +3,8 @@ set -uo pipefail
 # Param: $1 - settings file, a filled copy of box/games.env.example; it is kept as /etc/walle/games.env
 
 changes=0
+work=""
+trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -98,19 +100,19 @@ install_packages() {
 }
 
 install_menu() {
-  local version sha url target work
+  local version sha url target
   version="$(pinned es-de 2)" sha="$(pinned es-de 3)" url="$(pinned es-de 4)"
   target="/opt/walle-tv-games/es-de-$version"
   if [ ! -d "$target" ]; then
     install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
     work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
-    trap 'rm -rf "$work"' EXIT
     curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url"
     printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
     chmod 755 "$work/menu.AppImage" || fail "cannot make $work/menu.AppImage executable"
     (cd "$work" && ./menu.AppImage --appimage-extract >/dev/null) || fail "cannot unpack $work/menu.AppImage"
-    chmod -R u=rwX,go=rX "$work/squashfs-root" || fail "cannot open $work/squashfs-root for reading"
-    mv "$work/squashfs-root" "$target" || fail "cannot create $target"
+    [ -x "$work/squashfs-root/AppRun" ] || fail "$url unpacks to something else than the tested file; nothing was installed"
+    chmod -R u=rwX,go=rX "$work/squashfs-root/" || fail "cannot open $work/squashfs-root for reading"
+    mv "$(realpath "$work/squashfs-root")" "$target" || fail "cannot create $target"
     changed "$target"
   fi
   if [ "$(readlink /opt/walle-tv-games/es-de)" != "$target" ]; then
