@@ -1,4 +1,5 @@
 EMPTY = {
+    "type": "disk",
     "size": 1000**4,
     "model": "Example",
     "serial": None,
@@ -10,20 +11,19 @@ EMPTY = {
 }
 
 
-def device(name, kind="disk", **fields):
+def device(name, **fields):
     """
     Args:
         name: kernel name.
-        kind: type lsblk reports.
         fields: fields that differ from an empty disk.
 
     Returns:
         A device as attached.lsblk returns it.
     """
-    return {**EMPTY, "name": name, "path": f"/dev/{name}", "type": kind, **fields}
+    return {**EMPTY, "name": name, "path": f"/dev/{name}", **fields}
 
 
 def system_disk():
-    root = device("root", "crypt", fstype="ext4", mountpoints=["/"])
-    part = device("vda2", "part", fstype="crypto_LUKS", children=[root])
+    root = device("root", type="crypt", fstype="ext4", mountpoints=["/"])
+    part = device("vda2", type="part", fstype="crypto_LUKS", children=[root])
     return device("vda", serial="SYS", children=[part])

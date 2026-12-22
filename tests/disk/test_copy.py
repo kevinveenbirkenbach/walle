@@ -68,7 +68,7 @@ class MediaCopyTest(unittest.TestCase):
             start_new_session=True,
         )
 
-    def copy(self, source, kind="films"):
+    def copy(self, source, kind):
         process = self.start(source, kind, UNLIMITED)
         output = process.communicate()[0].decode()
         return process.returncode, output
@@ -78,7 +78,7 @@ class MediaCopyTest(unittest.TestCase):
 
     def test_every_file_arrives_with_its_checksum_and_readable_for_the_box(self):
         self.source.joinpath("big film.mkv").chmod(0o600)
-        status, output = self.copy(self.source)
+        status, output = self.copy(self.source, "films")
         self.assertEqual(status, 0, output)
         self.assertEqual(checksums(self.films), checksums(self.source))
         self.assertTrue((self.films / "big film.mkv").stat().st_mode & 0o004)
@@ -97,21 +97,21 @@ class MediaCopyTest(unittest.TestCase):
         self.assertGreater(self.partial().stat().st_size, 0)
         self.assertLess(self.partial().stat().st_size, FILM_SIZE)
 
-        status, output = self.copy(self.source)
+        status, output = self.copy(self.source, "films")
         self.assertEqual(status, 0, output)
         self.assertEqual(checksums(self.films), checksums(self.source))
 
     def test_a_second_run_changes_nothing(self):
-        self.copy(self.source)
+        self.copy(self.source, "films")
         before = {path: path.stat().st_ino for path in self.films.rglob("*")}
-        status, output = self.copy(self.source)
+        status, output = self.copy(self.source, "films")
         self.assertEqual(status, 0, output)
         after = {path: path.stat().st_ino for path in self.films.rglob("*")}
         self.assertEqual(before, after)
 
     def test_a_file_with_other_content_is_kept_and_reported(self):
         (self.films / "big film.mkv").write_bytes(b"the older cut")
-        status, _output = self.copy(self.source)
+        status, _output = self.copy(self.source, "films")
         self.assertNotEqual(status, 0)
         self.assertEqual((self.films / "big film.mkv").read_bytes(), b"the older cut")
 
@@ -119,12 +119,12 @@ class MediaCopyTest(unittest.TestCase):
         rotten = self.films / "big film.mkv"
         rotten.write_bytes(bytes(FILM_SIZE))
         shutil.copystat(self.source / "big film.mkv", rotten)
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
         self.assertEqual(rotten.read_bytes(), bytes(FILM_SIZE))
 
     def test_files_only_on_the_disk_stay(self):
         (self.films / "only here.mkv").write_bytes(b"keep me")
-        status, output = self.copy(self.source)
+        status, output = self.copy(self.source, "films")
         self.assertEqual(status, 0, output)
         self.assertEqual((self.films / "only here.mkv").read_bytes(), b"keep me")
 
@@ -134,13 +134,13 @@ class MediaCopyTest(unittest.TestCase):
             with self.subTest(source=source, kind=kind):
                 self.assertNotEqual(self.copy(source, kind)[0], 0)
         shutil.rmtree(self.films.parent)
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
         self.assertFalse(self.films.exists())
 
     def test_a_link_as_source_is_followed(self):
         link = self.source.parent / "Videos"
         link.symlink_to(self.source)
-        status, output = self.copy(link)
+        status, output = self.copy(link, "films")
         self.assertEqual(status, 0, output)
         self.assertEqual(checksums(self.films), checksums(self.source))
 
@@ -148,13 +148,13 @@ class MediaCopyTest(unittest.TestCase):
         elsewhere = self.source.parent / "elsewhere"
         elsewhere.mkdir()
         (self.films / "series one").symlink_to(elsewhere)
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
         self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_unreadable_files_do_not_hide_a_file_with_other_content(self):
         (self.films / "big film.mkv").write_bytes(b"rotten")
         self.environment["RSYNC_STATUS"] = "23"
-        status, output = self.copy(self.source)
+        status, output = self.copy(self.source, "films")
         self.assertNotEqual(status, 0)
         self.assertIn("big film.mkv", output)
 
@@ -162,7 +162,7 @@ class MediaCopyTest(unittest.TestCase):
         hidden = self.source / "Season 1" / ".media-copy-partial"
         hidden.mkdir(parents=True, exist_ok=True)
         (hidden / "film.mkv").write_bytes(b"left out")
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
 
     def test_unreadable_files_are_no_success(self):
         for step in ("RSYNC_STATUS", "COMPARE_STATUS"):
@@ -170,11 +170,11 @@ class MediaCopyTest(unittest.TestCase):
                 self.subTest(step=step),
                 mock.patch.dict(self.environment, {step: "23"}),
             ):
-                self.assertNotEqual(self.copy(self.source)[0], 0)
+                self.assertNotEqual(self.copy(self.source, "films")[0], 0)
                 self.assertEqual(checksums(self.films), checksums(self.source))
 
     def test_the_pi_is_told_to_flush_every_film_to_the_disk(self):
-        self.copy(self.source)
+        self.copy(self.source, "films")
         commands = (self.source.parent / "commands").read_text(encoding="utf-8")
         words = [line.split() for line in commands.splitlines()]
         programs = [line[0] for line in words]
@@ -184,7 +184,7 @@ class MediaCopyTest(unittest.TestCase):
 
     def test_a_disk_that_does_not_take_the_films_is_no_success(self):
         self.environment["SYNC_STATUS"] = "1"
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
 
     def test_make_runs_nothing_that_stands_in_a_folder_name(self):
         project = self.source.parent / "walle"
@@ -201,7 +201,7 @@ class MediaCopyTest(unittest.TestCase):
 
     def test_a_link_is_not_dropped_in_silence(self):
         (self.source / "linked.mkv").symlink_to("big film.mkv")
-        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertNotEqual(self.copy(self.source, "films")[0], 0)
 
 
 if __name__ == "__main__":

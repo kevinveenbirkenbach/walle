@@ -65,28 +65,28 @@ class ChooseTest(unittest.TestCase):
 
     def test_a_disk_with_only_boot_files_or_swap_counts_as_system(self):
         for place in ("/boot/firmware", "[SWAP]"):
-            part = device("sdc1", "part", mountpoints=[place])
+            part = device("sdc1", type="part", mountpoints=[place])
             self.disks = [device("sdc", serial="CARD", children=[part])]
             with self.subTest(place=place):
                 self.assertTrue(attached.is_system(self.disks[0]))
                 self.assert_refused("CARD", "/dev/sdc")
 
     def test_a_mounted_partition_is_refused_and_its_place_named(self):
-        part = device("sda1", "part", mountpoints=["/mnt/old"])
+        part = device("sda1", type="part", mountpoints=["/mnt/old"])
         self.free["children"] = [part]
         self.assert_refused("FREE", "/mnt/old")
 
     def test_an_open_mapping_is_refused(self):
-        self.free["children"] = [device("opened", "crypt")]
+        self.free["children"] = [device("opened", type="crypt")]
         self.assert_refused("FREE", "/dev/opened")
 
     def test_a_disk_the_kernel_claims_elsewhere_is_refused(self):
-        self.free["children"] = [device("sda1", "part")]
+        self.free["children"] = [device("sda1", type="part")]
         self.claimed.add("/dev/sda1")
         self.assert_refused("FREE", "/dev/sda1")
 
     def test_a_disk_incus_names_by_path_uuid_or_box_is_refused(self):
-        self.free["children"] = [device("sda1", "part", uuid="1234-abcd")]
+        self.free["children"] = [device("sda1", type="part", uuid="1234-abcd")]
         raw = {"type": "unix-block", "source": "/dev/sda1", "path": "/dev/xvda"}
         cases = (
             {"pools": [{"name": "big", "config": {"source": "/dev/sda"}}]},
@@ -98,7 +98,7 @@ class ChooseTest(unittest.TestCase):
                 self.assert_refused("FREE", "big", **answers)
 
     def test_a_pool_incus_names_by_its_lvm_group_is_refused(self):
-        self.free["children"] = [device("sda1", "part", fstype="LVM2_member")]
+        self.free["children"] = [device("sda1", type="part", fstype="LVM2_member")]
         pools = [{"name": "big", "config": {"source": "group"}}]
         with mock.patch.object(choose.shutil, "which", return_value="/sbin/pvs"):
             self.assert_refused("FREE", "big", pools=pools)

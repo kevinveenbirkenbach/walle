@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from homedisk import attached, contents, enclosure, health, look
+from homedisk import attached, contents, hardware, look
 from homedisk.host import RefusedError, human, printable
 
 from .disks import device
@@ -21,7 +21,7 @@ class CaseTest(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.block = self.root / "block"
 
-    def plug_in(self, name, model, vendor=True):
+    def plug_in(self, name, model, vendor):
         """
         Args:
             name: kernel name of the disk.
@@ -38,31 +38,33 @@ class CaseTest(unittest.TestCase):
         (self.block / name / "device").symlink_to(target)
 
     def test_two_disks_of_one_case_are_found_as_one_case(self):
-        self.plug_in("sda", "ASM1352R-PM")
-        self.plug_in("sdb", "ASM1352R-PM")
-        first = enclosure.case_of("sda", self.block)
-        self.assertEqual(first, enclosure.case_of("sdb", self.block))
+        self.plug_in("sda", "ASM1352R-PM", vendor=True)
+        self.plug_in("sdb", "ASM1352R-PM", vendor=True)
+        first = hardware.case_of("sda", self.block)
+        self.assertEqual(first, hardware.case_of("sdb", self.block))
         self.assertEqual(first[1], "ASM1352R-PM")
 
     def test_other_disks_sit_in_no_case(self):
-        self.plug_in("sda", "Portable SSD")
-        self.assertIsNone(enclosure.case_of("sda", self.block))
+        self.plug_in("sdb", "ASM1352R-PM", vendor=False)
+        self.assertIsNone(hardware.case_of("sdb", self.block))
+        self.plug_in("sda", "Portable SSD", vendor=True)
+        self.assertIsNone(hardware.case_of("sda", self.block))
 
     def test_the_mode_follows_from_what_the_bays_answer(self):
         cases = (
-            ([TB, TB], [], enclosure.SEPARATE),
-            ([2 * TB], [TB, TB], enclosure.JOINED),
-            ([1.5 * TB], [TB, TB / 2], enclosure.JOINED),
-            ([TB], [TB, TB / 2], enclosure.JOINED),
-            ([2 * TB], [TB], enclosure.JOINED),
-            ([TB], [TB, TB], enclosure.MIRROR),
-            ([TB / 2], [TB, TB / 2], enclosure.MIRROR),
-            ([TB], [TB], enclosure.SINGLE),
-            ([TB], [], enclosure.UNKNOWN),
+            ([TB, TB], [], hardware.SEPARATE),
+            ([2 * TB], [TB, TB], hardware.JOINED),
+            ([1.5 * TB], [TB, TB / 2], hardware.JOINED),
+            ([TB], [TB, TB / 2], hardware.JOINED),
+            ([2 * TB], [TB], hardware.JOINED),
+            ([TB], [TB, TB], hardware.MIRROR),
+            ([TB / 2], [TB, TB / 2], hardware.MIRROR),
+            ([TB], [TB], hardware.SINGLE),
+            ([TB], [], hardware.UNKNOWN),
         )
         for shown, bays, expected in cases:
             with self.subTest(shown=shown, bays=bays):
-                self.assertEqual(enclosure.mode(shown, bays), expected)
+                self.assertEqual(hardware.mode(shown, bays), expected)
 
     def report(self, disks, bays):
         """
@@ -74,10 +76,12 @@ class CaseTest(unittest.TestCase):
             The lines about the case.
         """
         with (
-            mock.patch.object(enclosure, "case_of", lambda _name: ("usb", "case")),
-            mock.patch.object(enclosure, "smart", lambda _p, _o, bay: bays[bay]),
+            mock.patch.object(
+                hardware, "case_of", lambda _name, _block: ("usb", "case")
+            ),
+            mock.patch.object(hardware, "smart", lambda _p, _o, bay: bays[bay]),
         ):
-            return enclosure.report(disks)
+            return hardware.cases_of(disks)
 
     def test_a_joined_case_names_the_disk_in_each_bay(self):
         bays = {
@@ -89,7 +93,7 @@ class CaseTest(unittest.TestCase):
             for number in (0, 1)
         }
         case, first, second = self.report([device("sda", size=2 * TB)], bays)
-        self.assertIn(enclosure.JOINED, case)
+        self.assertIn(hardware.JOINED, case)
         self.assertIn("OWN0", first)
         self.assertIn("good", first)
         self.assertIn("OWN1", second)
@@ -98,15 +102,15 @@ class CaseTest(unittest.TestCase):
     def test_a_silent_case_with_two_disks_is_still_separate(self):
         bays = {"usbasm1352r,0": {}, "usbasm1352r,1": {}}
         (case,) = self.report([device("sda"), device("sdb")], bays)
-        self.assertIn(enclosure.SEPARATE, case)
+        self.assertIn(hardware.SEPARATE, case)
 
 
 class HealthTest(unittest.TestCase):
     def test_a_silent_disk_is_not_called_good(self):
-        self.assertNotIn("good", health.describe({}))
+        self.assertNotIn("good", hardware.verdict({}))
 
     def test_a_failing_disk_is_not_called_good(self):
-        self.assertNotIn("good", health.describe({"smart_status": {"passed": False}}))
+        self.assertNotIn("good", hardware.verdict({"smart_status": {"passed": False}}))
 
     def test_broken_sectors_are_counted(self):
         rows = [
@@ -119,7 +123,7 @@ class HealthTest(unittest.TestCase):
             "power_on_time": {"hours": 4711},
             "ata_smart_attributes": {"table": rows},
         }
-        phrase = health.describe(answer)
+        phrase = hardware.verdict(answer)
         for number in ("4711", "71", "83"):
             self.assertIn(number, phrase)
         self.assertNotIn("99999", phrase)
@@ -138,7 +142,7 @@ class LookTest(unittest.TestCase):
         with (
             mock.patch.object(attached, "disks", lambda: [gone, next_one]),
             mock.patch.object(attached, "is_claimed", is_claimed),
-            mock.patch.object(health, "report", lambda _path: "good"),
+            mock.patch.object(hardware, "health_of", lambda _path: "good"),
             contextlib.redirect_stdout(output),
         ):
             look.look()
@@ -150,7 +154,7 @@ class LookTest(unittest.TestCase):
         with (
             mock.patch.object(attached, "disks", lambda: [device("sda", serial="A")]),
             mock.patch.object(attached, "is_claimed", side_effect=problem),
-            mock.patch.object(health, "report", lambda _path: "good \x1b[31m"),
+            mock.patch.object(hardware, "health_of", lambda _path: "good \x1b[31m"),
             contextlib.redirect_stdout(output),
         ):
             look.look()
@@ -170,7 +174,7 @@ class LookTest(unittest.TestCase):
         with (
             mock.patch.object(attached, "disks", lambda: both),
             mock.patch.object(attached, "is_claimed", is_claimed),
-            mock.patch.object(health, "report", lambda _path: "good"),
+            mock.patch.object(hardware, "health_of", lambda _path: "good"),
             contextlib.redirect_stdout(output),
         ):
             self.assertRaises(KeyboardInterrupt, look.look)

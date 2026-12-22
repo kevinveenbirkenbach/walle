@@ -53,7 +53,8 @@ def box_root(box, project):
     state = json.loads(
         run(["incus", "query", f"/1.0/instances/{box}?project={project}"])
     )
-    for entry in json.loads(state["config"].get("volatile.idmap.next") or "[]"):
+    shifts = state["config"].get("volatile.idmap.next")
+    for entry in json.loads(shifts) if shifts else ():
         if entry["Isuid"] and entry["Nsid"] == 0:
             return entry["Hostid"]
     raise RefusedError(

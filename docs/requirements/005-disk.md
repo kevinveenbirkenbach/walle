@@ -49,7 +49,7 @@ flowchart TD
 | File | Does |
 | --- | --- |
 | `scripts/pi/terminal.sh` | brings a tool to the Pi, runs it in this terminal and removes it |
-| `scripts/pi/homedisk/look.py`, `contents.py`, `attached.py`, `health.py`, `enclosure.py` | what is attached, how healthy it is, what is on it, how the case is switched |
+| `scripts/pi/homedisk/look.py`, `contents.py`, `attached.py`, `hardware.py` | what is attached and what is on it, how healthy it is, how the case is switched |
 | `scripts/pi/homedisk/choose.py` | every refusal about a disk |
 | `scripts/pi/homedisk/prepare.py`, `adopt.py`, `home.py` | erase and encrypt, take over, mount and folders |
 | `scripts/pi/homedisk/units/` | open and mount after the start |

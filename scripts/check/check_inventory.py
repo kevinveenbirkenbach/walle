@@ -244,10 +244,15 @@ def compare_shared(report, where, granted, allowed):
     for key in ("source", "path"):
         if granted.get(key) != allowed[key]:
             report.block(f"{where}.{key} differs from access.yml")
-    readonly = policy(allowed["readonly"], "storage.shared_directory.readonly")
-    if readonly and not ansible_bool({**SHARED_ROLE_DEFAULTS, **granted}["readonly"]):
+    compare_shared_writing(report, where, granted, allowed)
+
+
+def compare_shared_writing(report, where, granted, allowed):
+    wanted = policy(allowed["readonly"], "storage.shared_directory.readonly")
+    readonly = ansible_bool({**SHARED_ROLE_DEFAULTS, **granted}["readonly"])
+    if wanted and not readonly:
         report.block(f"{where} is writable, access.yml says readonly")
-    elif not readonly and ansible_bool({**SHARED_ROLE_DEFAULTS, **granted}["readonly"]):
+    elif readonly and not wanted:
         report.warn(f"{where} is readonly, access.yml allows writing")
 
 

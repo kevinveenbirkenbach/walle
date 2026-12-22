@@ -123,6 +123,20 @@ def printable(text):
     return "".join(char if char.isprintable() else "?" for char in text)
 
 
+def told(value, nothing):
+    """
+    Args:
+        value: what a disk says about itself; None or empty when it says nothing.
+        nothing: what is printed then.
+
+    Returns:
+        The text, safe to print.
+    """
+    if not value:
+        return nothing
+    return printable(value.strip())
+
+
 def human(size):
     """
     Args:

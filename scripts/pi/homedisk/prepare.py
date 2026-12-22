@@ -5,7 +5,7 @@ import uuid
 
 from . import attached, home
 from .choose import choose
-from .host import RefusedError, human, printable, run, undisturbed
+from .host import RefusedError, human, run, told, undisturbed
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LABEL = "homedisk"
@@ -19,8 +19,8 @@ def show_loss(disk):
     print(f"{disk['path']}, {size}, {attached.model_of(disk)}")
     print("Everything on it will be lost:")
     for volume in attached.volumes(disk):
-        kind = volume["fstype"] or "nothing recognisable"
-        label = printable(volume["label"] or "no label")
+        kind = told(volume["fstype"], "nothing recognisable")
+        label = told(volume["label"], "no label")
         print(f"  {volume['path']}: {human(int(volume['size']))}, {kind}, {label}")
     print("Old files that were never encrypted can still be found with special tools,")
     print("until new ones cover them.")

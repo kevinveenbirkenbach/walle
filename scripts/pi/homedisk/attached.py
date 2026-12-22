@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from .host import RefusedError, printable, run
+from .host import RefusedError, run, told
 
 COLUMNS = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS"
 SYSTEM_FOLDERS = ("/", "/boot", "/efi", "/etc", "/home", "/usr", "/var", "[SWAP]")
@@ -63,7 +63,7 @@ def volumes(disk):
         The partitions of the disk, or the disk itself when it has none.
     """
     parts = [child for child in disk.get("children", []) if child["type"] == "part"]
-    return parts or [disk]
+    return parts if parts else [disk]
 
 
 def mountpoints(disk):
@@ -96,9 +96,7 @@ def model_of(disk):
     Returns:
         What the disk calls itself, safe to print.
     """
-    if disk["model"] is None:
-        return "unknown model"
-    return printable(disk["model"].strip())
+    return told(disk["model"], "unknown model")
 
 
 def is_claimed(path):

@@ -197,7 +197,10 @@ def folder_size(path):
         Its size as text, marked when a part of it could not be read.
     """
     result = attempt(["du", "--summarize", "--block-size=1", "--null", "--", path])
-    size = human(int(result.stdout.split(b"\t")[0] or 0))
+    counted = result.stdout.split(b"\t")[0]
+    if not counted:
+        return "unreadable"
+    size = human(int(counted))
     return size if result.returncode == 0 else f"at least {size}, parts are unreadable"
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from . import attached, home
 from .choose import choose
 from .contents import LUKS, frozen, mounted, opened
-from .host import RefusedError, attempt, run
+from .host import RefusedError, attempt, run, told
 
 OWNERS_KEPT = ("ext4", "xfs", "btrfs")
 
@@ -62,7 +62,7 @@ def refuse_unfit(volume, secret):
             raise RefusedError("wrong passphrase; nothing was changed")
         if inner["fstype"] not in OWNERS_KEPT:
             raise RefusedError(
-                f"inside is {inner['fstype'] or 'nothing'}; adopt needs one of "
+                f"inside is {told(inner['fstype'], 'nothing')}; adopt needs one of "
                 f"{', '.join(OWNERS_KEPT)}, because only they keep Linux owners"
             )
         with mounted(inner) as folder:

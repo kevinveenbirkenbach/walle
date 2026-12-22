@@ -3,7 +3,7 @@ import os
 import shutil
 
 from . import attached
-from .host import RefusedError, run
+from .host import RefusedError, run, told
 
 INCUS_DISKS = ("disk", "unix-block")
 
@@ -98,7 +98,7 @@ def by_serial(serial, disks):
     Raises:
         RefusedError: the serial is missing, unknown or not unique.
     """
-    known = ", ".join(attached.serial_of(disk) or "none" for disk in disks)
+    known = ", ".join(told(attached.serial_of(disk), "none") for disk in disks)
     if not serial:
         raise RefusedError("SERIAL is missing; make disk-look shows it per disk")
     matches = [disk for disk in disks if attached.serial_of(disk) == serial]

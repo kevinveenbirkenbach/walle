@@ -1,6 +1,6 @@
 import getpass
 
-from . import attached, enclosure, health
+from . import attached, hardware
 from .contents import (
     LUKS,
     LVM,
@@ -11,7 +11,7 @@ from .contents import (
     opened,
     summary,
 )
-from .host import RefusedError, human, printable, raise_if_stopped
+from .host import RefusedError, human, printable, raise_if_stopped, told
 
 TRIES = 3
 JOURNAL = (
@@ -26,7 +26,7 @@ def say(depth, text):
 
 def title(volume):
     label = f", label {volume['label']}" if volume["label"] else ""
-    kind = volume["fstype"] or "nothing recognisable"
+    kind = told(volume["fstype"], "nothing recognisable")
     return f"{volume['path']}: {human(int(volume['size']))}, {kind}{label}"
 
 
@@ -78,7 +78,10 @@ def show_encrypted(volume, depth):
             break
         with opened(volume["path"], secret) as inner:
             if inner is not None:
-                say(depth, f"opened read-only, inside: {inner['fstype'] or 'nothing'}")
+                say(
+                    depth,
+                    f"opened read-only, inside: {told(inner['fstype'], 'nothing')}",
+                )
                 show_plain(inner, depth)
                 return
         say(depth, f"wrong passphrase, {left} tries left")
@@ -103,13 +106,13 @@ def show_disk(disk):
     Args:
         disk: a disk of lsblk.
     """
-    serial = attached.serial_of(disk) or "none"
+    serial = told(attached.serial_of(disk), "none")
     model = attached.model_of(disk)
     print()
     say(0, f"{disk['path']}: {human(int(disk['size']))}, {model}, serial {serial}")
-    say(1, f"health: {health.report(disk['path'])}")
+    say(1, f"health: {hardware.health_of(disk['path'])}")
     if any(attached.is_claimed(node["path"]) for node in attached.nodes(disk)):
-        places = ", ".join(attached.mountpoints(disk)) or "not mounted"
+        places = told(", ".join(attached.mountpoints(disk)), "not mounted")
         say(1, f"in use ({places}), so it is not opened here")
         for volume in attached.volumes(disk):
             say(1, title(volume))
@@ -123,7 +126,7 @@ def look():
     everything = attached.disks()
     found = [disk for disk in everything if not attached.is_system(disk)]
     print(f"{len(found)} disk(s) besides the system disk. Nothing is written to them.")
-    for line in enclosure.report(found):
+    for line in hardware.cases_of(found):
         print(line)
     for disk in found:
         try:
