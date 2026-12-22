@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 
 def load_tests(
@@ -9,11 +10,11 @@ def load_tests(
     """
     Args:
         loader: loads the live tests.
-        _found: unused; the folder flat holds code for Home Assistant, not tests.
+        _found: unused; the folders flat and inside hold code for Home Assistant.
         _pattern: unused.
 
     Returns:
-        The live tests.
+        The tests of every test_*.py file in this folder.
     """
-    names = [f"{__name__}.test_{name}" for name in ("flat", "wizard", "zigbee")]
-    return loader.loadTestsFromNames(names)
+    files = sorted(Path(__file__).parent.glob("test_*.py"))
+    return loader.loadTestsFromNames([f"{__name__}.{file.stem}" for file in files])
