@@ -19,7 +19,7 @@ dav_request() {
 }
 
 wizard_require
-[ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as README step 1 describes"
+[ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
 command -v keepassxc-cli >/dev/null || fail "keepassxc-cli is not installed; install KeePassXC with your package manager and run the wizard again"
 database="$(mktemp)"
 trap 'rm -f "$database"; wizard_cleanup' EXIT
