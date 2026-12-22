@@ -197,9 +197,17 @@ class OnPiTest(unittest.TestCase):
                 self.assertEqual(self.answers("look", FLAT)["2"], "no")
         self.packets("wg-provider", lost=True)
         self.assertEqual(self.answers("look", FLAT)["2"], "no")
-        self.packets("wg-provider", lost=False)
-        self.box("lookup", {**KNOWN, "answered": False})
-        self.assertEqual(self.answers("look", FLAT)["2"], "no")
+
+    def test_lookups_need_an_answer_for_the_pi_and_for_the_box(self):
+        for own, asked, wanted in (
+            (True, True, "yes"),
+            (True, False, "no"),
+            (False, True, "no"),
+        ):
+            with self.subTest(own=own, asked=asked):
+                (self.pi / "own-lookup").write_text(json.dumps({"answered": own}))
+                self.box("lookup", {**KNOWN, "answered": asked})
+                self.assertEqual(self.answers("look", FLAT)["2"], wanted)
 
     def test_whatever_gets_out_is_no(self):
         self.packets("instbr0", lost=False)

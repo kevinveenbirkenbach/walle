@@ -346,6 +346,7 @@ class WatchTest(unittest.TestCase):
         self.watch.mark = b"ab"
         self.watch.members = {"veth1"}
         self.watch._look(sent, ("veth1", 0, socket.PACKET_OTHERHOST))
+        self.watch._look(moved, ("lo", 0, socket.PACKET_OTHERHOST))
         self.assertEqual(self.watch.arrived, set())
         self.watch._look(moved, ("lo", 0, socket.PACKET_HOST))
         self.assertEqual(self.watch.arrived, {(socket.IPPROTO_UDP, "127.0.0.2", 53)})

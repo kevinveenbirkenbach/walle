@@ -68,7 +68,9 @@ class Workspace:
             root / "scripts",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
-        shutil.copy(ROOT / "config.env.example", root / "config.env")
+        examples = [*ROOT.glob("*.example"), *ROOT.glob("inventory/*.example")]
+        example = next(path for path in examples if path.name.startswith("config.env"))
+        shutil.copy(example, root / "config.env")
         self.pi_vars.parent.mkdir(parents=True)
         self.pi_vars.write_text(PI_VARS, encoding="utf-8")
         self.servers.write_text(SERVERS, encoding="utf-8")
