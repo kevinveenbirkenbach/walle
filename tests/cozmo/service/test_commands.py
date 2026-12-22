@@ -117,7 +117,7 @@ class TestFaces(unittest.TestCase):
         for one, other in combinations(faces.SCREENS, 2):
             with self.subTest(one=one, other=other):
                 difference = ImageChops.logical_xor(faces.draw(one), faces.draw(other))
-                self.assertGreater(sum(pixel > 0 for pixel in difference.getdata()), 150)
+                self.assertGreater(sum(pixel > 0 for pixel in difference.get_flattened_data()), 150)
 
     def test_the_contact_sheet_shows_every_screen_as_it_is(self) -> None:
         with Image.open(sheet.SHEET) as drawn:

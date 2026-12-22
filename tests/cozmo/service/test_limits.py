@@ -156,6 +156,6 @@ class TestLowBattery(Household):
         self.assertEqual(self.order("drive", "50")[0], 1)
         self.assertFalse(self.world.rolling)
         self.assertEqual(self.order("face", "sad")[0], 0)
-        self.change(limits, "HOME_PAUSE", 0.0)
+        self.change(limits, "HOME_PAUSE", 1.0)
         self.assertEqual(self.order("stop")[0], 0)
         self.wait_within(60.0, lambda: self.world.on_charger)

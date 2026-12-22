@@ -146,7 +146,6 @@ class Household(unittest.TestCase):
         self.service = service.Service(checked, KEY, listener)
         runner = threading.Thread(target=self.service.run, daemon=True)
         runner.start()
-        self.addCleanup(listener.close)
         self.addCleanup(runner.join)
         self.addCleanup(self.service.quit)
         if self.awake:
@@ -193,7 +192,7 @@ class Household(unittest.TestCase):
         return order
 
     def shows(self, face: str) -> bool:
-        pixels = [int(pixel > 0) for pixel in faces.draw(face).getdata()]
+        pixels = [int(pixel > 0) for pixel in faces.draw(face).get_flattened_data()]
         return list(ImageDecoder(self.cozmo.screen).decode()) == pixels
 
     def leave_charger(self) -> None:

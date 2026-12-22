@@ -37,10 +37,14 @@ class Service:
         self.orders = Orders(settings, key, self._house, self._guard)
 
     def run(self) -> None:
-        threading.Thread(target=self._listen, daemon=True, name="listen").start()
+        door = threading.Thread(target=self._listen, daemon=True, name="listen")
+        door.start()
         LOG.info("waiting for Cozmo to wake up")
         while not self._quit.is_set():
             self._meet()
+        self._listener.shutdown(socket.SHUT_RDWR)
+        door.join()
+        self._listener.close()
 
     def quit(self) -> None:
         self._guard.halt(Reason.ORDER)
@@ -92,8 +96,13 @@ class Service:
         LOG.info("low battery: %s", answer.sentence)
 
     def _listen(self) -> None:
-        while not self._quit.is_set():
-            connection, _ = self._listener.accept()
+        while True:
+            try:
+                connection, _ = self._listener.accept()
+            except OSError:
+                if self._quit.is_set():
+                    return
+                raise
             threading.Thread(target=self._serve, args=(connection,), daemon=True, name="caller").start()
 
     def _serve(self, connection: socket.socket) -> None:
