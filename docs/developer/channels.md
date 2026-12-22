@@ -4,7 +4,7 @@ How people and programs reach the agent. Every channel ends at Hermes Agent insi
 
 | Channel | For | Secret | Set up with |
 | --- | --- | --- | --- |
-| Web dashboard | people in the LAN | `webui_password` (generated) | `make provision`, see [README.md](../../README.md) step 6 |
+| Web dashboard | people in the LAN | `webui_password` (generated) | `make provision`, see [setup guide, step 6](../guide/setup.md#6-say-hello) |
 | OpenAI-compatible API | programs | `api_server_key` (generated) | `make provision` |
 | Matrix | people, from any Matrix client | `matrix_access_token` | `make setup-account` ([scripts/setup/account.sh](../../scripts/setup/account.sh)); fallback `make setup-matrix` |
 | Telegram | people, from the Telegram app | `telegram_bot_token` | `make setup-telegram` ([scripts/setup/telegram.sh](../../scripts/setup/telegram.sh)) |
@@ -12,7 +12,7 @@ How people and programs reach the agent. Every channel ends at Hermes Agent insi
 
 ## OpenAI-compatible API
 
-The API answers under `/v1/` on the agent's vhost (`https://<HERMES_FQDN>/v1/`). Every request needs the header `Authorization: Bearer <api_server_key>`; requests without it are rejected. Any OpenAI client works: set its base URL to the vhost's `/v1` and its API key to `api_server_key`. Read the key from the inventory the same way README step 6 reads `webui_password`.
+The API answers under `/v1/` on the agent's vhost (`https://<HERMES_FQDN>/v1/`). Every request needs the header `Authorization: Bearer <api_server_key>`; requests without it are rejected. Any OpenAI client works: set its base URL to the vhost's `/v1` and its API key to `api_server_key`. Read the key from the inventory the same way [setup guide, step 6](../guide/setup.md#6-say-hello) reads `webui_password`.
 
 ## Matrix
 
@@ -32,7 +32,7 @@ Fallback without a browser on this machine: `make setup-matrix` asks for the hom
 - `services.hermes.matrix`: `enabled`, `homeserver`, `user` (the bot's ID) and `allowed_users`;
 - `secrets.credentials.matrix_access_token`, encrypted with the vault password.
 
-A homeserver in the home network is blocked by default: add it to `network.lan_egress` in [access.yml](../../access.yml) as README step 7 describes.
+A homeserver in the home network is blocked by default: add it to `network.lan_egress` in [access.yml](../../access.yml), run `make render`, copy the new `lan_egress` line from `inventory/live/vars/<PI_HOST>.yml` into `inventory/live/host_vars/<PI_HOST>.yml` and run `make deploy-pi`, as [extras, step 7](../guide/extras.md#7-optional-chat-from-your-phone-over-matrix-or-telegram) describes. The Pi, not the box, sets this rule.
 
 ## Telegram
 
@@ -45,7 +45,7 @@ Telegram bot chats are not end-to-end encrypted: Telegram's servers see every me
 
 ## Nextcloud
 
-The agent's own Nextcloud account holds its files and a KeePassXC database with the credentials it creates for itself. Setting `HERMES_VAULT_URL` renders two `<vault: ...>` placeholders: the account's Nextcloud app password and the database's master password. See the options table in [README.md](../../README.md).
+The agent's own Nextcloud account holds its files and a KeePassXC database with the credentials it creates for itself. Setting `HERMES_VAULT_URL` renders two `<vault: ...>` placeholders: the account's Nextcloud app password and the database's master password. See the options table in [Configuration](configuration.md#options-from-upcoming-infinitonexus-requirements).
 
 ## Both wizards
 
@@ -54,4 +54,4 @@ The agent's own Nextcloud account holds its files and a KeePassXC database with 
 - They change no file. Paste the printed lines into `inventory/live/host_vars/<INSTANCE_HOST>.yml` and run `make deploy-instance`.
 - The `matrix` and `telegram` keys take effect only with a `web-app-hermes` role that reads them.
 
-To revoke a token, see "Revoking credentials" in [README.md](../../README.md).
+To revoke a token, see [Revoking credentials](../guide/revoking.md).

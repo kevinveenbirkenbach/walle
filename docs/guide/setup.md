@@ -38,10 +38,10 @@ Tick each box before you start. Plan about two hours for the first build.
 | 4 | Create the configuration | `make render`, then `make provision` |
 | 5 | Install everything | `make deploy` |
 | 6 | Say hello in the browser | open `https://hermes.ai.<DOMAIN_PRIMARY>` |
-| 7 | Optional: chat from your phone over Matrix or Telegram | `make setup-account` (or `make setup-matrix`) or `make setup-telegram` |
-| 8 | Optional: let the agent work on GitHub | `make setup-github` |
-| 9 | Optional: hand the agent your KeePass database | `make setup-vault` |
-| 10 | Optional: give the gateway your AI provider keys | `make setup-llm-keys` |
+| 7 | [Optional: chat from your phone over Matrix or Telegram](extras.md#7-optional-chat-from-your-phone-over-matrix-or-telegram) | `make setup-account` (or `make setup-matrix`) or `make setup-telegram` |
+| 8 | [Optional: let the agent work on GitHub](extras.md#8-optional-let-the-agent-work-on-github) | `make setup-github` |
+| 9 | [Optional: hand the agent your KeePass database](extras.md#9-optional-hand-the-agent-your-keepass-database) | `make setup-vault` |
+| 10 | [Optional: give the gateway your AI provider keys](extras.md#10-optional-give-the-gateway-your-ai-provider-keys) | `make setup-llm-keys` |
 
 Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason when it did not. A `FAIL` never leaves things half-done in a dangerous way: fix the reason and run the same command again.
 

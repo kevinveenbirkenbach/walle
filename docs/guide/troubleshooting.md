@@ -5,11 +5,11 @@ Find what you see in the left column.
 
 | What you see | What it means | What you do |
 | --- | --- | --- |
-| `FAIL: a local incus daemon is active` | Your computer runs its own Incus server. | Stop and disable it (`sudo systemctl disable --now incus.service incus.socket`), then run step 1.4 again. |
+| `FAIL: a local incus daemon is active` | Your computer runs its own Incus server. | Stop and disable it (`sudo systemctl disable --now incus.service incus.socket`), then run [step 1.4](setup.md#1-prepare-your-computer) again. |
 | `make unlock` hangs or is refused | The Pi is off, has another address, or the unlock fingerprint does not match. | Check cable, power and `PI_ADDRESS`. Never delete the fingerprint to "make it work". |
-| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The Pi shows a different fingerprint than before. | Stop. Either the system was reinstalled or someone is in between. Check on the Pi's own screen as in step 3.2. |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The Pi shows a different fingerprint than before. | Stop. Either the system was reinstalled or someone is in between. Check on the Pi's own screen as in [step 3.2](setup.md#3-unlock-the-pi-and-check-its-fingerprint). |
 | A deploy step ends with `FAIL` | The log has an error. | Open `logs/deploy-<host>.log` and search for `[ERROR]` or `fatal:`. Fix it and run the same command again. |
-| The deploy refuses because of a placeholder | A `<vault: ...>` is left in `host_vars`. | Do step 4.3 for the value it names. |
+| The deploy refuses because of a placeholder | A `<vault: ...>` is left in `host_vars`. | Do [step 4.3](setup.md#4-create-the-configuration) for the value it names. |
 | The browser cannot find `hermes.ai...` | Your computer does not know the address. | Run `make local-dns` again. |
 | The chat does not answer | The API key is wrong or out of credit. | Check the key in your provider's console, vault a new one, run `make deploy-instance`. |
 | The chat answers `HTTP 503 ... authentication database is temporarily unreachable` | LiteLLM lost its PostgreSQL container. | `make diagnose-containers` shows which containers run and `make diagnose-postgres` why PostgreSQL is down (state, health checks, masked server lines); `make db-up` prints why PostgreSQL stopped, recreates it and then LiteLLM from their compose projects (dropping a network endpoint a hard kill left behind; volumes stay) and waits until both are healthy. |

@@ -38,7 +38,9 @@ look things up, keep notes, or watch a camera or sensor you connect.
 
 ```mermaid
 flowchart LR
-    you["🙂 You<br>browser or phone"] --> pi["📦 Raspberry Pi 5<br>encrypted disk"]
+    you["🙂 You<br>browser or phone"] -- browser --> pi["📦 Raspberry Pi 5<br>encrypted disk"]
+    you -- chat app --> chat["💬 Chat server<br>Matrix or Telegram"]
+    chat --> pi
     subgraph pi_box [" "]
         pi --> box["🧱 Sealed box<br>Hermes agent"]
     end
@@ -48,7 +50,8 @@ flowchart LR
 ```
 
 1. You write a message in the browser or the chat app.
-2. The message reaches the Raspberry Pi on your desk.
+2. The message reaches the Raspberry Pi on your desk: from the browser directly, from a chat app through its chat server.
+   Telegram's servers can read every message you send to the bot; for private matters use the browser or Matrix.
 3. Inside the Pi, the AI agent [Hermes](https://hermes-agent.nousresearch.com/) reads it in its sealed box.
 4. Hermes asks the AI provider you chose (for example OpenAI or Anthropic) with **your** key.
 5. The answer comes back to you.

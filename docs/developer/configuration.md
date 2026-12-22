@@ -14,7 +14,7 @@ For developers: every settings file, the access list and the placeholders.
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
 | `inner/skills/*/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); loaded only when a task needs one | the agent, cloned from `main` on every start |
 
-`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see step 4).
+`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
 
 ## access.yml and make check-inventory
 
@@ -43,7 +43,7 @@ Two kinds of placeholders mark what is still missing:
 | Placeholder | Meaning | Who refuses while one is left |
 | --- | --- | --- |
 | `<set: ...>` | a value you fill in in `inventory/vars.yml` | `make provision` |
-| `<vault: ...>` | a secret rendered into `host_vars`; replace it with the output of `ansible-vault encrypt_string` (step 4.3) | every deploy |
+| `<vault: ...>` | a secret rendered into `host_vars`; replace it with the output of `ansible-vault encrypt_string` ([setup guide, step 4.3](../guide/setup.md#4-create-the-configuration)) | every deploy |
 
 `make provision` generates every other secret itself, so you never write it anywhere: the `secrets.credentials` entries of the provisioned roles (for `web-app-hermes`: `litellm_api_key`, `api_server_key`, `webui_password`, `sso_proxy_cookie_secret`; for `svc-ai-litellm`: `master_key`, `ui_password`, `database_password`; the `svc-db-postgres` passwords), the users' passwords and the instance's become password.
 
