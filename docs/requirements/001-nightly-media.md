@@ -8,14 +8,14 @@ As the owner of walle, I want both nightly pieces to run on one small tested pro
 
 ## Decisions
 
-Every decision here is a proposal. The owner confirms or changes it.
+Every decision here is a proposal until the owner confirms or changes it. A confirmed one says so.
 
 1. **One shared skill** (proposal): `walle-nightly-media` holds every step both pieces have in common. `walle-good-night-story` and `walle-daily-reflection` hold only what differs. Rejected: two full skills, because their 14 equal steps drift apart.
 2. **Program for the checkable steps, skill text for the rest** (proposal): the program does dates, names, text, picture, video, checks and manifest. Signing in, speaking, uploading and reading back stay in the skill text, because walle does them with his browser and his vault.
 3. **Seven commands** (proposal): `start`, `prompt`, `text`, `render`, `check`, `manifest`, `clear`. Two are an addition to the five steps of the order. `prompt` checks everything that goes to the outside model before the call, the facts of the reflection included. `clear` removes a run folder and nothing else, because a cron job of Hermes may not run `rm -r`.
 4. **The run folder is the lock** (proposal): `start` prepares a folder and renames it into place in one step. A second start finds it and stops. Rejected: `flock`, because it ends with the command that holds it and cannot cover the steps in the browser.
 5. **One run folder for each piece** (proposal): a failed story does not block the reflection of the same night. The start times keep the two apart.
-6. **Start times 00:00 and 03:00 UTC** (proposal): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
+6. **Start times 00:00 and 03:00 UTC** (confirmed by the owner on 2026-12-22): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
 7. **Private name list outside the repository** (proposal): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
 8. **Names match without case and accents** (proposal): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
 9. **The title is the first line of the transcript** (proposal): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.

@@ -13,17 +13,17 @@ TOKENS = (
 class TextTest(NightCase):
     def setUp(self):
         super().setUp()
-        self.assertEqual(0, self.start()[0])
+        self.assertEqual(0, self.start(DAY)[0])
 
-    def assert_refused(self, line, **parts):
-        code, output, errors = self.text(**parts)
+    def assert_refused(self, line, title, body):
+        code, output, errors = self.text(title, body)
         self.assertEqual((1, ""), (code, output))
         self.assertRegex(errors, rf"line {line}\b")
         self.assertEqual([], list(self.run_path.glob("*.md")))
         return errors
 
     def test_a_good_text_becomes_the_transcript_unchanged(self):
-        code, _output, errors = self.text()
+        code, _output, errors = self.text(TITLE, BODY)
         self.assertEqual((0, ""), (code, errors))
         transcript = self.result(".md")
         self.assertEqual(f"{DAY}-the-patient-lamp-en.md", transcript.name)
@@ -40,7 +40,7 @@ class TextTest(NightCase):
             "An early-20th-century lamp met a late-1980s-style chair",
         ):
             with self.subTest(body=body):
-                code, _output, errors = self.text(body=f"{body}, and all was well.")
+                code, _output, errors = self.text(TITLE, f"{body}, and all was well.")
                 self.assertEqual((0, ""), (code, errors))
 
     def test_a_listed_name_is_found_and_never_repeated(self):
@@ -57,16 +57,18 @@ class TextTest(NightCase):
             "zephyrawrenfield",
         ):
             with self.subTest(spelling=spelling):
-                errors = self.assert_refused(4, body=f"{BODY}\nThen {spelling} slept.")
+                errors = self.assert_refused(
+                    4, TITLE, f"{BODY}\nThen {spelling} slept."
+                )
                 for name in NAMES:
                     for word in name.split():
                         self.assertNotIn(word.lower(), errors.lower())
 
     def test_a_listed_name_in_the_title_is_found(self):
-        self.assert_refused(1, title="Good Night, Tamsin")
+        self.assert_refused(1, "Good Night, Tamsin", BODY)
 
     def test_a_name_inside_a_longer_word_is_no_hit(self):
-        self.assertEqual(0, self.text(body=f"{BODY} Tamsinite is a stone.")[0])
+        self.assertEqual(0, self.text(TITLE, f"{BODY} Tamsinite is a stone.")[0])
 
     def test_private_data_is_found_in_its_line(self):
         for secret in (
@@ -85,7 +87,7 @@ class TextTest(NightCase):
             *TOKENS,
         ):
             with self.subTest(secret=secret):
-                errors = self.assert_refused(4, body=f"{BODY}\n{secret}")
+                errors = self.assert_refused(4, TITLE, f"{BODY}\n{secret}")
                 self.assertNotIn(secret, errors)
 
     def test_markup_is_found_in_its_line(self):
@@ -99,13 +101,13 @@ class TextTest(NightCase):
             "`x`",
         ):
             with self.subTest(line=line):
-                self.assert_refused(4, body=f"{BODY}\n{line}")
+                self.assert_refused(4, TITLE, f"{BODY}\n{line}")
 
     def test_the_title_has_rules_of_its_own(self):
         for title in ("", "...", "Salt & Pepper <3", "# Night", "Lamp " * 13):
             with self.subTest(title=title):
-                self.assert_refused(1, title=title)
-        self.assertEqual(0, self.text(title="Salt & Pepper")[0])
+                self.assert_refused(1, title, BODY)
+        self.assertEqual(0, self.text("Salt & Pepper", BODY)[0])
 
     def test_the_title_needs_an_empty_line_below(self):
         self.draft.write_text(f"{TITLE}\n{BODY}\n", encoding="utf-8")
@@ -116,14 +118,14 @@ class TextTest(NightCase):
     def test_the_word_range_holds_at_both_ends(self):
         for count, code in ((9, 1), (10, 0), (40, 0), (41, 1)):
             with self.subTest(count=count):
-                self.assertEqual(code, self.text(body="word " * count)[0])
+                self.assertEqual(code, self.text(TITLE, "word " * count)[0])
 
     def test_a_new_text_replaces_everything_made_from_the_old_one(self):
-        self.text()
+        self.text(TITLE, BODY)
         for suffix in (".ogg", ".png", ".mp4"):
             self.result(".md").with_suffix(suffix).write_text("old", encoding="utf-8")
         (self.run_path / f"{DAY}-manifest.json").write_text("{}", encoding="utf-8")
-        self.assertEqual(0, self.text(title="The Second Lamp")[0])
+        self.assertEqual(0, self.text("The Second Lamp", BODY)[0])
         names = {path.name for path in self.run_path.iterdir()}
         self.assertEqual({".run", "scratch", f"{DAY}-the-second-lamp-en.md"}, names)
 

@@ -33,15 +33,20 @@ def step(*arguments):
     return code, output.getvalue(), errors.getvalue()
 
 
-def tone(path, seconds, *encoding):
+def tone(path, seconds, channels):
     """Args:
-    path: path of the new sound file.
-    seconds: its length.
-    encoding: ffmpeg options for its format.
+        path: path of the new sound file.
+        seconds: its length.
+        channels: its number of channels.
+
+    Returns:
+        The same path.
     """
     source = f"sine=frequency=220:duration={seconds}"
     command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source]
+    encoding = ["-ac", str(channels), "-ar", "48000", "-c:a", "libopus", "-f", "ogg"]
     subprocess.run([*command, *encoding, str(path)], check=True)
+    return path
 
 
 class NightCase(unittest.TestCase):
@@ -54,34 +59,34 @@ class NightCase(unittest.TestCase):
         self.run_path = self.base / "run"
         self.draft = self.base / "draft.txt"
 
-    def start(self, day=DAY):
+    def start(self, day):
         return step(
             "start", "--date", day, "--names", self.names, "--run", self.run_path
         )
 
-    def text(self, title=TITLE, body=BODY, words=WORDS):
+    def text(self, title, body):
         self.draft.write_text(f"{title}\n\n{body}\n", encoding="utf-8")
-        limits = ("--min-words", words[0], "--max-words", words[1])
+        limits = ("--min-words", WORDS[0], "--max-words", WORDS[1])
         paths = ("--run", self.run_path, "--names", self.names, "--draft", self.draft)
         return step("text", *paths, *limits)
 
-    def speak(self, seconds=3, channels="1", suffix=".ogg"):
-        sound = self.result(".md").with_suffix(suffix)
-        options = ("-ac", channels, "-ar", "48000", "-c:a", "libopus")
-        tone(sound, seconds, *options, "-f", "ogg")
-        return sound
+    def speak(self, seconds):
+        return tone(self.result(".md").with_suffix(".ogg"), seconds, 1)
 
-    def render(self, scene="sofa", template=TEMPLATE, seconds=SECONDS):
-        limits = ("--min-seconds", seconds[0], "--max-seconds", seconds[1])
+    def render(self, scene, template):
+        limits = ("--min-seconds", SECONDS[0], "--max-seconds", SECONDS[1])
         paths = ("--run", self.run_path, "--template", template)
         return step("render", *paths, "--scene", scene, *limits)
 
-    def check(self, seconds=SECONDS, name="check"):
+    def judge(self, name, seconds):
         limits = ("--min-seconds", seconds[0], "--max-seconds", seconds[1])
         return step(name, "--run", self.run_path, *limits)
 
-    def manifest(self, seconds=SECONDS):
-        return self.check(seconds, "manifest")
+    def check(self, seconds):
+        return self.judge("check", seconds)
+
+    def manifest(self, seconds):
+        return self.judge("manifest", seconds)
 
     def result(self, suffix):
         found = list(self.run_path.glob(f"*{suffix}"))

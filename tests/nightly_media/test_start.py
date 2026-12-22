@@ -10,14 +10,14 @@ from unittest import mock
 import run_folder
 
 from . import SKILL
-from .support import DAY, NAMES, NightCase, step
+from .support import BODY, DAY, NAMES, SECONDS, TEMPLATE, TITLE, NightCase, step
 
 PROGRAM = [sys.executable, "-B", str(SKILL / "scripts" / "nightly.py")]
 
 
 class StartTest(NightCase):
     def test_a_completed_day_opens_a_private_run_folder(self):
-        code, _output, errors = self.start()
+        code, _output, errors = self.start(DAY)
         self.assertEqual((0, ""), (code, errors))
         self.assertTrue(self.run_path.is_dir())
         self.assertEqual(0, self.run_path.stat().st_mode & 0o077)
@@ -36,11 +36,11 @@ class StartTest(NightCase):
 
     def test_a_missing_or_empty_name_list_stops_the_night(self):
         self.names.write_text(" \n\n", encoding="utf-8")
-        self.assertEqual(1, self.start()[0])
+        self.assertEqual(1, self.start(DAY)[0])
         self.names.write_text("", encoding="utf-8")
-        self.assertEqual(1, self.start()[0])
+        self.assertEqual(1, self.start(DAY)[0])
         self.names.unlink()
-        code, _output, errors = self.start()
+        code, _output, errors = self.start(DAY)
         self.assertEqual(1, code)
         self.assertIn(str(self.names), errors)
         self.assertFalse(self.run_path.exists())
@@ -49,7 +49,7 @@ class StartTest(NightCase):
         for line in ("---", "Tamsin, Ode", "Tamsin (guest)", "Tamsin - guest"):
             with self.subTest(line=line):
                 self.names.write_text(f"{NAMES[0]}\n{line}\n", encoding="utf-8")
-                code, _output, errors = self.start()
+                code, _output, errors = self.start(DAY)
                 self.assertEqual(1, code)
                 self.assertRegex(errors, r"\b2\b")
                 self.assertNotIn("Tamsin", errors)
@@ -57,10 +57,10 @@ class StartTest(NightCase):
     def test_usual_ways_to_write_one_name_are_accepted(self):
         lines = ("Ode O’Quill", "J. R. Wrenfield", "Anne-Tamsin", "tamsin_7", " Zé ")
         self.names.write_text("\n".join(lines), encoding="utf-8")
-        self.assertEqual((0, ""), self.start()[::2])
+        self.assertEqual((0, ""), self.start(DAY)[::2])
 
     def test_a_second_start_leaves_the_open_run_alone(self):
-        self.start()
+        self.start(DAY)
         note = self.run_path / "note"
         note.write_text("mine", encoding="utf-8")
         for day in (DAY, "2020-03-01"):
@@ -80,43 +80,43 @@ class StartTest(NightCase):
             rename(source, target)
 
         with mock.patch("os.rename", rival_first):
-            self.assertEqual(1, self.start()[0])
+            self.assertEqual(1, self.start(DAY)[0])
         self.assertEqual("2020-02-28", run_folder.load(self.run_path).day)
         self.assertEqual({"names.txt", "run"}, set(os.listdir(self.base)))
 
     def test_the_age_of_a_leftover_run_is_told(self):
-        self.start()
+        self.start(DAY)
         marker = self.run_path / run_folder.MARKER
         past = time.time() - (27 * 60 + 5) * 60
         for content in (DAY, ""):
             with self.subTest(content=content):
                 marker.write_text(content, encoding="utf-8")
                 os.utime(marker, (past, past))
-                code, _output, errors = self.start()
+                code, _output, errors = self.start(DAY)
                 self.assertEqual(1, code)
                 self.assertRegex(errors, r"\b27\b.*\b5\b")
 
     def test_a_leftover_run_is_cleared_as_the_message_says(self):
-        self.start()
+        self.start(DAY)
         (self.run_path / "note").write_text("old", encoding="utf-8")
-        message = self.start()[2]
+        message = self.start(DAY)[2]
         command = shlex.split(message[message.index("python3") :])
         done = subprocess.run(command, capture_output=True, check=False)
         self.assertEqual(0, done.returncode)
         self.assertEqual(["names.txt"], os.listdir(self.base))
-        self.assertEqual(0, self.start()[0])
+        self.assertEqual(0, self.start(DAY)[0])
 
     def test_an_emptied_scratch_folder_does_not_lose_the_lock(self):
-        self.start()
+        self.start(DAY)
         for path in (self.run_path / "scratch").iterdir():
             path.unlink()
-        self.assertEqual(1, self.start()[0])
+        self.assertEqual(1, self.start(DAY)[0])
         self.assertEqual(0, step("clear", "--run", self.run_path)[0])
 
     def test_a_foreign_folder_is_never_cleared(self):
         self.run_path.mkdir()
         (self.run_path / "photo").write_text("dear", encoding="utf-8")
-        self.assertEqual(1, self.start()[0])
+        self.assertEqual(1, self.start(DAY)[0])
         link = self.base / "link"
         link.symlink_to(self.run_path)
         for path in (self.run_path, link, self.base, self.base / "absent"):
@@ -125,7 +125,7 @@ class StartTest(NightCase):
         self.assertEqual(["photo"], os.listdir(self.run_path))
 
     def test_a_link_to_a_run_is_not_cleared(self):
-        self.start()
+        self.start(DAY)
         (self.base / "link").symlink_to(self.run_path)
         before = set(os.listdir(self.base))
         self.assertEqual(1, step("clear", "--run", self.base / "link")[0])
@@ -134,7 +134,7 @@ class StartTest(NightCase):
 
     def test_a_missing_parent_folder_is_named(self):
         self.run_path = self.base / "absent" / "run"
-        code, _output, errors = self.start()
+        code, _output, errors = self.start(DAY)
         self.assertEqual(1, code)
         self.assertIn(str(self.base / "absent"), errors)
 
@@ -165,10 +165,10 @@ class ArgumentTest(NightCase):
         self.assertEqual(1, step()[0])
 
     def test_every_later_step_needs_an_open_run(self):
-        self.assertEqual(1, self.text()[0])
-        self.assertEqual(1, self.render()[0])
-        self.assertEqual(1, self.check()[0])
-        self.assertEqual(1, self.manifest()[0])
+        self.assertEqual(1, self.text(TITLE, BODY)[0])
+        self.assertEqual(1, self.render("sofa", TEMPLATE)[0])
+        self.assertEqual(1, self.check(SECONDS)[0])
+        self.assertEqual(1, self.manifest(SECONDS)[0])
 
 
 if __name__ == "__main__":
