@@ -11,31 +11,118 @@ from .disks import IDENTITY, HomeCase, device
 
 
 class OpenedTest(HomeCase):
-    def test_only_what_this_run_opened_is_closed_again(self):
-        self.enterContext(mock.patch.object(contents, "MAPPINGS", self.folder))
-        name = "homedisk-look-sdb"
-        (self.folder / name).touch()
-        self.enterContext(mock.patch.object(contents, "lsblk", lambda _path: [{}]))
-        for status, closed in ((0, 1), (5, 0), (contents.WRONG_PASSPHRASE, 0)):
-            ended = subprocess.CompletedProcess([], status, b"", b"")
+    def setUp(self):
+        super().setUp()
+        self.mapping = self.folder / "homedisk-look-sdb"
+        for name, stand_in in (
+            ("MAPPINGS", self.folder),
+            ("lsblk", lambda _path: [{}]),
+            ("close", mock.Mock()),
+        ):
+            self.enterContext(mock.patch.object(contents, name, stand_in))
+
+    def open(self, status, appears):
+        """
+        Args:
+            status: exit status of cryptsetup.
+            appears: whether the opened disk is there afterwards.
+        """
+
+        def attempt(_command, _secret):
+            if appears:
+                self.mapping.touch()
+            return subprocess.CompletedProcess([], status, b"", b"")
+
+        with (
+            mock.patch.object(contents, "attempt", attempt),
+            contextlib.suppress(RefusedError),
+            contents.opened("/dev/sdb", b"passphrase"),
+        ):
+            pass
+
+    def test_whatever_this_run_opened_is_closed_again(self):
+        stopped, wrong = 1, contents.WRONG_PASSPHRASE
+        for status, appears in ((0, True), (stopped, True), (wrong, False)):
+            with self.subTest(status=status, appears=appears):
+                contents.close.reset_mock()
+                self.mapping.unlink(missing_ok=True)
+                self.open(status, appears)
+                self.assertEqual(contents.close.called, appears)
+
+    def test_what_somebody_else_opened_stays_open(self):
+        self.mapping.touch()
+        for status in (0, 5):
+            with self.subTest(status=status):
+                self.open(status, True)
+                contents.close.assert_not_called()
+
+    def test_a_group_that_lies_on_two_disks_is_not_started(self):
+        for count, started in (("1", True), ("2", False)):
+            run = mock.Mock(return_value=f"  {count} some-uuid data\n")
             with (
-                self.subTest(status=status),
-                mock.patch.object(contents, "attempt", return_value=ended),
-                mock.patch.object(contents, "close") as close,
+                self.subTest(count=count),
+                mock.patch.object(contents, "run", run),
                 contextlib.suppress(RefusedError),
-                contents.opened("/dev/sdb", b"passphrase"),
+                contents.lvm_opened("/dev/sdb"),
             ):
                 pass
-            self.assertEqual(close.call_count, closed)
+            programs = [call.args[0][0] for call in run.call_args_list]
+            self.assertEqual("vgchange" in programs, started)
+
+    def test_only_the_volumes_on_this_disk_are_stopped_the_upper_ones_first(self):
+        pool = device("pool", children=[device("films")])
+        lower = [device(name, children=[pool]) for name in ("meta", "data")]
+        disk = device("sdb", children=lower)
+        run = self.enterContext(mock.patch.object(contents, "run"))
+        with mock.patch.object(contents, "lsblk", lambda _path: [disk]):
+            contents.close_lvm("/dev/sdb")
+        stopped = [call.args[0][-1] for call in run.call_args_list]
+        self.assertEqual(stopped, ["films", "pool", "data", "meta"])
 
     def test_a_disk_that_was_replaced_is_not_even_looked_at(self):
         disk = self.plug(serial="OLD", label="Photos")
         self.enterContext(mock.patch.object(contents, "run", return_value="1\n"))
         with contents.frozen(disk):
-            pass
+            self.assertIn(disk["path"], self.open_files())
         self.listed["serial"] = "NEW"
         with self.assertRaises(RefusedError), contents.frozen(disk):
             self.fail("it was opened")
+
+
+class HeldTest(HomeCase):
+    def test_the_disk_stays_open_until_the_work_is_done(self):
+        disk = self.plug()
+        with attached.held(disk):
+            self.assertIn(disk["path"], self.open_files())
+        self.assertNotIn(disk["path"], self.open_files())
+
+    def test_another_disk_since_the_list_was_made_is_refused_at_once(self):
+        disk = self.plug()
+        self.listed["serial"] = "NEW"
+        with self.assertRaises(RefusedError), attached.held(disk):
+            self.fail("it was held")
+
+    def test_a_partition_counts_and_is_read_from_the_disk_itself(self):
+        path = self.folder / "sda1"
+        path.write_bytes(bytes(attached.EDGE))
+        inner = device("sda1", type="part", path=str(path), size=attached.EDGE)
+        disk = self.plug(children=[inner])
+        with attached.held(disk) as refuse_changed:
+            refuse_changed()
+            read = {call.args[0][-1] for call in attached.run.call_args_list}
+            self.assertEqual(read, {disk["path"], str(path)})
+            path.write_bytes(b"another" + bytes(attached.EDGE - 7))
+            self.assertRaises(RefusedError, refuse_changed)
+
+    def test_an_unreadable_part_does_not_keep_a_disk_from_its_owner(self):
+        disk = self.plug()
+        broken = mock.MagicMock()
+        broken.__enter__.return_value.read.side_effect = OSError(5, "broken")
+        with (
+            mock.patch("builtins.open", return_value=broken),
+            attached.held(disk) as refuse_changed,
+        ):
+            refuse_changed()
 
 
 class AdoptTest(HomeCase):
@@ -127,6 +214,7 @@ class PrepareTest(HomeCase):
         self.choosing = mock.Mock(return_value=self.disk)
         self.enterContext(mock.patch.object(choose, "choose", self.choosing))
         self.failing = None
+        self.opens = False
         self.commands = []
         for name, stand_in in (
             ("erase", mock.Mock()),
@@ -139,6 +227,8 @@ class PrepareTest(HomeCase):
 
     def run_or_fail(self, command, _secret=b""):
         self.commands.append(command)
+        if "open" in command and self.opens:
+            home.MAPPER.touch()
         if self.failing in command:
             raise RefusedError(f"{self.failing} failed")
         return ""
@@ -187,9 +277,14 @@ class PrepareTest(HomeCase):
 
     def test_a_home_somebody_else_opened_is_not_closed(self):
         home.MAPPER.touch()
-        self.failing = "open"
         self.assertRaises(RefusedError, self.prepare, "BIG", "")
         self.assertNotIn("close", [word for line in self.commands for word in line])
+
+    def test_a_home_that_opened_although_the_program_failed_is_closed(self):
+        self.failing = "open"
+        self.opens = True
+        self.assertRaises(RefusedError, self.prepare, "BIG", "")
+        self.assertIn("close", self.commands[-1])
 
 
 if __name__ == "__main__":

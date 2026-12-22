@@ -24,8 +24,16 @@ def attempt(command, secret=b""):
     Raises:
         RefusedError: the program is not installed.
     """
+    # Exception: cryptsetup lifts a blocked signal, so Ctrl-C must not reach it at all
+    apart = signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, ())
     try:
-        return subprocess.run(command, input=secret, capture_output=True, check=False)
+        return subprocess.run(
+            command,
+            input=secret,
+            capture_output=True,
+            check=False,
+            start_new_session=apart,
+        )
     except FileNotFoundError:
         raise RefusedError(f"{command[0]} is not installed on this computer") from None
 

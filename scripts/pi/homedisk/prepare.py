@@ -5,6 +5,7 @@ import uuid
 
 from . import attached, home
 from .choose import chosen
+from .contents import refuse_open
 from .host import RefusedError, human, run, told, undisturbed
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -110,16 +111,15 @@ def make_file_system(path, key):
         key: file of the key that opens it.
     """
     opening = ["cryptsetup", "open", "--type", "luks", "--key-file", str(key), path]
-    ours = False
+    refuse_open(home.MAPPER)
     try:
         with undisturbed():
             run([*opening, home.MAPPER.name])
-            ours = True
         run(["mkfs.ext4", "-q", "-L", LABEL, "-m", "0", str(home.MAPPER)])
     finally:
         with undisturbed():
-            if ours:
-                run(["udevadm", "settle"])
+            run(["udevadm", "settle"])
+            if home.MAPPER.exists():
                 run(["cryptsetup", "close", home.MAPPER.name])
 
 

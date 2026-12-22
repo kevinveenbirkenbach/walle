@@ -133,14 +133,18 @@ def edges(path, size):
 
     Returns:
         A checksum of its first and last MiB, read anew from the disk. Every
-        encryption, partition table and file system leaves its mark there.
+        encryption, partition table and file system leaves its mark there. A
+        part that cannot be read counts as a mark, too.
     """
     run(["blockdev", "--flushbufs", path])
     found = hashlib.sha256()
     with open(path, "rb") as device:
         for start in (0, max(0, size - EDGE)):
             device.seek(start)
-            found.update(device.read(EDGE))
+            try:
+                found.update(device.read(EDGE))
+            except OSError as error:
+                found.update(f"unreadable: {error.errno}".encode())
     return found.hexdigest()
 
 
@@ -184,8 +188,8 @@ def held(disk):
 
     Returns:
         A context with a function that raises RefusedError once another disk or
-        other content is in its place. The open file keeps the kernel from
-        giving its name to another disk meanwhile.
+        other content is in its place. While the file is open, a new USB disk
+        gets another name; a new card in the same reader does not.
 
     Raises:
         RefusedError: it is not the disk of lsblk any more.

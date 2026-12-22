@@ -66,9 +66,11 @@ An unprivileged container sees shifted owners: its root is a high number on the 
 
 A read-only mount is not enough: ext4 replays its journal even then. So the disk is closed for writing in the kernel (`blockdev --setro`), opened with `cryptsetup --readonly` and mounted with `ro,noload`, or with the same option of xfs and btrfs. When a journal waits, the report says that the newest files may be missing.
 
+An LVM group that lies on more than one disk is not started, because that could change what runs on the other one.
+
 ### The same disk until the end
 
-Between the question and the answer somebody can pull the disk and plug in another one. Its name, size and even its serial can be the same, because many cases show their own serial. So the command keeps the disk open from the first look on, which stops the kernel from giving its name away. After the answer it compares everything again: the number the kernel gives to each disk only once, the partitions, the labels, and the first and last MiB. Any difference stops it.
+Between the question and the answer somebody can pull the disk and plug in another one. Its name, size and even its serial can be the same, because many cases show their own serial. So the command keeps the disk open from the first look on. A new USB disk then gets another name. After the answer it compares everything again: the number the kernel gives to each disk only once, the partitions, the labels, and the first and last MiB. Any difference stops it.
 
 ### What Incus uses
 

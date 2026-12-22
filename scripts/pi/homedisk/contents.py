@@ -42,8 +42,7 @@ def frozen(disk):
         disk: a disk of lsblk that nothing uses.
 
     Returns:
-        A context in which the kernel refuses every write to the disk, and
-        gives its name to no other one.
+        A context in which the kernel refuses every write to the disk.
 
     Raises:
         RefusedError: another disk is in its place by now.
@@ -79,11 +78,10 @@ def opened(path, secret):
     """
     name = f"homedisk-look-{os.path.basename(path)}"
     command = ["cryptsetup", "open", "--type", "luks", "--readonly", "--key-file", "-"]
-    ours = False
+    refuse_open(MAPPINGS / name)
     try:
         with undisturbed():
             result = attempt([*command, path, name], secret)
-            ours = result.returncode == 0
         if result.returncode == WRONG_PASSPHRASE:
             yield None
             return
@@ -92,8 +90,21 @@ def opened(path, secret):
         yield lsblk(MAPPINGS / name)[0]
     finally:
         with undisturbed():
-            if ours:
+            if (MAPPINGS / name).exists():
                 close(name)
+
+
+def refuse_open(mapping):
+    """
+    Args:
+        mapping: what a disk is about to be opened as.
+
+    Raises:
+        RefusedError: somebody else opened something under this name, and it
+            must not be taken for ours and closed.
+    """
+    if mapping.exists():
+        raise RefusedError(f"{mapping} is open already; close it first")
 
 
 def close(name):
@@ -116,12 +127,12 @@ def close(name):
 def close_lvm(path):
     """
     Args:
-        path: an opened device; every LVM volume on it is stopped.
+        path: an opened device; every LVM volume on it is stopped, and none
+            that lies on another disk alone.
     """
-    if lsblk(path)[0].get("children"):
-        fields = run(["pvs", "--noheadings", "--options", "vg_uuid", path])
-        select = ["--select", f"vg_uuid={fields.strip()}"]
-        run(["vgchange", "--activate", "n", *select])
+    names = [node["name"] for node in nodes(lsblk(path)[0])[1:]]
+    for name in dict.fromkeys(reversed(names)):
+        run(["dmsetup", "remove", name])
 
 
 @contextmanager
@@ -132,11 +143,21 @@ def lvm_opened(path):
 
     Returns:
         A context with the read-only LVM volumes on it as devices of lsblk.
+
+    Raises:
+        RefusedError: it is no whole volume group, so starting its volumes
+            could change what runs on another disk.
     """
-    fields = run(["pvs", "--noheadings", "--options", "vg_name,vg_uuid", path]).split()
-    if len(fields) != 2:
+    asked = ["--options", "pv_count,vg_uuid,vg_name"]
+    fields = run(["pvs", "--noheadings", *asked, path]).split()
+    if len(fields) != 3:
         raise RefusedError("its LVM belongs to no volume group")
-    group, identity = fields
+    parts, identity, group = fields
+    if parts != "1":
+        raise RefusedError(
+            f"its LVM group {group} lies on {parts} disks or partitions, and "
+            "starting it could change the others"
+        )
     config = f'activation {{ read_only_volume_list = [ "{group}" ] }}'
     try:
         select = ["--select", f"vg_uuid={identity}"]

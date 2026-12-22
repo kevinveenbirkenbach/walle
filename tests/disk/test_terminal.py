@@ -155,6 +155,25 @@ class TerminalTest(unittest.TestCase):
         os.killpg(tool.pid, signal.SIGINT)
         self.assertEqual(tool.communicate()[0], b"closed 0\n")
 
+    def test_a_program_that_lifts_the_block_is_not_stopped_either(self):
+        tool = self.python(
+            """
+            import sys
+            from homedisk.host import attempt, undisturbed
+            program = (
+                "import os, signal; "
+                "signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT]); "
+                "os.killpg(os.getpgid(os.getppid()), signal.SIGINT)"
+            )
+            with undisturbed():
+                done = attempt([sys.executable, "-c", program])
+                print("opened", done.returncode, flush=True)
+            print("went on")
+            """,
+            start_new_session=True,
+        )
+        self.assertEqual(tool.communicate()[0], b"opened 0\n")
+
     def test_an_early_enter_does_not_hide_the_passphrase(self):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)

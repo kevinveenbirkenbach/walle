@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -74,6 +75,10 @@ class HomeCase(unittest.TestCase):
         ):
             self.enterContext(mock.patch.object(attached, name, stand_in))
         return disk
+
+    def open_files(self):
+        links = Path("/proc/self/fd").iterdir()
+        return {os.readlink(link) for link in links if link.is_symlink()}
 
     def after(self, change, answer):
         """
