@@ -10,12 +10,12 @@ CONFIG = mock.Mock(box="box", project="p", folder="/f")
 class FakeBox:
     name = "box"
 
-    def __init__(self, mark="", content="present"):
+    def __init__(self, mark, content):
         self.content, self.on, self.settings = content, not mark, {restore.MARK: mark}
         self.saved, self.fails = {}, ""
 
     def setting(self, name):
-        return self.settings[name] if name in self.settings else ""
+        return ({name: ""} | self.settings)[name]
 
     def running(self):
         return self.on
@@ -24,7 +24,7 @@ class FakeBox:
         return list(self.saved)
 
     def drop_snapshot(self, name):
-        self.saved.pop(name, None)
+        self.saved = {other: state for other, state in self.saved.items() if other != name}
 
     def run(self, *_args, **_options):
         if not self.on:
@@ -54,12 +54,12 @@ class UndoTest(unittest.TestCase):
             return restore.undo(CONFIG)
 
     def test_nothing_happens_without_a_restore(self):
-        box = FakeBox()
+        box = FakeBox("", "present")
         self.assertFalse(self.undo(box))
         self.assertEqual((box.content, box.on), ("present", True))
 
     def test_a_half_made_snapshot_is_never_brought_back(self):
-        box = FakeBox(mark=f"{restore.HALTED} {restore.RUNNING}")
+        box = FakeBox(f"{restore.HALTED} {restore.RUNNING}", "present")
         box.saved[restore.BEFORE] = ("half", {})
         self.assertTrue(self.undo(box))
         self.assertEqual((box.content, box.on, box.saved, box.setting(restore.MARK)), ("present", True, {}, ""))
@@ -67,7 +67,7 @@ class UndoTest(unittest.TestCase):
     def test_a_half_replaced_box_gets_its_state_back(self):
         for before, on in ((restore.RUNNING, True), (restore.STOPPED, False)):
             with self.subTest(before=before):
-                box = FakeBox(mark=f"{restore.REPLACING} {before}", content="half")
+                box = FakeBox(f"{restore.REPLACING} {before}", "half")
                 box.saved[restore.BEFORE] = ("present", {restore.MARK: f"{restore.HALTED} {before}"})
                 self.assertTrue(self.undo(box))
                 self.assertEqual((box.content, box.on, box.setting(restore.MARK)), ("present", on, ""))
@@ -81,7 +81,7 @@ class ReplaceTest(unittest.TestCase):
             restore.replace(CONFIG, second)
 
     def test_the_copy_replaces_a_running_box(self):
-        box = FakeBox()
+        box = FakeBox("", "present")
         box.settings[restore.START] = "true"
         self.replace(box)
         self.assertEqual((box.content, box.on, box.saved), ("copy", True, {}))
@@ -90,7 +90,7 @@ class ReplaceTest(unittest.TestCase):
     def test_a_failed_step_brings_the_state_before_back(self):
         for step in ("snapshot create", "config set box boot.autostart=false"):
             with self.subTest(step=step):
-                box = FakeBox()
+                box = FakeBox("", "present")
                 box.fails = step
                 with self.assertRaises(Failure):
                     self.replace(box)

@@ -64,19 +64,30 @@ def problems(config: Config, state: dict, now: datetime.datetime) -> dict[str, s
 
     if since(state["newest"]) > COPY_AGE:
         found["copy"] = f"No good copy for {spell(since(state['newest']))}. {state['night']['why']}"
-    if config.second != NONE:
-        if since(second["reached"]) > SECOND_AGE:
-            found["second"] = f"The second place was not reached for {spell(since(second['reached']))}. {second['why']}"
-        if second["damaged"]:
-            found["second-damaged"] = f"The second place holds {len(second['damaged'])} damaged files"
+    if config.second != NONE and since(second["reached"]) > SECOND_AGE:
+        found["second"] = f"The second place was not reached for {spell(since(second['reached']))}. {second['why']}"
+    if config.second != NONE and second["damaged"]:
+        found["second-damaged"] = f"The second place holds {len(second['damaged'])} damaged files"
     if not trial["ok"]:
         found["trial"] = f"The monthly test failed: {trial['why']}"
     elif since(trial["passed"]) > TRIAL_AGE:
         found["trial"] = f"No copy was tested for {spell(since(trial['passed']))}"
-    if state["deletions"]["why"]:
-        found["deletions"] = f"The list of deletions could not be read. {state['deletions']['why']}"
+    return found | leftovers(state, now)
+
+
+def leftovers(state: dict, now: datetime.datetime) -> dict[str, str]:
+    """Args:
+        state: what the runs noted.
+        now: the present moment.
+
+    Returns:
+        What a restore and the list of deletions left to tell, under a name.
+    """
+    found = {}
     if state["cut"] and age(state["cut"], now) < CUT_AGE:
         found["cut"] = "A restore was cut off; walle is back as he was before it"
+    if state["deletions"]["why"]:
+        found["deletions"] = f"The list of deletions could not be read. {state['deletions']['why']}"
     if state["stuck"]:
         found["stuck"] = f"A restore was cut off and walle is not back yet. {state['stuck']}"
     return found

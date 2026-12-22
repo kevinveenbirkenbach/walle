@@ -294,6 +294,11 @@ def clean_caches(data: Path) -> None:
                 shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
 
 
+def is_record(path: Path, data: Path) -> bool:
+    people = data / PEOPLE
+    return path == people / LIST or (path.name == RECORD and path.parent.parent == people)
+
+
 def files_of(data: Path, person: Path) -> Iterator[Path]:
     """Args:
         data: the agent's data folder.
@@ -305,8 +310,7 @@ def files_of(data: Path, person: Path) -> Iterator[Path]:
     for root, folders, files in os.walk(data, followlinks=False):
         folders[:] = [name for name in folders if Path(root, name) != person]
         for path in (Path(root, name) for name in files):
-            ours = path == data / PEOPLE / LIST or (path.name == RECORD and path.parent.parent == data / PEOPLE)
-            if path.is_file() and not path.is_symlink() and not ours:
+            if path.is_file() and not path.is_symlink() and not is_record(path, data):
                 yield path
 
 

@@ -9,8 +9,27 @@ from pathlib import Path
 from . import news, night, restore, second, trial, withdrawn
 from .box import Box
 from .config import Config, load, note, read_state
-from .repo import Repo
+from .repo import Copy, Repo
 from .run import Failure, named, single
+
+
+def set_up(folder: Path) -> list[Copy]:
+    """Args:
+        folder: the folder of the copies.
+
+    Returns:
+        The good copies it holds; an empty folder is made ready for the first one.
+
+    Raises:
+        Failure: when it holds other files or belongs to another key.
+    """
+    repo = Repo(str(folder))
+    if (folder / "config").is_file():
+        return [copy for copy in repo.copies() if copy.good]
+    if {path.name for path in folder.iterdir()} - {withdrawn.NAME, night.RESERVE}:
+        raise Failure(f"{folder} holds other files and no copies; give the copies an empty folder of their own")
+    repo.restic("init")
+    return []
 
 
 def prepare(config: Config) -> str:
@@ -18,7 +37,7 @@ def prepare(config: Config) -> str:
         config: the settings.
 
     Returns:
-        Whether the folder holds copies already or was set up now, and a warning when it lies on the system disk.
+        What the folder holds, and a warning when it lies on the system disk.
 
     Raises:
         Failure: when the folder is missing, can be seen by walle, holds other files or belongs to another key.
@@ -28,26 +47,17 @@ def prepare(config: Config) -> str:
         raise Failure(f"{folder} is no folder; connect the data disk or change BACKUP_DIR")
     Box(config.box, config.project).shut_out(folder)
     folder.chmod(0o700)
-    repo = Repo(config.folder)
-    if (folder / "config").is_file():
-        copies = [copy for copy in repo.copies() if copy.good]
-        done = f"OK: {folder} holds {len(copies)} good copies and the key opens them"
-    elif {path.name for path in folder.iterdir()} - {withdrawn.NAME, night.RESERVE}:
-        raise Failure(f"{folder} holds other files and no copies; give the copies an empty folder of their own")
-    else:
-        copies = []
-        repo.restic("init")
-        done = f"OK: {folder} is ready for the first copy"
+    copies = set_up(folder)
     if not read_state()["installed"]:
         note({"installed": datetime.datetime.now().astimezone().isoformat()})
+    said = f"OK: {folder} is ready for the first copy"
     if copies:
         note({"newest": copies[-1].time.isoformat()})
+        said = f"OK: {folder} holds {len(copies)} good copies the key opens, the newest from {copies[-1].name}"
     withdrawn.keep({}, folder)
-    if copies:
-        done += f"; the newest is from {copies[-1].name}"
     if folder.stat().st_dev == Path("/").stat().st_dev:
-        done += f"\nWARNING: {folder} lies on the system disk of the Pi, so one broken disk takes walle and his copies"
-    return done
+        said += f"\nWARNING: {folder} lies on the system disk of the Pi, so one broken disk takes walle and his copies"
+    return said
 
 
 def listing(config: Config) -> str:
