@@ -68,13 +68,12 @@ def run_inner_with_container_secret() -> int:
         "-o",
         "LogLevel=ERROR",
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=yes",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={os.environ.get("PR_MONITOR_KNOWN_HOSTS", "/opt/data/pr-comment-loop/known_hosts")}",
         "-i",
         "/run/secrets/hermes-terminal-key",
-        "hermes@host.docker.internal",
-        "sudo",
+        f"{os.environ.get("PR_MONITOR_SSH_USER", "hermes")}@{os.environ.get("PR_MONITOR_SSH_HOST", "host.docker.internal")}",
         "docker",
         "exec",
         "-e",
@@ -96,10 +95,12 @@ def main() -> int:
     token = os.environ.get("GITHUB_TOKEN")
     tracked = json.loads(Path("/opt/data/pr-watch/state.json").read_text())
     result = {}
+    owner = os.environ["PR_WATCH_OWNER"]
     for key in sorted(tracked):
         repo, number = key.rsplit("#", 1)
-        result[key] = snapshot(repo, int(number), token, "wallededomo")
+        result[key] = snapshot(repo, int(number), token, owner)
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+    return 0
 
 
 if __name__ == "__main__":
