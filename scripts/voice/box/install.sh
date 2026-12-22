@@ -61,17 +61,16 @@ bash "$box/models.sh" "$home/models" || exit 1
 [ -x "$python/bin/pip" ] || python3 -m venv --clear "$python" || fail "cannot create $python"
 "$python/bin/pip" install --quiet --require-hashes --only-binary :all: --requirement "$box/requirements.txt" \
   || fail "the Python packages could not be installed"
-if [ -e "/etc/systemd/system/$service" ]; then
-  systemctl disable --now "$service" || fail "cannot stop $service"
-fi
+for unit in "$service" "$guard"; do
+  install -m 0644 "$box/$unit" "/etc/systemd/system/$unit" || fail "cannot install $unit"
+done
+systemctl daemon-reload || fail "systemctl daemon-reload failed"
+systemctl disable --now "$service" || fail "cannot stop $service"
 rm -rf "$target/scripts/voice"
 cp -r "$root/scripts/voice" "$target/scripts/voice" || fail "cannot copy the program to $target"
 chmod -R u=rwX,go=rX "$target" || fail "cannot open $target for reading"
 install -m 0755 "$box/command.sh" /usr/local/bin/walle-voice || fail "cannot install the walle-voice command"
 install -m 0644 "$box/tmpfiles.conf" /etc/tmpfiles.d/walle.conf || fail "cannot install /etc/tmpfiles.d/walle.conf"
-for unit in "$service" "$guard"; do
-  install -m 0644 "$box/$unit" "/etc/systemd/system/$unit" || fail "cannot install $unit"
-done
 if [ ! -e "$settings/voice.toml" ]; then
   install -m 0644 "$box/voice.toml.example" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
   if [ -x "$screen" ]; then
@@ -82,7 +81,6 @@ if [ ! -e "$settings/voice.toml" ]; then
 fi
 systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run/walle"
 
-systemctl daemon-reload || fail "systemctl daemon-reload failed"
 systemctl enable "$guard" && systemctl restart "$guard" || fail "$guard did not start; read journalctl -u $guard"
 
 header speech.header OLLAMA_API_KEY || exit 1
@@ -90,14 +88,4 @@ rm -f "$settings/agent.header" || fail "cannot remove $settings/agent.header, wh
 bash "$box/room.sh" "$settings/room.header" || exit 1
 protect room.header
 
-if ! walle-voice settings; then
-  printf 'NEXT: correct %s, then run this again\n' "$settings/voice.toml"
-  exit 1
-fi
-
-walle-voice check || fail "walle does not listen, because the lines above are not solved; run this again after that"
-if ! systemctl enable --now "$service"; then
-  systemctl disable --now "$service"
-  fail "$service did not start and stays off; read journalctl -u $service"
-fi
-printf 'OK: walle-voice.service runs; say "Hey walle", or mute him with sudo walle-voice mute\n'
+bash "$box/start.sh" "$service"

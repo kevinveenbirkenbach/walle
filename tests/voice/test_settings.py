@@ -13,6 +13,7 @@ from scripts.voice.turn import is_quiet
 from tests.voice.room import EXAMPLE, Room
 
 ROOT = Path(__file__).resolve().parents[2]
+BOX = ROOT / "scripts/voice/box"
 
 
 class Settings(Room):
@@ -174,9 +175,36 @@ class Command(Room):
         self.assertIn(str(self.path / "run/mute"), failed.stderr)
 
     def test_the_shell_scripts_name_what_is_missing(self):
-        failed = subprocess.run(["bash", str(ROOT / "scripts/voice/box/models.sh")], capture_output=True, text=True, timeout=20, check=False)
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertTrue(failed.stderr)
+        for name in ("models", "room", "start"):
+            with self.subTest(name):
+                failed = subprocess.run(["bash", str(BOX / f"{name}.sh")], capture_output=True, text=True, timeout=20, check=False)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertTrue(failed.stderr)
+
+
+class Start(Room):
+    def program(self, name, text):
+        path = self.path / "bin" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def start_with(self, broken):
+        (self.path / "service").write_text("on")
+        self.program("walle-voice", f'[ "$1" != "{broken}" ]')
+        self.program("systemctl", f"""case "$1" in
+  enable) echo on > "{self.path}/service"; [ "{broken}" != start ] ;;
+  disable) echo off > "{self.path}/service" ;;
+esac""")
+        places = {**os.environ, "PATH": f"{self.path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+        done = subprocess.run(["bash", str(BOX / "start.sh"), "voice"], env=places, capture_output=True, timeout=20, check=False)
+        return done.returncode, (self.path / "service").read_text().strip()
+
+    def test_a_failed_deploy_leaves_nobody_listening(self):
+        for broken in ("settings", "check", "start"):
+            with self.subTest(broken):
+                self.assertEqual(self.start_with(broken), (1, "off"))
+        self.assertEqual(self.start_with("nothing"), (0, "on"))
 
 
 if __name__ == "__main__":
