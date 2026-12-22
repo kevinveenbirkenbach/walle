@@ -10,9 +10,9 @@ All of these are proposals until the operator confirms them.
 
 1. **One program, one command per step.** `daily-life list|today|vote` ends with 0 or 1 and one plain sentence; `today` prints JSON. It uses the Python standard library only. Rejected: a CalDAV library, because it is a new dependency.
 2. **The list lives in Nextcloud.** A shared task list is the only truth, so everybody can also tick milk off on a phone. The number stands in the title of the entry (`3 milk`), because every task app shows the title.
-3. **Entries wait in a file and are sent once.** Each change gets its own id. The id travels inside the entry, so a repeated send after a lost answer changes nothing. If a phone dropped the id meanwhile, walle changes nothing and asks to look at the list. Every account and every list has its own file.
+3. **Entries wait in a file and are sent once.** Each change gets its own id. The id travels inside the entry, so a repeated send after a lost answer changes nothing. If nobody can tell any more whether a change arrived, walle says so and asks to look at the list. Every account and every list has its own file.
 4. **An entry is never lost to a refusal.** When the cloud refuses walle or an entry, the command ends with 1 and the entry still waits. It leaves the queue only when the cloud takes it or a person takes it back.
-5. **Shared and private are two commands.** `today` never opens the calendar of one person. `today --person <nickname>` opens only that one and writes it straight into the own chat of that person; who runs the command never sees it. An entry marked private in a shared calendar, or with a mark nobody can read, is left out.
+5. **Shared and private are two commands.** `today` never opens the calendar of one person. `today --person <nickname>` opens only that one and writes it straight into the own chat of that person; who runs the command never sees it. An entry marked private in a shared calendar, or one walle cannot read in full, is left out.
 6. **The weather gets a coarse place.** The program snaps the place to a grid whose cells are at least ten kilometres wide in both directions, whatever the config says. The service is Open-Meteo: free, no key.
 7. **Guest mode is one file everybody obeys.** `/run/walle/mute` means: no microphone, no camera, no recognition, no new memories. A boot rule of systemd brings the file back before any service starts.
 8. **Guest mode also stops things itself.** It stops the services named in its config, takes every right from the device files of microphone and camera, and takes the write right from the memory folders. A small service keeps it so, also over a restart and for a device that is plugged in later. The file alone would only ask politely.
@@ -51,7 +51,7 @@ flowchart TD
 - [ ] `undo` takes back the last change, also a removal.
 - [ ] While the cloud is away, a change ends with 0 and waits. The next command sends it once.
 - [ ] A lost answer does not double an entry, also when a phone saved the entry meanwhile.
-- [ ] A change never touches an entry that became something else, and `undo` never one of somebody else.
+- [ ] A change never touches an entry that became something else, and `undo` never one of somebody else, also when it is said twice.
 - [ ] What the cloud refuses waits and is named.
 
 ### Today

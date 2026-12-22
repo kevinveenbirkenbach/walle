@@ -19,7 +19,7 @@ def listed(poll):
 
 
 def find(choices, wanted):
-    if wanted.isdigit() and 1 <= int(wanted) <= len(choices):
+    if wanted.isdecimal() and 1 <= int(wanted) <= len(choices):
         return int(wanted) - 1
     names = [choice.casefold() for choice in choices]
     if wanted.strip().casefold() in names:

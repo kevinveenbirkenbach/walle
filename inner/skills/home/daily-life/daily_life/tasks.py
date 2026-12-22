@@ -78,3 +78,32 @@ def fresh(item, mark, uid):
             "END:VCALENDAR",
         ]
     )
+
+
+def taken(task, count):
+    whole = count >= task.item.count
+    item = task.item.times(min(count, task.item.count))
+    return {"count": str(item.count), "unit": item.unit, "name": item.name, "counted": True, "data": task.data if whole else None}
+
+
+def portions(found, count):
+    """
+    Args:
+        found: tasks that hold the same thing.
+        count: how much of it goes.
+
+    Returns:
+        One step per task that is needed for it.
+    """
+    steps = []
+    for task in found:
+        if count <= 0:
+            break
+        part = min(count, task.item.count)
+        steps.append({"href": task.href, "delta": str(-part)})
+        count -= part
+    return steps
+
+
+def after(task, delta):
+    return Decimal(0) if delta is None else max(task.item.count + Decimal(delta), Decimal(0))

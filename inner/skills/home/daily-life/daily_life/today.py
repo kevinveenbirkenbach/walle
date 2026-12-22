@@ -97,12 +97,13 @@ def nameless(day):
         day: what everybody may hear aloud.
 
     Returns:
-        The same with the number of birthdays and without a title, for a model that runs somewhere else.
+        The same with numbers instead of titles, for a model that runs somewhere else.
     """
     events = [{key: value for key, value in line.items() if key != "title"} for line in day["events"]]
     # Exception: Nextcloud makes the address of a calendar from its title, and that often holds a name.
     missing = list(dict.fromkeys("a shared calendar" if name.startswith("calendar ") else name for name in day["missing"]))
-    return {**day, "events": events, "birthdays": len(day["birthdays"]), "missing": missing, "titles": "stay in the box"}
+    numbers = {key: len(day[key]) for key in ("birthdays", "bins_today", "bins_tomorrow")}
+    return {**day, **numbers, "events": events, "missing": missing, "titles": "stay in the box"}
 
 
 def cancelled(event):
@@ -136,10 +137,11 @@ class Day:
         span = [edge.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ") for edge in edges]
         found = []
         for entry in self.cloud.query(calendar, KIND, span):
-            for event in ical.components(entry.data, KIND):
+            events = ical.components(entry.data, KIND)
+            for event in events:
                 if "RRULE" in event or "DTSTART" not in event:
                     raise Away("The cloud does not split repeated events.")
-                if not cancelled(event) and (own or ical.public(event)):
+                if not cancelled(event) and (own or all(map(ical.public, events))):
                     found.append(self.line(event, day, calendar))
         found = list(filter(None, found))
         return sorted(found, key=lambda line: (line["start"] or "", line["title"]))
@@ -207,9 +209,12 @@ class Day:
         Raises:
             DailyError: no calendar answered.
         """
-        events = self.gather(self.config.shared_calendars, own=False)
-        birthdays = self.attempt("birthdays", lambda: self.titles(self.config.birthday_calendar, self.now.date()), [])
-        self.write(self.config.household, [*map(written, events), *birthdays])
+        today, tomorrow = self.now.date(), self.now.date() + timedelta(days=1)
+        lines = [*map(written, self.gather(self.config.shared_calendars, own=False))]
+        lines += self.attempt("birthdays", lambda: self.titles(self.config.birthday_calendar, today), [])
+        lines += self.attempt("bins", lambda: self.titles(self.config.bin_calendar, today), [])
+        lines += [f"{tomorrow}: {title}" for title in self.attempt("bins", lambda: self.titles(self.config.bin_calendar, tomorrow), [])]
+        self.write(self.config.household, lines)
         return "The shared day went to the chat of the household."
 
     def weather(self):

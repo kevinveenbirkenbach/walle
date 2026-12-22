@@ -56,7 +56,7 @@ class TestVote(ProgramCase):
         self.fails("vote", "start", "film", "Metropolis")
         self.fails("vote", "start", "film", "Metropolis", "metropolis")
         self.works("vote", "start", "film", "Metropolis", "Nosferatu")
-        for choice in ("3", "0", "Alien"):
+        for choice in ("3", "0", "\u00b2", "Alien"):
             self.assertEqual(1, self.votes("Nick", choice)[0])
         self.assertEqual(1, self.votes(" ", "1")[0])
         self.assertRegex(self.works("vote", "count"), r"Metropolis 0.*Nosferatu 0")

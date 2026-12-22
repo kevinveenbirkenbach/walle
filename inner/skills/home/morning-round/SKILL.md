@@ -23,7 +23,7 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 5. The other entries by time: three at most, then how many more entries there are ("and one more entry").
 6. The lowest and the highest temperature, then the number of things on the shopping list.
 
-- `titles` is there: the titles and names stay in the box, because your model runs somewhere else. Then say the times and the numbers only: "two entries, the first at half past eight, and one birthday". Run `sudo daily-life today --household`; it writes the titles into the chat of the household itself. Say that they stand there.
+- `titles` is there: the titles and names stay in the box, because your model runs somewhere else. Then say the times and the numbers only: "two entries, the first at half past eight, one birthday, and one bin to put out tonight". Run `sudo daily-life today --household`; it writes the titles into the chat of the household itself. Say that they stand there.
 - No entry at all: a good morning, then line 6 in one sentence.
 - `missing` names a source that did not answer: say so in one short sentence at the end.
 - `shopping_waiting` is more than 0: that many changes of the list are not in the cloud yet. Say it only when somebody asks for the list.

@@ -18,6 +18,7 @@ BUSY = (408, 425)
 THROTTLED = 429
 NO_LOGIN = 401
 FORBIDDEN = 403
+ADDRESS = "/:?#[]@!$&'()*+,;=%"
 UNREADABLE = (400, 413, 415, 422)
 DAV = "{DAV:}"
 CAL = "{urn:ietf:params:xml:ns:caldav}"
@@ -61,8 +62,8 @@ class Cloud:
     def __init__(self, account, dav_path):
         parts = urllib.parse.urlsplit(account.url)
         self.origin = f"{parts.scheme}://{parts.netloc}"
-        user = urllib.parse.quote(account.user, safe="")
-        self.home = parts.path + dav_path.replace("{user}", user)
+        self.user = urllib.parse.quote(account.user, safe="")
+        self.home = parts.path + dav_path.replace("{user}", self.user)
         login = f"{account.user}:{account.password}".encode()
         self.headers = {"Authorization": "Basic " + base64.b64encode(login).decode(), "User-Agent": "walle-daily-life"}
         self.opener = urllib.request.build_opener(NoRedirect)
@@ -182,14 +183,18 @@ class Cloud:
     @staticmethod
     def entry(response):
         return Entry(
-            href=response.findtext(f"{DAV}href", "").strip(),
+            href=urllib.parse.quote(response.findtext(f"{DAV}href", "").strip(), safe=ADDRESS),
             etag=response.findtext(f".//{DAV}getetag", "").strip(),
             data=response.findtext(f".//{CAL}calendar-data", ""),
         )
 
     def get(self, href):
         status, etag, text = self.send("GET", href)
-        return None if status in GONE else Entry(href, etag, text)
+        if status in GONE:
+            return None
+        if not etag:
+            raise Refused(status, "The cloud gives its entries no version, so a change could overwrite a newer one.")
+        return Entry(href, etag, text)
 
     def create(self, href, data):
         """
@@ -207,8 +212,8 @@ class Cloud:
         """
         # Exception: an entry that is there already is the one an earlier try sent before its answer got lost.
         status = self.put(href, data, {"If-None-Match": "*"})
-        if status in GONE:
-            raise Refused(status, "The cloud has no such list for walle.")
+        if status in GONE or (status == CHANGED and self.get(href) is None):
+            raise Refused(status, "The cloud has no such list for walle, or takes no new entry.")
         return True
 
     def replace(self, href, data, etag):

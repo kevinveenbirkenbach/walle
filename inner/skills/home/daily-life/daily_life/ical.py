@@ -67,6 +67,25 @@ def spans(lines, kind):
     return found
 
 
+def whole(lines, span):
+    """
+    Args:
+        lines: unfolded lines of a calendar object.
+        span: start and end index of a component.
+
+    Returns:
+        True when every line in it can be read and every part in it that begins also ends.
+    """
+    parts = []
+    for line in lines[span[0] + 1 : span[1]]:
+        found, name = read(line), name_of(line)
+        if name == "BEGIN":
+            parts.append(found.value.upper())
+        elif not found.clear or (name == "END" and (not parts or parts.pop() != found.value.upper())):
+            return False
+    return not parts
+
+
 def own_lines(lines, span):
     depth = 0
     for index in range(span[0] + 1, span[1]):
@@ -93,6 +112,7 @@ def components(data, kind):
     Returns:
         One dict per component, from property name to its first Property; parts such as alarms are left out.
         A Property is not clear when its line cannot be read or another line of that name says something else.
+        A component that is not whole gets a CLASS nobody can read.
     """
     lines = unfold(data)
     result = []
@@ -103,6 +123,8 @@ def components(data, kind):
             first = properties.setdefault(name, found)
             if first.value != found.value or not found.clear:
                 properties[name] = Property(first.params, first.value, clear=False)
+        if not whole(lines, span):
+            properties["CLASS"] = Property({}, "", clear=False)
         result.append(properties)
     return result
 

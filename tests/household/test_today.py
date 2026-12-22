@@ -20,6 +20,12 @@ ODD_CLASSES = (
     ("CLASS:",),
     ("CLASS:PUBLIC", "CLASS:PRIVATE"),
     ("class:private",),
+    ("BEGIN:VALARM", "TRIGGER:-PT5M", "CLASS:PRIVATE"),
+    ("END:VALARM", "CLASS:PRIVATE"),
+    ("BEGIN:VALARM", "END:VTODO", "CLASS:PRIVATE"),
+    ("\ufeffCLASS:PRIVATE",),
+    ("item1.CLASS:PRIVATE",),
+    ("CLASS=PRIVATE",),
 )
 
 
@@ -99,13 +105,19 @@ class TestShared(DayCase):
         self.cloud.event("household", "unknown", *whole_day("20261222", "Court", "CLASS:X-PERSONAL"))
         for number, line in enumerate(ODD_CLASSES):
             self.cloud.event("household", f"odd{number}", *whole_day("20261222", f"Surgery {number}", *line))
-        self.cloud.event("household", "open", *whole_day("20261222", "Visit", 'CLASS;X-TAG="one","two":PUBLIC'))
+        alarm = ("BEGIN:VALARM", "TRIGGER:-PT5M", "CLASS:PRIVATE", "END:VALARM")
+        self.cloud.event("household", "open", *whole_day("20261222", "Visit", 'CLASS;X-TAG="one","two":PUBLIC', *alarm))
         self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
         output = self.works("today")
         self.assertIn("Visit", output)
         for title in ("Doctor", "Interview", "Court", "Therapy", "Surgery"):
             self.assertNotIn(title, output)
         self.assertFalse([path for path in self.cloud.paths if "nick-own" in path])
+
+    def test_a_moved_part_of_a_private_series_stays_private(self):
+        first = timed("22T0900", "22T1000", "Therapy", "CLASS:PRIVATE")
+        self.cloud.event("household", "series", *first, "END:VEVENT", "BEGIN:VEVENT", "UID:series", *timed("22T1100", "22T1200", "Therapy moved"))
+        self.assertEqual([], self.json("today")["events"])
 
     def test_a_cancelled_entry_is_told_to_nobody(self):
         self.cloud.event("household", "off", *timed("22T0900", "22T1000", "Trip", "STATUS:CANCELLED"))
@@ -200,13 +212,16 @@ class TestOutsideModel(DayCase):
         self.cloud.event("household", "visit", *timed("22T0900", "22T1000", "Visit of Robin"))
         self.cloud.event("birthdays", "birthday", *whole_day("20261222", "Nick"))
         self.cloud.event("nick-and-robin", "broken", "DTSTART:tomorrow", "SUMMARY:Riddle")
+        self.cloud.event("bins", "today", *whole_day("20261222", "Paper, Robin"))
+        self.cloud.event("bins", "tomorrow", *whole_day("20261223", "Glass, Nick"))
 
     def test_no_title_and_no_name_leaves_the_box(self):
         output = self.works("today")
         for name in ("robin", "nick", "riddle"):
             self.assertNotIn(name, output.casefold())
         day = self.json("today")
-        self.assertEqual(([{"whole_day": False, "start": "10:00", "end": "11:00"}], 1), (day["events"], day["birthdays"]))
+        self.assertEqual([{"whole_day": False, "start": "10:00", "end": "11:00"}], day["events"])
+        self.assertEqual([1, 1, 1], [day[key] for key in ("birthdays", "bins_today", "bins_tomorrow")])
 
     def test_a_closed_calendar_is_missing_without_its_name(self):
         self.cloud.refuse = {"REPORT": 403}
@@ -216,7 +231,8 @@ class TestOutsideModel(DayCase):
         self.assertNotIn("Robin", self.works("today", "--household"))
         ((words, text),) = self.sent()
         self.assertEqual(["matrix:!all:example.org"], words)
-        self.assertTrue("10:00-11:00 Visit of Robin" in text and "Nick" in text)
+        for line in ("10:00-11:00 Visit of Robin", "Nick", "Paper, Robin", "2026-12-23: Glass, Nick"):
+            self.assertIn(line, text.splitlines())
 
     def test_the_household_reads_no_private_entry(self):
         self.cloud.event("household", "secret", *timed("22T0900", "22T1000", "Doctor", "CLASS:PRIVATE"))

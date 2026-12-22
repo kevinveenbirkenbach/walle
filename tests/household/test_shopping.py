@@ -314,6 +314,22 @@ class TestServerAway(ProgramCase):
                 self.assertEqual([], self.cloud.titles())
                 self.assertEqual(0, self.waiting())
 
+    def test_undo_of_a_removal_brings_back_what_only_waited(self):
+        self.works("list", "add", "bread")
+        self.cloud.refuse = {"PUT": 415}
+        self.fails("list", "add", "milk")
+        self.works("list", "remove", "milk")
+        self.fails("list", "undo")
+        self.assertEqual(["bread"], self.cloud.titles())
+        self.cloud.refuse = {}
+        self.works("list", "show")
+        self.assertEqual(["bread", "milk"], self.cloud.titles())
+
+    def test_a_new_entry_the_cloud_only_seems_to_have_still_waits(self):
+        self.cloud.refuse = {"PUT": 412}
+        self.fails("list", "add", "milk")
+        self.assertEqual(1, self.waiting())
+
     def test_a_later_change_of_the_same_thing_keeps_its_place(self):
         self.cloud.task("phone", "milk")
         self.cloud.refuse = {"PUT": 415}

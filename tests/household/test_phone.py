@@ -56,6 +56,52 @@ class TestPhone(ProgramCase):
         self.fails("list", "undo")
         self.assertEqual(["milk"], self.cloud.titles())
 
+    def test_what_undo_brings_back_stays_apart_from_an_entry_of_somebody_else(self):
+        for removed, theirs in (("1 milk", "milk"), ("milk", "5 milk")):
+            for away in (False, True):
+                with self.subTest(removed=removed, away=away):
+                    self.cloud.files.clear()
+                    self.works("list", "add", "2 milk")
+                    self.works("list", "remove", removed)
+                    self.cloud.files.clear()
+                    self.cloud.task("phone", theirs)
+                    self.cloud.away = away
+                    for _ in range(2):
+                        self.works("list", "undo")
+                    self.cloud.away = False
+                    self.works("list", "show")
+                    self.assertEqual([theirs], self.cloud.titles())
+
+    def test_an_entry_put_back_after_a_lost_answer_is_not_removed_again(self):
+        self.cloud.task("phone", "2 milk")
+        self.cloud.lose_answer_of = "DELETE"
+        self.works("list", "remove", "2 milk")
+        self.cloud.task("phone", "5 milk")
+        self.cloud.away = False
+        self.assertIn("remove 2 milk", self.works("list", "show"))
+        self.assertEqual(["5 milk"], self.cloud.titles())
+        self.assertEqual(0, self.waiting())
+
+    def test_an_entry_that_is_gone_after_a_lost_answer_comes_back_with_a_word(self):
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "milk")
+        self.cloud.files.clear()
+        self.cloud.away = False
+        self.assertIn("add milk", self.works("list", "show"))
+        self.assertEqual(["milk"], self.cloud.titles())
+        self.works("list", "undo")
+        self.assertEqual([], self.cloud.titles())
+
+    def test_undo_of_something_nobody_can_tell_changes_nothing(self):
+        self.cloud.task("phone", "milk")
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "milk")
+        self.cloud.task("phone", "2 milk")
+        self.cloud.away = False
+        self.works("list", "show")
+        self.assertIn("Look at the list", self.fails("list", "undo"))
+        self.assertEqual(["2 milk"], self.cloud.titles())
+
     def test_undo_takes_only_what_was_added(self):
         self.cloud.task("phone", "3 milk")
         self.works("list", "add", "2 milk")
@@ -84,6 +130,30 @@ class TestPlace(ProgramCase):
         self.cloud.config.write_text(whole, encoding="utf-8")
         self.works("list", "show")
         self.assertEqual(["bread", "milk"], self.cloud.titles())
+
+    def test_an_address_with_odd_letters_blocks_nothing(self):
+        for name in ("m\u00fc", "a b"):
+            with self.subTest(name=name):
+                self.cloud.files.clear()
+                self.cloud.task(name, "milk")
+                self.works("list", "remove", "milk")
+                self.works("list", "add", "bread")
+                self.assertEqual(["bread"], self.cloud.titles())
+
+    def test_a_cloud_without_versions_gets_no_change_of_an_entry(self):
+        self.cloud.task("phone", "milk")
+        with mock.patch.object(self.cloud, "etag", lambda _data: ""):
+            self.fails("list", "add", "milk")
+        self.assertEqual(["milk"], self.cloud.titles())
+
+    def test_two_accounts_with_one_address_share_nothing(self):
+        whole = self.cloud.config.read_text(encoding="utf-8").replace("{user}", "robot")
+        self.cloud.config.write_text(whole, encoding="utf-8")
+        self.cloud.task("phone", "milk")
+        self.works("list", "show")
+        self.cloud.away = True
+        with mock.patch.dict(os.environ, WALLE_CLOUD_USER="other"):
+            self.fails("list", "show")
 
     def test_an_answer_that_names_another_list_changes_nothing_there(self):
         self.cloud.task("phone", "milk")

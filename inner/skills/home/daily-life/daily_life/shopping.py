@@ -31,6 +31,7 @@ def operation(kind, item, *, undo=False, restore=None, steps=None):
         "restore": restore,
         "steps": steps,
         "instead": None,
+        "waived": [],
         "beyond": "0",
         "undone": False,
         "refused": False,
@@ -44,12 +45,6 @@ def item_of(record):
 
 def named(op):
     return f"{op['kind']} {item_of(op)}"
-
-
-def taken(task, count):
-    whole = count >= task.item.count
-    item = task.item.times(min(count, task.item.count))
-    return {"count": str(item.count), "unit": item.unit, "name": item.name, "counted": True, "data": task.data if whole else None}
 
 
 def inverse(op):
@@ -69,7 +64,7 @@ def inverse(op):
         if gone := step.get("taken"):
             same = None if gone["data"] else [{"href": step["href"], "delta": gone["count"]}]
             back.append(operation("add", item_of(gone), undo=True, restore=gone["data"], steps=same) | {"instead": step["href"]})
-    return back
+    return [*back, *op["waived"]]
 
 
 def follow(op, others):
@@ -84,29 +79,6 @@ def follow(op, others):
 
 def effective(op):
     return op["kind"] == "add" or any(step.get("taken") for step in op["steps"])
-
-
-def portions(found, count):
-    """
-    Args:
-        found: tasks that hold the same thing.
-        count: how much of it goes.
-
-    Returns:
-        One step per task that is needed for it.
-    """
-    steps = []
-    for task in found:
-        if count <= 0:
-            break
-        part = min(count, task.item.count)
-        steps.append({"href": task.href, "delta": str(-part)})
-        count -= part
-    return steps
-
-
-def after(task, delta):
-    return Decimal(0) if delta is None else max(task.item.count + Decimal(delta), Decimal(0))
 
 
 def left_of(op):
@@ -152,8 +124,8 @@ def arrived(op, step, task):
     if task.mark == op["id"]:
         return True
     seen = step["seen"]
-    # Exception: some phones drop the mark when they save, so a changed entry without one proves nothing.
-    if step["left"] == "0" or (task.etag and task.etag == seen["etag"]) or (task.mark and task.mark == seen["mark"]):
+    # Exception: some phones drop the mark when they save, and somebody may put a removed entry back, so a changed one proves nothing.
+    if task.etag == seen["etag"] or (step["left"] != "0" and task.mark and task.mark == seen["mark"]):
         return False
     return None
 
@@ -177,7 +149,7 @@ class Shopping:
 
     def open(self):
         # Exception: another account or another list must never get what waits for this one.
-        place = hashlib.sha256(f"{self.cloud.origin}{self.folder}".encode()).hexdigest()
+        place = hashlib.sha256(f"{self.cloud.user} {self.cloud.origin}{self.folder}".encode()).hexdigest()
         return locked(self.config.state_dir, f"list-{place[:DIGITS]}", empty())
 
     def tasks(self):
@@ -185,13 +157,17 @@ class Shopping:
         return [task for task in found if task and task.open]
 
     def plan(self, op):
+        own = {"href": f"{self.folder}walle-{op['id']}.ics", "create": True}
+        # Exception: what undo brings back stays apart from an entry of somebody else, so a second undo cannot take that one.
+        if op["instead"]:
+            return [own]
         found = [task for task in self.tasks() if fits(op, task)]
         if op["kind"] == "remove":
-            steps = portions(found, Decimal(op["count"])) if op["counted"] else [{"href": task.href, "delta": None} for task in found]
+            steps = tasks.portions(found, Decimal(op["count"])) if op["counted"] else [{"href": task.href, "delta": None} for task in found]
         elif found:
             steps = [{"href": found[0].href, "delta": op["count"]}]
         else:
-            steps = [{"href": f"{self.folder}walle-{op['id']}.ics", "create": True}]
+            steps = [own]
         op["beyond"] = str(sum(task.item.count for task in found[len(steps) :]))
         return steps
 
@@ -222,6 +198,7 @@ class Shopping:
     def create(self, op, step, save):
         # Exception: after a lost answer only a GET tells a cloud that refuses everything from one that refuses this entry.
         there = self.cloud.get(step["href"]) if step.get("sent") else None
+        step["again"] = bool(step.get("sent") and there is None)
         step["left"] = op["count"]
         if there is None:
             uid = f"walle-{op['id']}"
@@ -254,10 +231,10 @@ class Shopping:
             if not fits(op, task):
                 step.pop("taken", None)
                 return op["kind"] == "remove"
-            left = after(task, step["delta"])
+            left = tasks.after(task, step["delta"])
             step.update(left=str(left), seen={"etag": task.etag, "mark": task.mark})
             if op["kind"] == "remove":
-                step["taken"] = taken(task, task.item.count - left)
+                step["taken"] = tasks.taken(task, task.item.count - left)
             if self.write(step, save, partial(self.replace, task, left, op)):
                 return True
         raise Away("The list changes too fast right now.")
@@ -333,7 +310,7 @@ class Shopping:
         op["refused"] = False
         if op["instead"]:
             follow(op, [*state["history"], *state["queue"]])
-        if any(step.get("unsure") for step in op["steps"]):
+        if any(step.get("unsure") or (step.get("again") and not op["undone"]) for step in op["steps"]):
             state["unsure"].append(named(op))
         if op["undone"]:
             op["back"] = inverse(op)
@@ -345,7 +322,7 @@ class Shopping:
     def doubt(state, save):
         names, state["unsure"] = state["unsure"], []
         save(state)
-        return f" Look at the list: nobody can tell whether this arrived: {', '.join(names)}." if names else ""
+        return f" Look at the list: nobody can tell whether this arrived, or arrived twice: {', '.join(names)}." if names else ""
 
     @staticmethod
     def give_up(queue, op):
@@ -355,7 +332,7 @@ class Shopping:
             op: a new operation.
 
         Returns:
-            True when something left it.
+            The operations that left it.
         """
         def unwanted(other):
             kinds = (op["kind"], other["kind"]) == ("remove", "add")
@@ -363,23 +340,22 @@ class Shopping:
             return kinds and other["refused"] and not (op["counted"] or sent) and other["name"].casefold() == op["name"].casefold()
 
         gone = [other for other in queue if unwanted(other)]
-        for other in gone:
-            queue.remove(other)
-        return bool(gone)
+        queue[:] = [other for other in queue if other not in gone]
+        return gone
 
     def request(self, kind, text):
         op = operation(kind, parse(text))
         with self.open() as (state, save):
             state["number"] += 1
             op["number"] = state["number"]
-            given_up = self.give_up(state["queue"], op)
+            op["waived"] = self.give_up(state["queue"], op)
             state["queue"].append(op)
             save(state)
             trouble = self.flush(state, save)
-            if op in state["history"] and not effective(op):
+            if op in state["history"] and not effective(op) and not op["waived"]:
                 state["history"].remove(op)
             fine, told = self.report(op, trouble, waiting=op in state["queue"])
-            if given_up and op["steps"] is not None and not effective(op):
+            if op["waived"] and op["steps"] is not None and not effective(op):
                 fine, told = True, f"Off the list before the cloud took it: {op['name']}."
             told += self.doubt(state, save)
         return answer(fine, told)
@@ -426,7 +402,8 @@ class Shopping:
                 # Exception: nobody knows whether this change arrived, so it runs again first and its reverse follows from the result.
                 op.update(undone=True, steps=sent)
             else:
-                state["queue"].remove(op)
+                index = state["queue"].index(op)
+                state["queue"][index : index + 1] = op["waived"]
                 save(state)
                 return f"Taken back before it was sent: {item_of(op)}."
             save(state)
@@ -451,6 +428,8 @@ class Shopping:
             return waits(trouble, f"Taking back {item}")
         if waiting:
             return False, f"The cloud does not take it that {item} is taken back. It waits here and is tried again."
+        if any(step.get("unsure") for step in op["steps"]):
+            return False, f"Nobody can tell whether {named(op)} arrived, so it stays as it is. Look at the list."
         if not any(effective(change) for change in op["back"]):
             return False, f"There is no {item.name} left to take back."
         return True, f"Taken back: {named(op)}."
