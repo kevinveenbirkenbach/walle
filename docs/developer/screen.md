@@ -18,7 +18,7 @@ The browser never runs as root. The director never draws. The command starts not
 
 | File | Holds |
 | --- | --- |
-| `scripts/screen/config.py` | every setting, its type and the values that are impossible |
+| `scripts/screen/config.py` | every setting, its type, its bounds and the values that are impossible |
 | `scripts/screen/control.py` | the control file: read, check, replace by rename under a lock |
 | `scripts/screen/files.py` | opens a file that a less trusted user may have put there: no link, no pipe, a size limit |
 | `scripts/screen/state.py` | the reader of `/run/walle/state.json` |
@@ -41,14 +41,14 @@ The shared file `/run/walle/state.json` is only read, by the page server. A miss
 
 ## Rules that keep it safe
 
-- **The browser finds one host.** It is started with a resolver rule that maps every name to "not found", except the host it is meant to show. For the face that is `127.0.0.1`. For films and games it is the host of the address plus the hosts in `SCREEN_HOSTS`. It also ignores any proxy, and WebRTC may send no packet of its own. A browser's own calls to its maker never leave the box this way. The command and the session never ask a host the browser may not find: a redirect is read, not followed.
+- **The browser finds one host.** It is started with a resolver rule that maps every name to "not found", except the host it is meant to show. For the face that is `127.0.0.1`. For films and games it is the host of the address plus the hosts in `SCREEN_HOSTS`. It also ignores any proxy, and WebRTC may send no packet of its own. A browser's own calls to its maker never leave the box this way. The command and the session never ask a host the browser may not find: a redirect to such a host is read, not followed. Across the hosts the browser may find they follow the way to its end, so a sign-in server that is down counts as no answer.
 - **The page may load only itself.** The page server sends a content security policy with `default-src 'none'` and `'self'` for scripts, styles, pictures and frames of data. The page has no inline script, no inline style and no link to the outside.
 - **The page server listens on the box alone.** It binds `127.0.0.1`. It serves files of two folders only, by plain name, with a fixed list of endings. A name with a slash or a leading dot is not found, and neither is a link, a pipe or a folder. A request under any other host name than `127.0.0.1` with its port is refused, so no outside page can talk to it through the browser.
 - **Cards are text.** A card holds at most 120 printable characters. The page writes it as text, never as markup.
 - **A film is never covered.** `say` is refused while films, games or a native program are on. Only `--alarm smoke`, `water` and `fire` take the screen, and a plain card never replaces a warning that is still shown. While a warning is shown, only `show face` and a new warning are taken, and whatever fails meanwhile leaves the warning in its place.
 - **A list for native programs.** `run` takes only units of `SCREEN_RUN_UNITS`. The director checks the list again before it starts anything, because the control file is writable by a group. A value in that file that does not look like a unit name makes the whole file count as broken.
 - **One writer at a time.** The control file is replaced by rename while a lock on its folder is held. A reader never sees half a file. A lock that another program keeps ends with an error after five seconds; the director then tries again in its next round.
-- **Nothing in a shared folder is trusted.** The run folder is writable by a group and the photo folder by whoever fills it. So the control file, the state file and every picture are opened only as regular files, never through a link and never waiting on a pipe, and the two JSON files only up to 16 kilobytes. A draft gets a random name that nothing can stand in for. A broken control file starts again with the face.
+- **Nothing in a shared folder is trusted.** The run folder is writable by a group and the photo folder by whoever fills it. So the control file, the state file and every picture are opened only as regular files, never through a link and never waiting on a pipe, and the two JSON files only up to 16 kilobytes. A draft gets a random name that nothing can stand in for. A broken control file starts again with the face, and so does one that is closed to the group or has a folder in its place. No writer stores a file that a reader would refuse.
 - **Python loads only its own code.** Every program starts with `python3 -P`, so a file in the folder somebody stands in is never imported.
 - **systemd owns the kiosk's folders.** `/var/lib/walle-screen` and `/run/walle-screen-kiosk` are made by the kiosk unit for the user `walle-screen`. The installer, which runs as root, creates nothing below them.
 - **No secret.** The settings file holds addresses and paths, no token. The film page is signed in by a human; the browser profile in `/var/lib/walle-screen/profile` keeps that, and only the user `walle-screen` may read it.
@@ -62,7 +62,7 @@ The shared file `/run/walle/state.json` is only read, by the page server. A miss
 | the film or games address stops answering three times in a row, asked every ten seconds | the face comes back with a card |
 | the face page stops listening for 40 seconds | the browser is started again |
 | a native program ends, crashes or never starts | the director starts the kiosk again |
-| the director starts while a listed unit still runs from before | it stops that unit; a director that ends stops its unit and the kiosk |
+| the director starts while a listed unit still runs from before | it stops that unit, or takes it over when the control file still names it; a director that ends stops its unit and the kiosk |
 | the compositor ends | systemd stops what is left of the kiosk and starts it again after two seconds |
 | the plug is pulled | the kiosk stops; a picture that was asked for is kept and shows once the plug is back. A native program is not kept: it ends, and `run` is refused until the plug is back |
 
@@ -109,7 +109,7 @@ All of this ran on a cloud machine with four x86 cores at 2.1 GHz, without a gra
 | muted | 1.1 | 0.8 |
 | photos, 12 megapixels each, one every 20 seconds | 5.1 | 3.8 |
 
-The scale is the single-thread 7-Zip benchmark: 2374 MIPS here, measured with `7z b -mmt1`, against 3196 to 3305 MIPS for a Pi 5 at 2.4 GHz in the public sbc-bench table. So one core here does about 0.74 of the work of one Pi 5 core, and the numbers were multiplied by 0.74. This is a rough scale: the processors differ in kind, and the Pi may draw with its graphics chip or in software. Guest and hot are as still as muted; at 1280x720 they cost 0.4 and 0.5 percent here. Even the unscaled numbers stay below half of the limit of 15 percent. Before the timers replaced the endless animations, listening cost 43 percent here; that is why they were replaced. Step 10 of [the on-pi test](../../tests/on-pi/screen.md) measures the real number.
+The scale is the single-thread 7-Zip benchmark: 2374 MIPS here, measured with `7z b -mmt1`, against 3196 to 3305 MIPS for a Pi 5 at 2.4 GHz in the public sbc-bench table. So one core here does about 0.74 of the work of one Pi 5 core, and the numbers were multiplied by 0.74. This is a rough scale: the processors differ in kind, and the Pi may draw with its graphics chip or in software. Guest and hot are as still as muted; at 1280x720 they cost 0.4 and 0.5 percent here. Even the unscaled numbers stay below half of the limit of 15 percent. Before the timers replaced the endless animations, listening cost 43 percent here; that is why they were replaced. After the audit fixes four scenes were measured again and stayed the same within the noise: idle 3.4, listening 6.8, speaking 6.3 and photos with small files 4.2 percent here. Step 10 of [the on-pi test](../../tests/on-pi/screen.md) measures the real number.
 
 ## Not proved here
 

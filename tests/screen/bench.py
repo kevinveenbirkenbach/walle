@@ -4,6 +4,7 @@ import http.server
 import json
 import socket
 import threading
+import time
 from pathlib import Path
 
 from scripts.screen import config, control
@@ -108,8 +109,10 @@ class _Answer(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.hits += 1
-        self.send_response(self.server.status)
-        if self.server.target:
+        sends_on = self.server.target and self.path == "/"
+        self.send_response(302 if sends_on else self.server.status)
+        time.sleep(self.server.pause)
+        if sends_on:
             self.send_header("Location", self.server.target)
         self.send_header("Content-Length", str(len(self.server.body)))
         self.end_headers()
@@ -122,16 +125,16 @@ class Web:
             status: the HTTP status this loopback web server answers every request with.
         """
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Answer)
-        self.server.status, self.server.target, self.server.body, self.server.hits = status, "", b"", 0
+        self.server.status, self.server.target, self.server.body, self.server.hits, self.server.pause = status, "", b"", 0, 0.0
         self.port = self.server.server_address[1]
         self.url = f"http://127.0.0.1:{self.port}/"
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
     def forward(self, target: str) -> None:
         """Args:
-            target: the address every answer sends the asker on to from now on.
+            target: the address the root page sends the asker on to from now on; every other page keeps the status.
         """
-        self.server.status, self.server.target = 302, target
+        self.server.target = target
 
     def close(self) -> None:
         self.server.shutdown()

@@ -116,6 +116,12 @@ class Show(Command):
         self.assertEqual(self.on().show, "face")
         self.assertEqual(other.server.hits, 0)
 
+    def test_address_that_sends_the_browser_on_to_a_dead_server_puts_a_card_on_the_face(self) -> None:
+        self.web.forward(f"http://127.0.0.1:{bench.free_port()}/web/")
+        self.assertEqual(self.call("show", "films")[0], 1)
+        self.assertEqual(self.on().show, "face")
+        self.assertTrue(self.on().card)
+
     def test_address_that_sends_the_browser_on_within_its_own_host_is_shown(self) -> None:
         self.web.forward(f"{self.web.url}web/")
         self.assertEqual(self.call("show", "films")[0], 0)
@@ -262,6 +268,12 @@ class Run(Command):
         self.assertTrue(err)
         self.assertEqual(self.on().run, "")
 
+    def test_unit_name_with_a_systemd_escape_is_written_so_that_it_can_be_read(self) -> None:
+        unit = "my\\x2dmenu.service"
+        bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_RUN_UNITS": unit})
+        self.assertEqual(self.call("run", unit)[0], 0)
+        self.assertEqual(self.on().run, unit)
+
     def test_other_unit_is_refused(self) -> None:
         for unit in ("ssh.service", "menu.service.evil", "", "../menu.service"):
             with self.subTest(unit=unit):
@@ -282,6 +294,15 @@ class Trouble(Command):
         code, _, err = self.call("show", "face")
         self.assertEqual(code, 1)
         self.assertIn(str(missing), err)
+
+    def test_missing_run_folder_ends_every_command_with_an_error_that_names_it(self) -> None:
+        (self.box.run_dir / control.FILE_NAME).unlink()
+        self.box.run_dir.rmdir()
+        for words in (("show", "face"), ("show", "off"), ("say", "hello"), ("say", "--alarm", "fire", "Leave"), ("run", "menu.service"), ()):
+            with self.subTest(words=words):
+                code, _, err = self.call(*words)
+                self.assertEqual(code, 1)
+                self.assertIn(str(self.box.run_dir), err)
 
     def test_missing_control_file_ends_with_an_error_that_names_it(self) -> None:
         target = self.box.run_dir / control.FILE_NAME

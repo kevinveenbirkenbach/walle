@@ -91,15 +91,15 @@ class Director:
             self._release()
             self._kiosk(False)
             self._power(False)
-            self.unit, self.unit_since = unit, self.clock()
             _log(f"{unit} takes the screen")
-            if not self.system.start(unit):
-                self.unit = ""
+            if self.system.start(unit):
+                self.unit, self.unit_since = unit, self.clock()
+            else:
                 self._face("That program did not start.", unit)
         elif self.clock() - self.unit_since >= GRACE_SECONDS and not self.system.alive(unit):
             _log(f"{unit} ended; the face comes back")
-            self.unit = ""
             self._face("", unit)
+            self.unit = ""
 
     def _cec(self, action: str) -> None:
         heard = self.system.cec(self.config.cec_device, action)
@@ -113,11 +113,17 @@ class Director:
 
     def sweep(self) -> None:
         """Raises:
+            ControlError: the control file cannot be read or written.
             OSError: the control file cannot be written.
         """
-        wanted = self._control().run
+        control = self._control()
+        self.owed = control.show == "off"
         for unit in self.config.run_units:
-            if unit != wanted and self.system.alive(unit):
+            if not self.system.alive(unit):
+                continue
+            if unit == control.run:
+                self.unit, self.unit_since = unit, self.clock()
+            else:
                 _log(f"{unit} still holds the screen from an earlier start; it stops")
                 self.system.stop(unit)
 
@@ -135,9 +141,6 @@ class Director:
             self._cec("wake")
 
     def step(self) -> None:
-        """Raises:
-            OSError: the control file cannot be written.
-        """
         try:
             control = self._control()
             if not self.system.connected(self.config.connector):
@@ -148,7 +151,7 @@ class Director:
                 self._release()
                 self._kiosk(True)
                 self._power(control.show == "off")
-        except controls.ControlError as error:
+        except (controls.ControlError, OSError) as error:
             _log(f"{error}; the next round tries again")
 
 

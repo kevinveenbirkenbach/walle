@@ -260,6 +260,39 @@ class Reach(Stage):
         self.assertIn(f"--user-data-dir={self.box.profile_dir}", command)
 
 
+class Question(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.web = bench.Web(200)
+        self.addCleanup(self.web.close)
+        self.other = bench.Web(200)
+        self.addCleanup(self.other.close)
+        self.box = bench.box(Path(scratch.name), {"SCREEN_FILMS_URL": self.web.url})
+
+    def heard(self) -> bool | None:
+        answer = session.asker(self.box)(self.web.url, 2)
+        end = time.monotonic() + 5
+        while answer() is None and time.monotonic() < end:
+            time.sleep(0.01)
+        return answer()
+
+    def test_address_that_answers_may_be_opened(self) -> None:
+        self.assertIs(self.heard(), True)
+        self.web.forward(f"{self.other.url}web/")
+        self.assertIs(self.heard(), True)
+
+    def test_address_that_leads_to_a_dead_server_is_not_opened(self) -> None:
+        self.web.forward(f"http://127.0.0.1:{bench.free_port()}/web/")
+        self.assertIs(self.heard(), False)
+
+    def test_address_that_leads_to_a_host_the_browser_may_not_find_is_not_opened(self) -> None:
+        self.web.forward(f"http://localhost:{self.other.port}/web/")
+        self.assertIs(self.heard(), False)
+        self.assertEqual(self.other.server.hits, 0)
+
+
 class RealProcess(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()

@@ -11,6 +11,7 @@ EXAMPLE = "scripts/screen/box/screen.env.example"
 SCHEMES = ("http://", "https://")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?|[0-9a-f:]+")
 PATTERN = re.compile(r"(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
+UNIT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9:_.@\\-]*")
 DIGITS = 9
 DAY = 86400
 
@@ -94,6 +95,19 @@ class _Reader:
                 raise ConfigError(f"{key} in {self.path} holds '{name}'; set host names such as media.example or *.example, split by commas")
         return names
 
+    def unit(self, key: str) -> str:
+        names = self.units(key)
+        if len(names) != 1:
+            raise ConfigError(f"{key} in {self.path} must name one systemd unit, as {EXAMPLE} shows")
+        return names[0]
+
+    def units(self, key: str) -> tuple[str, ...]:
+        names = self.words(key)
+        for name in names:
+            if not UNIT.fullmatch(name):
+                raise ConfigError(f"{key} in {self.path} holds '{name}'; set systemd unit names such as menu.service, split by commas")
+        return names
+
     def words(self, key: str) -> tuple[str, ...]:
         return tuple(word.strip() for word in self.text(key).split(",") if word.strip())
 
@@ -142,8 +156,8 @@ def load(path: Path) -> Config:
         alarm_seconds=reader.number("SCREEN_ALARM_SECONDS", 1, DAY),
         photo_seconds=reader.number("SCREEN_PHOTO_SECONDS", 5, DAY),
         reach_seconds=reader.number("SCREEN_REACH_SECONDS", 1, 60),
-        run_units=reader.words("SCREEN_RUN_UNITS"),
-        kiosk_unit=reader.filled("SCREEN_KIOSK_UNIT"),
+        run_units=reader.units("SCREEN_RUN_UNITS"),
+        kiosk_unit=reader.unit("SCREEN_KIOSK_UNIT"),
     )
 
 

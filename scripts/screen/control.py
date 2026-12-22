@@ -3,7 +3,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import re
+import stat
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -12,11 +12,11 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from scripts.screen import files
+from scripts.screen.config import UNIT
 
 SHOWS = ("face", "films", "games", "photos", "off")
 REMOTE = ("films", "games")
 ALARMS = ("smoke", "water", "fire")
-UNIT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9:_.@-]*")
 CARD_LIMIT = 120
 FILE_NAME = "control.json"
 MODE = 0o664
@@ -133,25 +133,38 @@ def read(run_dir: Path) -> Control:
         What is on.
 
     Raises:
-        ControlError: the file is missing, unreadable, no regular file, too large or malformed.
+        ControlError: the file is missing, unreadable, no regular file, closed to the group, too large or malformed.
     """
     path = run_dir / FILE_NAME
     try:
         data = json.loads(files.small(path, LIMIT).decode("utf-8"))
+        shared = stat.S_IMODE(os.lstat(path).st_mode) & MODE == MODE
     except OSError as error:
         raise ControlError(f"{path} cannot be read ({error.strerror}); start walle-screen.service, which writes it") from error
     except (ValueError, RecursionError) as error:
         raise ControlError(f"{path} is no JSON; restart walle-screen.service to rewrite it") from error
+    if not shared:
+        raise ControlError(f"{path} is closed to the group walle-screen; restart walle-screen.service to rewrite it")
     return _checked(data, path)
 
 
+def _aside(run_dir: Path) -> None:
+    path = run_dir / FILE_NAME
+    if path.is_dir() and not path.is_symlink():
+        os.rename(path, tempfile.mkdtemp(dir=run_dir, prefix=f".{FILE_NAME}.aside."))
+
+
 def _write(run_dir: Path, control: Control) -> None:
+    path = run_dir / FILE_NAME
+    if not _texts(control) or not _times(control):
+        raise ControlError(f"{path} would get values no control file may have; nothing was written")
+    _aside(run_dir)
     descriptor, draft = tempfile.mkstemp(dir=run_dir, prefix=f".{FILE_NAME}.")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as target:
             os.fchmod(target.fileno(), MODE)
             target.write(json.dumps(asdict(control)))
-        os.replace(draft, run_dir / FILE_NAME)
+        os.replace(draft, path)
     except OSError:
         Path(draft).unlink(missing_ok=True)
         raise
@@ -159,7 +172,10 @@ def _write(run_dir: Path, control: Control) -> None:
 
 @contextmanager
 def _locked(run_dir: Path) -> Iterator[None]:
-    descriptor = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        descriptor = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise ControlError(f"{run_dir} is no folder ({error.strerror}); start walle-screen.service, which creates it") from error
     try:
         deadline = time.monotonic() + LOCK_SECONDS
         while True:
@@ -184,8 +200,8 @@ def reset(run_dir: Path, now: float) -> Control:
         The face with no card and no native program, already written.
 
     Raises:
-        ControlError: another program keeps the folder locked.
-        OSError: the folder is missing or cannot be written.
+        ControlError: the folder is missing or another program keeps it locked.
+        OSError: the folder cannot be written.
     """
     with _locked(run_dir):
         control = first(now)
@@ -202,8 +218,8 @@ def update(run_dir: Path, change: Callable[[Control], Control]) -> Control:
         What is on next, already written; concurrent updates run one after the other.
 
     Raises:
-        ControlError: the file is missing, unreadable or malformed, or another program keeps the folder locked.
-        OSError: the folder is missing or cannot be written.
+        ControlError: the file or its folder is missing, the file is unreadable or malformed, the change holds values no control file may have, or another program keeps the folder locked.
+        OSError: the folder cannot be written.
     """
     with _locked(run_dir):
         control = change(read(run_dir))

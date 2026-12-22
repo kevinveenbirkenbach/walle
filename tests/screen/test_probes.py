@@ -20,61 +20,90 @@ def tool(folder: Path, name: str, body: str) -> None:
     path.chmod(0o755)
 
 
+def anywhere(host: str) -> bool:
+    return True
+
+
+def here(host: str) -> bool:
+    return host == "127.0.0.1"
+
+
 class Reach(unittest.TestCase):
     def setUp(self) -> None:
         self.web = bench.Web(200)
         self.addCleanup(self.web.close)
+        self.other = bench.Web(200)
+        self.addCleanup(self.other.close)
+
+    def answers(self, url: str) -> bool:
+        return reach.visit(url, 2, anywhere)[0]
 
     def test_page_that_loads_answers(self) -> None:
-        self.assertTrue(reach.answers(self.web.url, 2))
+        self.assertEqual(reach.visit(self.web.url, 2, here), (True, ""))
 
     def test_sign_in_and_missing_page_still_answer(self) -> None:
         for status in (401, 403, 404):
             with self.subTest(status=status):
                 self.web.server.status = status
-                self.assertTrue(reach.answers(self.web.url, 2))
+                self.assertTrue(self.answers(self.web.url))
 
     def test_server_error_does_not_answer(self) -> None:
         for status in (500, 502, 503):
             with self.subTest(status=status):
                 self.web.server.status = status
-                self.assertFalse(reach.answers(self.web.url, 2))
+                self.assertFalse(self.answers(self.web.url))
 
-    def test_address_that_sends_on_answers_and_the_other_host_is_never_asked(self) -> None:
-        other = bench.Web(200)
-        self.addCleanup(other.close)
-        self.web.forward(other.url)
-        self.assertTrue(reach.answers(self.web.url, 2))
-        self.assertEqual(other.server.hits, 0)
+    def test_way_is_followed_to_its_end_across_hosts_the_browser_may_find(self) -> None:
+        self.web.forward(f"{self.other.url}sign-in")
+        self.assertEqual(reach.visit(self.web.url, 2, here), (True, ""))
+        self.assertEqual(self.other.server.hits, 1)
 
-    def test_walk_stops_at_the_first_host_the_browser_may_not_find(self) -> None:
-        other = bench.Web(200)
-        self.addCleanup(other.close)
-        self.web.forward(f"http://localhost:{other.port}/")
-        self.assertEqual(reach.stray(self.web.url, 2, lambda host: host == "127.0.0.1"), "localhost")
-        self.assertEqual(other.server.hits, 0)
-        self.assertEqual(reach.stray(self.web.url, 2, lambda host: True), "")
-        self.assertEqual(other.server.hits, 1)
+    def test_way_that_ends_at_a_dead_or_failing_server_does_not_answer(self) -> None:
+        self.web.forward(f"http://127.0.0.1:{bench.free_port()}/")
+        self.assertEqual(reach.visit(self.web.url, 2, here), (False, ""))
+        self.other.server.status = 503
+        self.web.forward(f"{self.other.url}sign-in")
+        self.assertEqual(reach.visit(self.web.url, 2, here), (False, ""))
+
+    def test_host_the_browser_may_not_find_is_named_and_never_asked(self) -> None:
+        self.web.forward(f"http://localhost:{self.other.port}/sign-in")
+        self.assertEqual(reach.visit(self.web.url, 2, here), (True, "localhost"))
+        self.assertEqual(self.other.server.hits, 0)
+
+    def test_way_without_an_end_or_without_a_host_does_not_answer(self) -> None:
+        self.web.forward(self.web.url)
+        self.assertEqual(reach.visit(self.web.url, 2, here), (False, ""))
+        self.web.forward("mailto:nobody")
+        self.assertEqual(reach.visit(self.web.url, 2, here), (False, ""))
+
+    def test_way_that_takes_too_long_does_not_answer(self) -> None:
+        self.web.server.pause = 0.8
+        self.other.server.pause = 0.8
+        self.web.forward(f"http://localhost:{self.other.port}/sign-in")
+        started = time.monotonic()
+        self.assertEqual(reach.visit(self.web.url, 1, anywhere), (False, ""))
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_question_that_never_waits_tells_running_from_answered(self) -> None:
-        heard = reach.ask(self.web.url, 2)
+        self.web.server.pause = 0.3
+        heard = reach.ask(self.web.url, 2, here)
+        self.assertIsNone(heard())
         end = time.monotonic() + 5
         while heard() is None and time.monotonic() < end:
             time.sleep(0.01)
-        self.assertIs(heard(), True)
-        dead = f"http://127.0.0.1:{bench.free_port()}/"
-        gone = reach.ask(dead, 1)
+        self.assertEqual(heard(), (True, ""))
+        gone = reach.ask(f"http://127.0.0.1:{bench.free_port()}/", 1, here)
         while gone() is None and time.monotonic() < end:
             time.sleep(0.01)
-        self.assertIs(gone(), False)
+        self.assertEqual(gone(), (False, ""))
 
     def test_closed_port_does_not_answer(self) -> None:
-        self.assertFalse(reach.answers(f"http://127.0.0.1:{bench.free_port()}/", 2))
+        self.assertFalse(self.answers(f"http://127.0.0.1:{bench.free_port()}/"))
 
     def test_broken_address_does_not_answer(self) -> None:
         for url in ("not an address", "http://[broken/", "http://", ""):
             with self.subTest(url=url):
-                self.assertFalse(reach.answers(url, 2))
+                self.assertFalse(self.answers(url))
 
 
 class Connector(unittest.TestCase):

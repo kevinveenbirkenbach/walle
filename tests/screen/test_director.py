@@ -148,6 +148,32 @@ class Projector(Stage):
         self.steps(2)
         self.assertEqual((self.on().run, self.on().show), ("", "face"))
 
+    def test_wake_is_still_owed_after_the_director_started_again_while_off(self) -> None:
+        self.put(show="off")
+        self.steps(2)
+        bench.plug(self.folder, "disconnected")
+        self.steps(2)
+        self.director.close()
+        again = director.Director(self.box, self.director.system, lambda: self.now)
+        again.sweep()
+        again.step()
+        self.put(show="face")
+        again.step()
+        again.step()
+        self.assertEqual(self.machine.count(("cec", "wake")), 1)
+
+    def test_control_file_closed_to_the_group_or_replaced_by_a_folder_is_written_again(self) -> None:
+        path = self.box.run_dir / control.FILE_NAME
+        path.chmod(0o600)
+        self.steps(1)
+        self.assertEqual(path.stat().st_mode & 0o777, control.MODE)
+        path.unlink()
+        path.mkdir()
+        (path / "stays").write_text("x", encoding="utf-8")
+        self.steps(2)
+        self.assertEqual(self.on().show, "face")
+        self.assertIn(KIOSK, self.machine.alive)
+
     def test_broken_control_file_starts_again_with_the_face(self) -> None:
         for broken in ("", "{", "[]", '{"show": "cinema", "run": "", "card": "", "alarm": "", "card_until": 0, "news": 0}'):
             with self.subTest(text=broken):
@@ -236,7 +262,33 @@ class NativeProgram(Stage):
         self.put(run=MENU)
         self.machine.alive.add(MENU)
         self.director.sweep()
-        self.assertEqual(self.machine.count(("stop", MENU)), 0)
+        self.steps(3)
+        self.assertEqual((self.machine.count(("stop", MENU)), self.machine.count(("start", MENU))), (0, 0))
+
+    def test_new_director_ends_the_program_it_found_when_no_projector_is_plugged_in(self) -> None:
+        self.put(run=MENU)
+        self.machine.alive.add(MENU)
+        bench.plug(self.folder, "disconnected")
+        self.director.sweep()
+        self.steps(2)
+        self.assertEqual((self.machine.alive, self.on().run), (set(), ""))
+        bench.plug(self.folder, "connected")
+        self.steps(2)
+        self.assertEqual(self.machine.alive, {KIOSK})
+
+    def test_program_that_ended_under_a_locked_folder_is_not_started_again(self) -> None:
+        self.put(run=MENU)
+        self.steps(director.GRACE_SECONDS + 1)
+        self.machine.alive.discard(MENU)
+        holder = os.open(self.box.run_dir, os.O_RDONLY)
+        self.addCleanup(os.close, holder)
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.1):
+            self.steps(2)
+        fcntl.flock(holder, fcntl.LOCK_UN)
+        self.steps(4)
+        self.assertEqual((self.machine.count(("start", MENU)), self.on().run), (1, ""))
+        self.assertIn(KIOSK, self.machine.alive)
 
     def test_director_that_ends_takes_its_program_and_the_kiosk_along(self) -> None:
         self.put(run=MENU)

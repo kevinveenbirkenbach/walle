@@ -14,7 +14,7 @@ from scripts.screen.config import host_of
 AGENT = {"User-Agent": "walle-screen"}
 SERVER_ERROR = 500
 SLACK = 0.5
-HOPS = 5
+HOPS = 10
 LIST_BYTES = 1048576
 
 
@@ -47,60 +47,51 @@ def _timed(task: Callable[[], object], seconds: int) -> list[object]:
     return found
 
 
-def answers(url: str, seconds: int) -> bool:
+def _walk(url: str, seconds: int, finds: Callable[[str], bool]) -> tuple[bool, str]:
+    address = url
+    for _ in range(HOPS):
+        heard, target = _asked(address, seconds)
+        if not heard or not target:
+            return heard, ""
+        host = host_of(target)
+        if not host or not finds(host):
+            return bool(host), host
+        address = target
+    return False, ""
+
+
+def visit(url: str, seconds: int, finds: Callable[[str], bool]) -> tuple[bool, str]:
     """Args:
         url: a web address.
-        seconds: how long it may take, the name lookup included.
-
-    Returns:
-        True when a web server answers there in time with a status below 500. A redirect is an answer and is not followed.
-    """
-    found = _timed(lambda: _asked(url, seconds)[0], seconds)
-    return bool(found) and bool(found[0])
-
-
-def ask(url: str, seconds: int) -> Callable[[], bool | None]:
-    """Args:
-        url: a web address.
-        seconds: how long it may take, the name lookup included.
-
-    Returns:
-        A function that never waits: it answers None while the question runs, then whether a web server answered there in time.
-    """
-    found: list[bool] = []
-    threading.Thread(target=lambda: found.append(_asked(url, seconds)[0]), daemon=True).start()
-    deadline = time.monotonic() + seconds + SLACK
-
-    def heard() -> bool | None:
-        if found:
-            return found[0]
-        return False if time.monotonic() >= deadline else None
-
-    return heard
-
-
-def stray(url: str, seconds: int, finds: Callable[[str], bool]) -> str:
-    """Args:
-        url: a web address.
-        seconds: how long the whole walk may take.
+        seconds: how long the whole way may take, name lookups included.
         finds: tells whether the browser may find a host.
 
     Returns:
-        The first host the address redirects to that the browser may not find, or an empty text. No such host is ever asked.
+        Whether a web server answers with a status below 500 at the end of the way this address sends a browser, and the first host on that way the browser may not find, or an empty text. Such a host is never asked. A way that takes too long or does not end counts as no answer.
     """
+    found = _timed(lambda: _walk(url, seconds, finds), seconds)
+    return found[0] if found else (False, "")
 
-    def walk() -> str:
-        address = url
-        for _ in range(HOPS):
-            target = _asked(address, seconds)[1]
-            host = host_of(target)
-            if not target or not finds(host):
-                return host
-            address = target
-        return ""
 
-    found = _timed(walk, seconds)
-    return str(found[0]) if found else ""
+def ask(url: str, seconds: int, finds: Callable[[str], bool]) -> Callable[[], tuple[bool, str] | None]:
+    """Args:
+        url: a web address.
+        seconds: how long the whole way may take, name lookups included.
+        finds: tells whether the browser may find a host.
+
+    Returns:
+        A function that never waits: it answers None while the question runs, then what visit answers.
+    """
+    found: list[tuple[bool, str]] = []
+    threading.Thread(target=lambda: found.append(_walk(url, seconds, finds)), daemon=True).start()
+    deadline = time.monotonic() + seconds + SLACK
+
+    def heard() -> tuple[bool, str] | None:
+        if found:
+            return found[0]
+        return (False, "") if time.monotonic() >= deadline else None
+
+    return heard
 
 
 def _listed(url: str, seconds: int) -> list[object] | None:

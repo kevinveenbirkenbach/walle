@@ -21,6 +21,8 @@ def taken(picture: Path) -> str:
 
     Raises:
         OSError: the file cannot be read or is no regular file.
+        ValueError: the file's own time lies outside the calendar.
+        OverflowError: the file's own time lies outside the calendar.
     """
     with os.fdopen(files.plain(picture), "rb") as handle:
         head = handle.read(HEAD_BYTES)
@@ -44,7 +46,7 @@ def listing(folder: Path) -> list[dict[str, str]]:
         folder: the folder of the pictures.
 
     Returns:
-        Name and day of every picture directly in it that can be read, oldest first. Links, pipes and names that are no UTF-8 are left out.
+        Name and day of every picture directly in it that can be read, oldest first. Links, pipes, names that are no UTF-8 and files with an impossible time are left out.
 
     Raises:
         OSError: the folder cannot be read.
@@ -54,6 +56,6 @@ def listing(folder: Path) -> list[dict[str, str]]:
         if _shown(entry):
             try:
                 rows.append({"name": entry.name, "date": taken(entry)})
-            except OSError:
+            except (OSError, ValueError, OverflowError):
                 continue
     return sorted(rows, key=lambda row: (row["date"], row["name"]))

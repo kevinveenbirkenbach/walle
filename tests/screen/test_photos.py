@@ -77,6 +77,19 @@ class Pictures(unittest.TestCase):
         with unittest.mock.patch.object(photos, "taken", taken):
             self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["real.jpg"])
 
+    def test_picture_with_a_time_outside_the_calendar_does_not_empty_the_list(self) -> None:
+        self.picture("real.jpg", b"x", "2020-02-02")
+        self.picture("odd.jpg", b"x", "2020-02-02")
+        real = photos.taken
+
+        def taken(picture: Path) -> str:
+            if picture.name == "odd.jpg":
+                return datetime.fromtimestamp(10**12, UTC).strftime("%Y-%m-%d")
+            return real(picture)
+
+        with unittest.mock.patch.object(photos, "taken", taken):
+            self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["real.jpg"])
+
     def test_missing_folder_is_an_error(self) -> None:
         with self.assertRaises(OSError):
             photos.listing(self.folder / "nowhere")

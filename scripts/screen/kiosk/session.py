@@ -103,7 +103,7 @@ class Session:
     def __init__(self, config: settings.Config, hands: Hands) -> None:
         """Args:
             config: the settings of the screen.
-            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether a web server answered within the seconds), counts the pages that listen to the page server, and answers a steady time in seconds.
+            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether the browser will get an answer there within the seconds), counts the pages that listen to the page server, and answers a steady time in seconds.
         """
         self.config = config
         self.hands = hands
@@ -213,13 +213,37 @@ class Session:
             self._watch(control, now)
 
 
+def asker(config: settings.Config) -> Callable[[str, int], Callable[[], bool | None]]:
+    """Args:
+        config: the settings of the screen.
+
+    Returns:
+        The question the session asks before it opens a web address and while it shows one. It never waits: its answer is None while the question runs, then True when the browser will get an answer at the end of the way the address sends it, and False when no server answers there or the way leads to a host the browser may not find.
+    """
+
+    def ask(url: str, seconds: int) -> Callable[[], bool | None]:
+        heard = reach.ask(url, seconds, lambda host: finds(config, url, host))
+
+        def answer() -> bool | None:
+            found = heard()
+            if found is None:
+                return None
+            if found[1]:
+                _log(f"{url} sends the browser on to {found[1]}, which it may not find; add that host to SCREEN_HOSTS")
+            return found[0] and not found[1]
+
+        return answer
+
+    return ask
+
+
 def _spawn(command_line: list[str]) -> subprocess.Popen:
     return subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
 
 
 def _loop(config: settings.Config, stop: threading.Event) -> None:
     pages = server.serve(config, time.time)
-    session = Session(config, Hands(spawn=_spawn, ask=reach.ask, viewers=lambda: pages.site.viewers, clock=time.monotonic))
+    session = Session(config, Hands(spawn=_spawn, ask=asker(config), viewers=lambda: pages.site.viewers, clock=time.monotonic))
     try:
         while not stop.is_set():
             session.step()

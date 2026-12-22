@@ -71,11 +71,11 @@ def _down(config: settings.Config, what: str, address: str) -> None:
 
 def _remote(config: settings.Config, what: str) -> None:
     address = config.films_url if what == "films" else config.games_url
-    if not reach.answers(address, config.reach_seconds):
-        _down(config, what, address)
-    host = reach.stray(address, config.reach_seconds, lambda name: session.finds(config, address, name))
+    heard, host = reach.visit(address, config.reach_seconds, lambda name: session.finds(config, address, name))
     if host:
         raise Refusal(f"{what}: {address} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
+    if not heard:
+        _down(config, what, address)
 
 
 def _pictures(config: settings.Config) -> None:

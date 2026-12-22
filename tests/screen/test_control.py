@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import functools
 import json
 import os
 import stat
@@ -21,6 +22,10 @@ class ControlFile(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
         self.path = self.folder / control.FILE_NAME
+
+    def plant(self, text: str) -> None:
+        self.path.write_text(text, encoding="utf-8")
+        self.path.chmod(control.MODE)
 
     def test_reset_writes_the_face(self) -> None:
         written = control.reset(self.folder, 42.0)
@@ -87,11 +92,11 @@ class ControlFile(unittest.TestCase):
             good.replace('"run": ""', '"run": 7'),
             good.replace("}", ', "more": 1}'),
         )
-        self.path.write_text(good, encoding="utf-8")
+        self.plant(good)
         self.assertEqual(control.read(self.folder).show, "face")
         for text in broken:
             with self.subTest(text=text[:30]):
-                self.path.write_text(text, encoding="utf-8")
+                self.plant(text)
                 with self.assertRaises(control.ControlError):
                     control.read(self.folder)
 
@@ -113,14 +118,14 @@ class ControlFile(unittest.TestCase):
         )
         for change in odd:
             with self.subTest(change=change):
-                self.path.write_text(json.dumps({**good, **change}), encoding="utf-8")
+                self.plant(json.dumps({**good, **change}))
                 with self.assertRaises(control.ControlError):
                     control.read(self.folder)
 
     def test_deeply_nested_or_huge_file_is_an_error_and_never_a_crash(self) -> None:
         for text in ("[" * 200000, json.dumps({"show": "x" * (control.LIMIT + 1)})):
             with self.subTest(size=len(text)):
-                self.path.write_text(text, encoding="utf-8")
+                self.plant(text)
                 with self.assertRaises(control.ControlError):
                     control.read(self.folder)
 
@@ -148,6 +153,37 @@ class ControlFile(unittest.TestCase):
         self.assertEqual(victim.read_text(encoding="utf-8"), "keep me")
         self.assertFalse(self.path.is_symlink())
         self.assertEqual(control.read(self.folder).show, "off")
+
+    def test_file_closed_to_the_group_is_an_error(self) -> None:
+        control.reset(self.folder, 1.0)
+        self.path.chmod(0o600)
+        with self.assertRaises(control.ControlError):
+            control.read(self.folder)
+        control.reset(self.folder, 2.0)
+        self.assertEqual(control.read(self.folder).news, 2.0)
+
+    def test_folder_in_place_of_the_file_is_moved_aside_by_the_next_write(self) -> None:
+        self.path.mkdir()
+        (self.path / "stays").write_text("x", encoding="utf-8")
+        with self.assertRaises(control.ControlError):
+            control.read(self.folder)
+        control.reset(self.folder, 3.0)
+        self.assertEqual(control.read(self.folder).news, 3.0)
+
+    def test_change_that_no_reader_would_take_is_never_written(self) -> None:
+        control.reset(self.folder, 1.0)
+        before = self.path.read_bytes()
+        for change in ({"run": "two\nlines"}, {"card": "x" * (control.CARD_LIMIT + 1)}, {"show": "cinema"}, {"news": float("inf")}):
+            with self.subTest(change=change), self.assertRaises(control.ControlError):
+                control.update(self.folder, functools.partial(replace, **change))
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_missing_folder_is_an_error_that_names_it(self) -> None:
+        missing = self.folder / "nowhere"
+        for write in (lambda: control.reset(missing, 1.0), lambda: control.update(missing, lambda current: current)):
+            with self.assertRaises(control.ControlError) as caught:
+                write()
+            self.assertIn(str(missing), str(caught.exception))
 
     def test_writing_leaves_no_draft_behind(self) -> None:
         control.reset(self.folder, 1.0)

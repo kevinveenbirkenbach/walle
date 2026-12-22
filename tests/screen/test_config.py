@@ -78,6 +78,12 @@ class Settings(unittest.TestCase):
             with self.subTest(key=key, value=value[:12]):
                 self.assertFalse(self._loads({key: value}))
 
+    def test_unit_names_must_look_like_unit_names(self) -> None:
+        for key, value in (("SCREEN_RUN_UNITS", "menu.service,two words"), ("SCREEN_RUN_UNITS", "-H"), ("SCREEN_KIOSK_UNIT", "a.service,b.service"), ("SCREEN_KIOSK_UNIT", "kiosk;reboot")):
+            with self.subTest(key=key, value=value):
+                self.assertFalse(self._loads({key: value}))
+        self.assertTrue(self._loads({"SCREEN_RUN_UNITS": "menu.service, my\\x2dmenu.service, getty@tty1.service"}))
+
     def test_address_must_be_a_web_address_with_a_plain_host(self) -> None:
         for value in ("jellyfin.example", "file:///etc/passwd", "javascript:alert(1)", "http://", "http://a b/", "http://exa_mple , EXCLUDE */", "ftp://films.example/"):
             with self.subTest(value=value):
