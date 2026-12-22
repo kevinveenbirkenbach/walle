@@ -19,7 +19,7 @@ from ..house import House
 from ..settings import Settings
 from . import limits
 from .guard import Guard
-from .motion import Motion
+from .motion import Motion, wrap
 
 
 class PathEnd:
@@ -40,6 +40,7 @@ class Robot(pycozmo.Client):
         self.last_lifted = 0.0
         self._face = faces.NEUTRAL
         self._tipped = 0
+        self._held_origin: int | None = None
         self._paths: dict[int, PathEnd] = {}
         guard.attach(self.conn.send)
         self.conn.send = guard.send
@@ -80,7 +81,17 @@ class Robot(pycozmo.Client):
 
     @property
     def lifted(self) -> bool:
-        return bool(self.robot_status & (Flag.IS_PICKED_UP | Flag.IS_FALLING))
+        in_hand = bool(self.robot_status & (Flag.IS_PICKED_UP | Flag.IS_FALLING))
+        return in_hand or self.pose.origin_id == self._held_origin
+
+    @property
+    def on_ramp(self) -> bool:
+        pose = self.charger.pose
+        if pose is None or self.on_charger:
+            return False
+        along, left = pose.in_its_frame(self.pose.position.x, self.pose.position.y)
+        askew = abs(wrap(self.pose.rotation.angle_z.radians - pose.angle))
+        return 0.0 <= along <= limits.RAMP_MM and abs(left) <= limits.RAMP_SIDE_MM and askew <= limits.RAMP_RADIANS
 
     @property
     def edge(self) -> bool:
@@ -100,6 +111,10 @@ class Robot(pycozmo.Client):
 
     def _on_report(self, *_: Any) -> None:
         self.last_report = time.monotonic()
+        if self.robot_status & Flag.IS_PICKED_UP:
+            self._held_origin = self.pose.origin_id
+        if self.on_charger and self.charger.pose is None:
+            self.charger.docked()
         strength = math.sqrt(self.accel.x**2 + self.accel.y**2 + self.accel.z**2)
         upright = strength == 0.0 or self.accel.z / strength >= limits.TIPPED_COSINE
         self._tipped = 0 if upright else self._tipped + 1
@@ -113,7 +128,7 @@ class Robot(pycozmo.Client):
             self.guard.halt(Reason.EDGE)
 
     def _on_lifted(self, _: Any, lifted: bool) -> None:
-        self.motion.known_behind = 0.0
+        self.motion.forget_ground()
         if lifted:
             self.last_lifted = time.monotonic()
 
@@ -125,7 +140,7 @@ class Robot(pycozmo.Client):
         end.done.set()
 
     def _process_completed_image(self) -> None:
-        if self.guard.camera_on:
+        if self.guard.camera_on and self._partial_image_encoding == wire.ImageEncoding.JPEGMinimizedGray:
             super()._process_completed_image()
         self._latest_image = None
 

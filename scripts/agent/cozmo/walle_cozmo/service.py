@@ -23,6 +23,7 @@ WAKE_SECONDS = 5.0
 SLEEP_SECONDS = 5.0
 TICK = 0.05
 CALLER_SECONDS = 5.0
+DOOR_SECONDS = 0.5
 CREDENTIAL = "speech-key"
 
 
@@ -83,6 +84,8 @@ class Service:
     def _watch(self, robot: Robot) -> None:
         if self._guard.wheels and robot.silent:
             self._guard.halt(Reason.LOST)
+        if self._guard.wheels and self._house.quiet():
+            self._guard.halt(Reason.QUIET)
         if self._guard.camera_on and self._house.camera_refusal():
             self._guard.close_camera()
         battery = self.orders.battery
@@ -99,10 +102,11 @@ class Service:
         while True:
             try:
                 connection, _ = self._listener.accept()
-            except OSError:
-                if self._quit.is_set():
+            except OSError as error:
+                if self._quit.wait(DOOR_SECONDS):
                     return
-                raise
+                LOG.warning("a caller could not come in: %s", error.strerror)
+                continue
             threading.Thread(target=self._serve, args=(connection,), daemon=True, name="caller").start()
 
     def _serve(self, connection: socket.socket) -> None:

@@ -32,7 +32,6 @@ HARMLESS = frozenset(
         wire.EndAnimation,
         wire.EnableColorImages,
         wire.LightStateCenter,
-        wire.LightStateSide,
     }
 )
 RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED})

@@ -11,6 +11,7 @@ adapters() {
   "$@" find /sys/class/net -maxdepth 1 -name '[a-zA-Z0-9]*' | while read -r radio; do
     name="${radio##*/}"
     "$@" test -e "$radio/phy80211" </dev/null || continue
+    [ "$place" = pi ] || [ ! -e "/sys/class/net/$name" ] || continue
     kind=built-in
     [[ "$("$@" readlink -f "$radio/device" </dev/null)" != */usb[0-9]* ]] || kind=usb
     [ -z "$("$@" ip route show default dev "$name" </dev/null 2>/dev/null)" ] || kind=uplink

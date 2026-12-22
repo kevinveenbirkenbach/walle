@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import signal
 import socket
+import stat
 import sys
 from types import FrameType
 
@@ -54,8 +56,8 @@ def main(argv: list[str], path: str) -> int:
         sys.stderr.write(f"Usage: {USAGE}\n")
         return 1
     command, argument = argv[0], "".join(argv[1:])
-    if command == "look" and sys.stdout.isatty():
-        sys.stderr.write("look writes a picture. Hand it on, for example: walle-cozmo look | base64 -w0\n")
+    if command == "look" and not stat.S_ISREG(os.fstat(sys.stdout.fileno()).st_mode):
+        sys.stderr.write("look needs a file in memory: umask 077; walle-cozmo look > /dev/shm/cozmo.jpg\n")
         return 1
     signal.signal(signal.SIGTERM, _interrupt)
     signal.signal(signal.SIGINT, _interrupt)

@@ -2,15 +2,17 @@ import contextlib
 import io
 import os
 import sys
+import threading
 from collections.abc import Iterator
 from unittest import mock
 
 from PIL import Image
+from pycozmo import protocol_encoder as wire
 from walle_cozmo import __main__ as command_line
 from walle_cozmo import faces
 from walle_cozmo.body import eye
 
-from .household import Household
+from .household import WAIT, Household
 
 WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT
 
@@ -22,7 +24,9 @@ class Disk:
         sys.addaudithook(self._see)
 
     def _see(self, event: str, details: tuple) -> None:
-        if self.watching and event == "open" and isinstance(details[2], int) and details[2] & WRITING:
+        if not self.watching or event != "open" or isinstance(details[0], int):
+            return
+        if isinstance(details[2], int) and details[2] & WRITING:
             self.written.append(str(details[0]))
 
     @contextlib.contextmanager
@@ -55,10 +59,16 @@ class TestLook(Household):
             self.set_state("idle")
         self.assertEqual(len(written), 1)
 
-    def test_it_writes_no_picture_into_a_terminal(self) -> None:
-        with mock.patch.object(sys, "stdout", mock.Mock(isatty=lambda: True)) as terminal:
-            self.assertEqual(command_line.main(["look"], str(self.path)), 1)
-        terminal.buffer.write.assert_not_called()
+    def test_it_writes_no_picture_into_a_terminal_or_a_pipe(self) -> None:
+        for way in (os.openpty, os.pipe):
+            with self.subTest(way=way):
+                reader, writer = way()
+                self.addCleanup(os.close, reader)
+                os.set_blocking(reader, False)
+                with open(writer, "w") as out, contextlib.redirect_stdout(out):
+                    self.assertEqual(command_line.main(["look"], str(self.path)), 1)
+                    with self.assertRaises(BlockingIOError):
+                        os.read(reader, 1)
         self.assertEqual(self.cozmo.pictures, 0)
 
 
@@ -99,6 +109,23 @@ class TestPrivacy(Household):
 
     def break_state(self) -> None:
         self.state_file.write_text("{", encoding="utf-8")
+
+    def test_a_picture_in_a_strange_format_is_not_opened(self) -> None:
+        self.cozmo.encoding = wire.ImageEncoding.JPEGColor
+        self.change(eye, "SECONDS", 1.0)
+        with mock.patch.object(Image, "open") as opened:
+            self.assertEqual(self.order("look")[0], 1)
+        opened.assert_not_called()
+        self.assertGreater(self.cozmo.pictures, 3)
+
+    def test_guests_close_the_camera_while_the_order_hangs(self) -> None:
+        hanging = threading.Event()
+        self.addCleanup(hanging.set)
+        self.change(eye, "_settled", lambda *_: hanging.wait(WAIT))
+        self.order_in_background("look", "")
+        self.wait_for(lambda: self.cozmo.streaming)
+        self.set_state("guest")
+        self.assertLess(self.wait_for(lambda: not self.cozmo.streaming), 0.5)
 
     def test_a_running_stream_ends_when_guests_come(self) -> None:
         self.change(eye, "SETTLE_PICTURES", 10_000)

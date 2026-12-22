@@ -6,6 +6,7 @@ table inet walle_cozmo {
     type filter hook input priority filter - 5; policy accept;
     iifname $adapter ip saddr 172.31.1.1 udp sport 5551 ct state established accept
     iifname $adapter drop
+    ip saddr 172.31.1.1 drop
   }
 
   chain forward {

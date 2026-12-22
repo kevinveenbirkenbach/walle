@@ -19,7 +19,8 @@ from .body.robot import Robot
 from .house import House
 from .settings import Settings
 
-ASLEEP = "Cozmo sleeps. It wakes up when somebody puts it on its charger."
+ASLEEP = "Cozmo sleeps. To wake it up, somebody has to lift it and put it on its charger."
+SILENT = "Cozmo is awake, but it does not answer right now."
 LOW = "The battery of Cozmo is low, so it only drives to its charger."
 WHOLE = re.compile(r"[+-]?[0-9]{1,6}")
 STILL_SECONDS = 1.0
@@ -66,6 +67,8 @@ class Orders:
             robot = self.robot
             if robot is None:
                 return Answer(False, ASLEEP)
+            if robot.silent:
+                return Answer(False, SILENT)
             self._running = command
             self._guard.begin()
         try:
@@ -85,7 +88,7 @@ class Orders:
         if robot is None:
             return Answer(False, ASLEEP)
         if robot.silent:
-            return Answer(False, "Cozmo is awake, but it does not answer right now.")
+            return Answer(False, SILENT)
         place = "sits on its charger" if robot.on_charger else "stands off its charger"
         if robot.lifted:
             place = "is in somebody's hands"
@@ -137,7 +140,7 @@ class Orders:
         deadline = time.monotonic() + len(packets) * voice.FRAME_SAMPLES / voice.RATE + SOUND_SPARE
         while not robot.audio_done.wait(0.05):
             self._guard.check()
-            if time.monotonic() > deadline or robot.lost.is_set():
+            if time.monotonic() > deadline or robot.silent:
                 robot.cancel_anim()
                 raise Refused("Cozmo did not finish the message.")
         self._guard.check()
@@ -152,9 +155,10 @@ class Orders:
     def _drive(self, robot: Robot, argument: str) -> Answer:
         distance = _number("drive", "millimetres", argument, limits.MAX_ORDER_MM)
         self._fit_to_drive(robot)
-        if robot.on_charger and distance < limits.MIN_LEAVE_MM:
+        parked = robot.on_charger or robot.on_ramp
+        if parked and distance < limits.MIN_LEAVE_MM:
             raise Refused(f"Cozmo sits on its charger. It needs at least {limits.MIN_LEAVE_MM} mm ahead to get off.")
-        if distance > 0 and robot.edge and not robot.on_charger:
+        if distance > 0 and robot.edge and not parked:
             raise Refused("Cozmo sees an edge in front of it. Drive back first, or lift it to the middle of the table.")
         known = math.floor(robot.motion.known_behind)
         if -distance > known:
@@ -166,7 +170,7 @@ class Orders:
     def _turn(self, robot: Robot, argument: str) -> Answer:
         degrees = _number("turn", "degrees", argument, limits.MAX_ORDER_DEGREES)
         self._fit_to_drive(robot)
-        if robot.on_charger:
+        if robot.on_charger or robot.on_ramp:
             raise Refused(f"Cozmo sits on its charger. Drive at least {limits.MIN_LEAVE_MM} mm ahead first.")
         if robot.edge:
             raise Refused("Cozmo sees an edge in front of it. Drive back first, or lift it to the middle of the table.")
@@ -189,8 +193,6 @@ class Orders:
 
     def _upright(self, robot: Robot) -> None:
         self._not_quiet("does not drive")
-        if robot.silent:
-            raise Refused("Cozmo does not answer right now.")
         if robot.lifted:
             raise Refused("Somebody holds Cozmo, so it does not drive.")
         if robot.tipped:

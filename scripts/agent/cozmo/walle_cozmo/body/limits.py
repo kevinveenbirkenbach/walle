@@ -13,6 +13,9 @@ STEP_RADIANS = math.radians(60.0)
 TURN_SPEED = 1.5
 DOCK_MM = 200.0
 LIP_MM = 70.0
+RAMP_MM = 70.0
+RAMP_SIDE_MM = 40.0
+RAMP_RADIANS = math.radians(20.0)
 
 HOME_MM = 4000.0
 HOME_RADIANS = 16 * math.pi

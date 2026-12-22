@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import math
+import os
 import struct
 import tempfile
 import threading
@@ -164,11 +165,13 @@ class Household(unittest.TestCase):
         return time.perf_counter() - begin
 
     def order(self, *argv: str) -> tuple[int, str, bytes]:
-        out, err = io.TextIOWrapper(io.BytesIO(), encoding="utf-8"), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = command_line.main(list(argv), str(self.path))
-        out.flush()
-        data = out.buffer.getvalue()
+        err = io.StringIO()
+        with open(os.memfd_create("answer"), "w+", encoding="utf-8") as out:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = command_line.main(list(argv), str(self.path))
+            out.flush()
+            out.buffer.seek(0)
+            data = out.buffer.read()
         if argv[:1] == ("look",):
             return code, err.getvalue().strip(), data
         return code, data.decode("utf-8").strip() + err.getvalue().strip(), b""
@@ -180,7 +183,7 @@ class Household(unittest.TestCase):
         self.cozmo.lift()
         self.wait_for(lambda: self.robot.lifted)
         self.cozmo.put_down(x, y, degrees)
-        self.wait_for(lambda: not self.robot.lifted and self.robot.pose.origin_id > 1)
+        self.wait_for(lambda: not self.robot.lifted)
 
     @property
     def robot(self) -> Robot:

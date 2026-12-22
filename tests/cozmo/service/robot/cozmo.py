@@ -34,6 +34,8 @@ class SimulatedCozmo:
         self.world = world
         self.voltage = 4.0
         self.head = 0.0
+        self.slow_origin = 0.0
+        self.encoding = wire.ImageEncoding.JPEGMinimizedGray
         self.streaming = self.light = False
         self.pictures = 0
         self.last_picture = 0.0
@@ -113,6 +115,9 @@ class SimulatedCozmo:
             self._conn.send(wire.BodyInfo(serial_number=1, body_hw_version=5, body_color=2))
 
     def _on_origin(self, packet: wire.SetOrigin) -> None:
+        threading.Timer(self.slow_origin, self._set_origin, [packet]).start()
+
+    def _set_origin(self, packet: wire.SetOrigin) -> None:
         with self.world.lock:
             self._base = (self.world.x, self.world.y, self.world.heading)
             self._frame, self._origin = packet.pose_frame_id, packet.pose_origin_id
@@ -227,7 +232,7 @@ class SimulatedCozmo:
             self._conn.send(
                 wire.ImageChunk(
                     image_id=self._image_id,
-                    image_encoding=wire.ImageEncoding.JPEGMinimizedGray.value,
+                    image_encoding=self.encoding.value,
                     image_resolution=wire.ImageResolution.QVGA.value,
                     image_chunk_count=len(chunks),
                     chunk_id=number,

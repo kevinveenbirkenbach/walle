@@ -28,7 +28,17 @@ class Motion:
         self._robot = robot
         self._guard = guard
         self._house = house
-        self.known_behind = 0.0
+        self._behind = 0.0
+        self._way = 0.0
+        self._origin = 0
+
+    @property
+    def known_behind(self) -> float:
+        same_frame = self._robot.pose.origin_id == self._origin
+        return self._behind if same_frame and abs(wrap(self._heading() - self._way)) <= SAME_HEADING else 0.0
+
+    def forget_ground(self) -> None:
+        self._behind = 0.0
 
     def _place(self) -> tuple[float, float]:
         position = self._robot.pose.position
@@ -47,7 +57,7 @@ class Motion:
         if distance < 0:
             self.back(-distance)
             return
-        if self._robot.on_charger:
+        if self._robot.on_charger or self._robot.on_ramp:
             distance -= self.leave_charger()
         self.forward(distance)
 
@@ -64,7 +74,7 @@ class Motion:
         Raises:
             Halted: the wheels were stopped on the way.
         """
-        start, origin = self._place(), self._robot.pose.origin_id
+        start, origin, known = self._place(), self._robot.pose.origin_id, self.known_behind
         total = math.dist(start, (x, y))
         if total < 1.0:
             return
@@ -77,7 +87,8 @@ class Motion:
             here = self._place()
             if self._robot.pose.origin_id == origin:
                 moved = (here[0] - start[0]) * ahead[0] + (here[1] - start[1]) * ahead[1]
-                self.known_behind = min(limits.MAX_BACK_MM, self.known_behind + max(0.0, moved))
+                self._behind = min(limits.MAX_BACK_MM, known + max(0.0, moved))
+                self._way, self._origin = math.atan2(ahead[1], ahead[0]), origin
 
     def back(self, distance: float) -> None:
         """Args:
@@ -93,7 +104,7 @@ class Motion:
         while distance >= 1.0:
             step = min(distance, limits.STEP_MM)
             x, y = self._place()
-            self.known_behind = max(0.0, self.known_behind - step)
+            self._behind = max(0.0, self._behind - step)
             distance -= step
             with self._guard.without_cliff_stop():
                 self._line((x - step * math.cos(heading), y - step * math.sin(heading)), -limits.MAX_SPEED)
@@ -109,7 +120,7 @@ class Motion:
         x, y = self._place()
         with self._guard.without_cliff_stop():
             self._line((x + limits.LIP_MM * math.cos(heading), y + limits.LIP_MM * math.sin(heading)), limits.MAX_SPEED)
-        self.known_behind = 0.0
+        self.forget_ground()
         if self._robot.edge:
             self._guard.halt(Reason.EDGE)
         self._guard.check()
@@ -125,7 +136,7 @@ class Motion:
         if abs(angle) < CLOSE_RADIANS:
             return
         if abs(angle) > SAME_HEADING:
-            self.known_behind = 0.0
+            self.forget_ground()
         target = self._heading() + angle
         steps = math.ceil(abs(angle) / limits.STEP_RADIANS - 1e-6)
         for step in range(1, steps + 1):

@@ -3,11 +3,12 @@ import unittest
 import wave
 from functools import partial
 from itertools import combinations
+from unittest import mock
 
 import numpy as np
 from PIL import Image, ImageChops
 from pycozmo import protocol_encoder as wire
-from walle_cozmo import faces, voice
+from walle_cozmo import faces, service, voice
 from walle_cozmo.answers import Refused
 from walle_cozmo.body import guard
 
@@ -96,6 +97,26 @@ class TestOrders(Household):
         self.assertTrue(first.result().ok)
         self.assertEqual(self.world.turned < 0.1, True)
         self.assertEqual(self.order("turn", "90")[0], 0)
+
+    def test_a_silent_cozmo_did_nothing(self) -> None:
+        self.gateway.sound = tone(22050, 4.0, 1)
+        order = self.order_in_background("say", "a story")
+        self.wait_for(lambda: len(self.cozmo.sound) > 0)
+        self.cozmo.cut()
+        self.assertFalse(order.result().ok)
+        for order in (("face", "happy"), ("say", "hello"), ("status",)):
+            with self.subTest(order=order):
+                self.assertEqual(self.order(*order)[0], 1)
+
+    def test_a_caller_who_fails_to_come_in_shuts_nobody_out(self) -> None:
+        with mock.patch.object(service, "DOOR_SECONDS", 0.05):
+            door = self.service._listener
+            broken = mock.Mock(wraps=door, accept=mock.Mock(side_effect=OSError(24, "Too many open files")))
+            self.service._listener = broken
+            self.order("status")
+            self.wait_for(lambda: broken.accept.call_count >= 2)
+            self.service._listener = door
+        self.assertEqual(self.order("status")[0], 0)
 
     def test_every_face_reaches_the_screen(self) -> None:
         for name in faces.FACES:

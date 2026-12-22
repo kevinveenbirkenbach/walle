@@ -1,6 +1,7 @@
 [Unit]
 Description=WiFi of the robot Cozmo, fenced off from everything else
 After=nftables.service
+PartOf=nftables.service
 StartLimitIntervalSec=0
 
 [Service]

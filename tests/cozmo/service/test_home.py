@@ -1,9 +1,12 @@
 import math
+import time
 from unittest import mock
 
 from pycozmo import charger_handling
+from walle_cozmo.body import home
 
 from .household import Household
+from .robot.world import Charger
 
 
 class TestHome(Household):
@@ -31,6 +34,8 @@ class TestHome(Household):
         self.assertEqual(self.order("status")[0], 0)
 
     def test_it_keeps_its_camera_off_while_guests_are_here(self) -> None:
+        x, y, heading = self.world.charger.dock()
+        self.put(x, y, math.degrees(heading))
         self.leave_charger()
         self.set_state("guest")
         self.assertEqual(self.order("go-home")[0], 1)
@@ -49,3 +54,44 @@ class TestHome(Household):
         self.wait_within(6.0, lambda: order.answer is not None)
         self.assertFalse(order.answer.ok)
         self.assertFalse(self.cozmo.streaming)
+
+    def test_it_gets_off_the_ramp_it_was_stopped_on(self) -> None:
+        order = self.roll("drive", "200")
+        self.wait_for(lambda: self.world.edge)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertFalse(order.result().ok)
+        self.assertTrue(self.world.edge)
+        code, sentence, _ = self.order("go-home")
+        self.assertEqual(code, 0, sentence)
+        self.assertTrue(self.world.on_charger)
+
+    def test_it_backs_off_an_edge_before_it_looks_around(self) -> None:
+        self.world.firmware_stops_at_edge = False
+        self.world.size = (400.0, 700.0)
+        self.assertEqual(self.order("drive", "400")[0], 1)
+        with mock.patch.object(home.Home, "_attempt", autospec=True, side_effect=home.Home._attempt) as attempt:
+            code, sentence, _ = self.order("go-home")
+        self.assertEqual((code, attempt.call_count), (0, 1), sentence)
+        self.assertFalse(self.world.fell)
+
+    def test_it_asks_for_help_when_it_was_put_down_at_an_edge(self) -> None:
+        self.put(880.0, 350.0, 0.0)
+        self.assertEqual(self.order("go-home")[0], 1)
+        self.assertEqual(self.world.travelled + self.world.turned, 0.0)
+
+
+class TestBehindTheCharger(Household):
+    charger = Charger(400.0, 350.0, 0.0)
+
+    def test_it_drives_around_its_charger(self) -> None:
+        ways = (("drive", "200"), ("turn", "90"), ("drive", "200"), ("turn", "90"), ("drive", "450"), ("turn", "90"))
+        for order in (*ways, ("drive", "200")):
+            self.assertEqual(self.order(*order)[0], 0)
+        self.set_state("guest")
+        order = self.order_in_background("go-home", "")
+        while order.answer is None:
+            along, left = self.world.charger.seen_from(self.world.x, self.world.y)
+            self.assertFalse(-20.0 < along < 90.0 and abs(left) < 45.0)
+            time.sleep(0.02)
+        along, _ = self.world.charger.seen_from(self.world.x, self.world.y)
+        self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)

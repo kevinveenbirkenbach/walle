@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from pycozmo import charger_handling as dock
 from pycozmo import robot as body
+from pycozmo.charger import ChargerPose
 from pycozmo.cube_handling import Cancelled
 
 from ..answers import Halted, Refused
@@ -17,7 +18,7 @@ from .robot import Robot
 RETREAT_MM = 50.0
 MOVE_MM = 200.0
 MOVE_RADIANS = math.radians(90.0)
-SPOT_MM = 40.0
+AT_EDGE = "Cozmo sees an edge in front of it and knows no way back. Please lift it to the middle of the table."
 
 
 class Leash:
@@ -50,6 +51,7 @@ class Home:
         self._guard = guard
         self._house = house
         self._start = robot.pose
+        self._last_seen: ChargerPose | None = None
         self._leash = Leash(guard, house)
 
     def go(self) -> str:
@@ -76,22 +78,27 @@ class Home:
             with self._robot.seeing():
                 return step()
         except (Halted, Cancelled):
-            with self._guard.without_cliff_stop():
-                self._guard.recover()
-                self._retreat()
+            self._guard.recover()
             self._see()
             return False
 
-    def _retreat(self) -> None:
-        distance = min(RETREAT_MM, self._robot.motion.known_behind)
-        if self._robot.edge and distance >= 1.0:
-            self._robot.motion.back(distance)
+    def _leave_edge(self) -> None:
+        robot = self._robot
+        if robot.on_ramp:
+            robot.motion.leave_charger()
+        elif robot.edge:
+            distance = min(RETREAT_MM, robot.motion.known_behind)
+            if distance < 1.0:
+                raise Refused(f"{AT_EDGE} {self.whereabouts()}")
+            robot.motion.back(distance)
 
     def _attempt(self) -> bool:
         robot, leash = self._robot, self._leash
+        self._leave_edge()
         if robot.charger.pose is None and not dock.find_charger(robot, leash):
             return False
         if not dock.go_to_predock(robot, leash):
+            self._last_seen = robot.charger.pose
             robot.charger.forget()
             return False
         with self._guard.docking():
@@ -119,6 +126,7 @@ class Home:
 
     def _elsewhere(self) -> bool:
         robot = self._robot
+        self._leave_edge()
         pose = robot.charger.pose
         if pose is not None:
             along, _ = pose.in_its_frame(robot.pose.position.x, robot.pose.position.y)
@@ -133,8 +141,9 @@ class Home:
         pose = self._robot.charger.pose
         if pose is None:
             raise Refused(f"{refusal} Without it Cozmo cannot find its charger. {self.whereabouts()}")
-        spot = dock.predock_pose(pose)
-        self._robot.go_to_pose(spot)
+        self._leave_edge()
+        dock._detour(self._robot, pose)
+        self._robot.go_to_pose(dock.predock_pose(pose))
         raise Refused(f"{refusal} Cozmo waits in front of its charger. Please put it on.")
 
     def whereabouts(self) -> str:
@@ -142,8 +151,8 @@ class Home:
             The sentence that says where the robot stands.
         """
         here = self._robot.pose
-        charger = self._robot.charger.pose
-        if charger is not None:
+        charger = self._robot.charger.pose or self._last_seen
+        if charger is not None and charger.origin_id == here.origin_id:
             along, left = charger.in_its_frame(here.position.x, here.position.y)
             side = "left" if left >= 0 else "right"
             place = "in front of" if along >= 0 else "behind"
@@ -152,7 +161,7 @@ class Home:
             return "It was lifted on the way and does not know where it stands."
         start = self._start.position
         distance = math.hypot(here.position.x - start.x, here.position.y - start.y)
-        return f"It stands {_cm(distance)} from where it set off and does not see its charger."
+        return f"It stands {_cm(distance)} from where it began to look for its charger, and has not seen it."
 
 
 def _cm(distance: float) -> str:

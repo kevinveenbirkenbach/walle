@@ -38,6 +38,7 @@ install_packages() {
 }
 
 create_account() {
+  getent group hermes >/dev/null || fail "the box has no group hermes, who gives the orders; run make deploy-instance first"
   getent passwd "$ACCOUNT" >/dev/null && return 0
   useradd --system --no-create-home --shell /usr/sbin/nologin "$ACCOUNT" || fail "the user $ACCOUNT cannot be created"
 }
