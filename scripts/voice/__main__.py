@@ -14,7 +14,7 @@ from pathlib import Path
 from scripts.voice import config as settings
 from scripts.voice import state
 from scripts.voice.listener import Listener, Senses
-from scripts.voice.panel import Button, Light
+from scripts.voice.panel import Button, Light, Unwatched
 from scripts.voice.services import Brain, Gateway, ServiceError
 from scripts.voice.sound import cards
 from scripts.voice.sound.microphone import Microphone
@@ -210,7 +210,7 @@ def main(argv: list[str]) -> int:
     arguments = parser.parse_args(argv)
     try:
         return COMMANDS[arguments.command][0](Places(arguments.run_dir, arguments.keep_dir, arguments.config))
-    except (settings.ConfigError, ServiceError, ModelError) as error:
+    except (settings.ConfigError, ServiceError, ModelError, Unwatched) as error:
         sys.stderr.write(f"walle-voice: {error}\n")
     except OSError as error:
         sys.stderr.write(f"walle-voice: {error.filename}: {error.strerror}\n")

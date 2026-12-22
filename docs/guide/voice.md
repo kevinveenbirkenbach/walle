@@ -67,7 +67,7 @@ Watch the light or the screen after "walle, mute". When he missed it, press the 
 
 The light burns as long as any program holds the microphone open. When walle cannot switch the light, he keeps the microphone closed.
 
-With a screen alone you see his face follow what he does. After ten minutes without news the screen can go dark while he still waits for his name. If you want a lasting sign, use the light.
+With a screen alone you see his face follow what he does. After ten minutes without news the screen can go dark while he still waits for his name. If you want a lasting sign, use the light. Did you install the screen after the voice? Set `command` in the table `[screen]` of the settings and run `make deploy-voice` again.
 
 ## Quiet hours
 

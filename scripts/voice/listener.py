@@ -70,7 +70,9 @@ class Listener:
     def step(self) -> None:
         """Raises:
             OSError: the state or the mute file cannot be written.
+            Unwatched: the light can no longer be trusted.
         """
+        self.senses.light.watch()
         if self.tools.mute.on() or self.board.guest():
             self._deaf()
         elif not self.senses.microphone.is_open():

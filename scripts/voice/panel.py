@@ -58,6 +58,10 @@ class Button(threading.Thread):
             self.watcher.kill()
 
 
+class Unwatched(Exception):
+    pass
+
+
 class Light(threading.Thread):
     def __init__(self, panel: Panel, microphone: str, asound: Path) -> None:
         """Args:
@@ -79,6 +83,13 @@ class Light(threading.Thread):
             True when the config names a light.
         """
         return self.panel.chip != NONE and self.panel.light >= 0
+
+    def watch(self) -> None:
+        """Raises:
+            Unwatched: the thread that switches the light ended before its time.
+        """
+        if self.fitted() and not self.is_alive():
+            raise Unwatched("nobody switches the light any more, so the service has to start again")
 
     def ready(self) -> bool:
         """Returns:

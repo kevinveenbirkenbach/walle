@@ -3,6 +3,7 @@ import time
 import unittest
 from unittest import mock
 
+from scripts.voice.panel import Unwatched
 from tests.voice.room import Room
 
 ON, OFF = "27=1", "27=0"
@@ -50,6 +51,16 @@ class LightTest(Room):
         self.until(lambda: self.lamp() == ON and self.shown() == "idle")
         self.light.lamp.kill()
         self.until(lambda: self.device() == "closed" and self.shown() == "muted")
+
+    def test_the_service_ends_when_nobody_switches_the_light(self):
+        self.start()
+        self.until(lambda: self.lamp() == ON)
+        self.ended.set()
+        self.thread.join(5)
+        self.light.ended.set()
+        self.light.join(5)
+        with self.assertRaises(Unwatched):
+            self.listener.step()
 
 
 class ButtonTest(Room):

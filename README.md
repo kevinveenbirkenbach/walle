@@ -33,6 +33,7 @@ look things up, keep notes, or watch a camera or sensor you connect.
 | 🌐 In your web browser | Nothing extra: walle brings its own chat page. |
 | 📱 On your phone, in Matrix | A Matrix account for the bot ([extras](docs/guide/extras.md)). |
 | ✈️ On your phone, in Telegram | A Telegram bot ([extras](docs/guide/extras.md)). |
+| 🎙️ Aloud, in the room | A microphone, a speaker, and a light or a screen ([voice](docs/guide/voice.md)). |
 
 ## ⚙️ How does walle work?
 
@@ -83,6 +84,7 @@ The guide walks you through every step, one command at a time.
 | Settings files, `access.yml`, placeholders, upcoming options | [Configuration](docs/developer/configuration.md) |
 | Inventories and vault | [Inventories](docs/developer/inventories.md) |
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
+| How he hears and speaks | [Voice](docs/developer/voice.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
