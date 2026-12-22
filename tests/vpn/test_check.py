@@ -110,7 +110,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.calls(), ["look", "stop", "restore", "chat"])
 
     def test_interrupt_while_the_tunnel_is_down_starts_it_again(self):
-        (self.pi / "stop.wait").touch()
+        (self.pi / "stop.wait").write_text("20")
         status, shown = self.check(("2/3", "\x03"))
         self.assertNotEqual(status, 0, shown)
         self.assertEqual(self.calls()[-1], "restore")
@@ -118,14 +118,14 @@ class CheckTest(unittest.TestCase):
 
     def test_second_interrupt_still_starts_the_tunnel(self):
         (self.pi / "stop").write_text("VPN-CHECK|3|no|\n")
-        (self.pi / "restore.wait").touch()
+        (self.pi / "restore.wait").write_text("2")
         status, shown = self.check(("again", "\x03"))
         self.assertNotEqual(status, 0, shown)
         self.assertEqual(set(self.calls()[2:]), {"restore"})
         self.assertIn("OK", shown.split("^C")[-1])
 
     def test_interrupt_before_the_tunnel_is_touched_leaves_it_alone(self):
-        (self.pi / "look.wait").touch()
+        (self.pi / "look.wait").write_text("20")
         status, shown = self.check(("1/3", "\x03"))
         self.assertNotEqual(status, 0, shown)
         self.assertNotIn("stop", self.calls())
