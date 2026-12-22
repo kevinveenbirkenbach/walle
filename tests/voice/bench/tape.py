@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any, cast
 
-from scripts.voice.config import Config, Panel, Voice
+from scripts.voice.config import NONE, Config, Panel, Voice
 from scripts.voice.listener import Listener, Senses
 from scripts.voice.panel import Display, Light
 from scripts.voice.services import Gateway
@@ -102,9 +102,9 @@ class Booth:
             board = Board(Path(folder), now)
             mute = Mute(board, Path(folder))
             tools = Tools(self.config, self.gateway, cast(Any, agent), cast(Any, agent), mute, lambda _text: None, datetime.now)
-            panel = Panel(chip="tape", button=-1, light=0)
-            light = cast(Light, _Lit())
-            senses = Senses(cast(Any, tape), self, partial(_ear, self.config), light, Display(panel, self.config.screen))
+            light = Light(Panel(chip=NONE, button=-1, light=-1), tape.name, Path(folder))
+            display = Display(Panel(chip=tape.name, button=-1, light=0), self.config.screen)
+            senses = Senses(cast(Any, tape), self, partial(_ear, self.config), light, display)
             listener = Listener(senses, tools, board, time.monotonic)
             self.heard, self.tape = heard, tape
             while tape.played <= len(tape.frames) or listener.turn is not None:
@@ -137,18 +137,6 @@ class Booth:
         if word and self.heard.found < 0:
             self.heard.found = self.tape.played
         return word
-
-
-class _Lit:
-    fault = ""
-
-    def ready(self) -> bool:
-        return True
-
-    burns = ready
-
-    def watch(self) -> None:
-        pass
 
 
 def _ear(config: Config) -> Any:

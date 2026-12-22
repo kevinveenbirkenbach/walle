@@ -4,6 +4,7 @@ import resource
 import sys
 import time
 import wave
+from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
@@ -11,12 +12,11 @@ from statistics import median
 from scripts.voice import config as settings
 from scripts.voice.listener import MUTE
 from scripts.voice.sound.microphone import FRAME_BYTES, FRAME_SECONDS, RATE
-from scripts.voice.wake.spotter import samples
 from tests.voice.bench.tape import Booth
 
 LEAD = bytes(RATE)
 TAIL = bytes(RATE * 6)
-FLOOR = 0.02
+FLOOR = 655
 ENGINE_RESTART_FRAMES = 20
 WORDS_ALONE = "alone"
 
@@ -32,7 +32,7 @@ class Row:
 
 
 def _end_of_speech(sound: bytes) -> float:
-    loud = [index for index, sample in enumerate(samples(sound)) if abs(sample) > FLOOR]
+    loud = [index for index, sample in enumerate(array("h", sound)) if abs(sample) > FLOOR]
     return loud[-1] / RATE
 
 
