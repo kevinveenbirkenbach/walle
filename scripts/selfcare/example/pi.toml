@@ -1,0 +1,80 @@
+# Param: act - false: he only warns; true: he also pauses, unloads, restarts and switches himself off. Leave it false for the first two weeks
+act = false
+
+[heat]
+# Param: warm_on - degrees from which he starts nothing new, unloads local AI models and shows hot; ends below warm_off
+warm_on = 70
+warm_off = 65
+# Param: hot_on - degrees from which he pauses the containers of the list; ends below hot_off
+hot_on = 78
+hot_off = 73
+# Param: too_hot_on - degrees at which he switches himself off after too_hot_minutes; a Pi 5 slows down from 80 on its own
+too_hot_on = 84
+too_hot_off = 80
+too_hot_minutes = 2
+
+[fan]
+# Param: fitted - false for a cooler without a fan
+fitted = true
+# Param: needed_from - degrees at which the fan must turn; the official one starts at 50
+needed_from = 60
+minutes = 2
+
+[memory]
+# Param: low_percent - free memory below this for minutes is worth a message
+low_percent = 5
+minutes = 5
+
+[disk]
+# Param: paths - folders on the Pi whose filesystems must not fill up
+paths = ["/"]
+full_percent = 90
+# Param: btrfs - mounted btrfs filesystems whose error counters he reads, here the Incus storage pool
+btrfs = ["/var/lib/incus/storage-pools/walle"]
+
+[containers]
+# Param: pause - containers of the box that may rest when he is hot
+pause = ["ollama"]
+# Param: never - containers that are never paused, above all the smart home; one name in both lists is an error
+never = ["homeassistant"]
+# Param: models - container of Ollama whose models are unloaded when he is warm; "" for none
+models = "ollama"
+# Param: waits - minutes to wait after the first, second and third restart of an ill container
+waits = [5, 15, 45]
+# Param: well_minutes - minutes a container must stay healthy until its tries are forgotten
+well_minutes = 60
+
+[backup]
+# Param: units - systemd services that are backups, on the Pi and in the box; while one runs he pauses and restarts nothing
+units = ["svc-bkp-*"]
+# Param: containers - containers that are backups
+containers = ["*backup*"]
+
+[network]
+# Param: peers - addresses of other devices at home that are always on; [] checks only the router
+peers = []
+# Param: ways - network ways for messages in this order: default, then interfaces such as wlan0
+ways = ["default"]
+# Param: minutes - so long must the router be gone before he says so
+minutes = 5
+# Param: say - program in the box that speaks its last argument when no network way works; [] for none
+say = []
+
+[sign]
+# Param: target - user@host of the second machine that notices when he falls silent; "" for none
+target = "walle-lookout@lookout.example.org"
+port = 22
+
+[why]
+# Param: silent_minutes - make why skips shorter silences
+silent_minutes = 10
+
+[message]
+# Param: kind - matrix or telegram
+kind = "matrix"
+# Param: server - https://matrix.example.org, or https://api.telegram.org
+server = "https://matrix.example.org"
+# Param: room - Matrix room id, or Telegram chat number; everybody in that room reads the messages
+room = "!room:example.org"
+# Param: quiet_minutes - never two messages about the same thing in this time; at least 60
+quiet_minutes = 60

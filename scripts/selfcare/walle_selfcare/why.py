@@ -1,0 +1,269 @@
+import json
+import re
+import time
+from itertools import groupby, pairwise
+
+from walle_selfcare.shell import CommandError, note, run
+
+HEAT, VOLTAGE, POWER, CRASH, PLANNED, NETWORK, UNKNOWN = (
+    "heat",
+    "voltage",
+    "power cut",
+    "crash",
+    "planned restart",
+    "network",
+    "unknown",
+)
+POWER_ON = 0x1000
+LOW_POWER, OVER_HEAT, WATCHDOG = 0x2, 0x4, 0x10
+NOW_LOW = 0x1
+LINES = 300
+END = 600
+NEAR = 600
+SENDERS = ("kernel", "systemd", "systemd-logind", "systemd-shutdown")
+ORDERLY = re.compile(
+    r"Reached target .*(Reboot|Power.?Off|Shutdown|Halt)"
+    r"|The system will (reboot|power off|halt)|System is (rebooting|powering down)"
+    r"|reboot: (Restarting|Power down)|Sending SIGTERM to remaining processes"
+)
+TOO_HOT = re.compile(r"critical temperature reached", re.IGNORECASE)
+CRASHED = re.compile(
+    r"Kernel panic|Oops|Unable to handle kernel|BUG: |(soft|hard) LOCKUP", re.IGNORECASE
+)
+VOLTS = re.compile(r"(under-?voltage detected)|(voltage normali[sz]ed)", re.IGNORECASE)
+
+
+LOST = {
+    "router": "My router did not answer me while my values went on",
+    "home": "My router answered but carried me to nobody at home while my values went on",
+    "outside": "My router answered but the way out was closed while my values went on",
+}
+
+
+def gaps(rows, minutes):
+    """Args:
+        rows: values with the present moment as last row, oldest first.
+        minutes: shorter gaps do not count.
+
+    Returns:
+        Every time without values: start, end, the row before and the start after it.
+    """
+    return [
+        {
+            "start": before["at"],
+            "end": after["at"],
+            "row": before,
+            "after": after["boot"],
+        }
+        for before, after in pairwise(rows)
+        if after["at"] - before["at"] >= minutes * 60
+    ]
+
+
+def lonely(rows, minutes):
+    """Args:
+        rows: values with the present moment as last row, oldest first.
+        minutes: shorter times do not count.
+
+    Returns:
+        Every time with values but without network, in the form of gaps.
+    """
+    found = []
+    for net, group in groupby(rows, key=lambda row: row["net"] in LOST):
+        times = list(group)
+        long = times[-1]["at"] - times[0]["at"] >= minutes * 60
+        if net and long:
+            start, end = times[0]["at"], times[-1]["at"]
+            found.append({"start": start, "end": end, "row": times[0], "after": None})
+    return found
+
+
+def silences(rows, minutes, now, boot):
+    """Args:
+        rows: kept values, oldest first.
+        minutes: shorter silences do not count.
+        now: Unix time.
+        boot: id of the present start.
+
+    Returns:
+        Every silence, oldest first.
+    """
+    here = [*rows, {"at": now, "boot": boot, "net": None}]
+    found = gaps(here, minutes) + lonely(here, minutes)
+    return sorted(found, key=lambda silence: silence["start"])
+
+
+def last_silence(found):
+    """Args:
+        found: result of silences.
+
+    Returns:
+        The last silence. One that follows another at once belongs to it: when the network
+        goes first and somebody then pulls the plug, the network was the cause.
+    """
+    last = found[-1]
+    for earlier in reversed(found[:-1]):
+        if last["start"] - earlier["end"] > NEAR:
+            break
+        last = earlier | {"end": found[-1]["end"]}
+    return last
+
+
+def journal(boot):
+    """Args:
+        boot: id of a start.
+
+    Returns:
+        The last lines of the system log of that start as (seconds, sender, text).
+    """
+    ask = ["journalctl", "-b", boot, "-o", "json", "--no-pager", "-q"]
+    ask += ["-n", str(LINES), "--output-fields=MESSAGE,SYSLOG_IDENTIFIER"]
+    for sender in SENDERS:
+        ask += ["-t", sender]
+    try:
+        text = run(ask, 30, "")
+    except CommandError as error:
+        note(f"no system log of that start: {error}")
+        return []
+    lines = []
+    for line in text.splitlines():
+        entry = json.loads(line)
+        said = entry.get("MESSAGE")
+        if isinstance(said, str):
+            at = int(entry["__REALTIME_TIMESTAMP"]) // 1_000_000
+            lines.append((at, entry.get("SYSLOG_IDENTIFIER"), said))
+    return lines
+
+
+def signs(lines):
+    """Args:
+        lines: result of journal.
+
+    Returns:
+        What the end of the log proves: heat, orderly, crash, volts.
+    """
+    end = lines[-1][0] if lines else 0
+    late = [line for line in lines if end - line[0] <= END]
+    kernel = [text for _, sender, text in late if sender == "kernel"]
+    volts = [found for text in kernel if (found := VOLTS.search(text))]
+    return {
+        "heat": any(TOO_HOT.search(text) for text in kernel),
+        "orderly": any(ORDERLY.search(text) for _, _, text in late),
+        "crash": any(CRASHED.search(text) for text in kernel),
+        "volts": bool(volts and volts[-1].group(1)),
+    }
+
+
+def judge(silence, goodbye, lines, start):
+    """Args:
+        silence: result of last_silence.
+        goodbye: his goodbye before it, or None.
+        lines: end of the system log before it.
+        start: reset report of the start after it, or None.
+
+    Returns:
+        The cause and its proof. Without a proof the cause is UNKNOWN.
+    """
+    row = silence["row"]
+    if silence["after"] is None:
+        return NETWORK, LOST[row["net"]]
+    if silence["after"] == row["boot"]:
+        return UNKNOWN, "My computer ran on, only my watcher wrote nothing"
+    seen = signs(lines)
+    chip = (start and start["rsts"]) or 0
+    power = (start and start["power_reset"]) or 0
+    near = goodbye and 0 <= goodbye["at"] - row["at"] < NEAR
+    said = goodbye["cause"] if near else None
+    low = seen["volts"] or (row["throttled"] or 0) & NOW_LOW
+    proofs = (
+        (said == "heat", HEAT, "I wrote it down before I switched myself off"),
+        (seen["heat"], HEAT, "The system log ends with the heat alarm of the chip"),
+        (said, PLANNED, "I wrote down an orderly goodbye"),
+        (seen["orderly"], PLANNED, "The system log ends with an orderly shutdown"),
+        (power & OVER_HEAT, HEAT, "My power chip reports a reset because of heat"),
+        (power & LOW_POWER, VOLTAGE, "My power chip reports a reset for low voltage"),
+        (seen["crash"], CRASH, "The system log ends with a crash"),
+        (not lines, UNKNOWN, "The system log says nothing about that time"),
+        (low, VOLTAGE, "The voltage was too low when the system log broke off"),
+        (power & WATCHDOG, CRASH, "A guard had to reset my computer because it hung"),
+        (
+            chip & POWER_ON,
+            POWER,
+            "The log breaks off without a goodbye before a cold start",
+        ),
+        (True, UNKNOWN, "The system log breaks off and nothing tells the reason"),
+    )
+    return next((cause, proof) for holds, cause, proof in proofs if holds)
+
+
+CAUSES = {
+    HEAT: "I was too hot and switched off",
+    VOLTAGE: "I got too little voltage",
+    POWER: "I lost my power: a power cut, or somebody pulled my plug",
+    CRASH: "My system crashed",
+    PLANNED: "Somebody switched me off or restarted me on purpose",
+    NETWORK: "I never was off: the network did not carry me",
+    UNKNOWN: "The cause is unknown, and I do not guess",
+}
+NEXT = {
+    HEAT: "Next step: give me air and clean my fan",
+    VOLTAGE: "Next step: give me the official 27 W USB-C power supply of the Raspberry Pi 5",
+    POWER: "Next step: look at my plug and at the fuse",
+    CRASH: "Next step: run make diagnose-reboot and keep what it prints",
+    PLANNED: "Next step: nothing, but type the passphrase sooner after a restart",
+    NETWORK: "Next step: restart the router when it happens again",
+    UNKNOWN: "Next step: run make diagnose-reboot and look at my lamp the next time",
+}
+
+
+def feelings(row):
+    """Args:
+        row: last values before the silence.
+
+    Returns:
+        One sentence with them.
+    """
+    degrees, fan, bits = row["temperature"], row["fan"], row["throttled"]
+    parts = ["no temperature" if degrees is None else f"{degrees} degrees"]
+    parts.append("no fan" if fan is None else f"a fan at {fan} turns")
+    if bits is None:
+        parts.append("no word about the voltage")
+    else:
+        parts.append("too little voltage" if bits & NOW_LOW else "enough voltage")
+    return f"Just before that I had {', '.join(parts)}"
+
+
+def explain(store, minutes, now, boot):
+    """Args:
+        store: the open value file.
+        minutes: shorter silences do not count.
+        now: Unix time.
+        boot: id of the present start.
+
+    Returns:
+        The cause and five sentences, or None and one sentence without any silence.
+    """
+    found = silences(store.rows(), minutes, now, boot)
+    if not found:
+        return None, ["I was not silent in the last seven days"]
+    silence = last_silence(found)
+    before = silence["row"]["boot"]
+    fell = silence["after"] not in (None, before)
+    cause, proof = judge(
+        silence,
+        store.goodbye(before),
+        journal(before) if fell else [],
+        store.boot(silence["after"]) if fell else None,
+    )
+    start, end = (
+        time.strftime("%d.%m. %H:%M", time.localtime(silence[edge]))
+        for edge in ("start", "end")
+    )
+    long = round((silence["end"] - silence["start"]) / 60)
+    return cause, [
+        f"I was silent from {start} to {end}, that is {long} minutes",
+        CAUSES[cause],
+        proof,
+        feelings(silence["row"]),
+        NEXT[cause],
+    ]

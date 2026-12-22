@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Param: $1 - Incus instance walle lives in
+# Param: $2 - Incus project of that instance
+set -uo pipefail
+umask 022
+INSTANCE="$1"
+PROJECT="$2"
+NEW=/usr/local/lib/walle-selfcare.new
+LIB=/usr/local/lib/walle-selfcare
+ETC=/etc/walle-selfcare
+VAR=/var/lib/walle-selfcare
+UNITS=(watch.service watch.timer sign.service sign.timer goodbye.service)
+trap 'rm -rf "$NEW"' EXIT
+
+fail() {
+  printf 'FAIL: %s\n' "$*"
+  exit 1
+}
+
+selfcare() {
+  (cd "$LIB" && INCUS_CONF="$VAR/incus" python3 -m walle_selfcare "$1" --root / --instance "$INSTANCE" --project "$PROJECT" --etc "$ETC" --var "$VAR" 2>&1)
+}
+
+python3 -c 'import tomllib' || fail "Python 3.11 or newer is needed on the Pi"
+command -v ssh-keygen >/dev/null || fail "ssh-keygen is not installed on the Pi"
+[ -s "$NEW/pi.toml" ] || fail "$NEW/pi.toml is missing; run make setup-selfcare"
+install -d -m 0700 "$ETC" "$VAR" || fail "could not create $ETC"
+
+echo "== stop the old watcher and wake what it paused"
+systemctl stop walle-watch.timer walle-watch.service 2>/dev/null
+if [ -f "$VAR/values.db" ] && [ -d "$LIB/walle_selfcare" ]; then
+  selfcare release || fail "something he paused is still paused; look with make diagnose-containers"
+fi
+
+echo "== install the program"
+rm -rf "$LIB"
+install -d -m 0755 "$LIB" || fail "could not create $LIB"
+cp -R "$NEW/walle_selfcare" "$NEW/boot" "$LIB/" && chmod -R u=rwX,go=rX "$LIB" || fail "could not copy the program to $LIB"
+python3 -m compileall -q "$LIB" || fail "the program does not fit the Python of the Pi"
+install -m 0600 "$NEW/pi.toml" "$ETC/pi.toml" || fail "could not copy pi.toml"
+if [ -s "$NEW/token" ]; then
+  install -m 0600 "$NEW/token" "$ETC/token" || fail "could not copy the token"
+fi
+[ -s "$ETC/token" ] || fail "$ETC/token is missing; run make setup-selfcare again and paste the token"
+printf 'INSTANCE=%s\nPROJECT=%s\n' "$INSTANCE" "$PROJECT" >"$ETC/box.env" || fail "could not write $ETC/box.env"
+
+echo "== make the keys that may only leave a sign"
+[ -s "$ETC/sign_key" ] || ssh-keygen -q -t ed25519 -N '' -C walle-sign -f "$ETC/sign_key" || fail "could not make $ETC/sign_key"
+if command -v dropbearkey >/dev/null; then
+  install -d -m 0700 "$ETC/locked" || fail "could not create $ETC/locked"
+  [ -s "$ETC/locked/key" ] || dropbearkey -t ed25519 -f "$ETC/locked/key" >/dev/null 2>&1 || fail "could not make $ETC/locked/key"
+  dropbearkey -y -f "$ETC/locked/key" | grep '^ssh-' >"$ETC/locked_key.pub" || fail "could not read $ETC/locked/key"
+fi
+
+echo "== keep the system log over a restart, make why reads it"
+install -d -m 0755 /etc/systemd/journald.conf.d /var/log/journal || fail "could not create /var/log/journal"
+printf '[Journal]\nStorage=persistent\nSystemMaxUse=500M\n' >/etc/systemd/journald.conf.d/90-walle-selfcare.conf || fail "could not write the journal setting"
+systemctl restart systemd-journald && journalctl --flush || fail "the system log does not start again"
+
+echo "== check every sensor, tool and name, and send one test message"
+selfcare check || fail "the check above names what is missing"
+
+echo "== start the timers"
+for unit in "${UNITS[@]}"; do
+  install -m 0644 "$NEW/units/$unit" "/etc/systemd/system/walle-$unit" || fail "could not install $unit"
+done
+systemctl daemon-reload || fail "systemd does not take the units"
+systemctl enable walle-goodbye.service walle-watch.timer && systemctl start walle-goodbye.service walle-watch.timer || fail "the timers do not start"
+systemctl start walle-watch.service || fail "the first run failed; read journalctl -u walle-watch.service"
+if [ -s "$ETC/known_hosts" ]; then
+  systemctl enable --now walle-sign.timer || fail "the sign of life does not start"
+fi
+systemctl list-timers 'walle-*' --no-pager
+echo "OK: the watcher runs every minute"

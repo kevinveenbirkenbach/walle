@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Param: $1 - Incus instance walle lives in, passed by run.sh
+# Param: $2 - Incus project of that instance, passed by run.sh
+set -uo pipefail
+ETC=/etc/walle-selfcare
+LOCKED="$ETC/locked"
+BOOT=/usr/local/lib/walle-selfcare/boot
+TOOLS=/etc/initramfs-tools
+
+fail() {
+  printf 'FAIL: %s\n' "$*"
+  exit 1
+}
+
+remove() {
+  rm -f "$TOOLS/hooks/walle-locked" "$TOOLS/scripts/init-premount/walle-locked" "$TOOLS/scripts/init-bottom/walle-locked"
+}
+
+undo() {
+  remove
+  update-initramfs -u
+  fail "$1; the boot sign is removed again and the start is as before"
+}
+
+for tool in dbclient update-initramfs lsinitramfs getent; do
+  command -v "$tool" >/dev/null || fail "$tool is not installed on the Pi"
+done
+[ -s "$LOCKED/key" ] || fail "$LOCKED/key is missing; run make setup-selfcare"
+[ -s "$ETC/known_hosts" ] || fail "$ETC/known_hosts is missing; run make setup-lookout first"
+[ -d "$BOOT" ] || fail "$BOOT is missing; run make setup-selfcare"
+
+target="$(python3 -c 'import sys, tomllib; sign = tomllib.load(open(sys.argv[1], "rb"))["sign"]; print(sign["target"], sign["port"])' "$ETC/pi.toml")" || fail "cannot read [sign] in $ETC/pi.toml"
+read -r login port <<<"$target"
+[[ "$login" == *@* ]] || fail "[sign] target is empty in $ETC/pi.toml"
+address="$(getent ahostsv4 "${login#*@}" | awk 'NR == 1 { print $1 }')"
+[ -n "$address" ] || fail "${login#*@} has no IPv4 address; the boot stage speaks only IPv4"
+
+printf 'TARGET=%s\nPORT=%s\n' "${login%@*}@$address" "$port" >"$LOCKED/target.env" || fail "could not write $LOCKED/target.env"
+awk -v host="$address" -v port="$port" '{ $1 = (port == 22 ? host : "[" host "]:" port); print }' "$ETC/known_hosts" >"$LOCKED/known_hosts" || fail "could not write $LOCKED/known_hosts"
+
+install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" &&
+  install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" &&
+  install -m 0755 "$BOOT/stop.sh" "$TOOLS/scripts/init-bottom/walle-locked" || undo "could not install the boot scripts"
+update-initramfs -u || undo "the start image could not be built"
+image="$(find /boot -maxdepth 2 \( -name "initrd.img-$(uname -r)" -o -name 'initramfs_2712' \) | head -n 1)"
+[ -n "$image" ] || undo "no start image found under /boot"
+files="$(lsinitramfs "$image")" || undo "the start image cannot be read"
+for need in bin/dbclient etc/walle-locked/key scripts/init-premount/walle-locked cryptroot-unlock; do
+  grep -q "$need" <<<"$files" || undo "$need is not in the start image"
+done
+echo "OK: from the next start on he says when he waits for the passphrase"

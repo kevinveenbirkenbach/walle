@@ -1,0 +1,170 @@
+import shutil
+
+from walle_selfcare.config import ConfigError, require, secret
+from walle_selfcare.message import request, send
+from walle_selfcare.pi import heat, network, sensors, words
+from walle_selfcare.pi.box import SOON, Box
+from walle_selfcare.pi.topics import Topics
+from walle_selfcare.shell import CommandError, note, run
+
+LATE = 900
+ENDS = {
+    "poweroff.target": "off",
+    "halt.target": "off",
+    "reboot.target": "restart",
+    "kexec.target": "restart",
+}
+TOOLS = ("incus", "vcgencmd", "curl", "ping", "systemctl", "journalctl")
+
+
+def sign(place, config, store, now):
+    """Args:
+        place: holds etc and root of this Pi.
+        config: checked config of the Pi.
+        store: the open value file.
+        now: Unix time.
+
+    Returns:
+        True when the second machine took the sign, or when there is none.
+    """
+    row = store.last()
+    topics = Topics(store, config["message"], now)
+    stands = row is None or now - row["at"] > LATE
+    topics.tell("watcher", stands, words.WATCHER)
+    if stands:
+        topics.deliver(secret(place.etc / "token"), config["network"]["ways"])
+    if not config["sign"]["target"]:
+        return True
+    boot, up = sensors.boot(place.root)
+    message = {
+        "kind": "alive",
+        "boot": boot,
+        "up": up,
+        "step": heat.NAMES[row["step"]] if row else "unknown",
+        "net": (row["net"] if row else None) or "unknown",
+    }
+    known = store.get("sign") or {"ok": None}
+    if not network.send_sign(place.etc, config, message):
+        return False
+    store.put("sign", known | {"ok": now})
+    return True
+
+
+def ending():
+    """Returns:
+    off or restart while the system goes down, else None.
+    """
+    jobs = run(["systemctl", "list-jobs", "--plain", "--no-legend"], SOON, "")
+    for line in jobs.splitlines():
+        words_of_line = line.split()
+        if len(words_of_line) > 2 and words_of_line[2] == "start":
+            kind = ENDS.get(words_of_line[1])
+            if kind:
+                return kind
+    return None
+
+
+def goodbye(place, config, store, now):
+    """Args:
+    place: holds etc and root of this Pi.
+    config: checked config of the Pi.
+    store: the open value file.
+    now: Unix time.
+    """
+    kind = ending()
+    if kind is None:
+        return
+    boot, up = sensors.boot(place.root)
+    known = store.goodbye(boot)
+    fresh = known and known["cause"] == "heat" and 0 <= now - known["at"] < LATE
+    cause = "heat" if fresh else "planned"
+    store.add_goodbye(boot, now, kind, cause)
+    if config["sign"]["target"]:
+        message = {"kind": kind, "boot": boot, "up": up, "cause": cause}
+        network.send_sign(place.etc, config, message)
+
+
+def release(place, store):
+    """Args:
+        place: holds instance and project of the box.
+        store: the open value file.
+
+    Returns:
+        True when nothing he paused is left paused.
+    """
+    box = Box(place.instance, place.project)
+    ours = store.get("paused") or []
+    asleep = [c["name"] for c in box.containers() if c["state"] == "paused"]
+    left = [
+        name
+        for name in ours
+        if name in asleep and not box.docker("unpause", name, SOON)
+    ]
+    store.put("paused", left)
+    return not left
+
+
+def check_tools(place, config):
+    """Args:
+        place: holds etc of this Pi.
+        config: checked config of the Pi.
+
+    Raises:
+        ConfigError: names the program or file that is missing.
+    """
+    tools = list(TOOLS)
+    if config["disk"]["btrfs"]:
+        tools.append("btrfs")
+    if config["sign"]["target"]:
+        tools.append("ssh")
+        secret(place.etc / "sign_key")
+    for tool in tools:
+        require(shutil.which(tool), f"{tool} is not installed on the Pi")
+
+
+def check(place, config, now):
+    """Args:
+        place: holds etc, root, instance and project of this Pi.
+        config: checked config of the Pi.
+        now: Unix time.
+
+    Raises:
+        ConfigError: names the first thing that does not work.
+    """
+    check_tools(place, config)
+    values = sensors.read(place.root, config)
+    for name in ("temperature", "throttled", "memory_free", "disk_used"):
+        require(values[name] is not None, f"the sensor for {name} says nothing")
+    for path in config["disk"]["paths"] + config["disk"]["btrfs"]:
+        inside = place.root / path.lstrip("/")
+        require(inside.is_dir(), f"[disk] {path} is no folder on the Pi")
+    router = sensors.gateway(place.root)
+    require(
+        router and network.answers(router), "the home router does not answer a ping"
+    )
+    names = [item["name"] for item in Box(place.instance, place.project).containers()]
+    table = config["containers"]
+    wanted = table["pause"] + ([table["models"]] if table["models"] else [])
+    for name in wanted:
+        require(name in names, f"[containers] {name} does not exist in the box")
+    greet(place, config, now)
+
+
+def greet(place, config, now):
+    """Args:
+        place: holds etc of this Pi.
+        config: checked config of the Pi.
+        now: Unix time.
+
+    Raises:
+        ConfigError: no way brought the test message to the owner.
+    """
+    token = secret(place.etc / "token")
+    text = request(config["message"], token, words.HELLO, f"walle-hello-{now}")
+    for way in config["network"]["ways"]:
+        try:
+            send(text, way)
+            return
+        except CommandError as error:
+            note(f"test message over {way}: {error}")
+    raise ConfigError("no way brought the test message to the owner")
