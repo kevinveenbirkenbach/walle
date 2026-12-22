@@ -90,7 +90,7 @@ def by_serial(serial, disks):
     if len(matches) > 1:
         paths = " and ".join(disk["path"] for disk in matches)
         raise RefusedError(
-            f"{paths} report the same serial {serial}; unplug the one you do not mean"
+            f"{paths} report the same serial {serial}; take out the one you do not mean"
         )
     return matches[0]
 

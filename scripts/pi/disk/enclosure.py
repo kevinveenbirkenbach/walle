@@ -1,10 +1,9 @@
 from pathlib import Path
 
-from health import smart
-from host import RefusedError
+from health import describe, smart
+from host import RefusedError, human, printable
 
 CHIP = "ASM1352R"
-BAYS = ("usbasm1352r,0", "usbasm1352r,1")
 SEPARATE = "separate, every bay is a disk of its own"
 JOINED = "joined to one big disk, so one broken disk loses everything"
 MIRROR = "mirror, both bays hold the same data"
@@ -53,23 +52,39 @@ def mode(shown, bays):
     return UNKNOWN
 
 
-def bay_sizes(path):
+def answers(path):
     """
     Args:
-        path: the one disk a case shows.
+        path: a disk the case shows.
 
     Returns:
-        The size of every disk that answers from a bay.
+        What smartctl says about the disk in each bay that answers.
     """
-    sizes = []
-    for bay in BAYS:
+    found = {}
+    for bay in (0, 1):
         try:
-            answer = smart(path, "--device", bay)
+            answer = smart(path, "--device", f"usbasm1352r,{bay}")
         except RefusedError:
-            return []
+            return {}
         if "user_capacity" in answer:
-            sizes.append(answer["user_capacity"]["bytes"])
-    return sizes
+            found[bay] = answer
+    return found
+
+
+def describe_bay(bay, answer):
+    """
+    Args:
+        bay: number of the bay.
+        answer: what smartctl says about the disk in it.
+
+    Returns:
+        One line about the disk as it calls itself, not as the case shows it.
+    """
+    size = human(answer["user_capacity"]["bytes"])
+    model = printable(answer.get("model_name", "unknown model"))
+    serial = printable(answer.get("serial_number", "none"))
+    about = f"{size}, {model}, own serial {serial}"
+    return f"  bay {bay}: {about}, health: {describe(answer)}"
 
 
 def report(disks):
@@ -78,7 +93,7 @@ def report(disks):
         disks: disks of lsblk.
 
     Returns:
-        One line per USB case with this chip.
+        One line per USB case with this chip, and one per bay that answers.
     """
     cases = {}
     for disk in disks:
@@ -88,6 +103,8 @@ def report(disks):
     lines = []
     for (_folder, title), members in cases.items():
         shown = [int(disk["size"]) for disk in members]
-        bays = bay_sizes(members[0]["path"]) if len(members) == 1 else []
-        lines.append(f"USB case {title}: {mode(shown, bays)}")
+        bays = answers(members[0]["path"])
+        sizes = [answer["user_capacity"]["bytes"] for answer in bays.values()]
+        lines.append(f"USB case {printable(title)}: {mode(shown, sizes)}")
+        lines += [describe_bay(bay, answer) for bay, answer in bays.items()]
     return lines

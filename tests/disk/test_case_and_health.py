@@ -7,7 +7,7 @@ import enclosure
 import health
 from host import human, printable
 
-from . import disks
+from .disks import device
 
 TB = 1000**4
 
@@ -58,15 +58,41 @@ class CaseTest(unittest.TestCase):
             with self.subTest(shown=shown, bays=bays):
                 self.assertEqual(enclosure.mode(shown, bays), expected)
 
-    def test_a_joined_case_is_asked_for_both_bays(self):
-        disk = disks.device("sda", size=2 * TB)
-        answer = {"user_capacity": {"bytes": TB}}
+    def report(self, disks, bays):
+        """
+        Args:
+            disks: what the case shows.
+            bays: what smartctl answers for each query of a bay.
+
+        Returns:
+            The lines about the case.
+        """
         with (
             mock.patch.object(enclosure, "case_of", lambda _name: ("usb", "case")),
-            mock.patch.object(enclosure, "smart", lambda *_arguments: answer),
+            mock.patch.object(enclosure, "smart", lambda _p, _o, bay: bays[bay]),
         ):
-            (line,) = enclosure.report([disk])
-        self.assertIn(enclosure.JOINED, line)
+            return enclosure.report(disks)
+
+    def test_a_joined_case_names_the_disk_in_each_bay(self):
+        bays = {
+            f"usbasm1352r,{number}": {
+                "user_capacity": {"bytes": TB},
+                "serial_number": f"OWN{number}",
+                "smart_status": {"passed": number == 0},
+            }
+            for number in (0, 1)
+        }
+        case, first, second = self.report([device("sda", size=2 * TB)], bays)
+        self.assertIn(enclosure.JOINED, case)
+        self.assertIn("OWN0", first)
+        self.assertIn("good", first)
+        self.assertIn("OWN1", second)
+        self.assertNotIn("good", second)
+
+    def test_a_silent_case_with_two_disks_is_still_separate(self):
+        bays = {"usbasm1352r,0": {}, "usbasm1352r,1": {}}
+        (case,) = self.report([device("sda"), device("sdb")], bays)
+        self.assertIn(enclosure.SEPARATE, case)
 
 
 class HealthTest(unittest.TestCase):
