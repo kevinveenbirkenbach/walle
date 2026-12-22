@@ -1,6 +1,6 @@
 import json
 
-from host import RefusedError, attempt
+from .host import RefusedError, attempt
 
 COUNTERS = {5: "replaced sectors", 197: "waiting sectors", 198: "unreadable sectors"}
 

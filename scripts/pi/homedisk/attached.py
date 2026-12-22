@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from host import RefusedError, run
+from .host import RefusedError, run
 
 COLUMNS = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS"
 SYSTEM_FOLDERS = ("/", "/boot", "/efi", "/etc", "/home", "/usr", "/var", "[SWAP]")

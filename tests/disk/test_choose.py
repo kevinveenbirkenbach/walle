@@ -2,9 +2,8 @@ import json
 import unittest
 from unittest import mock
 
-import attached
-import choose
-from host import RefusedError
+from homedisk import attached, choose
+from homedisk.host import RefusedError
 
 from .disks import device, system_disk
 

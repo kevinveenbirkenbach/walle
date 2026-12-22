@@ -2,8 +2,8 @@ import os
 import tempfile
 from contextlib import contextmanager
 
-from attached import lsblk, nodes
-from host import RefusedError, attempt, human, printable, run
+from .attached import lsblk, nodes
+from .host import RefusedError, attempt, human, printable, run
 
 LUKS = "crypto_LUKS"
 LVM = "LVM2_member"

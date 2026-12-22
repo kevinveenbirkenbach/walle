@@ -6,7 +6,7 @@ import secrets
 from pathlib import Path
 from string import Template
 
-from host import RefusedError, attempt, human, run
+from .host import RefusedError, attempt, human, run
 
 MAPPER = Path("/dev/mapper/homedisk")
 MOUNT = Path("/srv/homedisk")

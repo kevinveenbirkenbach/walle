@@ -1,8 +1,8 @@
 import json
 import os
 
-import attached
-from host import RefusedError, run
+from . import attached
+from .host import RefusedError, run
 
 INCUS_DISKS = ("disk", "unix-block")
 

@@ -232,8 +232,6 @@ def check_reach(report, where, instance, access):
 
 def compare_shared(report, where, granted, allowed):
     if granted is None:
-        if allowed is not None:
-            report.warn(f"{where} from access.yml is missing")
         return
     if allowed is None:
         report.block(f"{where} is set; access.yml grants none")

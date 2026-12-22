@@ -260,13 +260,12 @@ class CheckInventoryTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("shared_directory", out)
 
-    def test_missing_shared_directory_warns(self):
+    def test_a_box_without_a_home_disk_passes(self):
         self.share(True)
         instance_of(self.pi)["shared_directory"] = None
         code, out, _ = self.run_check()
         self.assertEqual(code, 0)
-        self.assertIn("shared_directory", out)
-        self.assertIn("WARN:", out)
+        self.assertNotIn("shared_directory", out)
 
     def test_vault_value_never_printed(self):
         vaulted_allowlist = f"""

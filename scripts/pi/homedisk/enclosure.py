@@ -1,13 +1,13 @@
 from pathlib import Path
 
-from health import describe, smart
-from host import RefusedError, human, printable
+from .health import describe, smart
+from .host import RefusedError, human, printable
 
 CHIP = "ASM1352R"
 SEPARATE = "separate, every bay is a disk of its own"
 JOINED = "joined to one big disk, so one broken disk loses everything"
 MIRROR = "mirror, both bays hold the same data"
-SINGLE = "one bay holds a disk, so nothing is joined"
+SINGLE = "only one bay answers: it holds the only disk, or half of a mirror"
 UNKNOWN = "unknown, one disk is visible and the bays do not answer"
 
 
@@ -45,11 +45,9 @@ def mode(shown, bays):
     """
     if len(shown) > 1:
         return SEPARATE
-    if len(bays) == 1:
-        return SINGLE
-    if len(bays) == 2:
-        return JOINED if shown[0] > max(bays) * 1.1 else MIRROR
-    return UNKNOWN
+    if bays and shown[0] > min(bays) * 1.1:
+        return JOINED
+    return (UNKNOWN, SINGLE, MIRROR)[len(bays)]
 
 
 def answers(path):

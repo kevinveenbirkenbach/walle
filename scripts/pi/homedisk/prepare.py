@@ -1,10 +1,9 @@
 import secrets
 import uuid
 
-import attached
-import home
-from choose import choose
-from host import RefusedError, human, printable, run
+from . import attached, home
+from .choose import choose
+from .host import RefusedError, human, printable, run
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LABEL = "homedisk"
@@ -98,7 +97,7 @@ def prepare(serial, owner, admin):
     print("Encrypting and formatting.", flush=True)
     erase(disk)
     identity = encrypt(disk["path"], passphrase)
-    home.finish(identity, "ext4", owner, admin)
     print("\nSecond passphrase for your safe. It is shown once and stored nowhere:")
     print(f"\n    {passphrase}\n")
     input("Write it down, then press Enter. ")
+    home.finish(identity, "ext4", owner, admin)

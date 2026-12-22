@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-import attached
-from host import run
+from homedisk import attached
+from homedisk.host import run
 
 READY = (
     os.geteuid() == 0
@@ -18,6 +18,7 @@ READY = (
 )
 SECRET = b"only-for-this-test"
 FAST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000", "--key-file", "-"]
+SIZES = {"ext4": 64, "xfs": 340, "btrfs": 160}
 FOLDER = "Old holidays"
 FILE = "private-name.txt"
 
@@ -95,24 +96,31 @@ class LoopCase(unittest.TestCase):
             for change in extra:
                 change(folder)
 
-    def left_open(self, serial):
+    def left_open(self, serial, kind):
         """
         Args:
             serial: serial the disk reports.
+            kind: file system inside the encryption.
 
         Returns:
-            Image and loop device of an encrypted ext4 that was pulled while
+            Image and loop device of an encrypted disk that was pulled while
             it was mounted, so changes wait in its journal.
         """
-        whole, pulled = self.image("whole", 64), self.folder / "pulled"
+        whole, pulled = self.image("whole", SIZES[kind]), self.folder / "pulled"
         path = self.attach(whole, "FILLING")
         run(["cryptsetup", "luksFormat", "--batch-mode", *FAST, path], SECRET)
         with unlocked(path) as device:
-            run(["mkfs.ext4", "-q", device])
+            run([f"mkfs.{kind}", "-q", device])
             with mount(device) as folder:
                 (folder / FOLDER).mkdir()
                 (folder / FOLDER / FILE).write_bytes(b"x" * 100000)
-                os.sync()
+                run(["fsfreeze", "--freeze", str(folder)])
+                run(["fsfreeze", "--unfreeze", str(folder)])
+                with open(folder / "newest.txt", "wb") as file:
+                    file.write(b"only in the journal")
+                    file.flush()
+                    os.fsync(file.fileno())
+                os.sync() if kind == "ext4" else run(["blockdev", "--flushbufs", path])
                 shutil.copyfile(whole, pulled)
         del self.serials[path]
         return pulled, self.attach(pulled, serial)

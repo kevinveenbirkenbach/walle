@@ -5,11 +5,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import adopt
-import home
-import prepare
-from host import RefusedError, attempt, run
-from look import look
+from homedisk import adopt, home, prepare
+from homedisk.host import RefusedError, attempt, run
+from homedisk.look import look
 
 from .loops import FAST, FILE, FOLDER, SECRET, LoopCase, digest, mount, unlocked
 
@@ -36,22 +34,31 @@ class LookTest(LoopCase):
         return output.getvalue()
 
     def test_an_encrypted_disk_shows_folders_and_stays_the_same(self):
-        image, _path = self.left_open("CRYPT")
+        image, _path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         shown = self.look(SECRET.decode())
         self.assertIn(FOLDER, shown)
         self.assertNotIn(FILE, shown)
         self.assertEqual(digest(image), before)
 
+    def test_xfs_and_btrfs_open_without_a_replay_and_stay_the_same(self):
+        for kind in ("xfs", "btrfs"):
+            with self.subTest(kind=kind):
+                image, path = self.left_open("CRYPT", kind)
+                before = digest(image)
+                self.assertIn(FOLDER, self.look(SECRET.decode()))
+                self.assertEqual(digest(image), before)
+                del self.serials[path]
+
     def test_a_plain_read_only_mount_would_have_changed_it(self):
-        image, path = self.left_open("CRYPT")
+        image, path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         with unlocked(path) as device, mount(device, "-o", "ro"):
             pass
         self.assertNotEqual(digest(image), before)
 
     def test_a_wrong_passphrase_shows_nothing_and_stays_the_same(self):
-        image, _path = self.left_open("CRYPT")
+        image, _path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         self.assertNotIn(FOLDER, self.look("one", "two", "three"))
         self.assertEqual(digest(image), before)
@@ -87,7 +94,7 @@ class ChangeTest(LoopCase):
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_another_typed_serial_changes_nothing(self):
-        image, _path = self.left_open("CRYPT")
+        image, _path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         for typed in ("", "yes", "crypt", "CRYPT0"):
             with (
@@ -100,7 +107,7 @@ class ChangeTest(LoopCase):
         self.assertFalse(home.KEYS.exists())
 
     def test_a_prepared_disk_opens_with_the_key_and_the_shown_passphrase(self):
-        _image, path = self.left_open("CRYPT")
+        _image, path = self.left_open("CRYPT", "ext4")
         passphrase = "aaaaa-bbbbb"
         with (
             mock.patch.object(prepare, "new_passphrase", return_value=passphrase),
@@ -120,7 +127,7 @@ class ChangeTest(LoopCase):
             self.assertEqual(attempt(test, secret).returncode == 0, opens)
 
     def test_adopt_with_a_wrong_passphrase_changes_nothing(self):
-        image, _path = self.left_open("CRYPT")
+        image, _path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         with (
             mock.patch.object(getpass, "getpass", return_value="wrong"),
@@ -146,7 +153,7 @@ class ChangeTest(LoopCase):
         self.finish.assert_not_called()
 
     def test_adopt_keeps_the_content_and_adds_the_key(self):
-        _image, path = self.left_open("CRYPT")
+        _image, path = self.left_open("CRYPT", "ext4")
         with mock.patch.object(getpass, "getpass", return_value=SECRET.decode()):
             adopt.adopt("CRYPT", 1000000, "admin")
         (key,) = home.KEYS.iterdir()

@@ -1,11 +1,10 @@
 import getpass
 from pathlib import Path
 
-import attached
-import home
-from choose import choose
-from contents import LUKS, frozen, mounted, opened
-from host import RefusedError, attempt, run
+from . import attached, home
+from .choose import choose
+from .contents import LUKS, frozen, mounted, opened
+from .host import RefusedError, attempt, run
 
 OWNERS_KEPT = ("ext4", "xfs", "btrfs")
 

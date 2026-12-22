@@ -1,9 +1,7 @@
 import getpass
 
-import attached
-import enclosure
-import health
-from contents import (
+from . import attached, enclosure, health
+from .contents import (
     LUKS,
     LVM,
     frozen,
@@ -13,7 +11,7 @@ from contents import (
     opened,
     summary,
 )
-from host import RefusedError, human, printable
+from .host import RefusedError, human, printable
 
 TRIES = 3
 JOURNAL = (

@@ -33,7 +33,7 @@ class MediaCopyTest(unittest.TestCase):
             folder.mkdir(parents=True)
         shutil.copytree(ROOT / "scripts", root / "walle" / "scripts")
         shutil.copy(ROOT / "config.env.example", root / "walle" / "config.env")
-        self.script = root / "walle" / "scripts" / "media" / "copy.sh"
+        self.script = root / "walle" / "scripts" / "pi" / "media-copy.sh"
         (self.source / "big film.mkv").write_bytes(os.urandom(FILM_SIZE))
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))
         shutil.copy(HERE / "fake_ssh.sh", self.programs / "ssh")
@@ -104,6 +104,13 @@ class MediaCopyTest(unittest.TestCase):
         status, _output = self.copy(self.source)
         self.assertNotEqual(status, 0)
         self.assertEqual((self.films / "big film.mkv").read_bytes(), b"the older cut")
+
+    def test_same_size_and_same_time_do_not_count_as_same_content(self):
+        rotten = self.films / "big film.mkv"
+        rotten.write_bytes(bytes(FILM_SIZE))
+        shutil.copystat(self.source / "big film.mkv", rotten)
+        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertEqual(rotten.read_bytes(), bytes(FILM_SIZE))
 
     def test_files_only_on_the_disk_stay(self):
         (self.films / "only here.mkv").write_bytes(b"keep me")

@@ -2,11 +2,11 @@ import os
 import signal
 import sys
 
-import home
-from adopt import adopt
-from host import RefusedError, lock
-from look import look
-from prepare import prepare
+from . import home
+from .adopt import adopt
+from .host import RefusedError, lock
+from .look import look
+from .prepare import prepare
 
 USAGE = "usage: <instance> <project> look | prepare <serial> | adopt <serial>"
 CHANGES = {"prepare": prepare, "adopt": adopt}

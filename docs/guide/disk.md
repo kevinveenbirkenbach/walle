@@ -24,7 +24,7 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 
 ## 3. Make it ready
 
-You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. At the end it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone.
+You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. When something fails after that, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
 You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Move what the box may see into `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
 
@@ -63,21 +63,25 @@ The Pi 5 has no video encoder. It cannot convert a film while you watch, so conv
 
 **The safe choice for every device: an `.mp4` file with H.264 video (8 bit), AAC sound and subtitles as `.srt` text.**
 
-| Format | Phones | Browsers | Projector on the Pi |
+| Format | Phones | Browsers | Projector, in Chromium on the Pi |
 | --- | --- | --- | --- |
-| H.264, 8 bit | yes | yes | up to 1080p |
-| H.265 (HEVC) | iPhone yes, Android most | Safari yes, others only on some computers | yes, also 4K: the Pi has a decoder for it |
+| H.264, 8 bit | yes | yes | yes, up to 1080p |
+| H.265 (HEVC) | iPhone yes, Android most | Safari yes, others only on some computers | do not count on it |
 | AV1 | newer ones | Chrome, Edge and Firefox yes, Safari only on new devices | small ones only |
+| `.mp4` file | yes | yes | yes |
+| `.mkv` file | Android yes, iPhone repacked | Chrome and Edge yes, older ones, Firefox and Safari repacked | yes, or repacked |
 | AAC, MP3 or FLAC sound | yes | yes | yes |
-| AC3 and E-AC3 sound | the app often, the browser rarely | Safari yes, Chrome and Firefox no | yes |
-| DTS sound | Android some, iPhone no | no | yes |
+| AC3 and E-AC3 sound | the app often, the browser rarely | Safari yes, Chrome and Firefox no | no |
+| DTS sound | Android some, iPhone no | no | no |
 | Subtitles as text (`.srt`) | yes | yes | yes |
-| Subtitles as pictures (PGS, VobSub) | the app some | no | yes |
+| Subtitles as pictures (PGS, VobSub) | the app some | no | no |
+
+Repacked means that Jellyfin puts the same picture and the same sound into another kind of file while you watch. That needs no encoder, and the Pi does it easily.
 
 `ffprobe <film>` on your computer shows what a film holds. Convert it there, before you copy it.
 
-Conversion is a right of every user in Jellyfin. In its dashboard open each user and take away the three rights that allow playback with transcoding of sound, of video, and with conversion without re-encoding.
+Conversion is a right of every user in Jellyfin. In its dashboard open each user and take away two rights: audio playback that requires transcoding, and video playback that requires transcoding. Leave the third one, conversion without re-encoding: it only repacks.
 
 ## The film page
 
-`web-app-jellyfin` in `INSTANCE_APPS` of `config.env` is prepared, but core does not allow it next to walle yet, and its `/media` cannot read `/srv/shared` yet. [Requirement 005](../requirements/005-disk.md) lists what is missing. Leave it out until then: with it, `make deploy-instance` stops with an error.
+`web-app-jellyfin` in `INSTANCE_APPS` of `config.env` is prepared, but core does not allow it next to walle yet, and its `/media` cannot read `/srv/shared` yet. [Requirement 005](../requirements/005-disk.md) lists what is missing. Leave it out until then: with a new inventory `make deploy-instance` would stop with an error, and an inventory you already have would not get it at all.

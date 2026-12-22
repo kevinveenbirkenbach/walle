@@ -48,11 +48,11 @@ flowchart TD
 | File | Does |
 | --- | --- |
 | `scripts/pi/terminal.sh` | brings a tool to the Pi, runs it in this terminal and removes it |
-| `scripts/pi/disk/look.py`, `contents.py`, `attached.py`, `health.py`, `enclosure.py` | what is attached, how healthy it is, what is on it, how the case is switched |
-| `scripts/pi/disk/choose.py` | every refusal about a disk |
-| `scripts/pi/disk/prepare.py`, `adopt.py`, `home.py` | erase and encrypt, take over, mount and folders |
-| `scripts/pi/disk/units/` | open and mount after the start |
-| `scripts/media/copy.sh` | copies from the laptop |
+| `scripts/pi/homedisk/look.py`, `contents.py`, `attached.py`, `health.py`, `enclosure.py` | what is attached, how healthy it is, what is on it, how the case is switched |
+| `scripts/pi/homedisk/choose.py` | every refusal about a disk |
+| `scripts/pi/homedisk/prepare.py`, `adopt.py`, `home.py` | erase and encrypt, take over, mount and folders |
+| `scripts/pi/homedisk/units/` | open and mount after the start |
+| `scripts/pi/media-copy.sh` | copies from the laptop |
 | `make/walle-disk.mk` | the four commands |
 
 ### User ids
@@ -65,7 +65,7 @@ A read-only mount is not enough: ext4 replays its journal even then. So the disk
 
 ### The switch of the case
 
-Its mode cannot be asked for, so it is measured. Two disks on one case are separate. One disk whose two bays answer the health question is joined when it is bigger than each bay, else it is a mirror. No command changes the switch. On the real case this is still untested.
+Its mode cannot be asked for, so it is measured. Two disks on one case are separate. One disk is joined when it is bigger than the smallest disk that answers from a bay, else it is a mirror. No command changes the switch. On the real case this is still untested.
 
 ## What core still needs
 
@@ -73,7 +73,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 
 1. The film page reads its volumes from the role alone, so no inventory can point `/media` to `/srv/shared`. The role needs a key for the source and a read-only bind.
 2. `svc-ai-robot` refuses every other web app next to the agent. It needs a list of allowed neighbours.
-3. Conversion is a right of each user in Jellyfin, not a switch of the server. The role should take it from every user, as it does for its own service account.
+3. Conversion is a right of each user in Jellyfin, not a switch of the server. The role should take the two rights to transcode video and sound from every user, as it does for its own service account.
 
 ## Acceptance criteria
 
@@ -105,10 +105,11 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 | Test | Shows |
 | --- | --- |
 | `tests/disk/test_choose.py` | every refusal about a disk |
+| `tests/disk/test_home.py`, `tests/disk/test_terminal.py` | nothing depends on the disk, who owns which folder, only the same serial erases, no run without a terminal |
 | `tests/disk/test_case_and_health.py` | the mode of the case, the verdict on a disk, names that cannot steer the terminal |
 | `tests/disk/test_on_loop.py` | look, prepare and adopt on loop devices, sha256 before and after; needs root and the device mapper |
 | `tests/disk/test_templates.py`, `tests/test_check_inventory.py` | the box gets `shared/` read-only and nothing above it |
-| `tests/media/test_copy.py` | stopped in the middle, continued, same checksums |
+| `tests/disk/test_copy.py` | stopped in the middle, continued, same checksums |
 | `tests/on-pi/walle-disk.md` | the owner's run on the real Pi |
 
 ## Ruled out

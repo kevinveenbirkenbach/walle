@@ -3,9 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import enclosure
-import health
-from host import human, printable
+from homedisk import enclosure, health
+from homedisk.host import human, printable
 
 from .disks import device
 
@@ -49,6 +48,8 @@ class CaseTest(unittest.TestCase):
             ([TB, TB], [], enclosure.SEPARATE),
             ([2 * TB], [TB, TB], enclosure.JOINED),
             ([1.5 * TB], [TB, TB / 2], enclosure.JOINED),
+            ([TB], [TB, TB / 2], enclosure.JOINED),
+            ([2 * TB], [TB], enclosure.JOINED),
             ([TB], [TB, TB], enclosure.MIRROR),
             ([TB / 2], [TB, TB / 2], enclosure.MIRROR),
             ([TB], [TB], enclosure.SINGLE),
