@@ -23,8 +23,9 @@ FLAGS = (
     "--disable-infobars",
     "--hide-crash-restore-bubble",
     "--disable-session-crashed-bubble",
-    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication",
+    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,NetworkTimeServiceQuerying,PreconnectToSearch,NavigationPredictor,OptimizationGuideModelDownloading",
     "--disable-background-networking",
+    "--no-pings",
     "--disable-component-update",
     "--disable-sync",
     "--disable-domain-reliability",
@@ -43,15 +44,30 @@ LONGEST_PAUSE = 30.0
 LOST_SECONDS = 40
 
 
+def reachable(config: settings.Config, url: str) -> list[str]:
+    """Args:
+        config: the settings of the screen.
+        url: the address the browser opens.
+
+    Returns:
+        The hosts the browser may look up: this box alone for the local page, else the host of the address and the hosts of the settings.
+    """
+    host = settings.host_of(url)
+    if host == server.HOST:
+        return [host]
+    return list(dict.fromkeys([f"[{host}]" if ":" in host else host, *config.hosts]))
+
+
 def command(config: settings.Config, url: str) -> list[str]:
     """Args:
         config: the settings of the screen.
         url: the address the browser opens.
 
     Returns:
-        The command of the one full-screen browser.
+        The command of the one full-screen browser, which finds no host but the reachable ones.
     """
-    return [config.browser, *FLAGS, f"--user-data-dir={config.profile_dir}", *config.browser_flags, url]
+    rules = " , ".join(["MAP * ~NOTFOUND", *(f"EXCLUDE {host}" for host in reachable(config, url))])
+    return [config.browser, *FLAGS, f"--host-resolver-rules={rules}", f"--user-data-dir={config.profile_dir}", *config.browser_flags, url]
 
 
 def _log(text: str) -> None:
@@ -64,13 +80,14 @@ class Hands:
     spawn: Callable[[list[str]], subprocess.Popen]
     answers: Callable[[str, int], bool]
     viewers: Callable[[], int]
+    clock: Callable[[], float]
 
 
 class Session:
     def __init__(self, config: settings.Config, hands: Hands) -> None:
         """Args:
             config: the settings of the screen.
-            hands: starts the browser, tells whether a web address answers within some seconds, and counts the pages that listen to the page server.
+            hands: starts the browser, tells whether a web address answers within some seconds, counts the pages that listen to the page server, and answers a steady time in seconds.
         """
         self.config = config
         self.hands = hands
@@ -143,7 +160,7 @@ class Session:
             ControlError: the control file is missing or malformed.
             OSError: the browser cannot be started or the control file cannot be written.
         """
-        now = time.monotonic()
+        now = self.hands.clock()
         control = controls.read(self.config.run_dir)
         if self.browser is not None and self.browser.poll() is not None:
             self._died(control, now)
@@ -165,7 +182,7 @@ def _spawn(command_line: list[str]) -> subprocess.Popen:
 
 def _loop(config: settings.Config, stop: threading.Event) -> None:
     pages = server.serve(config, time.time)
-    session = Session(config, Hands(spawn=_spawn, answers=reach.answers, viewers=lambda: pages.site.viewers))
+    session = Session(config, Hands(spawn=_spawn, answers=reach.answers, viewers=lambda: pages.site.viewers, clock=time.monotonic))
     try:
         while not stop.is_set():
             session.step()

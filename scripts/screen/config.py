@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 VARIABLE = "WALLE_SCREEN_CONFIG"
 EXAMPLE = "scripts/screen/box/screen.env.example"
 SCHEMES = ("http://", "https://")
+HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?|[0-9a-f:]+")
+PATTERN = re.compile(r"(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 
 
 class ConfigError(Exception):
@@ -17,6 +21,7 @@ class ConfigError(Exception):
 class Config:
     films_url: str
     games_url: str
+    hosts: tuple[str, ...]
     photos_dir: Path
     state_file: Path
     run_dir: Path
@@ -74,10 +79,33 @@ class _Reader:
         value = self.filled(key)
         if not value.startswith(SCHEMES):
             raise ConfigError(f"{key} in {self.path} is '{value}'; set a web address that starts with http:// or https://")
+        if not HOST.fullmatch(host_of(value)):
+            raise ConfigError(f"{key} in {self.path} is '{value}'; set a web address with a plain host name")
         return value
+
+    def hosts(self, key: str) -> tuple[str, ...]:
+        names = self.words(key)
+        for name in names:
+            if not PATTERN.fullmatch(name):
+                raise ConfigError(f"{key} in {self.path} holds '{name}'; set host names such as media.example or *.example, split by commas")
+        return names
 
     def words(self, key: str) -> tuple[str, ...]:
         return tuple(word.strip() for word in self.text(key).split(",") if word.strip())
+
+
+def host_of(url: str) -> str:
+    """Args:
+        url: a web address.
+
+    Returns:
+        Its host in small letters, or an empty text when it has none.
+    """
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return ""
+    return host if host else ""
 
 
 def load(path: Path) -> Config:
@@ -94,6 +122,7 @@ def load(path: Path) -> Config:
     return Config(
         films_url=reader.address("SCREEN_FILMS_URL"),
         games_url=reader.address("SCREEN_GAMES_URL"),
+        hosts=reader.hosts("SCREEN_HOSTS"),
         photos_dir=Path(reader.filled("SCREEN_PHOTOS_DIR")),
         state_file=Path(reader.filled("SCREEN_STATE_FILE")),
         run_dir=Path(reader.filled("SCREEN_RUN_DIR")),

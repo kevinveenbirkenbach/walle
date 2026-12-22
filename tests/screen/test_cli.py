@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import tempfile
+import time
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from scripts.screen import cli, config, control
+from tests.screen import bench
+
+
+class Command(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = Path(scratch.name)
+        self.web = bench.Web(200)
+        self.addCleanup(self.web.close)
+        self.box = bench.box(self.folder, {"SCREEN_FILMS_URL": self.web.url})
+        self.environment = {config.VARIABLE: str(self.folder / "screen.env")}
+
+    def call(self, *words: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(list(words), self.environment)
+            except SystemExit as stop:
+                code = stop.code
+        return code, out.getvalue(), err.getvalue()
+
+    def on(self) -> control.Control:
+        return control.read(self.box.run_dir)
+
+    def put(self, **changes: object) -> None:
+        control.update(self.box.run_dir, lambda current: replace(current, **changes))
+
+    def picture(self) -> None:
+        (self.box.photos_dir / "one.png").write_bytes(b"picture")
+
+
+class Show(Command):
+    def test_no_argument_prints_what_is_on(self) -> None:
+        self.assertEqual(self.call(), (0, "face\n", ""))
+        self.put(show="off")
+        self.assertEqual(self.call(), (0, "off\n", ""))
+
+    def test_no_argument_tells_an_unplugged_projector_apart(self) -> None:
+        bench.plug(self.folder, "disconnected")
+        code, out, _ = self.call()
+        self.assertEqual((code, out), (0, f"{cli.UNPLUGGED}\n"))
+
+    def test_no_argument_names_the_native_program(self) -> None:
+        self.put(run="menu.service")
+        self.assertEqual(self.call()[1].split(), ["run", "menu.service"])
+
+    def test_every_picture_can_be_switched_on(self) -> None:
+        self.picture()
+        for word in ("films", "photos", "off", "face"):
+            with self.subTest(show=word):
+                self.assertEqual(self.call("show", word)[0], 0)
+                self.assertEqual(self.on().show, word)
+                self.assertEqual(self.call()[1], f"{word}\n")
+
+    def test_unknown_word_ends_with_an_error_that_names_the_choices(self) -> None:
+        code, out, err = self.call("show", "cinema")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "")
+        for choice in control.SHOWS:
+            self.assertIn(choice, err)
+        self.assertEqual(self.on().show, "face")
+
+    def test_unknown_command_ends_with_an_error(self) -> None:
+        code, _, err = self.call("dance")
+        self.assertNotEqual(code, 0)
+        for command in ("show", "say", "run"):
+            self.assertIn(command, err)
+
+    def test_show_without_a_picture_ends_with_an_error(self) -> None:
+        self.assertNotEqual(self.call("show")[0], 0)
+
+    def test_switching_counts_as_news_and_clears_card_and_program(self) -> None:
+        self.put(card="old", card_until=time.time() + 60, run="menu.service")
+        before = time.time()
+        self.call("show", "off")
+        now = self.on()
+        self.assertEqual((now.show, now.run, now.card), ("off", "", ""))
+        self.assertGreaterEqual(now.news, before)
+
+    def test_address_that_does_not_answer_puts_a_card_on_the_face(self) -> None:
+        self.put(show="photos")
+        before = time.time()
+        code, _, err = self.call("show", "games")
+        now = self.on()
+        self.assertEqual(code, 1)
+        self.assertTrue(err)
+        self.assertEqual(now.show, "face")
+        self.assertTrue(now.card)
+        self.assertEqual(now.alarm, "")
+        self.assertGreater(now.card_until, before)
+
+    def test_server_error_counts_as_no_answer(self) -> None:
+        self.web.server.status = 503
+        self.assertEqual(self.call("show", "films")[0], 1)
+        self.assertEqual(self.on().show, "face")
+
+    def test_sign_in_page_counts_as_an_answer(self) -> None:
+        self.web.server.status = 401
+        self.assertEqual(self.call("show", "films")[0], 0)
+        self.assertEqual(self.on().show, "films")
+
+    def test_photos_need_a_folder_with_pictures(self) -> None:
+        self.assertEqual(self.call("show", "photos")[0], 1)
+        self.assertEqual(self.on().show, "face")
+        self.box.photos_dir.rmdir()
+        self.assertEqual(self.call("show", "photos")[0], 1)
+        self.assertEqual(self.on().show, "face")
+
+    def test_switch_without_a_projector_is_kept_and_noted(self) -> None:
+        bench.plug(self.folder, "disconnected")
+        code, _, err = self.call("show", "off")
+        self.assertEqual(code, 0)
+        self.assertTrue(err)
+        self.assertEqual(self.on().show, "off")
+
+
+class Say(Command):
+    def test_card_lies_over_the_face_for_the_card_time(self) -> None:
+        before = time.time()
+        self.assertEqual(self.call("say", "Dinner is ready")[0], 0)
+        now = self.on()
+        self.assertEqual((now.show, now.card, now.alarm), ("face", "Dinner is ready", ""))
+        self.assertAlmostEqual(now.card_until, before + self.box.card_seconds, delta=5)
+        self.assertGreaterEqual(now.news, before)
+
+    def test_card_lies_over_the_photos(self) -> None:
+        self.put(show="photos")
+        self.assertEqual(self.call("say", "Hello")[0], 0)
+        self.assertEqual((self.on().show, self.on().card), ("photos", "Hello"))
+
+    def test_card_never_covers_a_film_a_game_or_a_native_program(self) -> None:
+        for covered in ({"show": "films"}, {"show": "games"}, {"run": "menu.service"}):
+            with self.subTest(on=covered):
+                self.put(show="face", run="", card="")
+                self.put(**covered)
+                before = self.on()
+                self.assertEqual(self.call("say", "Dinner is ready")[0], 1)
+                self.assertEqual(self.on(), before)
+
+    def test_alarm_takes_the_screen_from_a_film(self) -> None:
+        for alarm in control.ALARMS:
+            with self.subTest(alarm=alarm):
+                self.put(show="films")
+                self.assertEqual(self.call("say", "--alarm", alarm, "Leave the house")[0], 0)
+                now = self.on()
+                self.assertEqual((now.show, now.run, now.card, now.alarm), ("face", "", "Leave the house", alarm))
+
+    def test_alarm_takes_the_screen_from_a_native_program_and_from_off(self) -> None:
+        for covered in ({"run": "menu.service"}, {"show": "off"}):
+            with self.subTest(on=covered):
+                self.put(**covered)
+                self.assertEqual(self.call("say", "--alarm", "water", "Water in the cellar")[0], 0)
+                now = self.on()
+                self.assertEqual((now.show, now.run, now.alarm), ("face", "", "water"))
+
+    def test_unknown_alarm_ends_with_an_error_that_names_the_choices(self) -> None:
+        code, _, err = self.call("say", "--alarm", "rain", "Wet")
+        self.assertNotEqual(code, 0)
+        for alarm in control.ALARMS:
+            self.assertIn(alarm, err)
+
+    def test_plain_card_is_refused_while_the_screen_is_off(self) -> None:
+        self.put(show="off")
+        self.assertEqual(self.call("say", "Hello")[0], 1)
+        self.assertEqual((self.on().show, self.on().card), ("off", ""))
+
+    def test_empty_long_or_unprintable_text_is_refused(self) -> None:
+        for text in ("", "   ", "x" * (cli.CARD_LIMIT + 1), "bell\x07"):
+            with self.subTest(text=text[:8]):
+                self.assertEqual(self.call("say", text)[0], 1)
+                self.assertEqual(self.on().card, "")
+
+    def test_line_breaks_become_spaces(self) -> None:
+        self.call("say", "one\n two\tthree")
+        self.assertEqual(self.on().card, "one two three")
+
+
+class Run(Command):
+    def test_allowed_unit_takes_the_screen(self) -> None:
+        self.put(show="photos")
+        self.assertEqual(self.call("run", "menu.service")[0], 0)
+        self.assertEqual((self.on().show, self.on().run), ("face", "menu.service"))
+
+    def test_other_unit_is_refused(self) -> None:
+        for unit in ("ssh.service", "menu.service.evil", "", "../menu.service"):
+            with self.subTest(unit=unit):
+                self.assertEqual(self.call("run", unit)[0], 1)
+                self.assertEqual(self.on().run, "")
+
+
+class Trouble(Command):
+    def test_missing_variable_ends_with_an_error(self) -> None:
+        self.environment = {}
+        code, out, err = self.call()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn(config.VARIABLE, err)
+
+    def test_missing_settings_file_ends_with_an_error_that_names_it(self) -> None:
+        missing = self.folder / "nowhere.env"
+        self.environment = {config.VARIABLE: str(missing)}
+        code, _, err = self.call("show", "face")
+        self.assertEqual(code, 1)
+        self.assertIn(str(missing), err)
+
+    def test_missing_control_file_ends_with_an_error_that_names_it(self) -> None:
+        target = self.box.run_dir / control.FILE_NAME
+        target.unlink()
+        for words in ((), ("show", "off"), ("say", "Hello"), ("run", "menu.service")):
+            with self.subTest(words=words):
+                code, _, err = self.call(*words)
+                self.assertEqual(code, 1)
+                self.assertIn(str(target), err)
+                self.assertFalse(target.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
