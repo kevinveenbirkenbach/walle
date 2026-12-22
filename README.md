@@ -71,6 +71,7 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 💡 Lamps, sockets, smoke and water alarms | [Smart home](docs/guide/smart-home.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 
@@ -83,6 +84,7 @@ The guide walks you through every step, one command at a time.
 | Settings files, `access.yml`, placeholders, upcoming options | [Configuration](docs/developer/configuration.md) |
 | Inventories and vault | [Inventories](docs/developer/inventories.md) |
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
+| The second box with Home Assistant, what walle may switch | [Smart home](docs/developer/smart-home.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
