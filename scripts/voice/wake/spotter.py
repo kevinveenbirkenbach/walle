@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from scripts.voice.sound.microphone import RATE
+from scripts.voice.sound.microphone import RATE, WIDTH
 
 ENCODER = "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 DECODER = "decoder-epoch-13-avg-2-chunk-16-left-64.onnx"
@@ -11,6 +11,7 @@ JOINER = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 PATHS = 32
 TRAILING_BLANKS = 0
 WINDOW = 512
+CHUNK_SECONDS = 0.32
 
 
 class ModelError(Exception):
@@ -56,27 +57,38 @@ class Spotter:
             num_trailing_blanks=TRAILING_BLANKS,
             num_threads=1,
         )
-        self.stream = self.model.create_stream()
+        self.behind = 0.0
+        self.forget()
 
     def forget(self) -> None:
         self.stream = self.model.create_stream()
+        self.given = 0
+        self.chunks = 0
 
     def feed(self, frame: bytes) -> str:
         """Args:
             frame: the next piece of sound.
 
         Returns:
-            wake or mute when that phrase just ended, else an empty text.
+            wake or mute when that phrase just ended, else an empty text; behind then holds how many seconds ago it began.
         """
         self.stream.accept_waveform(RATE, samples(frame))
+        self.given += len(frame) // WIDTH
         heard = ""
         while self.model.is_ready(self.stream):
             self.model.decode_stream(self.stream)
-            result = self.model.get_result(self.stream)
-            if result:
-                heard = str(result)
+            self.chunks += 1
+            result = self.model.keyword_spotter.get_result(self.stream)
+            if result.keyword:
+                heard = str(result.keyword).strip()
+                self.behind = self._began(list(result.timestamps))
                 self.model.reset_stream(self.stream)
         return heard
+
+    def _began(self, times: list[float]) -> float:
+        # Exception: the engine restarts its clock without a word, but only between two chunks. The last sound always lies in the newest chunk.
+        last = (self.chunks - 1) * CHUNK_SECONDS + times[-1] % CHUNK_SECONDS
+        return self.given / RATE - last + times[-1] - times[0]
 
 
 class Ear:

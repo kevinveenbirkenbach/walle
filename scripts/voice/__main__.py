@@ -27,6 +27,7 @@ from scripts.voice.wake.spotter import Ear, ModelError, Spotter
 
 ALIVE_SECONDS = 1.0
 GUEST_STAYS = "guest mode or another service keeps walle deaf; it has to end that itself"
+STAYS_AFTER = "he also stays deaf after that, until somebody unmutes him"
 
 
 def _log(text: str) -> None:
@@ -70,8 +71,11 @@ class Places:
 
 
 def _press(mute: state.Mute) -> None:
-    if not mute.toggle():
-        _log(GUEST_STAYS)
+    try:
+        if not mute.toggle():
+            _log(f"{GUEST_STAYS}; {STAYS_AFTER}")
+    except OSError as error:
+        _log(f"the button could not unmute him, because {error.filename} cannot be removed: {error.strerror}")
 
 
 def _light(config: settings.Config) -> Light:
@@ -103,9 +107,11 @@ def _listen(places: Places) -> int:
         signal.signal(number, lambda *_: stop.set())
     config = places.settings()
     tools = _tools(config, places.mute())
+    board = places.board()
+    board.recover()
     tools.mute.restore()
     light = _light(config)
-    listener = _listener(places.board(), tools, light)
+    listener = _listener(board, tools, light)
     light.start()
     button = Button(config.panel, lambda: _press(tools.mute), _log)
     button.start()
@@ -126,9 +132,9 @@ def _listen(places: Places) -> int:
 
 def _set_mute(places: Places) -> int:
     mute = places.mute()
-    mute.close()
+    closed = mute.close()
     _log(mute.fault if mute.fault else "walle is deaf")
-    return 0
+    return 0 if closed else 1
 
 
 def _set_unmute(places: Places) -> int:
@@ -186,7 +192,7 @@ def _check(places: Places) -> int:
 
 def _ended(places: Places) -> int:
     try:
-        places.board().put(state.MUTED)
+        places.board().put(state.MUTED, again=False)
     finally:
         _light(places.settings()).off()
     return 0

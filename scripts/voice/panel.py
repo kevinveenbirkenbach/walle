@@ -103,6 +103,13 @@ class Light(threading.Thread):
                 self._dark()
             return not self.fault
 
+    def burns(self) -> bool:
+        """Returns:
+            True while the light is on, or when there is none.
+        """
+        lamp = self.lamp
+        return not self.fitted() or (lamp is not None and lamp.poll() is None)
+
     def _open(self) -> bool:
         try:
             return any(cards.recording(card, self.asound) for card in cards.numbers(self.microphone, self.asound))

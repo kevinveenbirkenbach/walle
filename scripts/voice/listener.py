@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+from array import array
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,18 +11,21 @@ from typing import Protocol
 from scripts.voice import state
 from scripts.voice.panel import Light
 from scripts.voice.sound.cards import Missing
-from scripts.voice.sound.microphone import FRAME_SECONDS, Microphone
+from scripts.voice.sound.microphone import FRAME_SECONDS, RATE, WIDTH, Microphone
 from scripts.voice.turn import Tools, Turn
 from scripts.voice.wake.question import Question
 
 WAKE, MUTE = "wake", "mute"
 MEMORY_SECONDS = 2.0
+ONSET_SECONDS = 0.5
+GAP = RATE // 50
 WAIT_SECONDS = 0.1
 PATIENCE_SECONDS = 3.0
 RETRY_SECONDS = 2.0
 SILENT_RETRY_SECONDS = 10.0
 SIGN_RETRY_SECONDS = 10.0
-LIGHT_RETRY_SECONDS = 60.0
+LIGHT_RETRY_SECONDS = 5.0
+DARK_SECONDS = 1.0
 
 
 def kept(waiting: float) -> int:
@@ -34,7 +38,24 @@ def kept(waiting: float) -> int:
     return int((MEMORY_SECONDS - waiting) / FRAME_SECONDS)
 
 
+def since_wake(before: bytes, behind: float) -> bytes:
+    """Args:
+        before: the last sound, up to the moment when the wake phrase was found.
+        behind: how many seconds before that moment the phrase began.
+
+    Returns:
+        Only the wake phrase: the engine may find its first sound late, so the cut lies in the quietest moment of the half second before.
+    """
+    heard = array("h", before)
+    late = max(0, len(heard) - int(behind * RATE))
+    early = max(0, late - int(ONSET_SECONDS * RATE))
+    gaps = {start: sum(map(abs, heard[start : start + GAP])) for start in range(early, late + 1, GAP)}
+    return heard[min(gaps, key=lambda start: (gaps[start], -start)) :].tobytes()
+
+
 class Spotting(Protocol):
+    behind: float
+
     def feed(self, frame: bytes) -> str: ...
 
     def forget(self) -> None: ...
@@ -66,15 +87,17 @@ class Listener:
         self.trouble = ""
         self.next_try = 0.0
         self.last_sound = 0.0
+        self.last_light = 0.0
+        self.told = ""
         self.hears = False
 
     def step(self) -> None:
         """Raises:
-            OSError: the mute file cannot be written.
             Unwatched: the light can no longer be trusted.
         """
         self.senses.light.watch()
-        if self.tools.mute.on() or self.board.guest():
+        self._keep_mute()
+        if self._barred():
             self._deaf()
         elif not self.senses.microphone.is_open():
             self._try_open()
@@ -82,9 +105,12 @@ class Listener:
             self._hear()
         self._show(self._shown())
 
+    def _barred(self) -> bool:
+        return self.tools.mute.on() or self.board.guest()
+
     def _show(self, word: str) -> None:
         try:
-            self.board.put(word)
+            self.board.put(word, again=False)
         except OSError as error:
             if word != state.MUTED:
                 self._no_sign(error)
@@ -117,22 +143,20 @@ class Listener:
         self._show(state.MUTED)
 
     def _keep_mute(self) -> None:
-        known = self.tools.mute.fault
         self.tools.mute.follow()
-        if self.tools.mute.fault and not known:
+        if self.tools.mute.fault not in ("", self.told):
             self.tools.log(self.tools.mute.fault)
+        self.told = self.tools.mute.fault
 
     def _deaf(self) -> None:
         if self.senses.microphone.is_open():
             self._shut()
             unreadable = self.board.read().state == state.UNREADABLE
             self.tools.log(f"{self.board.path} cannot be read, so he stays deaf until walle-voice unmute" if unreadable else "the microphone is closed")
-        self._keep_mute()
         self.next_try = 0.0
         time.sleep(WAIT_SECONDS)
 
     def _try_open(self) -> None:
-        self._keep_mute()
         if self.clock() < self.next_try:
             time.sleep(WAIT_SECONDS)
             return
@@ -150,7 +174,7 @@ class Listener:
             return
         self.senses.spotter.forget()
         self.before = deque(maxlen=kept(self.senses.microphone.behind))
-        self.last_sound = self.clock()
+        self.last_sound = self.last_light = self.clock()
 
     def _lost(self, trouble: str, wait: float) -> None:
         self._shut()
@@ -166,8 +190,13 @@ class Listener:
         except Missing as error:
             self._lost(str(error), RETRY_SECONDS)
             return
-        if self.senses.light.fault:
+        if self._barred():
+            self._deaf()
+        elif self.senses.light.fault:
             self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
+        elif not self.senses.light.burns():
+            if self.clock() - self.last_light > DARK_SECONDS:
+                self._lost("the microphone is open, but its light does not burn", LIGHT_RETRY_SECONDS)
         elif frame is not None:
             self._found()
             self._listen(frame)
@@ -175,7 +204,7 @@ class Listener:
             self._lost(f"the microphone {self.senses.microphone.name} gives no sound", SILENT_RETRY_SECONDS if self.trouble else RETRY_SECONDS)
 
     def _found(self) -> None:
-        self.last_sound = self.clock()
+        self.last_sound = self.last_light = self.clock()
         self.hears = True
         if self.trouble:
             self.trouble = ""
@@ -194,7 +223,7 @@ class Listener:
             self.before.append(frame)
             if heard == WAKE:
                 self._hush()
-                self.question = Question(b"".join(self.before), self.tools.config.listen, self.senses.new_ear())
+                self.question = Question(since_wake(b"".join(self.before), self.senses.spotter.behind), self.tools.config.listen, self.senses.new_ear())
                 self.before.clear()
 
     def _collect(self, question: Question, frame: bytes) -> None:
