@@ -2,6 +2,7 @@ import errno
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from unittest import main, mock
@@ -85,6 +86,16 @@ class Guests(Shelf):
         self.assertEqual([file.name for file in (self.path / "run").iterdir()], ["state.json"])
 
 
+    def test_unmute_makes_a_state_file_readable_for_the_service(self):
+        for name in ("idle", "guest"):
+            with self.subTest(name):
+                text = self.sign(name)
+                (self.path / "run/state.json").chmod(0o600)
+                self.board.mend()
+                self.assertEqual((self.path / "run/state.json").stat().st_mode & 0o777, 0o644)
+                self.assertEqual((self.path / "run/state.json").read_text(), text)
+
+
 class TwoMutes(Shelf):
     def test_unmute_never_takes_a_mute_that_comes_at_that_moment(self):
         for name in ("os.rename", "pathlib.Path.unlink"):
@@ -138,6 +149,31 @@ class TwoMutes(Shelf):
         self.file.unlink()
         self.until(lambda: self.device() != "closed")
 
+    def test_unmute_waits_for_the_name_of_a_service(self):
+        with self.file.open("w") as file:
+            opened = []
+            unmute = threading.Thread(target=lambda: opened.append(self.mute.open()))
+            unmute.start()
+            time.sleep(0.3)
+            self.assertTrue(self.mute.on())
+            file.write("walle-guest")
+        unmute.join()
+        self.assertEqual((opened, self.file.read_text()), ([False], "walle-guest"))
+
+    def test_a_mute_of_a_person_that_only_he_may_read_is_his(self):
+        self.file.touch()
+        real = state._read
+
+        def read(path):
+            if path in (self.file, self.mute.leaving):
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path)
+
+        with mock.patch("scripts.voice.state._read", read):
+            self.assertTrue(self.mute.open())
+            self.file.write_text("walle-guest")
+            self.assertFalse(self.mute.open())
+
     def test_unmute_leaves_him_deaf_when_a_crash_left_it_half_done(self):
         self.file.write_text("walle-guest")
         self.file.rename(self.path / "run/.mute.leaving")
@@ -168,6 +204,24 @@ class NoRoom(Shelf):
             time.sleep(0.5)
             self.assertEqual((self.device(), self.shown()), ("closed", "muted"))
         self.until(lambda: self.file.exists() and self.kept.exists())
+
+    def test_a_mute_without_a_copy_outlives_the_one_of_a_service(self):
+        self.service_mutes()
+        with no_room(self.kept):
+            self.assertFalse(self.mute.close())
+            self.file.unlink()
+            self.mute.follow()
+            self.assertEqual(self.file.read_text(), "")
+
+    def test_another_program_unmutes_him_although_the_shared_file_cannot_be_made(self):
+        self.start()
+        self.until(lambda: self.device() != "closed")
+        with no_room(self.file):
+            self.say("mute*3")
+            self.until(lambda: self.device() == "closed" and self.kept.exists())
+            self.assertTrue(state.Mute(self.board, self.path / "keep").open())
+            self.until(lambda: self.device() != "closed")
+            self.assertFalse(self.kept.exists())
 
     def test_he_stays_deaf_after_a_restart_without_the_shared_file(self):
         self.kept.touch()

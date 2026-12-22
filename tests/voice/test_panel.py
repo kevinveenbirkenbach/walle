@@ -66,6 +66,23 @@ class LightTest(Room):
                 self.unplug()
                 self.plug(2)
 
+    def test_a_strange_letter_in_the_list_of_cards_ends_nothing(self):
+        with (self.path / "asound/cards").open("ab") as cards:
+            cards.write(b" 6 [Odd            ]: USB-Audio - Geh\xc3\n")
+        self.start()
+        self.until(lambda: self.lamp() == ON and self.shown() == "idle")
+
+    def test_sound_from_before_the_light_is_not_used(self):
+        self.start()
+        self.until(lambda: self.lamp() == ON and self.shown() == "idle")
+        with mock.patch.object(self.light, "burning", return_value=0.1):
+            self.say("wake*2 speech*8 silence*14")
+            time.sleep(0.5)
+        self.assertEqual(self.services.seen, [])
+        self.until(lambda: self.light.burning() > self.senses.microphone.behind)
+        self.say("wake*2 speech*8 silence*14")
+        self.until(lambda: self.services.seen)
+
     @mock.patch("scripts.voice.listener.DARK_SECONDS", 0.2)
     def test_hears_nothing_while_the_light_is_dark(self):
         self.start()

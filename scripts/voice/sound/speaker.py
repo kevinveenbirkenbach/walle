@@ -5,12 +5,13 @@ import sys
 from array import array
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 
 from scripts.voice.sound import cards
 
 PIECE = 3200
 CLOSING_SECONDS = 10.0
+LOOK_SECONDS = 0.05
 
 
 class SpeakerError(Exception):
@@ -45,18 +46,26 @@ def _even(pieces: Iterable[bytes]) -> Iterable[bytes]:
     yield rest[: len(rest) - len(rest) % 2]
 
 
-def _pour(player: subprocess.Popen[bytes], pieces: Iterable[bytes], volume: Callable[[], float], stop: Event) -> bool:
-    assert player.stdin is not None
-    for piece in pieces:
-        loud = volume()
-        if stop.is_set() or not loud:
-            return bool(loud)
-        player.stdin.write(softer(piece, loud))
-    player.stdin.close()
-    while player.poll() is None and not stop.wait(0.05):
-        if not volume():
-            return False
-    return True
+class Watcher(Thread):
+    def __init__(self, player: subprocess.Popen[bytes], volume: Callable[[], float], stop: Event) -> None:
+        """Args:
+            player: the program that plays; it ends at once when he has to be silent, also while the next words are not ready.
+            volume: answers how loud he may be right now.
+            stop: set by another thread to end the sound at once.
+        """
+        super().__init__(name="speaker", daemon=True)
+        self.player = player
+        self.volume = volume
+        self.stop = stop
+        self.silent = False
+
+    def run(self) -> None:
+        while self.player.poll() is None:
+            if self.stop.is_set() or not self.volume():
+                self.silent = not self.stop.is_set()
+                self.player.kill()
+                return
+            self.stop.wait(LOOK_SECONDS)
 
 
 class Speaker:
@@ -83,21 +92,28 @@ class Speaker:
             SpeakerError: the player failed.
         """
         card = cards.number(self.name, self.asound)
+        if stop.is_set() or not volume():
+            return stop.is_set()
         command = ["aplay", "-q", "-D", f"plughw:{card},0", "-t", "raw", "-f", "S16_LE", "-r", str(rate), "-c", "1"]
         player = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert player.stdin is not None and player.stderr is not None
-        silent = False
+        watcher = Watcher(player, volume, stop)
+        watcher.start()
         try:
-            silent = not _pour(player, _even(pieces), volume, stop)
+            for piece in _even(pieces):
+                player.stdin.write(softer(piece, volume()))
+            player.stdin.close()
+            player.wait()
         except BrokenPipeError:
             player.wait(CLOSING_SECONDS)
         finally:
             if player.poll() is None:
                 player.kill()
             player.wait()
+            watcher.join()
             player.stdin.close()
-            words = b"" if silent or stop.is_set() else player.stderr.read()
+            words = b"" if watcher.silent or stop.is_set() else player.stderr.read()
             player.stderr.close()
-        if player.returncode and not silent and not stop.is_set():
+        if player.returncode and not watcher.silent and not stop.is_set():
             raise SpeakerError(f"the speaker {self.name} failed ({words.decode(errors='replace').splitlines()[:1]})")
-        return not silent
+        return not watcher.silent

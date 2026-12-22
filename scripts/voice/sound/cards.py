@@ -30,7 +30,7 @@ def numbers(name: str, asound: Path) -> list[int]:
         Unknown: the list is there but cannot be read.
     """
     try:
-        lines = (asound / "cards").read_text(encoding="utf-8").splitlines()
+        lines = (asound / "cards").read_text(encoding="utf-8", errors="replace").splitlines()
     except FileNotFoundError as error:
         raise Missing(f"no sound card is there, so {name} is missing too") from error
     except OSError as error:
@@ -57,7 +57,7 @@ def number(name: str, asound: Path) -> int:
 
 def _status(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return ""
 

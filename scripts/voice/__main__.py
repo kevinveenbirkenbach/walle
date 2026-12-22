@@ -162,8 +162,11 @@ def _set_mute(places: Places) -> int:
 
 def _set_unmute(places: Places) -> int:
     places.board().mend()
-    opened = places.mute().open()
+    mute = places.mute()
+    opened = mute.open()
     _log("walle may hear again" if opened else GUEST_STAYS)
+    if not opened and mute.kept.exists():
+        _log(f"somebody muted him too; {STAYS_AFTER}")
     return 0 if opened else 1
 
 

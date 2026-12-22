@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import subprocess
 import threading
 import time
@@ -77,6 +78,7 @@ class Light(threading.Thread):
         self.microphone = microphone
         self.asound = asound
         self.lamp: subprocess.Popen[bytes] | None = None
+        self.since = 0.0
         self.fault = ""
         self.lock = threading.Lock()
         self.ended = threading.Event()
@@ -106,12 +108,14 @@ class Light(threading.Thread):
                 self._dark()
             return not self.fault
 
-    def burns(self) -> bool:
+    def burning(self) -> float:
         """Returns:
-            True while the light is on, or when there is none.
+            Seconds since the light went on, 0 while it is dark; endless when there is none.
         """
-        lamp = self.lamp
-        return not self.fitted() or (lamp is not None and lamp.poll() is None)
+        lamp, since = self.lamp, self.since
+        if not self.fitted():
+            return math.inf
+        return time.monotonic() - since if lamp is not None and lamp.poll() is None else 0.0
 
     def _open(self) -> bool:
         try:
@@ -135,7 +139,8 @@ class Light(threading.Thread):
     def _burn(self) -> None:
         command = [*WITH_ME, "gpioset", "--chip", self.panel.chip, f"{self.panel.light}=1"]
         try:
-            self.lamp = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            lamp = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.since, self.lamp = time.monotonic(), lamp
         except OSError as error:
             self.fault = f"the light cannot be switched ({error.filename}: {error.strerror})"
 

@@ -213,7 +213,7 @@ class Listener:
 
     def _hear(self) -> None:
         try:
-            frame = self.senses.microphone.read(WAIT_SECONDS)
+            burning, frame = self.senses.light.burning(), self.senses.microphone.read(WAIT_SECONDS)
         except Missing as error:
             self._lost(str(error), RETRY_SECONDS)
             return
@@ -221,12 +221,13 @@ class Listener:
             self._deaf()
         elif self._dark():
             self._lost(self._dark(), LIGHT_RETRY_SECONDS)
-        elif not self.senses.light.burns():
+        elif not burning:
             if self.clock() - self.last_light > DARK_SECONDS:
                 self._lost("the microphone is open, but its light does not burn", LIGHT_RETRY_SECONDS)
         elif frame is not None:
             self._found()
-            self._listen(frame)
+            if burning > self.senses.microphone.behind:
+                self._listen(frame)
         elif self.clock() - self.last_sound > PATIENCE_SECONDS:
             self._lost(f"the microphone {self.senses.microphone.name} gives no sound", SILENT_RETRY_SECONDS if self.trouble else RETRY_SECONDS)
 

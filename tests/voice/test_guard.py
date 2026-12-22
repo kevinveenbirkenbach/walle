@@ -10,7 +10,7 @@ from scripts.voice import state
 from scripts.voice.sound.guard import Guard, Kernel
 from tests.voice.room import Room
 
-HOLD = "import os, sys, time; os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY); print(flush=True); time.sleep(60)"
+HOLD = "import os, sys, time; open('/proc/self/comm', 'wb').write('wohnzimmer-gehör'.encode()); os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY); print(flush=True); time.sleep(60)"
 
 
 class Recorders(Room):
@@ -125,9 +125,19 @@ class Recorders(Room):
                 with mock.patch("fcntl.ioctl", answers):
                     self.guard = Guard(self.mute, self.guard.kernel, lambda: self.now, self.logs.append)
                     self.guard.step()
-                self.mute.close()
-                self.guard.step()
+                    self.mute.close()
+                    self.guard.step()
                 self.assertEqual("video0" in self.open_nodes(), stays)
+
+    def test_a_camera_that_comes_under_the_number_of_a_decoder_is_closed(self):
+        with mock.patch("scripts.voice.sound.guard._number", return_value=5):
+            for takes, name in ((False, "video0"), (True, "snd/pcmC2D0p")):
+                with mock.patch("scripts.voice.sound.guard._takes_pictures", return_value=takes):
+                    (self.path / "dev/video0").unlink()
+                    (self.path / "dev/video0").symlink_to(self.nodes[name])
+                    self.mute.close()
+                    self.guard.step()
+        self.assertEqual({"video0", "snd/pcmC2D0p"} & self.open_nodes(), {"video0"})
 
     def test_the_command_watches_the_mute_file(self):
         places = [str(self.path / name) for name in ("run", "keep", "voice.toml")]

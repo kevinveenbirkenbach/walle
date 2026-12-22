@@ -26,6 +26,7 @@ HERE = -100
 NOBODY_THERE, EXCHANGE = 1, 2
 NOBODY, PERSON, OTHER = "", "person", "other"
 SETTLED_SECONDS = 1.0
+LOOK_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,34 @@ def _there(path: Path) -> bool:
     return True
 
 
+def _inode(path: Path) -> int:
+    try:
+        return path.lstat().st_ino
+    except OSError:
+        return 0
+
+
+def _age(path: Path) -> float:
+    try:
+        return time.time() - path.lstat().st_mtime
+    except OSError:
+        return SETTLED_SECONDS
+
+
+def _open_to_all(path: Path) -> None:
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return
+    try:
+        if stat.S_ISREG(os.fstat(handle).st_mode):
+            os.fchmod(handle, READABLE)
+    except PermissionError:
+        pass
+    finally:
+        os.close(handle)
+
+
 def _sign(path: Path) -> Sign:
     try:
         data = json.loads(_read(path))
@@ -140,6 +169,7 @@ class Board:
         """Raises:
             OSError: a state file that tells nothing cannot be removed.
         """
+        _open_to_all(self.path)
         if self.read().state != UNREADABLE:
             return
         self._exchange(self._line(MUTED), (GUEST,))
@@ -216,6 +246,7 @@ class Mute:
         self.kept = keep_dir / "mute"
         self.fault = ""
         self.wish = False
+        self.copied = False
         self.seen = NOBODY
         self.settling = (0, 0.0)
         self.lock = threading.RLock()
@@ -237,15 +268,16 @@ class Mute:
 
     def close(self) -> bool:
         """Returns:
-            True when every service can see it; else fault says why, and this process stays deaf until it worked.
+            True when every service can see it and it outlives the mute of a service; else fault says why, and this process stays deaf until it worked.
         """
         with self.lock:
             self.wish = True
             self.fault = self._trouble(self._keep)
             lost = self._trouble(lambda: _make(self.file))
             self.fault = lost if lost else self.fault
-            self.wish = bool(lost)
-            return not lost
+            self.copied = _there(self.kept)
+            self.wish = bool(lost) or (self._owner() == OTHER and not self.copied)
+            return not self.wish
 
     def open(self) -> bool:
         """Returns:
@@ -259,7 +291,7 @@ class Mute:
                 return False
             self.kept.unlink(missing_ok=True)
             self.wish = False
-            return self._remove()
+            return self._remove() and self._owner() == NOBODY
 
     def _remove(self) -> bool:
         try:
@@ -271,11 +303,18 @@ class Mute:
     def _judge(self) -> bool:
         if not _there(self.leaving):
             return True
-        if _of_a_person(self.leaving):
-            self.leaving.unlink()
+        if self._stays_a_persons(self.leaving):
+            self.leaving.unlink(missing_ok=True)
             return True
         _put_back(self.leaving, self.file)
         return False
+
+    def _stays_a_persons(self, path: Path) -> bool:
+        # Exception: a service may make the file first and write its name a moment later, also into a file that was moved meanwhile.
+        end = time.monotonic() + SETTLED_SECONDS
+        while _of_a_person(path) and time.monotonic() < end and 0 <= _age(path) < SETTLED_SECONDS:
+            time.sleep(LOOK_SECONDS)
+        return _of_a_person(path)
 
     def toggle(self) -> bool:
         """Returns:
@@ -299,6 +338,8 @@ class Mute:
         with self.lock:
             owner, before = self._owner(), self.seen
             self.seen = owner
+            if self.wish and self.copied and not _there(self.kept):
+                self.wish = False
             if self.wish or (owner == NOBODY and before != PERSON and _there(self.kept)):
                 self.close()
             elif owner == NOBODY:
@@ -307,8 +348,7 @@ class Mute:
                 self.fault = self._trouble(self._keep)
 
     def _settled(self) -> bool:
-        # Exception: a service may make the file first and write its name a moment later. Until then the file looks like that of a person.
-        number = self.file.lstat().st_ino if _there(self.file) else 0
+        number = _inode(self.file)
         if number != self.settling[0]:
             self.settling = (number, time.monotonic())
         return time.monotonic() - self.settling[1] >= SETTLED_SECONDS
@@ -341,7 +381,8 @@ class Mute:
 
 def _of_a_person(path: Path) -> bool:
     try:
-        return not _read(path).strip()
+        found = path.lstat()
+        return stat.S_ISREG(found.st_mode) and (not found.st_size or not _read(path).strip())
     except FileNotFoundError:
         return True
     except OSError:

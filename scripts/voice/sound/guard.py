@@ -66,7 +66,7 @@ class Guard:
         self.closed = True
         self.since: float | None = None
         self.looked = 0.0
-        self.cameras: dict[tuple[Path, int], bool] = {}
+        self.cameras: dict[tuple[Path, int, int], bool] = {}
 
     def step(self) -> None:
         if not self.mute.bars():
@@ -98,7 +98,10 @@ class Guard:
             yield self.kernel.dev / "bus/usb" / "/".join(f"{number:03d}" for number in numbers)
 
     def _is_camera(self, node: Path) -> bool:
-        known = (node, _number(node))
+        try:
+            known = (node, _number(node), node.stat().st_ino)
+        except OSError:
+            return False
         if known not in self.cameras:
             self.cameras[known] = _takes_pictures(node)
         return self.cameras[known]
@@ -126,6 +129,7 @@ class Guard:
             except OSError as error:
                 self._tell(f"{node} cannot be opened again: {error.strerror}")
         self.modes.clear()
+        self.cameras.clear()
         self.told = ""
 
     def _tell(self, words: str) -> None:
@@ -136,7 +140,7 @@ class Guard:
     def _owners(self) -> Iterator[int]:
         for status in self.kernel.proc.glob("asound/card*/pcm*c/sub*/status"):
             try:
-                lines = status.read_text().splitlines()
+                lines = status.read_text(errors="replace").splitlines()
             except OSError:
                 continue
             pairs = [line.partition(":") for line in lines]
@@ -145,7 +149,7 @@ class Guard:
     def _end(self, numbers: set[int]) -> None:
         for process in {*self._owners(), *self._holders(numbers)} - {os.getpid()}:
             try:
-                name = (self.kernel.proc / str(process) / "comm").read_text().strip()
+                name = (self.kernel.proc / str(process) / "comm").read_text(errors="replace").strip()
                 os.kill(process, signal.SIGKILL)
             except OSError:
                 continue
