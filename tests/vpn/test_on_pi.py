@@ -246,6 +246,20 @@ class OnPiTest(unittest.TestCase):
         self.assertIn("|tunnel|yes|", running.communicate()[0])
         self.assertTrue(self.tunnel())
 
+    def test_signal_during_the_usual_restart_changes_nothing(self):
+        (self.pi / "slow").touch()
+        running = self.start("stop", FLAT)
+        end = time.time() + 20
+        while time.time() < end:
+            calls = self.pi / "calls"
+            if calls.exists() and "start" in calls.read_text():
+                break
+            time.sleep(0.05)
+        running.send_signal(signal.SIGINT)
+        self.assertIn("|tunnel|yes|", running.communicate()[0])
+        self.assertTrue(self.tunnel())
+        self.assertFalse(self.armed())
+
     def test_cut_connection_starts_the_tunnel_again(self):
         (self.pi / "box-escape.wait").write_text("2")
         (self.pi / "busy").unlink(missing_ok=True)

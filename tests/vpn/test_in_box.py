@@ -41,7 +41,9 @@ class NameServer(socketserver.BaseRequestHandler):
 class TcpNameServer(NameServer):
     def handle(self):
         packet = self.request.recv(512)
-        self.request.sendall(packet[:2] + self.answer(packet[2:]))
+        self.request.sendall(packet[:2])
+        time.sleep(0.05)
+        self.request.sendall(self.answer(packet[2:]))
 
 
 class Gateway(http.server.BaseHTTPRequestHandler):
@@ -324,6 +326,20 @@ class WatchTest(unittest.TestCase):
         self.assertTrue(on_pi.all_arrived(json.loads(json.dumps(said)), watch.arrived))
         self.assertLessEqual({"a connection", "a UDP packet", "a ping"}, {*said["out"]})
         self.assertEqual(said["broken"], [])
+
+    def test_the_pi_has_to_see_every_server_asked(self):
+        said = in_box.escape(self.MARK, "127.0.0.5")
+        looked = in_box.look_up(self.MARK, "127.0.0.5")
+        asked = {
+            target for kind, target, port in said["tried"] if (kind, port) == (17, 53)
+        }
+        opened = {target for kind, target, _port in said["tried"] if kind == 6}
+        self.assertEqual(asked, {"127.0.0.5", *in_box.PUBLIC_V4})
+        self.assertEqual(opened, {*in_box.PUBLIC_V4})
+        self.assertEqual(
+            {target for _kind, target, _port in looked["tried"]},
+            {"127.0.0.5", in_box.PUBLIC_V4[0]},
+        )
 
     def test_packets_of_another_sender_or_interface_do_not_arrive(self):
         for change in ({"address": "127.0.0.9"}, {"bridge": "instbr0"}):
