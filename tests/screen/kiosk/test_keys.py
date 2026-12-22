@@ -14,7 +14,11 @@ class Keyboard(unittest.TestCase):
         command = keys.command(["down", "enter"])
         self.assertEqual(command[0], keys.TOOL)
         self.assertLess(command.index("Down"), command.index("Return"))
-        self.assertEqual(command.count("-s"), 2)
+        self.assertEqual(command.count("-s"), 3)
+
+    def test_pause_comes_before_the_first_key(self) -> None:
+        command = keys.command(["tab"])
+        self.assertLess(command.index("-s"), command.index("-k"))
 
     def test_back_holds_shift_only_for_its_own_tab(self) -> None:
         command = keys.command(["back", "enter"])
@@ -26,9 +30,9 @@ class Keyboard(unittest.TestCase):
     def test_no_command_can_type_text(self) -> None:
         for word in control.KEYS:
             with self.subTest(word=word):
-                options = [part for part in keys.command([word]) if part.startswith("-")]
+                options = [part for part in keys.command([word])[3:] if part.startswith("-")]
                 self.assertLessEqual(set(options), {"-k", "-M", "-m", "-s"})
-                self.assertEqual(len(keys.command([word])) - 1, 2 * len(options))
+                self.assertEqual(len(keys.command([word])) - 3, 2 * len(options))
 
     def test_word_that_names_no_key_is_an_error(self) -> None:
         with self.assertRaises(KeyError):
