@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+import os
+import sys
+
+with open(f"{os.environ['FAKE_ROOM']}/cards", "a") as cards:
+    cards.write(sys.argv[-1] + "\n")

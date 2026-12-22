@@ -21,7 +21,7 @@ class Sign:
 
 def now() -> str:
     """Returns:
-    The time in UTC, such as 2026-01-31T18:00:00Z.
+        The time in UTC, such as 2026-01-31T18:00:00Z.
     """
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -37,7 +37,7 @@ class Board:
 
     def read(self) -> Sign:
         """Returns:
-        The state and who wrote it, both empty when nobody did.
+            The state and who wrote it, both empty when nobody did.
         """
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -47,7 +47,7 @@ class Board:
 
     def guest(self) -> bool:
         """Returns:
-        True while another service says that a guest wants neither picture nor sound taken.
+            True while another service says that a guest wants neither picture nor sound taken.
         """
         return self.read().state == GUEST
 
@@ -87,7 +87,7 @@ class Mute:
 
     def on(self) -> bool:
         """Returns:
-        True while nobody may record; also when nobody can tell.
+            True while nobody may record; also when nobody can tell.
         """
         try:
             self.file.lstat()
@@ -113,14 +113,14 @@ class Mute:
 
     def restore(self) -> None:
         """Raises:
-        OSError: a file cannot be written.
+            OSError: a file cannot be written.
         """
         if self.kept.exists():
             self.file.touch()
 
     def follow(self) -> None:
         """Raises:
-        OSError: a file cannot be written.
+            OSError: a file cannot be written.
         """
         if self.on() and not self.kept.exists():
             _keep(self.kept)

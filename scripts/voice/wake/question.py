@@ -44,6 +44,6 @@ class Question:
 
     def sound(self) -> bytes:
         """Returns:
-        Everything heard, from the wake phrase to the silence.
+            Everything heard, from the wake phrase to the silence.
         """
         return b"".join(self.frames)

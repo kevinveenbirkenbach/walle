@@ -184,7 +184,7 @@ def _check(config: Config) -> None:
     clock("quiet.end", config.quiet.end)
     try:
         ZoneInfo(config.quiet.timezone)
-    except (ValueError, OSError) as error:
+    except (KeyError, ValueError, OSError) as error:
         raise ConfigError(f"quiet.timezone {config.quiet.timezone} is no known time zone") from error
 
 
@@ -210,7 +210,7 @@ def load(path: Path) -> Config:
         raise ConfigError(f"{path}: [{unknown[0]}] is no known table")
     hints = get_type_hints(Config)
     try:
-        tables = {name: _voices(data.get(name)) if name == "voice" else _table(name, hints[name], data.get(name)) for name in names}
+        tables: dict[str, Any] = {name: _voices(data.get(name)) if name == "voice" else _table(name, hints[name], data.get(name)) for name in names}
         config = Config(**tables)
         _check(config)
     except ConfigError as error:

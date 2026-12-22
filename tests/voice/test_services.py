@@ -1,0 +1,86 @@
+import json
+import unittest
+
+from scripts.voice.services import Brain, Client, Gateway, ServiceError, is_local
+from tests.voice.room import Room
+from tests.voice.service import StandIn
+
+SOUND = b"\x01\x00" * 1600
+
+
+class SpeechStaysHome(Room):
+    def gateway(self):
+        return Gateway(self.config().speech)
+
+    def test_sends_no_sound_when_the_gateway_would_hand_it_on(self):
+        for elsewhere in ("https://api.openai.com/v1", "http://93.184.216.34/v1", "", None):
+            with self.subTest(elsewhere):
+                self.services.api_base = elsewhere
+                with self.assertRaises(ServiceError):
+                    self.gateway().hear(SOUND)
+                with self.assertRaises(ServiceError):
+                    self.gateway().speak("Hallo", "german")
+        self.assertEqual({path for path, _ in self.services.seen}, {"/v1/model/info"})
+
+    def test_sends_no_sound_when_the_gateway_does_not_know_the_model(self):
+        self.settings["speech"]["hear_model"] = "whisper-9"
+        with self.assertRaises(ServiceError):
+            self.gateway().hear(SOUND)
+        self.assertEqual(self.services.asked("/v1/audio/transcriptions"), [])
+
+    def test_the_owner_may_allow_a_service_outside(self):
+        self.services.api_base = "https://api.openai.com/v1"
+        self.settings["speech"]["cloud"] = True
+        self.assertEqual(self.gateway().hear(SOUND).language, "de")
+
+    def test_follows_no_redirect(self):
+        other = StandIn()
+        self.addCleanup(other.close)
+        self.services.redirect = other.url.removesuffix("/v1")
+        self.settings["speech"]["cloud"] = True
+        with self.assertRaises(ServiceError):
+            self.gateway().hear(SOUND)
+        self.assertEqual(other.seen, [])
+
+    def test_names_the_language_by_its_code(self):
+        for name, code in (("english", "en"), ("German", "de"), ("de", "de"), ("klingon", "")):
+            with self.subTest(name):
+                self.services.language = name
+                self.assertEqual(self.gateway().hear(SOUND).language, code)
+
+    def test_tells_home_from_outside(self):
+        for url in ("http://127.0.0.1:8081/v1", "http://speech:8080/v1", "http://192.168.7.7/v1", "http://[::1]/v1"):
+            self.assertTrue(is_local(url), url)
+        for url in ("https://api.openai.com/v1", "http://1.1.1.1/v1", "http://0.0.0.0/v1", "speech", ""):
+            self.assertFalse(is_local(url), url)
+
+
+class Answers(Room):
+    def brain(self):
+        return Brain(self.config().agent)
+
+    def test_keeps_the_thread_and_the_rules(self):
+        self.assertEqual(self.brain().ask("Hallo", "rules", "thread"), self.services.answer)
+        asked = json.loads(self.services.asked("/v1/responses")[0])
+        self.assertEqual((asked["input"], asked["instructions"], asked["conversation"]), ("Hallo", "rules", "thread"))
+
+    def test_an_empty_or_failed_answer_is_an_error(self):
+        self.services.answer = " "
+        with self.assertRaises(ServiceError):
+            self.brain().ask("Hallo", "rules", "thread")
+        self.services.broken = {"/v1/responses"}
+        with self.assertRaises(ServiceError):
+            self.brain().ask("Hallo", "rules", "thread")
+
+    def test_a_missing_or_wrong_header_file_is_named(self):
+        for name, content in (("gone", None), ("wrong", "just-a-key")):
+            path = self.path / name
+            if content:
+                path.write_text(content)
+            with self.assertRaises(ServiceError) as caught:
+                Client(self.services.url, str(path), 1)
+            self.assertIn(str(path), str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -103,7 +103,8 @@ def _set_unmute(config: settings.Config) -> int:
 
 def _status(config: settings.Config) -> int:
     sign = _board(config).read()
-    _log(f"state {sign.state or 'unknown'}, written by {sign.by or 'nobody'}, mute file {'there' if _mute(config).on() else 'not there'}")
+    _log(f"state {sign.state}, written by {sign.by}" if sign.state else "nobody wrote a state yet")
+    _log("the mute file is there" if _mute(config).on() else "the mute file is not there")
     return 0
 
 

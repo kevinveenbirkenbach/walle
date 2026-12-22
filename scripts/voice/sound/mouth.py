@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,7 +40,7 @@ def _piper(model: Path, text: str) -> Generator[bytes]:
     try:
         process.stdin.write(text.encode() + b"\n")
         process.stdin.close()
-        while piece := process.stdout.read1(CHUNK):
+        while piece := os.read(process.stdout.fileno(), CHUNK):
             yield piece
         if process.wait():
             raise ServiceError(f"piper could not speak with {model.name}")

@@ -30,13 +30,13 @@ class Microphone:
 
     def is_open(self) -> bool:
         """Returns:
-        True between open and close.
+            True between open and close.
         """
         return self.recorder is not None
 
     def open(self) -> None:
         """Raises:
-        Missing: the sound card is not plugged in.
+            Missing: the sound card is not plugged in.
         """
         card = cards.number(self.name, self.asound)
         command = ["arecord", "-q", "-D", f"plughw:{card},0", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]

@@ -64,19 +64,19 @@ class Tools:
 
     def time(self) -> datetime:
         """Returns:
-        The time in the flat.
+            The time in the flat.
         """
         return self.now(ZoneInfo(self.config.quiet.timezone))
 
     def text_only(self) -> bool:
         """Returns:
-        True while answers are only shown.
+            True while answers are only shown.
         """
         return self.config.quiet.mode == "text" and self.hushed()
 
     def hushed(self) -> bool:
         """Returns:
-        True during the quiet hours.
+            True during the quiet hours.
         """
         time = self.time()
         return is_quiet(self.config.quiet, time.hour * 60 + time.minute)

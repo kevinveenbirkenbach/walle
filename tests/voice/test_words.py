@@ -1,0 +1,59 @@
+import unittest
+
+from scripts.voice import phrase
+from scripts.voice.sound.mouth import MOST, speakable
+from scripts.voice.sound.speaker import softer
+
+
+class WakePhrase(unittest.TestCase):
+    def test_finds_the_question_behind_every_spelling(self):
+        for spelling in ("Hey Walle, ", "Hey, Wall-E, ", "Hey Wally. ", "Hi, Walle! ", "Hei, Walle, ", "Heiwalle, ", "Hey, Wal, Lee, ", "Hey Wall, "):
+            with self.subTest(spelling):
+                self.assertEqual(phrase.request(spelling + "was gibt es heute?"), "was gibt es heute?")
+
+    def test_drops_words_spoken_just_before(self):
+        self.assertEqual(phrase.request("und dann. Hey Walle, wie spät ist es?"), "wie spät ist es?")
+
+    def test_the_wake_phrase_alone_is_an_empty_question(self):
+        self.assertEqual(phrase.request("Hey Walle!"), "")
+
+    def test_refuses_what_only_sounds_close(self):
+        for text in (
+            "Hey Alexa, mach das Licht an.",
+            "Hey Walter, bist du da?",
+            "Hey Valerie, good to see you.",
+            "Walle kommt heute später.",
+            "The way Wally walks is funny.",
+            "That is a high value target.",
+            "Hey, warte mal kurz.",
+            "Hey, voll gut!",
+            "Hey, was ist denn hier los?",
+            "Wir haben lange geredet und dann rief sie laut hey Walle durch den Flur.",
+            "",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(phrase.request(text))
+
+    def test_tells_mute_and_stop_from_a_question(self):
+        self.assertTrue(phrase.is_mute(phrase.request("Hey Walle, mute!")))
+        self.assertTrue(phrase.is_mute(phrase.request("Hey Walle, hör weg.")))
+        self.assertTrue(phrase.is_stop(phrase.request("Hey Walle, stopp!")))
+        self.assertFalse(phrase.is_mute("mute the television in the kitchen"))
+        self.assertFalse(phrase.is_stop("stop the washing machine at nine"))
+
+
+class Speech(unittest.TestCase):
+    def test_leaves_out_markup_and_addresses(self):
+        self.assertEqual(speakable("**Suppe** mit `Brot`, siehe [Rezept](https://example.org/a)"), "Suppe mit Brot, siehe Rezept")
+
+    def test_cuts_a_very_long_answer_after_a_sentence(self):
+        cut = speakable("Das ist ein Satz. " * 200)
+        self.assertLessEqual(len(cut), MOST)
+        self.assertTrue(cut.endswith("Satz."))
+
+    def test_makes_sound_softer(self):
+        self.assertEqual(softer(b"\x00\x10\x00\xf0", 0.5), b"\x00\x08\x00\xf8")
+
+
+if __name__ == "__main__":
+    unittest.main()

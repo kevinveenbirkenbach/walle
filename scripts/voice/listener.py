@@ -53,10 +53,11 @@ class Listener:
         self.trouble = ""
         self.next_try = 0.0
         self.last_sound = 0.0
+        self.hears = False
 
     def step(self) -> None:
         """Raises:
-        OSError: the state or the mute file cannot be written.
+            OSError: the state or the mute file cannot be written.
         """
         if self.tools.mute.on() or self.board.guest():
             self._deaf()
@@ -67,7 +68,7 @@ class Listener:
         self.board.put(self._shown())
 
     def _shown(self) -> str:
-        if not self.senses.microphone.is_open():
+        if not self.hears:
             return state.MUTED
         if self.question is not None:
             return state.LISTENING
@@ -80,6 +81,7 @@ class Listener:
 
     def close(self) -> None:
         self.senses.microphone.close()
+        self.hears = False
         self.before.clear()
         self.question = None
         self._hush()
@@ -98,7 +100,6 @@ class Listener:
         if self.clock() < self.next_try:
             time.sleep(WAIT_SECONDS)
             return
-        self.next_try = self.clock() + RETRY_SECONDS
         try:
             self.senses.microphone.open()
         except Missing as error:
@@ -114,6 +115,7 @@ class Listener:
             self.tools.log(f"{trouble}; he is deaf until it is back")
             self.tools.card(self.tools.config.sound.lost)
         self.trouble = trouble
+        self.next_try = self.clock() + RETRY_SECONDS
 
     def _hear(self) -> None:
         try:
@@ -132,6 +134,7 @@ class Listener:
 
     def _found(self) -> None:
         self.last_sound = self.clock()
+        self.hears = True
         if self.trouble:
             self.trouble = ""
             self.tools.log("the microphone is back")

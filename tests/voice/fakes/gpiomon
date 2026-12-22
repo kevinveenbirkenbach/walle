@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+import os
+import time
+
+room = os.environ["FAKE_ROOM"]
+while True:
+    if os.path.exists(f"{room}/press"):
+        os.remove(f"{room}/press")
+        print(2, flush=True)
+    time.sleep(0.01)

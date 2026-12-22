@@ -83,6 +83,7 @@ class Speaker:
             if player.poll() is None:
                 player.kill()
             player.wait()
+            player.stdin.close()
             words = b"" if stop.is_set() else player.stderr.read()
             player.stderr.close()
         if player.returncode and not stop.is_set():

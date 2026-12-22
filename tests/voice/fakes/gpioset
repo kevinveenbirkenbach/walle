@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+import os
+import sys
+import time
+
+room = os.environ["FAKE_ROOM"]
+if os.path.exists(f"{room}/broken"):
+    sys.exit(1)
+alive, held = os.pipe()
+if os.fork() == 0:
+    os.close(held)
+    os.read(alive, 1)
+    os.remove(f"{room}/lamp")
+    os._exit(0)
+os.close(alive)
+with open(f"{room}/lamp", "w") as lamp:
+    lamp.write(sys.argv[-1])
+time.sleep(600)

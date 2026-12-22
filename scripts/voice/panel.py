@@ -62,7 +62,7 @@ class Light(threading.Thread):
 
     def fitted(self) -> bool:
         """Returns:
-        True when the config names a light.
+            True when the config names a light.
         """
         return self.panel.chip != NONE and self.panel.light >= 0
 
