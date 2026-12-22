@@ -74,11 +74,13 @@ class InBoxTest(unittest.TestCase):
     def test_escape_tells_out_silent_and_broken_apart(self):
         denied = OSError(errno.EPERM, "")
         silent = OSError(errno.ENETUNREACH, "")
+        scopeless = OSError(errno.EINVAL, "")
         for probe, out, broken in (
             (lambda: True, ["a ping"], []),
             (lambda: False, [], []),
             (self.raising(TimeoutError()), [], []),
             (self.raising(silent), [], []),
+            (self.raising(scopeless), [], []),
             (self.raising(denied), [], ["a ping"]),
             (lambda: time.sleep(5), [], []),
         ):

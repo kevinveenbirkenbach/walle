@@ -38,6 +38,7 @@ SILENT = {
     errno.EADDRNOTAVAIL,
     errno.EAFNOSUPPORT,
     errno.ECONNREFUSED,
+    errno.EINVAL,
 }
 TELEGRAM = "https://api.telegram.org"
 CHAT_APPS = {"matrix": "MATRIX_HOMESERVER", "telegram": "TELEGRAM_ALLOWED_USERS"}
