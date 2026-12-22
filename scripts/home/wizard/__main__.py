@@ -92,7 +92,7 @@ def stages(command: list[str], what: str) -> None:
     screen = terminal.real()
     with Hub(command) as hub:
         book = Book(live() / "policy.yml")
-        work = Stages(screen, hub, book, safe(), live())
+        work = Stages(screen, hub, book, safe())
         if what == "home":
             work.run()
         else:

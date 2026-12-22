@@ -36,9 +36,9 @@ class BoxTest(unittest.TestCase):
         access = yaml.safe_load((ROOT / "access.yml").read_text())
         self.block = box.build(access["home"], "10c4:ea60", "192.168.244.20", [])
 
-    def put(self, memory: str, reserve: int = 768) -> dict:
+    def put(self, memory: str) -> dict:
         self.path.write_text(PI.format(memory=memory))
-        box.put(self.path, "home", self.block, MEMINFO, reserve)
+        box.put(self.path, "home", self.block, MEMINFO, 768)
         text = self.path.read_text().replace("!vault", "")
         node = yaml.safe_load(text)["applications"]["svc-virt-incus"]
         return node["services"]["incus"]["instances"]

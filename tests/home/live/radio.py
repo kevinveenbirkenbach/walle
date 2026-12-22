@@ -2,6 +2,7 @@ import asyncio
 import json
 import random
 from pathlib import Path
+from typing import NamedTuple
 
 import zigpy.application
 import zigpy.device
@@ -16,6 +17,7 @@ AIR = Path("/config/air.json")
 PRESSED = Path("/config/pressed")
 BY_HAND = Path("/config/by-hand")
 OK, NOT_THERE, NOT_KNOWN = b"\x00", b"\x86", b"\x81"
+WRITTEN = {0x02: b"\x04", 0x06: b"\x07"}
 MODELS = {
     "lamp": {"type": 0x0100, "in": [0, 3, 4, 6], "mains": True},
     "plug": {"type": 0x0051, "in": [0, 3, 4, 6], "mains": True},
@@ -38,6 +40,12 @@ def _attributes(kind: str, state: dict) -> dict[tuple[int, int], bytes]:
         (0x500, 1): b"\x31" + (0x0028).to_bytes(2, "little"),
         (0x500, 2): b"\x19\x00\x00",
     }
+
+
+class Way(NamedTuple):
+    ends: tuple[int, int]
+    profile: int
+    cluster: int
 
 
 class Air:
@@ -99,24 +107,24 @@ def _read(device: dict, cluster: int, body: bytes) -> bytes:
     return reply
 
 
+def _general(device: dict, cluster: int, command: int, values: bytes) -> bytes:
+    if command == 0x00:
+        return b"\x01" + _read(device, cluster, values)
+    if command in WRITTEN:
+        return WRITTEN[command] + OK
+    return bytes([0x0B, command]) + NOT_KNOWN
+
+
 def _zcl(device: dict, cluster: int, body: bytes) -> bytes:
     control, rest = body[0], body[3:] if body[0] & 4 else body[1:]
-    number, command, values = rest[0], rest[1], rest[2:]
-
-    def reply(kind: int, content: bytes, control: int = 0x18) -> bytes:
-        return bytes([control, number, kind]) + content
-
+    number, command, values = rest[:1], rest[1], rest[2:]
     if control & 3 == 0:
-        if command == 0x00:
-            return reply(0x01, _read(device, cluster, values))
-        if command in (0x02, 0x06):
-            return reply(command + (2 if command == 0x02 else 1), OK)
-        return reply(0x0B, bytes([command]) + NOT_KNOWN)
-    if cluster == 4 and command == 2:
-        return reply(2, b"\x00\x00", 0x19)
+        return b"\x18" + number + _general(device, cluster, command, values)
+    if (cluster, command) == (4, 2):
+        return b"\x19" + number + b"\x02\x00\x00"
     if cluster == 6 and command in (0, 1, 2):
         device["on"] = (not device["on"]) if command == 2 else bool(command)
-    return reply(0x0B, bytes([command]) + OK)
+    return b"\x18" + number + bytes([0x0B, command]) + OK
 
 
 class ControllerApplication(zigpy.application.ControllerApplication):
@@ -205,7 +213,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
     async def permit_with_link_key(self, *_values: object) -> None:
         pass
 
-    async def permit_ncp(self, time_s: int = 60) -> None:
+    async def permit_ncp(self, time_s: int) -> None:
         self._open_until = asyncio.get_running_loop().time() + time_s
 
     @property
@@ -238,19 +246,17 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         air.save()
         if device["network"] == self._key:
             report = b"\x18\x01\x0a\x00\x00\x10" + bytes([device["on"]])
-            self._hear(device["nwk"], (1, 1), 260, 6, report)
+            self._hear(device["nwk"], Way((1, 1), 260, 6), report)
 
-    def _hear(
-        self, nwk: int, ends: tuple[int, int], profile: int, cluster: int, data: bytes
-    ) -> None:
+    def _hear(self, nwk: int, way: Way, data: bytes) -> None:
         packet = t.ZigbeePacket(
             src=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(nwk)),
-            src_ep=ends[0],
+            src_ep=way.ends[0],
             dst=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(0)),
-            dst_ep=ends[1],
+            dst_ep=way.ends[1],
             tsn=data[1],
-            profile_id=profile,
-            cluster_id=cluster,
+            profile_id=way.profile,
+            cluster_id=way.cluster,
             data=t.SerializableBytes(data),
             lqi=200,
             rssi=-50,
@@ -263,7 +269,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             if device["nwk"] == nwk and device["network"] == self._key:
                 address = t.EUI64.convert(ieee).serialize()
                 data = body[:1] + OK + address + body[1:3]
-                self._hear(nwk, (0, 0), 0, zdo.ZDOCmd.IEEE_addr_rsp, data)
+                self._hear(nwk, Way((0, 0), 0, zdo.ZDOCmd.IEEE_addr_rsp), data)
 
     async def send_packet(self, packet: t.ZigbeePacket) -> None:
         body, nwk = packet.data.serialize(), packet.dst.address
@@ -280,4 +286,4 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             answer, cluster = _zcl(device, packet.cluster_id, body), packet.cluster_id
         air.save()
         ends = packet.dst_ep, packet.src_ep
-        self._hear(nwk, ends, packet.profile_id, cluster, answer)
+        self._hear(nwk, Way(ends, packet.profile_id, cluster), answer)

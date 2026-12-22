@@ -3,7 +3,7 @@ import time
 
 import yaml
 
-from scripts.home.wizard import entries
+from scripts.home.wizard.hub import ensure_tools
 
 from .stand import (
     HERE,
@@ -97,7 +97,7 @@ class Flat(Stand):
         known = {"walle": fingerprint(token), "matrix": HOUSE}
         cls.hub.save("secrets.yml", yaml.safe_dump(known))
         cls.hub.save("policy.yml", policy())
-        entries.ensure(cls.hub)
+        ensure_tools(cls.hub)
         cls.walle_box = cls.start_walle(token)
 
     def state(self, entity_id: str) -> dict:

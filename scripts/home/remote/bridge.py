@@ -42,7 +42,8 @@ class Bridge:
         given = {"client_id": CLIENT, **grant}
         _, tokens = await self._http("POST", "/auth/token", data=given)
         self._access = tokens["access_token"]
-        self._refresh = tokens.get("refresh_token", self._refresh)
+        if "refresh_token" in tokens:
+            self._refresh = tokens["refresh_token"]
         self._until = time.monotonic() + tokens["expires_in"] / 2
 
     async def _renewed(

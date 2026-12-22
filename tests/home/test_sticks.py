@@ -101,8 +101,8 @@ class SticksTest(unittest.TestCase):
     def test_a_zwave_stick_never_leads(self):
         with self.assertRaises(Stop):
             plug(Owner("", "", "no"), ("hub",), ("hub", "zwave"))
-        looks = (("hub",), ("hub", "zwave", "sonoff"), ("hub", "zwave", "sonoff"))
-        found = plug(Owner("", "", "2", "", "1"), *looks)
+        looks = (("hub",), ("hub", "zwave", "sonoff"))
+        found = plug(Owner("", "", "2", "1"), *looks)
         self.assertEqual(found.radio, "zigbee")
 
     def test_a_listing_in_another_form_is_refused(self):

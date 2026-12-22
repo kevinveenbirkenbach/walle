@@ -2,8 +2,9 @@ import json
 import threading
 import time
 
-from scripts.home.wizard import entries, zigbee
+from scripts.home.wizard import zigbee
 from scripts.home.wizard.book import Book
+from scripts.home.wizard.hub import ENTRIES, entries_of
 from scripts.home.wizard.pairing import Pairing
 
 from ..owner import Owner
@@ -71,8 +72,8 @@ class ZigbeeTest(RadioStand):
             self.lamp_is(True)
         (self.config / "stick-d").unlink()
         with self.subTest("a Home Assistant without Zigbee gets the network back"):
-            entry = entries.of(self.hub, "zha")[0]["entry_id"]
-            self.hub.rest("DELETE", f"{entries.ENTRIES}/{entry}", None)
+            entry = entries_of(self.hub, "zha")[0]["entry_id"]
+            self.hub.rest("DELETE", f"{ENTRIES}/{entry}", None)
             zigbee.begin(self.hub, "/config/stick-e", saved)
             self.assertTrue(zigbee.same(zigbee.save(self.hub), saved))
             self.by_hand()
@@ -103,8 +104,8 @@ class ZigbeeTest(RadioStand):
         self.hub.switch(self.lamp(), action)
 
     def forget_everything(self) -> None:
-        entry = entries.of(self.hub, "zha")[0]["entry_id"]
-        self.hub.rest("POST", f"{entries.ENTRIES}/{entry}/reload", None)
+        entry = entries_of(self.hub, "zha")[0]["entry_id"]
+        self.hub.rest("POST", f"{ENTRIES}/{entry}/reload", None)
         first = self.hub.rest("POST", zigbee.OPTIONS, {"handler": entry})
         walk = zigbee._Walk(self.hub, "/config/stick-c", None)
         walk._wanted = (

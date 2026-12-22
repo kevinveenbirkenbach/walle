@@ -25,7 +25,9 @@ class Usb:
     @property
     def label(self) -> str:
         words = [word for word in (self.maker, self.product) if word]
-        return f"{' '.join(words) or 'a device without a name'} (USB {self.id})"
+        if not words:
+            return f"a device without a name (USB {self.id})"
+        return f"{' '.join(words)} (USB {self.id})"
 
 
 @dataclass(frozen=True)
@@ -76,16 +78,21 @@ def recognise(usb: Usb) -> Stick | None:
 
 def _leader(terminal: Terminal, found: list[Stick]) -> Stick:
     good_for = known()["good_for"]
-    if len(found) == 1:
-        return found[0]
     lines = [f"{stick.name}, {stick.usb.label}" for stick in found]
-    chosen = terminal.choose(
-        "More than one stick is in. Which one leads your network?", lines
-    )
-    for index, stick in enumerate(found):
-        if index != chosen:
+    leader = found[0]
+    while len(found) > 1:
+        leader = found[
+            terminal.choose(
+                "More than one stick is in. Which one leads your network?", lines
+            )
+        ]
+        if leader.radio == "zigbee":
+            break
+        terminal.tell("That one does not speak Zigbee. Please take the other one.")
+    for stick in found:
+        if stick is not leader:
             terminal.tell(f"Not leading, {stick.name}: {good_for[stick.radio]}")
-    return found[chosen]
+    return leader
 
 
 def _unknown(terminal: Terminal, fresh: list[Usb]) -> Stick | None:
@@ -97,7 +104,29 @@ def _unknown(terminal: Terminal, fresh: list[Usb]) -> Stick | None:
             f"New is {usb.label}. I do not know it, but it talks like a stick."
         )
         if terminal.yes("Does its box or its label say Zigbee?"):
-            return Stick(usb, usb.product or "Zigbee stick", "zigbee")
+            return Stick(usb, usb.label, "zigbee")
+    return None
+
+
+def _sticks(devices: list[Usb]) -> list[Stick]:
+    return [stick for usb in devices if (stick := recognise(usb))]
+
+
+def _pick(terminal: Terminal, now: list[Usb], before: set[Usb]) -> Stick | None:
+    fresh = [usb for usb in now if usb not in before]
+    if not fresh:
+        terminal.tell(
+            "Nothing new came. Try another USB port, and push the stick in fully.",
+            "An extension cable helps too: it keeps the stick away from the Pi.",
+        )
+        return None
+    sticks = _sticks(fresh)
+    if not sticks:
+        return _unknown(terminal, fresh)
+    found = [*sticks, *_sticks([usb for usb in now if usb in before])]
+    if any(stick.radio == "zigbee" for stick in found):
+        return _leader(terminal, found)
+    terminal.tell(f"{sticks[0].name}: {known()['good_for'][sticks[0].radio]}")
     return None
 
 
@@ -118,25 +147,9 @@ def find(terminal: Terminal, look: Callable[[], str]) -> Stick:
     while True:
         terminal.maybe("Now plug the stick into the Pi. Wait 5 seconds, press Enter.")
         now = parse(look())
-        fresh = [usb for usb in now if usb not in before]
-        sticks = [stick for usb in fresh if (stick := recognise(usb))]
-        others = [stick for usb in now if usb in before and (stick := recognise(usb))]
-        zigbee = [s for s in [*sticks, *others] if s.radio == "zigbee"]
-        if sticks and zigbee:
-            leader = _leader(terminal, [*sticks, *others])
-            if leader.radio == "zigbee":
-                return leader
-            terminal.tell("That one does not speak Zigbee. Please take the other one.")
-            continue
-        if sticks:
-            terminal.tell(f"{sticks[0].name}: {known()['good_for'][sticks[0].radio]}")
-        elif (guess := _unknown(terminal, fresh)) is not None:
-            return guess
-        if not fresh:
-            terminal.tell(
-                "Nothing new came. Try another USB port, and push the stick in fully.",
-                "An extension cable helps too: it keeps the stick away from the Pi.",
-            )
+        stick = _pick(terminal, now, before)
+        if stick is not None:
+            return stick
         if not terminal.yes("Shall I look again?"):
             raise Stop("no Zigbee stick was found")
-        before = {usb for usb in now if usb not in fresh}
+        before.intersection_update(now)

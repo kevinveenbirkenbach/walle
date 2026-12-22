@@ -1,6 +1,6 @@
 # Smart home on the real Pi
 
-You need the Zigbee stick, one lamp, one smoke detector or leak sensor and one siren. First copy the four `HOME_` lines of `config.env.example` into your `config.env`, set `memory` of walle's box to `5GiB` in `inventory/live/host_vars/<PI_HOST>.yml`, and prepare the chat as the [guide](../../docs/guide/smart-home.md#2-the-chat-of-the-home) says.
+You need the Zigbee stick, one lamp, one smoke detector or leak sensor and one siren. First copy the four `HOME_` lines of `inventory/config.env.example` into your `config.env`, set `memory` of walle's box to `5GiB` in `inventory/live/host_vars/<PI_HOST>.yml`, and prepare the chat as the [guide](../../docs/guide/smart-home.md#2-the-chat-of-the-home) says.
 
 | # | Command or action | What must come out |
 |---|---|---|

@@ -58,7 +58,7 @@ class Questions(Inside):
         number, line = self.begin()
         for text, wrong in (("yes", None), ("yes", "another"), ("oh yes", line)):
             await self.says(text, line=wrong)
-        await self.says("yes", "@walle:chat", line)
+        await self.writes("@walle:chat", "yes", line)
         self.assertEqual((self.result(number), self.switched), ("waiting", []))
         await self.says("Yes", line=line)
         self.assertEqual(self.switched, [("switch.fan", "on")])

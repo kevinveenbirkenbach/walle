@@ -5,8 +5,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from . import entries
-from .hub import Hub, HubError
+from .hub import ENTRIES, FLOW, Hub, HubError, entries_of, flow_begin
 
 ZHA = "zha"
 OPTIONS = "/api/config/config_entries/options/flow"
@@ -94,7 +93,7 @@ def ready(hub: Hub) -> bool:
     Returns:
         Whether the Zigbee network runs.
     """
-    return any(entry["state"] == "loaded" for entry in entries.of(hub, ZHA))
+    return any(entry["state"] == "loaded" for entry in entries_of(hub, ZHA))
 
 
 def _wait(hub: Hub) -> None:
@@ -114,7 +113,7 @@ def form(hub: Hub, port: str) -> None:
     Raises:
         HubError: the stick does not answer or was refused.
     """
-    _Walk(hub, port, None).run(entries.FLOW, entries.begin(hub, ZHA))
+    _Walk(hub, port, None).run(FLOW, flow_begin(hub, ZHA))
     _wait(hub)
 
 
@@ -162,7 +161,7 @@ def begin(hub: Hub, port: str, saved: str | None) -> None:
     Raises:
         HubError: the stick does not answer or was refused.
     """
-    if entries.of(hub, ZHA):
+    if entries_of(hub, ZHA):
         _wait(hub)
     elif saved is None:
         form(hub, port)
@@ -217,18 +216,18 @@ def restore(hub: Hub, port: str, saved: str) -> None:
     Raises:
         HubError: the stick does not answer or did not take the network.
     """
-    before = entries.of(hub, ZHA)
+    before = entries_of(hub, ZHA)
     walk = _Walk(hub, port, freshest(saved, _listed(hub), datetime.now(UTC)))
     if before:
         entry = before[0]["entry_id"]
-        # A dead stick that Home Assistant still counts as alive breaks the options flow; the reload makes it notice.
-        hub.rest("POST", f"{entries.ENTRIES}/{entry}/reload", None)
+        # Exception: a dead stick that Home Assistant still counts as alive breaks the options flow; the reload makes it notice.
+        hub.rest("POST", f"{ENTRIES}/{entry}/reload", None)
         walk.run(OPTIONS, hub.rest("POST", OPTIONS, {"handler": entry}))
     elif not _settled_in(hub):
-        # Before its first setup is finished, Home Assistant forms a new network and never asks for the saved one.
+        # Exception: before its first setup is finished, Home Assistant forms a new network and never asks for the saved one.
         raise HubError("finish the first setup of Home Assistant in the browser first")
     else:
-        walk.run(entries.FLOW, entries.begin(hub, ZHA))
+        walk.run(FLOW, flow_begin(hub, ZHA))
     _wait(hub)
     if not same(save(hub), saved):
         raise HubError("the stick runs another network than the saved one")

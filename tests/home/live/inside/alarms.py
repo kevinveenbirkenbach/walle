@@ -43,7 +43,7 @@ class Alarms(Inside):
 
     async def test_quiet_holds_for_ten_minutes_and_a_new_alarm_ends_it(self) -> None:
         self.assertEqual(await self.smoke("on"), ["turn_on"])
-        await self.says("quiet", "@walle:chat", self.alarm())
+        await self.writes("@walle:chat", "quiet", self.alarm())
         await self.says("quiet")
         self.assertEqual(await self.later(1), ["turn_on"])
         await self.says("Quiet!", line=self.alarm())
@@ -55,7 +55,7 @@ class Alarms(Inside):
 
     async def test_over_holds_until_the_sensor_was_calm_once(self) -> None:
         await self.smoke("on")
-        await self.says("over", "@stranger:chat", self.alarm())
+        await self.writes("@stranger:chat", "over", self.alarm())
         await self.says("over")
         self.assertEqual(await self.later(1), ["turn_on"])
         await self.says("over", line=self.alarm())

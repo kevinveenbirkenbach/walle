@@ -92,7 +92,7 @@ class Door:
         await self._runner.setup()
         self._listening = await asyncio.get_running_loop().create_server(
             self._welcome,
-            "0.0.0.0",  # noqa: S104
+            "0.0.0.0",
             PORT,
             backlog=WAITING_LINE,
         )
@@ -125,7 +125,7 @@ class Door:
             return web.Response(status=429, text="too many requests, wait a little")
         if not self._knows(request.headers.get("Authorization", "")):
             return web.Response(status=401, text="wrong or missing token")
-        from homeassistant.components.mcp_server.http import (  # noqa: PLC0415
+        from homeassistant.components.mcp_server.http import (
             ModelContextProtocolStreamableView,
             async_get_config_entry,
         )
@@ -138,6 +138,6 @@ class Door:
             return await ModelContextProtocolStreamableView().post(request)
         except web.HTTPException:
             raise
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             _LOGGER.warning("a request could not be handled: %s", type(err).__name__)
             return web.Response(status=400, text="this request cannot be handled")

@@ -32,7 +32,7 @@ class WizardTest(RadioStand):
             mock.patch.object(lan, "look", LISTING.read_text),
             mock.patch.object(self.hub, "login"),
         ):
-            work = stages.Stages(owner.terminal(), self.hub, book, Plain(), self.folder)
+            work = stages.Stages(owner.terminal(), self.hub, book, Plain())
             pressing = threading.Timer(25, self.press, [LAMP])
             pressing.start()
             work.run()

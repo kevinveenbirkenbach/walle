@@ -61,11 +61,12 @@ class Inside(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.hass.async_stop(force=True)
 
-    async def says(
-        self, text: str, sender: str = RESIDENT, line: str | None = None
-    ) -> None:
+    async def writes(self, sender: str, text: str, line: str | None) -> None:
         await self.home._heard(sender, text, line)
         await self.hass.async_block_till_done()
+
+    async def says(self, text: str, line: str | None = None) -> None:
+        await self.writes(RESIDENT, text, line)
 
     def written(self) -> list[str]:
         return self.home._outbox.texts()

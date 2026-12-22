@@ -7,15 +7,15 @@ for home_key in "${HOME_CONFIG_KEYS[@]}"; do
     home_given[$home_key]="${!home_key}"
   fi
 done
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 for home_key in "${!home_given[@]}"; do
   printf -v "$home_key" '%s' "${home_given[$home_key]}"
 done
 for home_key in "${HOME_CONFIG_KEYS[@]}"; do
-  [ -n "${!home_key:-}" ] || fail "$home_key is not set; copy its line from config.env.example to $WALLE_CONFIG_FILE"
+  [ -n "${!home_key:-}" ] || fail "$home_key is not set; copy its line from inventory/config.env.example to $WALLE_CONFIG_FILE"
   export "${home_key?}"
 done
 unset home_given home_key

@@ -204,7 +204,7 @@ class Guard:
 
     def _loud(self) -> bool:
         now = time.time()
-        return any(now >= self._peace.get(entity, 0.0) for entity in self._active)
+        return any(e not in self._peace or now >= self._peace[e] for e in self._active)
 
     def _ring_if_needed(self) -> None:
         if self._loud():
@@ -280,16 +280,8 @@ class Guard:
         facts: list[rules.Fact] = []
         watching, hidden = 0, self._home.hidden()
         for unit in devices.units(self._hass):
-            danger = bool(rules.dangers(unit.readings))
-            watching += danger
-            entry = self._home.entry(unit.key)
-            if entry is None and not danger:
-                continue
-            begun = self._power(unit, now)
-            if unit.kind == SENSOR:
-                begun |= self._silence(unit, danger, now)
-            if entry is not None and entry.guard == rules.FRIDGE:
-                begun |= self._open(unit)
+            watching += bool(rules.dangers(unit.readings))
+            begun = self._wrong(unit, now)
             label, private = self._home.name(unit), unit.key in hidden
             facts += [
                 rules.Fact(kind, unit.key, label, since, private)
@@ -302,6 +294,20 @@ class Guard:
             private = label != self._home.place(entity_id)
             facts.append(rules.Fact(rules.JUDGED, entity_id, label, since, private))
         return facts
+
+    def _wrong(self, unit: devices.Unit, now: float) -> dict[str, float]:
+        entry = self._home.entry(unit.key)
+        danger = bool(rules.dangers(unit.readings))
+        if entry is None and not danger:
+            return {}
+        begun = self._power(unit, now)
+        if unit.kind == SENSOR:
+            begun |= self._silence(unit, now)
+        if danger:
+            begun |= self._deaf(unit)
+        if entry is not None and entry.guard == rules.FRIDGE:
+            begun |= self._open(unit)
+        return begun
 
     def _mute(self, watching: int, now: float) -> rules.Fact:
         since = max(
@@ -323,25 +329,22 @@ class Guard:
             return {}
         return {rules.BATTERY: now}
 
-    def _silence(
-        self, unit: devices.Unit, danger: bool, now: float
-    ) -> dict[str, float]:
+    def _silence(self, unit: devices.Unit, now: float) -> dict[str, float]:
         heard = devices.last_heard(self._hass, unit)
-        saved = self._heard.get(unit.key)
-        starting = now - self._started < GRACE_SECONDS
-        if saved is None or (heard is not None and not starting):
-            self._heard[unit.key] = max(heard or self._started, saved or 0.0)
-        begun = {rules.SILENT: self._heard[unit.key]}
-        if danger:
-            lost = [
-                state.last_changed.timestamp()
-                for kind in rules.dangers(unit.readings)
-                if (state := self._hass.states.get(unit.readings[kind])) is not None
-                and state.state in devices.GONE
-            ]
-            if lost:
-                begun[rules.DEAF] = min(lost)
-        return begun
+        if unit.key not in self._heard:
+            self._heard[unit.key] = self._started if heard is None else heard
+        elif heard is not None and now - self._started >= GRACE_SECONDS:
+            self._heard[unit.key] = max(heard, self._heard[unit.key])
+        return {rules.SILENT: self._heard[unit.key]}
+
+    def _deaf(self, unit: devices.Unit) -> dict[str, float]:
+        lost = [
+            state.last_changed.timestamp()
+            for kind in rules.dangers(unit.readings)
+            if (state := self._hass.states.get(unit.readings[kind])) is not None
+            and state.state in devices.GONE
+        ]
+        return {rules.DEAF: min(lost)} if lost else {}
 
     def _open(self, unit: devices.Unit) -> dict[str, float]:
         since = [

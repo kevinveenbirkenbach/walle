@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.home.walle_home import policy
-from scripts.home.wizard import entries, pairing, stages
+from scripts.home.wizard import hub as hubs
+from scripts.home.wizard import pairing, stages
 from scripts.home.wizard.book import Book
 from scripts.home.wizard.hub import HubError
 
@@ -193,7 +194,7 @@ class StagesTest(unittest.TestCase):
     def work(self, hub: Playback, *answers: str) -> stages.Stages:
         self.owner = Owner(*answers)
         safe = mock.Mock(read=Path.read_text, write=Path.write_text)
-        return stages.Stages(self.owner.terminal(), hub, self.book, safe, self.folder)
+        return stages.Stages(self.owner.terminal(), hub, self.book, safe)
 
     def network(self, key: str) -> str:
         info = {"network_key": {"key": key}, "extended_pan_id": "1"}
@@ -225,7 +226,7 @@ class StagesTest(unittest.TestCase):
         ):
             with (
                 self.subTest(called),
-                mock.patch.object(zigbee.entries, "of", return_value=there),
+                mock.patch.object(zigbee, "entries_of", return_value=there),
                 mock.patch.object(zigbee, "form") as form,
                 mock.patch.object(zigbee, "restore") as restore,
             ):
@@ -253,9 +254,9 @@ class StagesTest(unittest.TestCase):
         hub = mock.Mock()
         found = {"walle_home": ours, "mcp_server": theirs}
         with mock.patch.object(
-            entries, "of", side_effect=lambda _hub, domain: found[domain]
+            hubs, "entries_of", side_effect=lambda _hub, domain: found[domain]
         ):
-            self.assertRaisesRegex(HubError, "Assist", entries.ensure, hub)
+            self.assertRaisesRegex(HubError, "Assist", hubs.ensure_tools, hub)
         hub.rest.assert_not_called()
 
     def test_the_chat_is_asked_again_when_its_token_could_not_be_kept(self):

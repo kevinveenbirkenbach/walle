@@ -63,7 +63,8 @@ class Messages(Inside):
         box = self.home._outbox
         box.put("smoke", None)
         for minute in range(200):
-            with mock.patch.object(chat.time, "time", lambda now=minute: now * 60.0):
+            now = mock.Mock(return_value=minute * 60.0)
+            with mock.patch.object(chat.time, "time", now):
                 box.put("may I?", minute * 60.0 + 300)
         self.assertIn("smoke", box.texts())
         self.assertLess(len(box.texts()), 10)

@@ -149,6 +149,7 @@ class Chat:
         self._base = f"{settings.homeserver}/_matrix/client/v3"
         self._headers = {"Authorization": f"Bearer {token}"}
         self._outbox = outbox
+        self.say = outbox.put
         self._tasks: list[asyncio.Task[None]] = []
 
     def start(self, heard: Heard) -> None:
@@ -166,17 +167,6 @@ class Chat:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
-
-    def say(self, text: str, until: float | None) -> str:
-        """
-        Args:
-            text: what to write; it is kept until the network is back.
-            until: the time after which it must no longer be sent, or None.
-
-        Returns:
-            The number of this line.
-        """
-        return self._outbox.put(text, until)
 
     async def _call(
         self,

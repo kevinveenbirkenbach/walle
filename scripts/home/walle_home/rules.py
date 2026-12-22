@@ -61,6 +61,10 @@ class Fact:
     private: bool
 
     @property
+    def name(self) -> tuple[str, str]:
+        return self.kind, self.key
+
+    @property
     def text(self) -> str:
         return TEXTS[self.kind].format(label=self.label)
 
@@ -115,26 +119,28 @@ class Watch:
             What must be told now, and whether it makes noise. A thing that
             ended is forgotten; noise that the night held back comes after it.
         """
-        present = {(fact.kind, fact.key) for fact in facts}
-        self.told = {key: at for key, at in self.told.items() if key in present}
+        present = {fact.name for fact in facts}
+        self.told = {name: at for name, at in self.told.items() if name in present}
         self.owed &= present
         noise = bool(self.owed) and not quiet
         if not quiet:
             self.owed.clear()
-        due = []
-        for fact in facts:
-            key = (fact.kind, fact.key)
-            told = self.told.get(key)
-            if quiet and fact.kind in NOT_AT_NIGHT:
-                continue
-            if now - fact.since < WAITS[fact.kind]:
-                continue
-            if told is not None and now - told < REPEATS[fact.kind]:
-                continue
-            self.told[key] = now
-            due.append(fact)
-            if quiet and fact.kind in MUTE_AT_NIGHT:
-                self.owed.add(key)
-            else:
-                noise = True
-        return due, noise
+        due = [fact for fact in facts if self._ripe(fact, now, quiet)]
+        self.told |= {fact.name: now for fact in due}
+        return due, self._loud(due, quiet) or noise
+
+    def _loud(self, due: list[Fact], quiet: bool) -> bool:
+        if not quiet:
+            return bool(due)
+        held = {fact.name for fact in due if fact.kind in MUTE_AT_NIGHT}
+        self.owed |= held
+        return len(held) < len(due)
+
+    def _ripe(self, fact: Fact, now: float, quiet: bool) -> bool:
+        if quiet and fact.kind in NOT_AT_NIGHT:
+            return False
+        if now - fact.since < WAITS[fact.kind]:
+            return False
+        if fact.name not in self.told:
+            return True
+        return now - self.told[fact.name] >= REPEATS[fact.kind]

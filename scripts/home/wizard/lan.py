@@ -63,11 +63,21 @@ def _fits(entry: dict[str, Any], name: str, text: str) -> bool:
     given = dict(
         part.partition("=")[::2] for part in re.findall(r'"([^"]*)"', text.lower())
     )
-    wanted = entry.get("properties", {})
+    if "properties" not in entry:
+        return True
     return all(
         key.lower() in given and fnmatch(given[key.lower()], str(value).lower())
-        for key, value in wanted.items()
+        for key, value in entry["properties"].items()
     )
+
+
+def _matches(fields: list[str], integrations: list[dict[str, Any]]) -> set[Found]:
+    kind, name = f"{fields[4]}.local.", _plain(fields[3])
+    return {
+        Found(name, fields[7], int(fields[8]), entry["title"])
+        for entry in integrations
+        if entry["kind"] == kind and _fits(entry, f"{name}.{kind}", fields[9])
+    }
 
 
 def usable(listing: str, integrations: list[dict[str, Any]]) -> list[Found]:
@@ -85,15 +95,11 @@ def usable(listing: str, integrations: list[dict[str, Any]]) -> list[Found]:
         for entry in integrations
         if str(entry["class"]).startswith("local_") and entry["domain"] not in skip
     ]
-    found = set()
+    found: set[Found] = set()
     for line in listing.splitlines():
         fields = line.split(";", FIELDS - 1)
-        if len(fields) != FIELDS or fields[0] != "=" or fields[2] != "IPv4":
-            continue
-        kind, name = f"{fields[4]}.local.", _plain(fields[3])
-        for entry in local:
-            if entry["kind"] == kind and _fits(entry, f"{name}.{kind}", fields[9]):
-                found.add(Found(name, fields[7], int(fields[8]), entry["title"]))
+        if len(fields) == FIELDS and fields[0] == "=" and fields[2] == "IPv4":
+            found |= _matches(fields, local)
     return sorted(found, key=lambda one: (one.title, one.name))
 
 

@@ -1,6 +1,6 @@
 import json
 
-from scripts.home.wizard import entries
+from scripts.home.wizard.hub import ensure_tools
 
 from .stand import HERE, ROOT, Stand
 
@@ -27,7 +27,7 @@ class RadioStand(Stand):
         (cls.config / "air.json").write_text(json.dumps(air))
         cls.home = cls.start_home()
         cls.hub = cls.sign_in(cls.home)
-        entries.ensure(cls.hub)
+        ensure_tools(cls.hub)
 
     def press(self, ieee: str) -> None:
         (self.config / "pressed").write_text(ieee)

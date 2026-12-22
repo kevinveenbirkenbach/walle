@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 from zoneinfo import available_timezones
 
 from ..walle_home.policy import CLOCK, LAMP, SOCKET
 from ..walle_home.rules import dangers
-from . import chat, entries, lan, zigbee
+from . import chat, lan, zigbee
 from .book import Book, Safe, Secrets
-from .hub import Hub, HubError
+from .hub import Hub, HubError, ensure_tools
 from .pairing import Pairing
 from .terminal import Stop, Terminal
 
@@ -25,17 +24,15 @@ def _clock(terminal: Terminal, question: str) -> str:
 
 
 class Stages:
-    def __init__(
-        self, terminal: Terminal, hub: Hub, book: Book, safe: Safe, folder: Path
-    ) -> None:
+    def __init__(self, terminal: Terminal, hub: Hub, book: Book, safe: Safe) -> None:
         """
         Args:
             terminal: asks the owner.
             hub: the connection to Home Assistant.
             book: the policy file.
-            safe: encrypts the files of the live inventory.
-            folder: the home folder of the live inventory.
+            safe: encrypts the files next to it.
         """
+        folder = book.path.parent
         self._terminal = terminal
         self._hub = hub
         self._book = book
@@ -52,7 +49,7 @@ class Stages:
         )
         name = self._terminal.text("Name:")
         self._hub.login(name, self._terminal.secret("Password (not shown):"))
-        entries.ensure(self._hub)
+        ensure_tools(self._hub)
 
     def run(self) -> None:
         self.sign_in()

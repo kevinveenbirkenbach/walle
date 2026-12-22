@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Param: HOME_LIVE_IMAGE - Home Assistant image the live tests start, the one core pins
 set -uo pipefail
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 [ -n "${HOME_LIVE_IMAGE:-}" ] || fail "HOME_LIVE_IMAGE is empty; give the image, for example make test-home HOME_LIVE_IMAGE=ghcr.io/home-assistant/home-assistant:2026.7"

@@ -15,6 +15,7 @@ WORDS = {
     rulebook.LAMP: "a lamp",
     rulebook.SOCKET: "a socket or a switch",
     rulebook.SENSOR: "a sensor for",
+    "other": "a lock, a heater or a siren",
 }
 RULES = (
     (rulebook.ALONE, "alone: walle switches it when somebody tells him to"),
@@ -83,9 +84,8 @@ class Pairing:
         return count
 
     def _came(self, device: dict[str, Any]) -> None:
-        maker = device["manufacturer"] or "unknown maker"
-        model = device["model"] or "unknown model"
-        self._terminal.tell(f"Here it is: {maker}, {model}.")
+        names = [device[part] for part in ("manufacturer", "model") if device[part]]
+        self._terminal.tell(" ".join(["Here it is.", *names]))
         for unit in self._units(f"zha:{device['ieee']}"):
             self.introduce(unit)
 
@@ -110,16 +110,19 @@ class Pairing:
                 continue
             if self._terminal.yes(f"There is also {unit['label']}. Shall we name it?"):
                 self.introduce(unit)
-        while True:
-            known = self._book.open().devices
-            here = [unit for unit in units if unit["key"] in known]
-            if not here or not self._terminal.yes(
-                "Do you want to change the name or the rule of a device?"
-            ):
-                return
-            named = [known[unit["key"]] for unit in here]
-            lines = [f"{one.name} in {one.room}, rule {one.rule}" for one in named]
-            self.introduce(here[self._terminal.choose("Which one?", lines)])
+        while (unit := self._to_change(units)) is not None:
+            self.introduce(unit)
+
+    def _to_change(self, units: list[dict[str, Any]]) -> dict[str, Any] | None:
+        known = self._book.open().devices
+        here = [unit for unit in units if unit["key"] in known]
+        if not here or not self._terminal.yes(
+            "Do you want to change the name or the rule of a device?"
+        ):
+            return None
+        named = [known[unit["key"]] for unit in here]
+        lines = [f"{one.name} in {one.room}, rule {one.rule}" for one in named]
+        return here[self._terminal.choose("Which one?", lines)]
 
     def introduce(self, unit: dict[str, Any]) -> None:
         """
@@ -133,7 +136,7 @@ class Pairing:
             )
             if self._terminal.yes("Keep that?"):
                 return
-        words = WORDS.get(unit["kind"], "a lock, a heater or a siren")
+        words = WORDS[unit["kind"]]
         what = ", ".join(sorted(unit["readings"]))
         self._terminal.tell(f"It is {words} {what}".rstrip() + ".")
         line = self._rule(unit)

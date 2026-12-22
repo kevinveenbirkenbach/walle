@@ -80,7 +80,7 @@ class Asks:
                 return _refused("a question about this device is already open")
         if len(opened) >= MOST_OPEN:
             return _refused("too many questions are open")
-        if now < self._rest.get(thing.unit.key, 0.0):
+        if thing.unit.key in self._rest and now < self._rest[thing.unit.key]:
             return _refused("the residents were asked a few minutes ago")
         if self._unanswered(now) >= MOST_UNANSWERED:
             return _refused("nobody has answered for a while")

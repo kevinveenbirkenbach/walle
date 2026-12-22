@@ -60,16 +60,16 @@ class Book:
         Args:
             path: the policy file in the live inventory.
         """
-        self._path = path
+        self.path = path
         self._data: Any = None
 
     @property
     def exists(self) -> bool:
-        return self._path.exists()
+        return self.path.exists()
 
     @property
     def text(self) -> str:
-        return self._path.read_text(encoding="utf-8")
+        return self.path.read_text(encoding="utf-8")
 
     def begin(self, quiet: dict[str, str]) -> None:
         """
@@ -95,7 +95,7 @@ class Book:
         Raises:
             PolicyError: the file is missing or wrong; the message names it.
         """
-        policy = rulebook.load(self._path)
+        policy = rulebook.load(self.path)
         self._data = _yaml().load(self.text)
         return policy
 
@@ -127,7 +127,7 @@ class Book:
         out = io.StringIO()
         _yaml().dump(self._data, out)
         rulebook.parse(out.getvalue())
-        write(self._path, out.getvalue())
+        write(self.path, out.getvalue())
 
 
 class Safe:

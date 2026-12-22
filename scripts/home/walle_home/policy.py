@@ -223,9 +223,11 @@ def parse(text: str) -> Policy:
         PolicyError: a key is missing, unknown, listed twice or has a wrong value.
     """
     try:
-        data = yaml.load(text, Loader=_Loader)  # noqa: S506
+        data = yaml.load(text, Loader=_Loader)
+    except yaml.MarkedYAMLError as err:
+        raise PolicyError(f"no valid YAML: {err.problem}") from err
     except yaml.YAMLError as err:
-        raise PolicyError(f"no valid YAML: {getattr(err, 'problem', err)}") from err
+        raise PolicyError(f"no valid YAML: {err}") from err
     data = _exact("the file", data, KEYS, set())
     if data["version"] != 1:
         raise PolicyError("version is not 1")

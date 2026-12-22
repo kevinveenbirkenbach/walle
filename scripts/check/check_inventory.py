@@ -147,32 +147,35 @@ def check_home(report, access, data, args):
         report.warn(f"{args.pi}: instances.{args.home_host} is not there yet")
         return
     ways = load(args.home_lan) if args.home_lan else []
-    instance, where = (
-        instances[args.home_host],
-        f"{args.pi}: instances.{args.home_host}",
-    )
+    instance = instances[args.home_host]
+    where = f"{args.pi}: instances.{args.home_host}"
     box, network = access["home"]["box"], access["home"]["network"]
     for key in sorted(set(instance) - KNOWN_INSTANCE_KEYS):
         report.warn(f"{where}.{key} is unknown to this check")
     if instance.get("type") != box["type"]:
         report.block(f"{where}.type differs from access.yml home.box.type")
     compare_limits(report, where, instance.get("limits"), box["limits"])
-    devices = instance.get("devices") or {}
+    check_home_devices(report, where, instance.get("devices") or {}, network)
+    for key in ("shared_directory", "volumes", "snapshot_certificate"):
+        if instance.get(key):
+            report.block(f"{where}.{key} is set; access.yml grants none")
+    check_home_ways(report, where, instance.get("lan_egress") or [], ways)
+
+
+def check_home_ways(report, where, used, ways):
+    for way in used:
+        if way not in ways or not str(way.get("cidr")).endswith("/32"):
+            rule = describe_rule("lan_egress", way)
+            report.block(f"{where}.lan_egress: {rule} was not allowed by the owner")
+
+
+def check_home_devices(report, where, devices, network):
     for key in sorted(set(devices) - {"hotplug", "proxy"}):
         report.block(f"{where}.devices.{key} is not covered by access.yml home")
     if len(devices.get("hotplug") or []) > 1:
         report.block(f"{where}.devices.hotplug names more than the Zigbee stick")
-    proxies = devices.get("proxy")
-    compare_rules(
-        report, f"{where}.devices.proxy", proxies, network["proxies"], "proxy"
-    )
-    for key in ("shared_directory", "volumes", "snapshot_certificate"):
-        if instance.get(key):
-            report.block(f"{where}.{key} is set; access.yml grants none")
-    for way in instance.get("lan_egress") or []:
-        if way not in ways or not str(way.get("cidr")).endswith("/32"):
-            rule = describe_rule("lan_egress", way)
-            report.block(f"{where}.lan_egress: {rule} was not allowed by the owner")
+    ends = f"{where}.devices.proxy"
+    compare_rules(report, ends, devices.get("proxy"), network["proxies"], "proxy")
 
 
 def check_boxes(report, access, data, args):

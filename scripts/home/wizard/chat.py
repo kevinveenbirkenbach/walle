@@ -17,6 +17,7 @@ from .terminal import Stop, Terminal
 
 ROOM = re.compile(r"![^\s:]+(:\S+)?")
 SECONDS = 20
+LEVELS = {"users": {}, "users_default": 0, "kick": 50, "ban": 50, "redact": 50}
 
 
 class Matrix:
@@ -77,7 +78,8 @@ def _residents(terminal: Terminal) -> list[str]:
 def _near(homeserver: str, ways: Path) -> bool:
     parts = urlsplit(homeserver)
     try:
-        found = socket.getaddrinfo(parts.hostname, parts.port or 443, socket.AF_INET)
+        port = 443 if parts.port is None else parts.port
+        found = socket.getaddrinfo(parts.hostname, port, socket.AF_INET)
     except OSError:
         return False
     address, port = found[0][4]
@@ -118,12 +120,13 @@ def _only_residents_rule(matrix: Matrix, place: str, agent: str) -> None:
     if joining.get("join_rule") == "public":
         raise Stop("anybody can join this room; make it one that needs an invitation")
     made = matrix.ask("GET", f"/rooms/{place}/state/m.room.create?format=event") or {}
-    start = made.get("content", made)
+    start = made["content"] if "content" in made else made
     if agent in (made.get("sender"), *start.get("additional_creators", [])):
         raise Stop(f"{agent} made this room, so he rules it; let a resident make one")
-    levels = matrix.ask("GET", f"/rooms/{place}/state/m.room.power_levels") or {}
-    his = levels.get("users", {}).get(agent, levels.get("users_default", 0))
-    if his >= min(levels.get(what, 50) for what in ("kick", "ban", "redact")):
+    answer = matrix.ask("GET", f"/rooms/{place}/state/m.room.power_levels") or {}
+    levels = LEVELS | answer
+    his = {agent: levels["users_default"]} | levels["users"]
+    if his[agent] >= min(levels["kick"], levels["ban"], levels["redact"]):
         raise Stop(
             f"{agent} could throw the home out of this room. Give him the role "
             "Default in the room settings, then start this again"

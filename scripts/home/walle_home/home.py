@@ -262,14 +262,14 @@ class Home:
         try:
             self.token_hash, token = _secrets(_there("secrets.yml", secrets_text))
             self._fine("secrets")
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             self.token_hash = None
             self._complain("secrets", _why("secrets.yml", err))
         try:
             text = _there("policy.yml", policy_text)
             self.policy = self._last_good = rulebook.parse(text)
             self._fine("policy")
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             self.policy = None
             self._complain("policy", _why("policy.yml", err))
         await self._talk(self._last_good.chat if self._last_good else None, token)
@@ -320,8 +320,10 @@ async def _say_hello(
     home = hass.config_entries.async_loaded_entries(DOMAIN)[0].runtime_data
     try:
         await home.hello()
-    except (rulebook.PolicyError, aiohttp.ClientError, TimeoutError) as err:
-        connection.send_error(message["id"], "no_chat", str(err) or "no answer")
+    except TimeoutError:
+        connection.send_error(message["id"], "no_chat", "no answer")
+    except (rulebook.PolicyError, aiohttp.ClientError) as err:
+        connection.send_error(message["id"], "no_chat", str(err))
     else:
         connection.send_result(message["id"])
 

@@ -8,7 +8,7 @@ You need walle already running ([Build your own walle](setup.md)), a Zigbee stic
 
 ## 1. Set it up
 
-1. Open your `config.env` and copy the four lines that start with `HOME_` from [config.env.example](../../config.env.example) into it.
+1. Open your `config.env` and copy the four lines that start with `HOME_` from [config.env.example](../../inventory/config.env.example) into it.
 2. Leave the stick unplugged and run `make setup-home`. It tells you when to plug the stick into the Pi, and then names it.
 3. Give the second box room: set `memory` of walle's box to `5GiB` in `inventory/live/host_vars/<PI_HOST>.yml`. The next step tells you when it does not fit.
 4. Run `make deploy-home`. It builds the box with Home Assistant. The first time takes a while.

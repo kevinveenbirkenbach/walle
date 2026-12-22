@@ -36,7 +36,7 @@ async def send(request: web.Request) -> web.Response:
 
 
 async def sync(request: web.Request) -> web.Response:
-    since = int(request.query.get("since", "0"))
+    since = int(request.query["since"]) if "since" in request.query else 0
     seconds = int(request.query["timeout"]) / 1000
     room = json.loads(request.query["filter"])["room"]["rooms"][0]
     async with CHANGED:
