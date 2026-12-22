@@ -1,0 +1,27 @@
+# Param: state_dir - folder for the waiting entries, the last copy of the list and the running vote
+state_dir = "/var/lib/walle/daily-life"
+# Param: timezone - time zone of the household, such as Europe/Berlin
+timezone = "<set: time zone>"
+# Param: dav_path - path of the calendars on the cloud, this one fits Nextcloud; {user} is filled in
+dav_path = "/remote.php/dav/calendars/{user}/"
+# Param: task_list - shared shopping list, the last part of its address on the cloud
+task_list = "<set: list>"
+# Param: shared_calendars - calendars everybody may hear aloud, each the last part of its address
+shared_calendars = ["<set: calendar>"]
+# Param: birthday_calendar - Nextcloud makes it from the contacts and calls it contact_birthdays
+birthday_calendar = "contact_birthdays"
+# Param: bin_calendar - calendar with the days of the bins
+bin_calendar = "<set: calendar>"
+
+[weather]
+# Param: weather.url - forecast address of Open-Meteo, free and without a key
+url = "https://api.open-meteo.com/v1/forecast"
+# Param: weather.latitude - one digit after the point is enough, the program sends a cell of at least ten kilometres
+latitude = "<set: number>"
+# Param: weather.longitude - the same for the longitude
+longitude = "<set: number>"
+
+# Param: people.<nickname> - one section per person: the own chat as platform:id and the calendars only that chat gets
+[people.example]
+chat = "<set: platform:id>"
+calendars = ["<set: calendar>"]

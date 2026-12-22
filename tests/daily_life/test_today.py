@@ -1,0 +1,171 @@
+import unittest
+from datetime import UTC, datetime, timedelta
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+from daily_life import __main__ as program
+from daily_life import weather
+
+from .case import ProgramCase
+
+ZONE = ZoneInfo("Europe/Berlin")
+MORNING = datetime(2026, 12, 22, 7, 0, tzinfo=ZONE)
+HOURS = 24
+
+
+def forecast(rain_hours=(), chance=80):
+    wet = [hour in rain_hours for hour in range(HOURS)]
+    return {
+        "hourly": {
+            "time": [f"2026-12-22T{hour:02}:00" for hour in range(HOURS)],
+            "temperature_2m": [hour / 2 for hour in range(HOURS)],
+            "precipitation_probability": [chance if rain else 5 for rain in wet],
+            "precipitation": [1.5 if rain else 0.0 for rain in wet],
+            "snowfall": [0.0] * HOURS,
+            "wind_gusts_10m": [20.0] * HOURS,
+        }
+    }
+
+
+def whole_day(day, title, *extra):
+    following = (datetime.strptime(day, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d")
+    return [f"DTSTART;VALUE=DATE:{day}", f"DTEND;VALUE=DATE:{following}", f"SUMMARY:{title}", *extra]
+
+
+def timed(start, end, title, *extra):
+    return [f"DTSTART:202612{start}00Z", f"DTEND:202612{end}00Z", f"SUMMARY:{title}", *extra]
+
+
+class DayCase(ProgramCase):
+    def setUp(self):
+        super().setUp()
+        self.cloud.forecast = forecast()
+        self.clock(MORNING)
+
+    def clock(self, now):
+        fixed = mock.Mock(wraps=datetime)
+        fixed.now.side_effect = now.astimezone
+        self.enterContext(mock.patch.object(program, "datetime", fixed))
+
+
+class TestShared(DayCase):
+    def test_a_quiet_day_is_empty_and_complete(self):
+        day = self.json("today")
+        self.assertEqual(([], [], [], [], 0, []), tuple(day[key] for key in ("events", "birthdays", "bins_today", "bins_tomorrow", "shopping", "missing")))
+        self.assertFalse(day["weather"]["umbrella"])
+
+    def test_events_come_in_order_and_in_local_time(self):
+        self.cloud.event("household", "late", *timed("22T1800", "22T2000", "Dinner"))
+        self.cloud.event("household", "early", *timed("22T0730", "22T0800", "Chimney sweep"))
+        self.cloud.event("household", "all", *whole_day("20261222", "Visit"))
+        found = [(line["title"], line["start"], line["end"]) for line in self.json("today")["events"]]
+        self.assertEqual([("Visit", None, None), ("Chimney sweep", "08:30", "09:00"), ("Dinner", "19:00", "21:00")], found)
+
+    def test_only_what_is_still_ahead_is_told(self):
+        self.clock(MORNING.replace(hour=12))
+        self.cloud.event("household", "over", *timed("22T0730", "22T0800", "Chimney sweep"))
+        self.cloud.event("household", "running", *timed("22T1000", "22T1200", "Brunch"))
+        self.assertEqual(["Brunch"], [line["title"] for line in self.json("today")["events"]])
+
+    def test_the_neighbour_days_stay_out(self):
+        self.cloud.event("household", "before", *whole_day("20261221", "Yesterday"))
+        self.cloud.event("household", "after", *whole_day("20261223", "Tomorrow"))
+        self.cloud.event("household", "night", *timed("22T2330", "23T0030", "After midnight"))
+        self.cloud.event("household", "over", *timed("22T0800", "22T0900", "Cancelled", "STATUS:CANCELLED"))
+        self.assertEqual([], self.json("today")["events"])
+
+    def test_an_event_over_several_days_counts(self):
+        self.cloud.event("household", "trip", "DTSTART;VALUE=DATE:20261220", "DTEND;VALUE=DATE:20261225", "SUMMARY:Trip")
+        self.cloud.event("household", "party", *timed("21T2000", "23T0100", "Long party"))
+        found = {line["title"]: (line["start"], line["end"]) for line in self.json("today")["events"]}
+        self.assertEqual({"Trip": (None, None), "Long party": (None, None)}, found)
+
+    def test_a_private_entry_is_never_shared(self):
+        self.cloud.event("household", "secret", *timed("22T0900", "22T1000", "Doctor", "CLASS:PRIVATE"))
+        self.cloud.event("household", "closed", *whole_day("20261222", "Interview", "CLASS:CONFIDENTIAL"))
+        self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
+        output = self.works("today")
+        for title in ("Doctor", "Interview", "Therapy"):
+            self.assertNotIn(title, output)
+        self.assertFalse([path for path in self.cloud.paths if "nick-own" in path])
+
+    def test_bins_and_birthdays(self):
+        self.cloud.event("bins", "a", *whole_day("20261222", "Paper"))
+        self.cloud.event("bins", "b", *whole_day("20261223", "Glass"))
+        self.cloud.event("birthdays", "c", *whole_day("20261222", "Nick"))
+        day = self.json("today")
+        self.assertEqual((["Paper"], ["Glass"], ["Nick"]), (day["bins_today"], day["bins_tomorrow"], day["birthdays"]))
+
+    def test_an_unsplit_repetition_is_named_and_not_swallowed(self):
+        self.cloud.event("bins", "weekly", *whole_day("20250107", "Paper", "RRULE:FREQ=WEEKLY"))
+        self.assertIn("bins", self.json("today")["missing"])
+
+
+class TestMissing(DayCase):
+    def test_without_the_cloud_the_weather_is_still_there(self):
+        self.cloud.away = True
+        day = self.json("today")
+        self.assertEqual({"calendar household", "birthdays", "bins", "shopping"}, set(day["missing"]))
+        self.assertIsNotNone(day["weather"])
+
+    def test_without_the_weather_the_rest_is_still_there(self):
+        self.cloud.forecast = None
+        self.cloud.task("a", "milk")
+        day = self.json("today")
+        self.assertEqual((["weather"], None, 1), (day["missing"], day["weather"], day["shopping"]))
+
+    def test_a_forecast_in_another_form_counts_as_missing(self):
+        self.cloud.forecast = {"hourly": {"time": ["2026-12-22T00:00"]}}
+        self.assertEqual(["weather"], self.json("today")["missing"])
+
+    def test_nothing_at_all_is_an_error(self):
+        self.cloud.away = True
+        self.cloud.forecast = None
+        self.fails("today")
+
+
+class TestPerson(DayCase):
+    def test_own_entries_go_to_the_own_chat(self):
+        self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy", "CLASS:PRIVATE"))
+        self.cloud.event("household", "all", *whole_day("20261222", "Visit"))
+        day = self.json("today", "--person", "Nick")
+        self.assertEqual("matrix:@nick:example.org", day["chat"])
+        self.assertEqual(["Therapy"], [line["title"] for line in day["events"]])
+
+    def test_a_stranger_gets_nothing(self):
+        self.fails("today", "--person", "somebody")
+
+
+class TestWeather(DayCase):
+    def test_rain_later_today_means_umbrella(self):
+        self.cloud.forecast = forecast(rain_hours=(14, 15, 16))
+        found = self.json("today")["weather"]
+        self.assertEqual((True, "14:00", "17:00", 4, 12), tuple(found[key] for key in ("umbrella", "rain_from", "rain_until", "low", "high")))
+
+    def test_rain_that_is_over_or_unlikely_means_none(self):
+        for wet in (forecast(rain_hours=(3, 4)), forecast(rain_hours=(14,), chance=20)):
+            self.cloud.forecast = wet
+            self.assertFalse(self.json("today")["weather"]["umbrella"])
+
+    def test_the_request_holds_the_coarse_place_and_no_name(self):
+        self.works("today")
+        sent = self.cloud.forecasts[0]
+        self.assertEqual((["52.5"], ["13.4"]), (sent["latitude"], sent["longitude"]))
+        self.assertEqual({"latitude", "longitude", "hourly", "timezone", "start_date", "end_date"}, set(sent))
+
+
+class TestCoarse(unittest.TestCase):
+    def test_a_cell_is_ten_kilometres_wide_everywhere(self):
+        for latitude in range(-84, 85, 3):
+            for longitude in (-179.9, -3.7, 0.0, 8.4, 151.2):
+                row, column = weather.coarse(latitude, longitude)
+                with self.subTest(latitude=latitude, longitude=longitude):
+                    kilometres = weather.KM_PER_DEGREE * weather.math.cos(weather.math.radians(row))
+                    near = 4.9 / kilometres
+                    self.assertEqual((row, column), weather.coarse(row, column))
+                    self.assertEqual(column, weather.coarse(row, column + near)[1])
+                    self.assertEqual(column, weather.coarse(row, column - near)[1])
+                    self.assertEqual(row, weather.coarse(row + 0.044, column)[0])
+
+    def test_time_of_the_test_is_a_real_moment(self):
+        self.assertEqual(6, MORNING.astimezone(UTC).hour)

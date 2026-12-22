@@ -1,0 +1,142 @@
+import hashlib
+import json
+import re
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from xml.sax.saxutils import escape
+
+DAV_PATH = "/dav/{user}/"
+USER = "robot"
+PASSWORD = "stand-in"
+CONFIG = """
+state_dir = "{state}"
+timezone = "Europe/Berlin"
+dav_path = "{dav}"
+task_list = "shopping"
+shared_calendars = ["household"]
+birthday_calendar = "birthdays"
+bin_calendar = "bins"
+[weather]
+url = "{url}/forecast"
+latitude = 52.5163
+longitude = 13.3777
+[people.nick]
+chat = "matrix:@nick:example.org"
+calendars = ["nick-own"]
+"""
+
+
+class FakeCloud:
+    def __init__(self):
+        self.files = {}
+        self.away = False
+        self.lose_answer_of = None
+        self.refuse = {}
+        self.forecasts = []
+        self.forecast = None
+        self.paths = []
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def etag(data):
+        return f'"{hashlib.sha256(data.encode()).hexdigest()[:12]}"'
+
+    def titles(self, folder="shopping"):
+        found = [re.search(r"SUMMARY:(.*?)\r?\n", data)[1] for path, data in self.files.items() if f"/{folder}/" in path]
+        return sorted(found)
+
+    def put(self, folder, name, data):
+        self.files[f"{DAV_PATH.format(user=USER)}{folder}/{name}.ics"] = data
+
+    def task(self, name, title, *extra):
+        lines = ["BEGIN:VCALENDAR", "BEGIN:VTODO", f"UID:{name}", f"SUMMARY:{title}", *extra, "END:VTODO", "END:VCALENDAR", ""]
+        self.put("shopping", name, "\r\n".join(lines))
+
+    def event(self, folder, name, *lines):
+        self.put(folder, name, "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", f"UID:{name}", *lines, "END:VEVENT", "END:VCALENDAR", ""]))
+
+    def change(self, method, path, data, match, none_match):
+        with self.lock:
+            current = self.files.get(path)
+            if method == "DELETE" and current is None:
+                return 404
+            if (none_match and current is not None) or (match and (current is None or self.etag(current) != match)):
+                return 412
+            if method == "DELETE":
+                del self.files[path]
+                return 204
+            self.files[path] = data
+            return 201 if current is None else 204
+
+
+def handler(cloud):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            return None
+
+        def answer(self, status, text="", etag=None):
+            self.send_response(status)
+            if etag:
+                self.send_header("ETag", etag)
+            if status == 302:
+                self.send_header("Location", f"{cloud.url}/elsewhere")
+            body = text.encode()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def handle_all(self):
+            data = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            url = urlsplit(self.path)
+            if url.path == "/forecast":
+                cloud.forecasts.append(parse_qs(url.query))
+                return self.answer(200 if cloud.forecast else 503, json.dumps(cloud.forecast))
+            if cloud.away:
+                return self.connection.close()
+            cloud.paths.append(url.path)
+            if self.command in cloud.refuse:
+                return self.answer(cloud.refuse[self.command])
+            if self.command == "REPORT":
+                return self.answer(207, self.multistatus(url.path))
+            if self.command == "GET":
+                found = cloud.files.get(url.path)
+                return self.answer(404) if found is None else self.answer(200, found, cloud.etag(found))
+            status = cloud.change(self.command, url.path, data, self.headers.get("If-Match"), self.headers.get("If-None-Match"))
+            if cloud.lose_answer_of == self.command:
+                cloud.lose_answer_of = None
+                cloud.away = True
+                return self.connection.close()
+            return self.answer(status)
+
+        def multistatus(self, folder):
+            responses = "".join(
+                f"<D:response><D:href>{path}</D:href><D:propstat><D:prop><D:getetag>{escape(cloud.etag(data))}</D:getetag>"
+                f"<C:calendar-data>{escape(data)}</C:calendar-data></D:prop></D:propstat></D:response>"
+                for path, data in cloud.files.items()
+                if path.startswith(folder)
+            )
+            return f'<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">{responses}</D:multistatus>'
+
+        do_GET = do_PUT = do_DELETE = do_REPORT = handle_all
+
+    return Handler
+
+
+@contextmanager
+def running(folder):
+    cloud = FakeCloud()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(cloud))
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+    thread.start()
+    cloud.url = f"http://127.0.0.1:{server.server_port}"
+    cloud.config = Path(folder) / "config.toml"
+    cloud.config.write_text(CONFIG.format(state=Path(folder) / "state", dav=DAV_PATH, url=cloud.url), encoding="utf-8")
+    try:
+        yield cloud
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
