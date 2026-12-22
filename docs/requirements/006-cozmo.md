@@ -39,6 +39,10 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 15. **Proposal: own faces only.** The animation files of the old app have no free licence. The repository holds no picture of them: every face is drawn by code.
 16. **Proposal: his own voice.** `say` asks his text-to-speech gateway and converts the answer in memory to 22 kHz mono. The gateway has one English voice today, so Cozmo speaks English until the core role brings more.
 
+### Table
+
+17. **Proposal: the table gets a rim.** The one cliff sensor sees an edge the robot drives straight at, but not one it comes to at a flat angle. No code can make up for that. So the guide asks for a rim about 1 cm high all around. Without one, somebody stands next to the table while the robot drives.
+
 ## Out of scope
 
 - Light cubes, face recognition, driving to a named person and following anybody.

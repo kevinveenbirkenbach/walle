@@ -34,7 +34,7 @@ The robot never gets an open-ended order to turn its wheels. It gets paths of at
 
 Three things it cannot see, so the owner has to know them:
 
-- **An edge beside it.** The sensor sits in the middle of the front. A robot that drives almost along an edge can have one track over it before the sensor sees it.
+- **An edge beside it.** The sensor sits in the middle of the front. A robot that comes to an edge at less than about 30 degrees can have one track over it before the sensor sees it, or swing its back over it in the next turn. In 133 random ways home on a table without a rim the simulated robot fell three times, each time like this. That is why the guide asks for a rim.
 - **Tracks that slip.** Against a mug the robot counts a way it never went, and takes the ground behind it for known. With its back to an edge, 60 mm are enough to fall.
 - **An edge right behind the ramp of its charger.** It drives off the ramp without the sensor. That is why the charger needs 30 cm of free table in front of it.
 

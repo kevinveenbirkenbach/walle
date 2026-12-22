@@ -2,7 +2,7 @@
 
 walle runs these steps in his box, in this order. A resident stands next to the table and can catch the robot. Outside the quiet hours, with no guests in the room.
 
-Before you start: `make setup-cozmo`, `make deploy-pi` and `make deploy-cozmo` are done. The charger stands in the middle of a table with at least 60 cm of free table in front of it. Cozmo sits on it.
+Before you start: `make setup-cozmo`, `make deploy-pi` and `make deploy-cozmo` are done. The charger stands in the middle of a table with at least 60 cm of free table in front of it. Cozmo sits on it. The side of the table it looks at has no rim for this test, so that step 6 can prove the sensor. The other sides have one.
 
 | # | Command | What must come out |
 | --- | --- | --- |
