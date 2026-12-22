@@ -74,6 +74,18 @@ class Reach(unittest.TestCase):
         self.web.forward("mailto:nobody")
         self.assertEqual(reach.visit(self.web.url, 2, here), (False, ""))
 
+    def test_way_that_leaves_the_web_is_never_opened(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        pipe = Path(scratch.name) / "pipe"
+        os.mkfifo(pipe)
+        self.web.forward(f"file://localhost{pipe}")
+        for address in (self.web.url, f"file://localhost{pipe}", f"ftp://127.0.0.1:{self.other.port}/"):
+            with self.subTest(address=address):
+                self.assertEqual(reach.visit(address, 1, anywhere), (False, ""))
+                with self.assertRaises(OSError):
+                    os.close(os.open(pipe, os.O_WRONLY | os.O_NONBLOCK))
+
     def test_way_that_takes_too_long_does_not_answer(self) -> None:
         self.web.server.pause = 0.8
         self.other.server.pause = 0.8

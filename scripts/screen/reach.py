@@ -7,11 +7,12 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from scripts.screen.config import host_of
 
 AGENT = {"User-Agent": "walle-screen"}
+WEB = ("http", "https")
 SERVER_ERROR = 500
 SLACK = 0.5
 HOPS = 10
@@ -23,10 +24,26 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-OPENER = urllib.request.build_opener(_Stay)
+def _opener() -> urllib.request.OpenerDirector:
+    opener = urllib.request.OpenerDirector()
+    for handler in (urllib.request.HTTPHandler, urllib.request.HTTPSHandler, urllib.request.UnknownHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor, _Stay):
+        opener.add_handler(handler())
+    return opener
+
+
+OPENER = _opener()
+
+
+def _web(url: str) -> bool:
+    try:
+        return urlsplit(url).scheme in WEB
+    except ValueError:
+        return False
 
 
 def _asked(url: str, seconds: int) -> tuple[bool, str]:
+    if not _web(url):
+        return False, ""
     try:
         request = urllib.request.Request(url, headers=AGENT)
         with OPENER.open(request, timeout=seconds) as response:
@@ -95,6 +112,8 @@ def ask(url: str, seconds: int, finds: Callable[[str], bool]) -> Callable[[], tu
 
 
 def _listed(url: str, seconds: int) -> list[object] | None:
+    if not _web(url):
+        return None
     try:
         request = urllib.request.Request(url, headers=AGENT)
         with OPENER.open(request, timeout=seconds) as response:
