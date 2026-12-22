@@ -1,0 +1,218 @@
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, fields
+from pathlib import Path
+from typing import Any, get_origin, get_type_hints
+from zoneinfo import ZoneInfo
+
+NONE = "none"
+ENGINES = ("piper", "gateway")
+QUIET_MODES = ("soft", "text")
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Files:
+    run_dir: str
+    keep_dir: str
+
+
+@dataclass(frozen=True)
+class Sound:
+    microphone: str
+    speaker: str
+    lost: str
+
+
+@dataclass(frozen=True)
+class Wake:
+    keywords: str
+    model_dir: str
+    speech_model: str
+
+
+@dataclass(frozen=True)
+class Listen:
+    silence_seconds: float
+    wait_seconds: float
+    question_seconds: float
+
+
+@dataclass(frozen=True)
+class Speech:
+    url: str
+    header_file: str
+    hear_model: str
+    speak_model: str
+    timeout_seconds: float
+    cloud: bool
+
+
+@dataclass(frozen=True)
+class Agent:
+    url: str
+    header_file: str
+    conversation: str
+    timeout_seconds: float
+
+
+@dataclass(frozen=True)
+class Language:
+    allowed: tuple[str, ...]
+    fallback: str
+
+
+@dataclass(frozen=True)
+class Voice:
+    engine: str
+    model: str
+    sorry: str
+
+
+@dataclass(frozen=True)
+class Quiet:
+    start: str
+    end: str
+    timezone: str
+    mode: str
+    volume: float
+
+
+@dataclass(frozen=True)
+class Panel:
+    chip: str
+    button: int
+    light: int
+
+
+@dataclass(frozen=True)
+class Screen:
+    command: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Config:
+    files: Files
+    sound: Sound
+    wake: Wake
+    listen: Listen
+    speech: Speech
+    agent: Agent
+    language: Language
+    voice: dict[str, Voice]
+    quiet: Quiet
+    panel: Panel
+    screen: Screen
+
+
+def _value(where: str, kind: Any, value: Any) -> Any:
+    if get_origin(kind) is tuple:
+        if isinstance(value, list) and all(isinstance(item, str) and item for item in value):
+            return tuple(value)
+        raise ConfigError(f"{where} must be a list of texts")
+    if kind is float and isinstance(value, (int, float)) and not isinstance(value, bool):
+        if value < 0:
+            raise ConfigError(f"{where} must not be negative")
+        return float(value)
+    if type(value) is not kind:
+        raise ConfigError(f"{where} must be {kind.__name__}")
+    if value == "":
+        raise ConfigError(f"{where} is empty")
+    return value
+
+
+def _table(where: str, kind: type, data: Any) -> Any:
+    if not isinstance(data, dict):
+        raise ConfigError(f"the table [{where}] is missing")
+    hints = get_type_hints(kind)
+    names = [field.name for field in fields(kind)]
+    unknown = sorted(set(data) - set(names))
+    if unknown:
+        raise ConfigError(f"{where}.{unknown[0]} is no known setting")
+    missing = [name for name in names if name not in data]
+    if missing:
+        raise ConfigError(f"{where}.{missing[0]} is missing")
+    return kind(**{name: _value(f"{where}.{name}", hints[name], data[name]) for name in names})
+
+
+def _voices(data: Any) -> dict[str, Voice]:
+    if not isinstance(data, dict) or not data:
+        raise ConfigError("the tables [voice.<language>] are missing")
+    return {language: _table(f"voice.{language}", Voice, table) for language, table in data.items()}
+
+
+def clock(where: str, text: str) -> int:
+    """Args:
+        where: name of the setting, for the error.
+        text: time of day such as 22:30.
+
+    Returns:
+        Minutes since midnight.
+
+    Raises:
+        ConfigError: the text is no time of day.
+    """
+    hours, colon, minutes = text.partition(":")
+    if colon and hours.isdecimal() and minutes.isdecimal() and int(hours) < 24 and int(minutes) < 60:
+        return int(hours) * 60 + int(minutes)
+    raise ConfigError(f"{where} must be a time such as 22:30, not {text}")
+
+
+def _choice(where: str, value: str, choices: tuple[str, ...]) -> None:
+    if value not in choices:
+        raise ConfigError(f"{where} must be one of {', '.join(choices)}, not {value}")
+
+
+def _check(config: Config) -> None:
+    if config.language.fallback not in config.language.allowed:
+        raise ConfigError("language.fallback is not in language.allowed")
+    for language in config.language.allowed:
+        if language not in config.voice:
+            raise ConfigError(f"voice.{language} is missing, but language.allowed names {language}")
+    for language, voice in config.voice.items():
+        _choice(f"voice.{language}.engine", voice.engine, ENGINES)
+    _choice("quiet.mode", config.quiet.mode, QUIET_MODES)
+    if config.quiet.mode == "text" and not config.screen.command:
+        raise ConfigError("quiet.mode is text, but screen.command is empty, so nobody would see an answer")
+    if config.quiet.volume > 1:
+        raise ConfigError("quiet.volume must be between 0 and 1")
+    clock("quiet.start", config.quiet.start)
+    clock("quiet.end", config.quiet.end)
+    try:
+        ZoneInfo(config.quiet.timezone)
+    except (ValueError, OSError) as error:
+        raise ConfigError(f"quiet.timezone {config.quiet.timezone} is no known time zone") from error
+
+
+def load(path: Path) -> Config:
+    """Args:
+        path: the TOML file with every setting of the voice service.
+
+    Returns:
+        The checked settings.
+
+    Raises:
+        ConfigError: the file cannot be read, or a setting is missing, unknown or wrong; the error names it.
+    """
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ConfigError(f"{path} cannot be read: {error.strerror}") from error
+    except ValueError as error:
+        raise ConfigError(f"{path} is no valid TOML: {error}") from error
+    names = [field.name for field in fields(Config)]
+    unknown = sorted(set(data) - set(names))
+    if unknown:
+        raise ConfigError(f"{path}: [{unknown[0]}] is no known table")
+    hints = get_type_hints(Config)
+    try:
+        tables = {name: _voices(data.get(name)) if name == "voice" else _table(name, hints[name], data.get(name)) for name in names}
+        config = Config(**tables)
+        _check(config)
+    except ConfigError as error:
+        raise ConfigError(f"{path}: {error}") from error
+    return config

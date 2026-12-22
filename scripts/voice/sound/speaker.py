@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+from array import array
+from collections.abc import Iterable
+from pathlib import Path
+from threading import Event
+
+from scripts.voice.sound import cards
+
+PIECE = 3200
+CLOSING_SECONDS = 10.0
+
+
+class SpeakerError(Exception):
+    pass
+
+
+def softer(sound: bytes, volume: float) -> bytes:
+    """Args:
+        sound: samples of 16 bits, little endian.
+        volume: 1 leaves them as they are, 0 is silence.
+
+    Returns:
+        The samples at that volume.
+    """
+    samples = array("h", sound)
+    if sys.byteorder == "big":
+        samples.byteswap()
+    samples = array("h", (int(sample * volume) for sample in samples))
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples.tobytes()
+
+
+def _even(pieces: Iterable[bytes]) -> Iterable[bytes]:
+    rest = b""
+    for piece in pieces:
+        rest += piece
+        whole = len(rest) - len(rest) % PIECE
+        for start in range(0, whole, PIECE):
+            yield rest[start : start + PIECE]
+        rest = rest[whole:]
+    yield rest[: len(rest) - len(rest) % 2]
+
+
+class Speaker:
+    def __init__(self, name: str, asound: Path) -> None:
+        """Args:
+            name: part of the name of the sound card with the speaker.
+            asound: folder where the kernel lists its sound cards.
+        """
+        self.name = name
+        self.asound = asound
+
+    def play(self, rate: int, pieces: Iterable[bytes], volume: float, stop: Event) -> None:
+        """Args:
+            rate: samples per second.
+            pieces: mono samples of 16 bits, as they become ready.
+            volume: between 0 and 1.
+            stop: set by another thread to end the sound at once.
+
+        Raises:
+            Missing: the sound card is not plugged in.
+            SpeakerError: the player failed.
+        """
+        card = cards.number(self.name, self.asound)
+        command = ["aplay", "-q", "-D", f"plughw:{card},0", "-t", "raw", "-f", "S16_LE", "-r", str(rate), "-c", "1"]
+        player = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        assert player.stdin is not None and player.stderr is not None
+        try:
+            for piece in _even(pieces):
+                if stop.is_set():
+                    return
+                player.stdin.write(softer(piece, volume))
+            player.stdin.close()
+            while player.poll() is None and not stop.wait(0.05):
+                pass
+        except BrokenPipeError:
+            player.wait(CLOSING_SECONDS)
+        finally:
+            if player.poll() is None:
+                player.kill()
+            player.wait()
+            words = b"" if stop.is_set() else player.stderr.read()
+            player.stderr.close()
+        if player.returncode and not stop.is_set():
+            raise SpeakerError(f"the speaker {self.name} failed ({words.decode(errors='replace').splitlines()[:1]})")

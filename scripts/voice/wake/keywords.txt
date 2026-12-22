@@ -1,0 +1,25 @@
+HH EY1 W AO1 L :1.2 #0.1 @wake
+HH EY1 W AA1 L IY0 :1.2 #0.1 @wake
+HH EY1 V AE1 L AH0 :1.2 #0.1 @wake
+HH EY1 V AE1 L ER0 :1.2 #0.1 @wake
+HH EY1 V AA1 L AH0 :1.2 #0.1 @wake
+HH EY1 V AA1 L ER0 :1.2 #0.1 @wake
+HH AY1 V AE1 L AH0 :1.2 #0.1 @wake
+HH AY1 V AE1 L ER0 :1.2 #0.1 @wake
+HH AY1 V AA1 L AH0 :1.2 #0.1 @wake
+HH AY1 V AA1 L ER0 :1.2 #0.1 @wake
+HH EY1 V AH1 L AH0 :1.2 #0.1 @wake
+HH EY1 V AO1 L AH0 :1.2 #0.1 @wake
+HH AY1 V AO1 L AH0 :1.2 #0.1 @wake
+h ēi b ái l e :1.2 #0.1 @wake
+h ēi w á l e :1.2 #0.1 @wake
+h ēi w ān l e :1.2 #0.1 @wake
+h ēi w án l e :1.2 #0.1 @wake
+HH EY1 w án l e :1.2 #0.1 @wake
+HH EY1 b ái l e :1.2 #0.1 @wake
+W AO1 L M Y UW1 T :1.2 #0.2 @mute
+W AO1 L IY0 M Y UW1 T :1.2 #0.2 @mute
+W AA1 L IY0 M Y UW1 T :1.2 #0.2 @mute
+V AA1 L AH0 M Y UW1 T :1.2 #0.2 @mute
+V AE1 L AH0 M Y UW1 T :1.2 #0.2 @mute
+V AO1 L AH0 M Y UW1 T :1.2 #0.2 @mute

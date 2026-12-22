@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import http.client
+import io
+import ipaddress
+import json
+import secrets
+import urllib.error
+import urllib.request
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from scripts.voice.config import Agent, Speech
+from scripts.voice.sound.microphone import RATE, WIDTH
+
+LANGUAGES = {
+    "ar": "arabic",
+    "de": "german",
+    "en": "english",
+    "es": "spanish",
+    "fr": "french",
+    "it": "italian",
+    "nl": "dutch",
+    "pl": "polish",
+    "pt": "portuguese",
+    "ru": "russian",
+    "tr": "turkish",
+    "uk": "ukrainian",
+}
+ANSWER_BYTES = 50_000_000
+JSON_TYPE = "application/json"
+
+
+class ServiceError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Heard:
+    text: str
+    language: str
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
+def is_local(url: str) -> bool:
+    """Args:
+        url: address of a service.
+
+    Returns:
+        True when it names this machine, its container network or the home network, never the internet.
+    """
+    host = urlsplit(url).hostname
+    if not host:
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "." not in host
+    return address.is_loopback or (address.is_private and not address.is_unspecified)
+
+
+class Client:
+    def __init__(self, url: str, header_file: str, seconds: float) -> None:
+        """Args:
+            url: address up to and including /v1.
+            header_file: file with one Authorization header line, as curl reads it.
+            seconds: longest wait for an answer.
+
+        Raises:
+            ServiceError: the header file is missing or holds no Authorization header.
+        """
+        self.url = url.rstrip("/")
+        self.seconds = seconds
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay())
+        try:
+            name, colon, value = Path(header_file).read_text(encoding="utf-8").strip().partition(":")
+        except OSError as error:
+            raise ServiceError(f"{header_file} cannot be read: {error.strerror}") from error
+        if not colon or name.lower() != "authorization" or not value.strip():
+            raise ServiceError(f"{header_file} must hold one line that starts with Authorization:")
+        self.headers = {"Authorization": value.strip()}
+
+    def call(self, path: str, body: bytes | None, kind: str) -> bytes:
+        """Args:
+            path: path after /v1.
+            body: what to send, or None to only read.
+            kind: content type of the body.
+
+        Returns:
+            The answer.
+
+        Raises:
+            ServiceError: no answer, or not a good one.
+        """
+        headers = self.headers if body is None else {**self.headers, "Content-Type": kind}
+        request = urllib.request.Request(self.url + path, data=body, headers=headers)
+        try:
+            with self.opener.open(request, timeout=self.seconds) as answer:
+                return bytes(answer.read(ANSWER_BYTES))
+        except urllib.error.HTTPError as error:
+            raise ServiceError(f"{self.url}{path} answers HTTP {error.code}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise ServiceError(f"{self.url}{path} does not answer: {type(error).__name__}") from error
+
+    def json(self, path: str, data: Any) -> Any:
+        """Args:
+            path: path after /v1.
+            data: what to send as JSON, or None to only read.
+
+        Returns:
+            The decoded answer.
+
+        Raises:
+            ServiceError: no answer, or no JSON.
+        """
+        body = None if data is None else json.dumps(data).encode()
+        try:
+            return json.loads(self.call(path, body, JSON_TYPE))
+        except ValueError as error:
+            raise ServiceError(f"{self.url}{path} answers no JSON") from error
+
+
+def _form(fields: dict[str, str], sound: bytes) -> tuple[bytes, str]:
+    mark = secrets.token_hex(16)
+    parts = [f'--{mark}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode() for name, value in fields.items()]
+    head = f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="question.wav"\r\nContent-Type: audio/wav\r\n\r\n'
+    return b"".join(parts) + head.encode() + sound + f"\r\n--{mark}--\r\n".encode(), f"multipart/form-data; boundary={mark}"
+
+
+def to_wave(sound: bytes) -> bytes:
+    """Args:
+        sound: samples of the microphone.
+
+    Returns:
+        The same sound as a WAV file, in memory.
+    """
+    file = io.BytesIO()
+    with wave.open(file, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(WIDTH)
+        out.setframerate(RATE)
+        out.writeframes(sound)
+    return file.getvalue()
+
+
+class Gateway:
+    def __init__(self, speech: Speech) -> None:
+        """Args:
+            speech: the table [speech] of the config.
+
+        Raises:
+            ServiceError: the header file is missing.
+        """
+        self.speech = speech
+        self.client = Client(speech.url, speech.header_file, speech.timeout_seconds)
+
+    def stays_here(self, model: str) -> None:
+        """Args:
+            model: name the gateway knows the speech model by.
+
+        Raises:
+            ServiceError: the gateway would hand the sound or the answer to a service outside, and speech.cloud is false.
+        """
+        if self.speech.cloud:
+            return
+        if not is_local(self.speech.url):
+            raise ServiceError("speech.url is not on this machine or in the home network, and speech.cloud is false")
+        info = self.client.json("/model/info", None)
+        rows = info.get("data") if isinstance(info, dict) else None
+        routes = [row for row in rows if row.get("model_name") == model] if isinstance(rows, list) else []
+        if not routes:
+            raise ServiceError(f"the gateway has no speech model {model}; deploy the core role svc-ai-speech")
+        if not all(is_local(str((row.get("litellm_params") or {}).get("api_base") or "")) for row in routes):
+            raise ServiceError(f"the gateway would send {model} to a service outside, and speech.cloud is false")
+
+    def hear(self, sound: bytes) -> Heard:
+        """Args:
+            sound: samples of the question.
+
+        Returns:
+            The words and the code of their language, empty when the service names none.
+
+        Raises:
+            ServiceError: the speech service does not answer or may not be used.
+        """
+        self.stays_here(self.speech.hear_model)
+        body, kind = _form({"model": self.speech.hear_model, "response_format": "verbose_json"}, to_wave(sound))
+        try:
+            data = json.loads(self.client.call("/audio/transcriptions", body, kind))
+            name = str(data["language"]).lower()
+            return Heard(str(data["text"]), name if name in LANGUAGES else {full: code for code, full in LANGUAGES.items()}.get(name, ""))
+        except (ValueError, KeyError, TypeError) as error:
+            raise ServiceError(f"{self.speech.hear_model} answers no text with its language") from error
+
+    def speak(self, text: str, voice: str) -> tuple[int, bytes]:
+        """Args:
+            text: what to say.
+            voice: name of the voice the service should use.
+
+        Returns:
+            Samples per second, and mono samples of 16 bits.
+
+        Raises:
+            ServiceError: the speech service does not answer, may not be used or sends another format.
+        """
+        self.stays_here(self.speech.speak_model)
+        wanted = {"model": self.speech.speak_model, "input": text, "voice": voice, "response_format": "wav"}
+        answer = self.client.call("/audio/speech", json.dumps(wanted).encode(), JSON_TYPE)
+        try:
+            with wave.open(io.BytesIO(answer)) as file:
+                if file.getnchannels() != 1 or file.getsampwidth() != WIDTH:
+                    raise ServiceError(f"{self.speech.speak_model} answers sound that is not mono with 16 bits")
+                return file.getframerate(), file.readframes(file.getnframes())
+        except (wave.Error, EOFError) as error:
+            raise ServiceError(f"{self.speech.speak_model} answers no WAV file") from error
+
+
+class Brain:
+    def __init__(self, agent: Agent) -> None:
+        """Args:
+            agent: the table [agent] of the config.
+
+        Raises:
+            ServiceError: the header file is missing.
+        """
+        self.client = Client(agent.url, agent.header_file, agent.timeout_seconds)
+
+    def ask(self, text: str, instructions: str, conversation: str) -> str:
+        """Args:
+            text: the question.
+            instructions: how to answer in the room.
+            conversation: name under which he keeps the thread.
+
+        Returns:
+            His answer.
+
+        Raises:
+            ServiceError: he does not answer.
+        """
+        wanted = {"model": "hermes-agent", "input": text, "conversation": conversation, "instructions": instructions}
+        data = self.client.json("/responses", wanted)
+        try:
+            messages = [item for item in data["output"] if item["type"] == "message"]
+            answer = "\n".join(part["text"] for item in messages for part in item["content"] if "text" in part).strip()
+        except (KeyError, TypeError) as error:
+            raise ServiceError("walle answers without a message") from error
+        if not answer:
+            raise ServiceError("walle answers without words")
+        return answer
