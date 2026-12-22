@@ -4,7 +4,7 @@ walle stacks four layers. Each layer trusts the one below it and nothing above i
 
 | Layer | Runs | Set up by |
 | --- | --- | --- |
-| Control host | the operator's Linux machine: this repository, the Infinito.Nexus CLI, the `incus` client, `lim` | [README.md](../README.md) step 1 |
+| Control host | the operator's Linux machine: this repository, the Infinito.Nexus CLI, the `incus` client, `lim` | [setup guide, step 1](../guide/setup.md#1-prepare-your-computer) |
 | Pi host | Raspberry Pi 5 on a LUKS-encrypted disk; only Incus, WireGuard and nftables | `make deploy-pi`, role `svc-virt-incus` |
 | Box | one unprivileged Incus system container | `make deploy-pi`, from the outer inventory |
 | Services | the agent and its helpers inside the box, as Docker services | `make deploy-instance` today, the inner inventory later (see [inventories.md](inventories.md)) |
@@ -18,7 +18,7 @@ walle stacks four layers. Each layer trusts the one below it and nothing above i
 ## Box
 
 - An unprivileged Incus system container with its own network namespace. Root inside the box is an unprivileged user on the host.
-- Every access of the box is listed in [access.yml](../access.yml), each with its reason: hardware reaches the box only through its `devices` allowlist (`unix_char`, `gpu`, `usb`, `gid`).
+- Every access of the box is listed in [access.yml](../../access.yml), each with its reason: hardware reaches the box only through its `devices` allowlist (`unix_char`, `gpu`, `usb`, `gid`).
 - Docker inside the box needs `security.nesting` (`box.nesting` in access.yml).
 - Snapshots of the box are the rollback point before every change the agent makes to itself (`box.snapshot_certificate` and `rights.terminal_snapshot_required` in access.yml, `HERMES_SNAPSHOT_*` in the template values).
 
