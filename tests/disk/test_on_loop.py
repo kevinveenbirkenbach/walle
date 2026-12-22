@@ -1,6 +1,7 @@
 import contextlib
 import getpass
 import io
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -56,6 +57,25 @@ class LookTest(LoopCase):
         with unlocked(path) as device, mount(device, "-o", "ro"):
             pass
         self.assertNotEqual(digest(image), before)
+
+    def test_a_damaged_disk_does_not_hide_the_next_one(self):
+        damaged = self.image("damaged", 32)
+        path = self.attach(damaged, "DAMAGED")
+        self.fill(path)
+        block = int(run(["debugfs", "-R", "blocks <2>", path]).split()[0])
+        size = os.statvfs("/").f_bsize
+        run(
+            [
+                "dd",
+                "if=/dev/zero",
+                f"of={path}",
+                f"bs={size}",
+                "count=1",
+                f"seek={block}",
+            ]
+        )
+        self.attach(self.image("next", 8), "NEXT")
+        self.assertIn("NEXT", self.look())
 
     def test_a_wrong_passphrase_shows_nothing_and_stays_the_same(self):
         image, _path = self.left_open("CRYPT", "ext4")

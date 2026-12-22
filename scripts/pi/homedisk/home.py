@@ -2,17 +2,20 @@ import grp
 import json
 import os
 import pwd
+import re
 import secrets
 from pathlib import Path
 from string import Template
 
-from .host import RefusedError, attempt, human, run
+from .host import RefusedError, attempt, human, printable, run
 
 MAPPER = Path("/dev/mapper/homedisk")
 MOUNT = Path("/srv/homedisk")
 KEYS = Path("/etc/homedisk")
 UNITS = Path("/etc/systemd/system")
 MOUNT_UNIT = "srv-homedisk.mount"
+UNLOCK_UNIT = "homedisk-unlock.service"
+UUID = re.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 KINDS = ("films", "music", "games", "photos")
 KEY_COST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"]
 
@@ -24,7 +27,10 @@ def refuse_unready():
             would hold the key is not encrypted.
     """
     if MAPPER.exists() or MOUNT.is_mount():
-        raise RefusedError("a home disk is open already; there is one home for films")
+        raise RefusedError(
+            "a home disk is open already, and there is one home for films; "
+            "docs/guide/disk.md says how to change it"
+        )
     source = run(["findmnt", "-nvo", "SOURCE", "--target", "/etc"]).strip()
     if "crypt" not in run(["lsblk", "-nso", "TYPE", source]).split():
         raise RefusedError(
@@ -56,6 +62,18 @@ def box_root(box, project):
 
 
 def key_of(uuid):
+    """
+    Args:
+        uuid: UUID of the encrypted disk, as its header says.
+
+    Returns:
+        The file of its key.
+
+    Raises:
+        RefusedError: the header holds other text, which must not become a path.
+    """
+    if not UUID.fullmatch(uuid):
+        raise RefusedError(f"the disk has no valid UUID: {printable(uuid)}")
     return KEYS / f"{uuid}.key"
 
 
@@ -85,13 +103,15 @@ def write_units(uuid, fstype):
         fstype: file system inside it.
     """
     escape = ["systemd-escape", "--path", "--suffix=device"]
+    key = key_of(uuid)
     device = run([*escape, f"/dev/disk/by-uuid/{uuid}"]).strip()
-    values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key_of(uuid)}
+    values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key}
     attempt(["systemctl", "disable", MOUNT_UNIT])
+    attempt(["systemctl", "stop", MOUNT_UNIT, UNLOCK_UNIT])
     for old in UNITS.glob("*.device.d/homedisk.conf"):
         old.unlink()
     targets = {
-        "homedisk-unlock.service": UNITS / "homedisk-unlock.service",
+        UNLOCK_UNIT: UNITS / UNLOCK_UNIT,
         MOUNT_UNIT: UNITS / MOUNT_UNIT,
         "wait.conf": UNITS / f"{device}.d" / "homedisk.conf",
     }

@@ -3,20 +3,27 @@ import uuid
 
 from . import attached, home
 from .choose import choose
+from .contents import LUKS
 from .host import RefusedError, human, printable, run
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LABEL = "homedisk"
 LOCKED_LABEL = "homedisk-locked"
+SECOND_SCREEN = "\x1b[?1049h\x1b[H"
+FIRST_SCREEN = "\x1b[?1049l"
 
 
 def show_loss(disk):
-    print(f"{disk['path']}, {human(int(disk['size']))}, {disk['model']}")
+    model = printable(disk["model"] or "unknown model")
+    print(f"{disk['path']}, {human(int(disk['size']))}, {model}")
     print("Everything on it will be lost:")
     for volume in attached.volumes(disk):
         kind = volume["fstype"] or "nothing recognisable"
         label = printable(volume["label"] or "no label")
         print(f"  {volume['path']}: {human(int(volume['size']))}, {kind}, {label}")
+    if any(volume["fstype"] not in (None, LUKS) for volume in attached.volumes(disk)):
+        print("It was not encrypted. Special tools can find old files on it, until")
+        print("new ones cover them. Keep that in mind when you give the disk away.")
 
 
 def confirmed(serial, disk):
@@ -37,6 +44,21 @@ def confirmed(serial, disk):
     if (again["path"], again["size"]) != (disk["path"], disk["size"]):
         raise RefusedError("the disk was plugged in anew; nothing was changed")
     return again
+
+
+def show_once(passphrase):
+    """
+    Args:
+        passphrase: shown on a second screen, which leaves no trace in the
+            terminal's history.
+    """
+    print(SECOND_SCREEN + "Second passphrase for your safe.")
+    print("It is shown once and stored nowhere:")
+    print(f"\n    {passphrase}\n")
+    try:
+        input("Write it down, then press Enter. ")
+    finally:
+        print(FIRST_SCREEN, end="", flush=True)
 
 
 def new_passphrase():
@@ -97,7 +119,5 @@ def prepare(serial, owner, admin):
     print("Encrypting and formatting.", flush=True)
     erase(disk)
     identity = encrypt(disk["path"], passphrase)
-    print("\nSecond passphrase for your safe. It is shown once and stored nowhere:")
-    print(f"\n    {passphrase}\n")
-    input("Write it down, then press Enter. ")
+    show_once(passphrase)
     home.finish(identity, "ext4", owner, admin)

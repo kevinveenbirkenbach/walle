@@ -252,6 +252,12 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("shared_directory.source", out)
 
+    def test_shared_directory_with_a_key_nobody_allowed_blocks(self):
+        self.share(True, readonly=True, propagation="rshared")
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("shared_directory.propagation", out)
+
     def test_shared_directory_writable_or_silent_blocks(self):
         for granted in ({}, {"readonly": False}, {"readonly": "no"}):
             with self.subTest(granted=granted):

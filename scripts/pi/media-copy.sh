@@ -10,41 +10,55 @@ set -uo pipefail
 HOME_DISK=/srv/homedisk
 from="${1:-}"
 kind="${2:-}"
-[ -n "$from" ] || fail "FROM is missing; name the folder to copy, e.g. FROM=~/Videos"
+[ -n "$from" ] || fail "FROM is missing; name the folder to copy, e.g. FROM=/home/you/Videos"
 [ -d "$from" ] || fail "FROM is no folder on this computer: $from"
 case "$kind" in
   films | music | games | photos) ;;
   "") fail "KIND is missing; it is films, music, games or photos" ;;
   *) fail "KIND is '$kind'; it must be films, music, games or photos" ;;
 esac
+from="$(realpath -- "$from")" || fail "FROM cannot be resolved: $from"
 command -v rsync >/dev/null || fail "rsync is not installed on this computer"
 require_trusted_pi
 ssh_pi command -v rsync >/dev/null || fail "rsync is not installed on $PI_HOST"
 ssh_pi mountpoint -q "$HOME_DISK" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
+links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -print -quit)" || fail "$HOME_DISK/shared/$kind of $PI_HOST cannot be searched"
+[ -z "$links" ] || fail "a link in $kind on the disk could lead the copy elsewhere; remove it first: $(printf '%q' "$links")"
 
 target="$PI_TARGET:$HOME_DISK/shared/$kind/"
 shell="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o UserKnownHostsFile='$SYSTEM_KNOWN_HOSTS'"
 partial=.media-copy-partial
 
 copied="$(mktemp)"
-differs="$(mktemp)"
-trap 'rm -f "$copied" "$differs"' EXIT
+compared="$(mktemp)"
+trap 'rm -f "$copied" "$compared"' EXIT
 
+readonly SOME_FILES_FAILED=23
 say "copying new files of $from to $kind; stop with Ctrl-C and run it again to go on"
-rsync --recursive --times --omit-dir-times --chmod=D2775,F664 \
+rsync --recursive --times --omit-dir-times --chmod=D2775,F664 --fsync \
   --ignore-existing --partial-dir="$partial" --info=progress2 \
   --log-file="$copied" --log-file-format='item %i' --rsync-path='umask 002 && rsync' \
-  --rsh="$shell" "$from/" "$target" \
-  || fail "the copy stopped; run the same command again, it goes on where it stopped"
+  --rsh="$shell" "$from/" "$target"
+copy_status=$?
+case "$copy_status" in
+  0 | "$SOME_FILES_FAILED") ;;
+  *) fail "the copy stopped; run the same command again, it goes on where it stopped" ;;
+esac
 say "$(count_matches ' item <f' "$copied") files copied; comparing the checksums of all files"
 
 rsync --recursive --checksum --dry-run --exclude="$partial" \
-  --out-format='%i %n' --rsh="$shell" "$from/" "$target" | grep '^<f' >"$differs"
-[ "${PIPESTATUS[0]}" -eq 0 ] || fail "the comparison stopped; run the same command again"
-if [ -s "$differs" ]; then
-  cut -d' ' -f2- "$differs" >&2
+  --out-format='%i %n' --rsh="$shell" "$from/" "$target" >"$compared"
+case "$?" in
+  0 | "$SOME_FILES_FAILED") ;;
+  *) fail "the comparison stopped; run the same command again" ;;
+esac
+if grep '^<f[^+]' "$compared" | cut -d' ' -f2- | grep . >&2; then
   fail "these files exist on the disk with other content; nothing was overwritten, rename yours and run it again"
 fi
-skipped="$(find "$from" ! -type f ! -type d | wc -l)"
+if grep '^<f+' "$compared" | cut -d' ' -f2- | grep . >&2; then
+  fail "these files did not arrive; the reason stands above"
+fi
+[ "$copy_status" -eq 0 ] || fail "some files of $from could not be read, their names stand above; all others are in $kind with the same checksum"
+skipped="$(find "$from/" ! -type f ! -type d | wc -l)"
 [ "$skipped" -eq 0 ] || fail "$skipped links or special files in $from were not copied; copy what they point to"
 say "OK: every file of $from is in $kind with the same checksum"

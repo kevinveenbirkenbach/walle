@@ -11,10 +11,11 @@ from unittest import mock
 from homedisk import attached
 from homedisk.host import run
 
+NEEDED = ("cryptsetup", "losetup", "udevadm", "mkfs.xfs", "mkfs.btrfs")
 READY = (
     os.geteuid() == 0
-    and Path("/dev/mapper/control").exists()
-    and shutil.which("cryptsetup") is not None
+    and "device-mapper" in Path("/proc/misc").read_text(encoding="utf-8")
+    and all(map(shutil.which, NEEDED))
 )
 SECRET = b"only-for-this-test"
 FAST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000", "--key-file", "-"]
@@ -48,7 +49,7 @@ def unlocked(path):
         run(["cryptsetup", "close", "homedisk-test-fill"])
 
 
-@unittest.skipUnless(READY, "needs root and the device mapper")
+@unittest.skipUnless(READY, f"needs root, the device mapper and {NEEDED}")
 class LoopCase(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))

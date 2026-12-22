@@ -26,7 +26,7 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 
 You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. When something fails after that, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
-You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Move what the box may see into `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. When the disk already has a folder `shared` with other things in it, the command stops and asks you to rename it. Move what the box may see into `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
 
 Both make the same folders under `/srv/homedisk`:
 
@@ -45,13 +45,17 @@ From now on the disk opens by itself after you unlocked the Pi. When it is missi
 
 ## 5. Copy
 
-`make media-copy FROM=~/Videos KIND=films` copies what is inside of `~/Videos`. Stop it with Ctrl-C whenever you like. The same command goes on where it stopped. In the end it compares the checksums of all files.
+`make media-copy FROM="$HOME/Videos" KIND=films` copies what is inside of your folder `Videos`. Stop it with Ctrl-C whenever you like. The same command goes on where it stopped. In the end it compares the checksums of all files. Delete nothing on your computer before you saw `OK`.
 
 It never deletes and never overwrites. When a file with the same name but other content is there already, it says so and leaves it.
 
 ## Unplug
 
 Never pull the disk while the Pi runs. Shut the Pi down first. If it happened: plug it in again and restart the Pi. The same helps when you plugged it in late and the box still sees an empty folder.
+
+## Change the home to another disk
+
+There is one home at a time. On the Pi, `sudo systemctl stop homedisk-unlock.service` closes it. Restart the box, then run `make disk-prepare` or `make disk-adopt` for the other disk. The old disk keeps its content, and you can adopt it again later.
 
 ## Lost the paper?
 

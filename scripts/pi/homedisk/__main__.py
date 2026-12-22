@@ -10,10 +10,17 @@ from .prepare import prepare
 
 USAGE = "usage: <instance> <project> look | prepare <serial> | adopt <serial>"
 CHANGES = {"prepare": prepare, "adopt": adopt}
+STOPS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
 
 
-def stop(number, _frame):
-    raise SystemExit(128 + number)
+def stop(_number, _frame):
+    """
+    Raises:
+        KeyboardInterrupt: always; a second signal must not stop the closing.
+    """
+    for number in STOPS:
+        signal.signal(number, signal.SIG_IGN)
+    raise KeyboardInterrupt
 
 
 def command(arguments):
@@ -44,16 +51,16 @@ def main():
     Returns:
         0 when the command finished, else 1.
     """
-    for number in (signal.SIGHUP, signal.SIGTERM):
+    for number in STOPS:
         signal.signal(number, stop)
     try:
         with lock():
             command(sys.argv[1:])
-    except RefusedError as error:
+    except (RefusedError, OSError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
-        print("\nFAIL: stopped by you", file=sys.stderr)
+        print("\nFAIL: stopped", file=sys.stderr)
         return 1
     return 0
 

@@ -1,7 +1,8 @@
 import fcntl
+import os
 import subprocess
 
-LOCK = "/run/lock/homedisk.lock"
+LOCK = "/run/homedisk.lock"
 
 
 class RefusedError(Exception):
@@ -55,7 +56,7 @@ def lock():
     Raises:
         RefusedError: another disk command holds the lock.
     """
-    handle = open(LOCK, "w", encoding="utf-8")
+    handle = os.fdopen(os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600), "r+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

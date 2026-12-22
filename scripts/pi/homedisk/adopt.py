@@ -28,6 +28,23 @@ def encrypted_volume(disk):
     return found[0]
 
 
+def refuse_twin(volume):
+    """
+    Args:
+        volume: the encrypted part of the disk.
+
+    Raises:
+        RefusedError: another disk is a copy of it, so a start could open
+            either of them.
+    """
+    everything = [node for disk in attached.disks() for node in attached.nodes(disk)]
+    twins = [node["path"] for node in everything if node["uuid"] == volume["uuid"]]
+    if len(twins) > 1:
+        raise RefusedError(
+            f"{' and '.join(twins)} are copies of each other; take one out first"
+        )
+
+
 def refuse_unfit(volume, secret):
     """
     Args:
@@ -49,11 +66,31 @@ def refuse_unfit(volume, secret):
                 f"{', '.join(OWNERS_KEPT)}, because only they keep Linux owners"
             )
         with mounted(inner) as folder:
-            shared = Path(folder, "shared")
-            for path in (shared, *(shared / kind for kind in home.KINDS)):
-                refuse_no_folder(path)
-            refuse_no_folder(Path(folder, "backup"))
+            refuse_folders(Path(folder))
         return inner["fstype"]
+
+
+def refuse_folders(root):
+    """
+    Args:
+        root: where the disk is mounted, read-only.
+
+    Raises:
+        RefusedError: one of our names is taken by something else, or the box
+            would see more than the media folders.
+    """
+    shared = root / "shared"
+    for path in (root / "backup", shared, *(shared / kind for kind in home.KINDS)):
+        refuse_no_folder(path)
+    names = {path.name for path in shared.iterdir()} if shared.exists() else set()
+    others = len(names.difference(home.KINDS))
+    if others:
+        raise RefusedError(
+            f"the disk has a folder shared with {others} other things in it, "
+            "which the box would see; rename that folder first"
+        )
+    for kind in sorted(names):
+        print(f"The box will see what is in shared/{kind} already.")
 
 
 def refuse_no_folder(path):
@@ -70,6 +107,7 @@ def adopt(serial, owner, admin):
     """
     disk = choose(serial)
     volume = encrypted_volume(disk)
+    refuse_twin(volume)
     path, identity = volume["path"], volume["uuid"]
     key = home.key_of(identity)
     test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]

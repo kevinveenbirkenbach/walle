@@ -239,6 +239,8 @@ def compare_shared(report, where, granted, allowed):
     if not isinstance(granted, dict):
         report.block(f"{where} is no mapping, so it cannot be compared")
         return
+    for key in sorted(set(granted) - {"source", "path", "readonly"}, key=str):
+        report.block(f"{where}.{key} is unknown to access.yml")
     for key in ("source", "path"):
         if granted.get(key) != allowed[key]:
             report.block(f"{where}.{key} differs from access.yml")

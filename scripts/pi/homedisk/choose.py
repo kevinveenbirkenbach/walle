@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 
 from . import attached
 from .host import RefusedError, run
@@ -29,6 +30,22 @@ def incus_sources():
     return {source: user for source, user in sources.items() if source}
 
 
+def volume_groups(disk):
+    """
+    Args:
+        disk: a disk of lsblk.
+
+    Returns:
+        The names of the LVM groups on it; Incus names a pool by them.
+    """
+    members = [
+        node["path"] for node in attached.nodes(disk) if node["fstype"] == "LVM2_member"
+    ]
+    if not members or not shutil.which("pvs"):
+        return set()
+    return set(run(["pvs", "--noheadings", "--options", "vg_name", *members]).split())
+
+
 def names_of(disk):
     """
     Args:
@@ -37,7 +54,7 @@ def names_of(disk):
     Returns:
         Every name something can address the disk or a part of it by.
     """
-    return {
+    return volume_groups(disk) | {
         node[key]
         for node in attached.nodes(disk)
         for key in ("path", "uuid", "label")

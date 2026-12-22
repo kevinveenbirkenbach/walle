@@ -53,6 +53,8 @@ def show_plain(volume, depth):
             say(depth, JOURNAL)
     except RefusedError as error:
         say(depth, f"not opened: {error}")
+    except OSError as error:
+        say(depth, f"damaged, the rest is unreadable: {error.strerror}")
 
 
 def show_lvm(volume, depth):

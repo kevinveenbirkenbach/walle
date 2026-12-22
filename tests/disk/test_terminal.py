@@ -36,6 +36,26 @@ class TerminalTest(unittest.TestCase):
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse(self.called.exists())
 
+    def test_a_second_signal_does_not_stop_the_closing(self):
+        code = (
+            "import os, signal\n"
+            "from homedisk import __main__ as tool\n"
+            "signal.signal(signal.SIGINT, tool.stop)\n"
+            "try:\n"
+            "    os.kill(os.getpid(), signal.SIGINT)\n"
+            "finally:\n"
+            "    for number in tool.STOPS:\n"
+            "        os.kill(os.getpid(), number)\n"
+            "    print('closed')\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-B", "-c", code],
+            cwd=ROOT / "scripts" / "pi",
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(done.stdout, b"closed\n")
+
     def test_the_tool_itself_refuses_a_run_without_a_terminal(self):
         done = subprocess.run(
             [

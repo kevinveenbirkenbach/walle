@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest import mock
 
-from homedisk import attached, choose
+from homedisk import adopt, attached, choose
 from homedisk.host import RefusedError
 
 from .disks import device, system_disk
@@ -93,6 +93,23 @@ class ChooseTest(unittest.TestCase):
         for answers in cases:
             with self.subTest(answers=answers):
                 self.assert_refused("FREE", "big", **answers)
+
+    def test_a_pool_incus_names_by_its_lvm_group_is_refused(self):
+        self.free["children"] = [device("sda1", "part", fstype="LVM2_member")]
+        pools = [{"name": "big", "config": {"source": "group"}}]
+        with (
+            mock.patch.object(choose.shutil, "which", return_value="/sbin/pvs"),
+            mock.patch.object(choose, "volume_groups", return_value={"group"}),
+        ):
+            self.assert_refused("FREE", "big", pools=pools)
+
+    def test_a_copy_of_the_disk_next_to_it_is_refused(self):
+        self.free["uuid"] = "1234"
+        adopt.refuse_twin(self.free)
+        self.disks.append(device("sdb", serial="COPY", uuid="1234"))
+        with self.assertRaises(RefusedError) as caught:
+            adopt.refuse_twin(self.free)
+        self.assertIn("/dev/sdb", str(caught.exception))
 
     def test_pools_and_boxes_on_other_disks_do_not_matter(self):
         pools = [{"name": "p", "config": {"source": "/var/lib/incus/disks/p.img"}}]

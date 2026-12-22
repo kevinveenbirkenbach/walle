@@ -32,6 +32,8 @@ class MediaCopyTest(unittest.TestCase):
         for folder in (self.source / "series one", self.films, self.programs):
             folder.mkdir(parents=True)
         shutil.copytree(ROOT / "scripts", root / "walle" / "scripts")
+        shutil.copytree(ROOT / "make", root / "walle" / "make")
+        shutil.copy(ROOT / "Makefile", root / "walle")
         shutil.copy(ROOT / "config.env.example", root / "walle" / "config.env")
         self.script = root / "walle" / "scripts" / "pi" / "media-copy.sh"
         (self.source / "big film.mkv").write_bytes(os.urandom(FILM_SIZE))
@@ -45,13 +47,17 @@ class MediaCopyTest(unittest.TestCase):
             "HOME": str(root),
             "XDG_RUNTIME_DIR": str(root),
             "REAL_RSYNC": shutil.which("rsync"),
+            "RSYNC_STATUS": "0",
             "HOME_DISK_ROOT": str(root / "disk"),
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
 
     def start(self, source, kind, speed=UNLIMITED):
+        return self.run_as(["bash", str(self.script), str(source), kind], speed)
+
+    def run_as(self, command, speed=UNLIMITED):
         return subprocess.Popen(
-            ["bash", str(self.script), str(source), kind],
+            command,
             env={**self.environment, "RSYNC_KBPS": str(speed)},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -126,6 +132,45 @@ class MediaCopyTest(unittest.TestCase):
         shutil.rmtree(self.films.parent)
         self.assertNotEqual(self.copy(self.source)[0], 0)
         self.assertFalse(self.films.exists())
+
+    def test_a_link_as_source_is_followed(self):
+        link = self.source.parent / "Videos"
+        link.symlink_to(self.source)
+        status, output = self.copy(link)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(checksums(self.films), checksums(self.source))
+
+    def test_a_link_on_the_disk_stops_the_copy(self):
+        elsewhere = self.source.parent / "elsewhere"
+        elsewhere.mkdir()
+        (self.films / "series one").symlink_to(elsewhere)
+        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_unreadable_files_do_not_hide_a_file_with_other_content(self):
+        (self.films / "big film.mkv").write_bytes(b"rotten")
+        self.environment["RSYNC_STATUS"] = "23"
+        status, output = self.copy(self.source)
+        self.assertNotEqual(status, 0)
+        self.assertIn("big film.mkv", output)
+
+    def test_unreadable_files_are_no_success(self):
+        self.environment["RSYNC_STATUS"] = "23"
+        self.assertNotEqual(self.copy(self.source)[0], 0)
+        self.assertEqual(checksums(self.films), checksums(self.source))
+
+    def test_make_runs_nothing_that_stands_in_a_folder_name(self):
+        project = self.source.parent / "walle"
+        for name in ("A$AP `touch ran`", "12\" $(shell touch ran) it's: new", "-n"):
+            with self.subTest(name=name):
+                (project / name).mkdir()
+                (project / name / f"{len(name)}.mkv").write_bytes(b"film")
+                command = ["make", "-C", str(project), "media-copy", "KIND=films"]
+                process = self.run_as([*command, f"FROM={name}"])
+                output = process.communicate()[0].decode()
+                self.assertEqual(process.returncode, 0, output)
+                self.assertTrue((self.films / f"{len(name)}.mkv").is_file())
+                self.assertFalse((project / "ran").exists())
 
     def test_a_link_is_not_dropped_in_silence(self):
         (self.source / "linked.mkv").symlink_to("big film.mkv")

@@ -7,13 +7,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from homedisk import home, prepare
+from homedisk import adopt, home, prepare
 from homedisk.host import RefusedError
 
 from .disks import device
 
 DEVICE = "dev-disk-by\\x2duuid-1234.device"
 BOX_ROOT = 1000000
+IDENTITY = "3298b700-e11f-4e60-8c80-0de0feeae57b"
 
 
 class HomeCase(unittest.TestCase):
@@ -40,7 +41,7 @@ class UnitsTest(HomeCase):
         return parser
 
     def test_nothing_but_the_disk_itself_depends_on_the_home(self):
-        home.write_units("1234", "ext4")
+        home.write_units(IDENTITY, "ext4")
         for path in home.UNITS.rglob("*.*"):
             if path.is_file():
                 with self.subTest(unit=path.name):
@@ -55,22 +56,22 @@ class UnitsTest(HomeCase):
         self.assertIn("incus.service", mount["Unit"]["Before"].split())
 
     def test_the_wait_for_a_missing_disk_ends(self):
-        home.write_units("1234", "ext4")
+        home.write_units(IDENTITY, "ext4")
         wait = self.unit(f"{DEVICE}.d/homedisk.conf")
         self.assertEqual(wait["Unit"]["JobRunningTimeoutSec"], "30s")
 
     def test_the_units_name_the_key_the_disk_and_its_file_system(self):
-        home.write_units("1234", "btrfs")
+        home.write_units(IDENTITY, "btrfs")
         start = self.unit("homedisk-unlock.service")["Service"]["ExecStart"].split()
-        self.assertIn(str(home.key_of("1234")), start)
-        self.assertIn("/dev/disk/by-uuid/1234", start)
+        self.assertIn(str(home.key_of(IDENTITY)), start)
+        self.assertIn(f"/dev/disk/by-uuid/{IDENTITY}", start)
         self.assertEqual(self.unit(home.MOUNT_UNIT)["Mount"]["Type"], "btrfs")
 
     def test_another_home_leaves_no_wait_for_the_old_disk(self):
         old = home.UNITS / "dev-old.device.d" / "homedisk.conf"
         old.parent.mkdir()
         old.touch()
-        home.write_units("1234", "ext4")
+        home.write_units(IDENTITY, "ext4")
         self.assertFalse(old.exists())
 
 
@@ -111,13 +112,33 @@ class ReadyTest(HomeCase):
             self.assertRaises(RefusedError, home.refuse_unready)
 
 
+class ForeignDiskTest(HomeCase):
+    def test_text_in_place_of_a_uuid_never_becomes_a_path(self):
+        self.assertEqual(home.key_of(IDENTITY).parent, home.KEYS)
+        for text in ("../../etc/ssh/key", f"{IDENTITY}\nExecStartPre=/bin/x", "", "/x"):
+            with self.subTest(text=text):
+                self.assertRaises(RefusedError, home.key_of, text)
+
+    def test_a_shared_folder_with_private_things_is_refused(self):
+        (self.folder / "shared" / "films").mkdir(parents=True)
+        adopt.refuse_folders(self.folder)
+        (self.folder / "shared" / "Tax 2025").mkdir()
+        with self.assertRaises(RefusedError) as caught:
+            adopt.refuse_folders(self.folder)
+        self.assertNotIn("Tax", str(caught.exception))
+
+    def test_a_model_cannot_steer_the_terminal(self):
+        prepare.show_loss(device("sda", model="\x1b[2JDisk"))
+        self.assertNotIn("\x1b", self.output.getvalue())
+
+
 class PrepareTest(HomeCase):
     def setUp(self):
         super().setUp()
         disk = device("sda", serial="BIG")
         self.enterContext(mock.patch.object(prepare, "choose", return_value=disk))
         self.erase = self.enterContext(mock.patch.object(prepare, "erase"))
-        self.enterContext(mock.patch.object(prepare, "encrypt", return_value="1234"))
+        self.enterContext(mock.patch.object(prepare, "encrypt", return_value=IDENTITY))
         self.finish = self.enterContext(mock.patch.object(home, "finish"))
 
     def prepare(self, *typed):
