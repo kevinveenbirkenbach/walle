@@ -264,6 +264,14 @@ class DeletionListTest(Folder):
             withdrawn.keep(endless, self.folder)
         self.assertEqual(withdrawn.known(self.kept), self.LINES | more)
 
+    def test_a_name_on_the_list_of_the_stopped_box_counts(self):
+        withdrawn.keep(dict([next(iter(self.LINES.items()))]), self.folder)
+        own = mock.Mock()
+        own.read.return_value = withdrawn.write(self.LINES)
+        place = mock.Mock(folder=str(self.folder), agent_data="/data")
+        self.assertEqual([withdrawn.late(place, own), withdrawn.late(place, own)], [1, 0])
+        self.assertEqual(withdrawn.known(self.kept), self.LINES)
+
     def test_one_bad_line_does_not_hide_the_good_ones(self):
         good, why = withdrawn.sift(withdrawn.write(self.LINES) + "a name\n")
         self.assertEqual((good, bool(why)), (self.LINES, True))
@@ -296,6 +304,21 @@ class SecondPlaceTest(unittest.TestCase):
         with self.assertRaises(Failure):
             second.fetch(alone, "newest")
 
+    def test_a_month_that_lost_a_file_there_is_noted(self):
+        def check(place, *_words):
+            if "2026-11" in " ".join(place.options):
+                raise Failure("pack is missing")
+
+        away = dataclasses.replace(config.Config(**VALUES), second="u@s")
+        noted = {}
+        with (
+            mock.patch.object(second.Place, "months", return_value=["2026-11", "2026-12"]),
+            mock.patch.object(repo.Repo, "restic", autospec=True, side_effect=check),
+            mock.patch.object(second, "note", side_effect=noted.update),
+        ):
+            second.survey(away)
+        self.assertEqual(noted, {"lost": ["2026-11"]})
+
     def test_a_failure_keeps_the_time_of_the_last_success(self):
         state = {"second": {"reached": "then", "newest": "then", "damaged": [], "why": ""}}
         away = dataclasses.replace(config.Config(**VALUES), second="u@s")
@@ -307,6 +330,14 @@ class SecondPlaceTest(unittest.TestCase):
         ):
             second.send(away, 60)
         self.assertEqual((state["second"]["reached"], state["second"]["why"]), ("then", "away"))
+
+
+class WholeTest(unittest.TestCase):
+    def test_a_copy_is_whole_only_when_restic_would_change_nothing(self):
+        answers = {"\nno snapshots would be modified\n": True, "\nwould modify 1 snapshots": False}
+        for answer, whole in answers.items():
+            with self.subTest(answer), mock.patch.object(repo.Repo, "restic", return_value=answer):
+                self.assertEqual(repo.Repo("/f").whole("a"), whole)
 
 
 class ClockTest(unittest.TestCase):

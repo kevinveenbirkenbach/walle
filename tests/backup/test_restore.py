@@ -1,8 +1,10 @@
+import contextlib
 import unittest
 from unittest import mock
 
-from scripts.backup.pi.walle_backup import repo, restore
+from scripts.backup.pi.walle_backup import cli, config, repo, restore, run, trial
 from scripts.backup.pi.walle_backup.run import Failure
+from tests.backup.bench import Bench, FakeRepo
 
 CONFIG = mock.Mock(box="box", project="p", folder="/f")
 
@@ -121,6 +123,76 @@ class ReplaceTest(unittest.TestCase):
                 with self.assertRaises(Failure):
                     self.replace(box)
                 self.assertEqual((box.content, box.on, box.saved, box.setting(restore.MARK)), ("present", True, {}, ""))
+
+
+class RestoreTest(Bench):
+    def setUp(self):
+        super().setUp()
+        self.steps, self.lines = [], [trial.Line("Database", True, "5 tables", 5)]
+        self.repo = FakeRepo()
+        self.repo.add("/box", (repo.NIGHT, repo.GOOD), afresh=False)
+        self.day = self.repo.copies()[0].day
+        self.second = mock.Mock()
+        self.second.incus.side_effect = lambda word, *_: self.steps.append(word)
+        self.swap(restore, "Repo", self.repo)
+        self.swap(restore, "second_box", lambda *_: contextlib.nullcontext(self.second))
+        self.swap(restore, "wake", lambda _box: self.steps.append("wake"))
+        self.swap(restore, "examine", lambda *_: self.lines)
+        self.swap(restore, "replace", lambda *_: self.steps.append("replace"))
+        self.swap(restore.withdrawn, "apply", self.forget)
+
+    def forget(self, _config, box):
+        self.assertIs(box, self.second)
+        self.steps.append("forget")
+        return "gone: 1"
+
+    def restore(self, typed):
+        with contextlib.redirect_stdout(None):
+            return restore.restore(self.config, self.day, typed, unsaved=False)
+
+    def test_deleted_people_go_before_the_state_is_kept_and_brought_back(self):
+        self.assertIn("gone: 1", self.restore(self.day))
+        first, last = self.steps[:3], self.steps[-1]
+        self.assertEqual((first, last), (["wake", "forget", "snapshot"], "replace"))
+
+    def test_another_date_or_a_failed_check_replaces_nothing(self):
+        with self.assertRaises(Failure):
+            self.restore("2020-01-01")
+        self.assertEqual(self.steps, [])
+        self.lines = [trial.Line("Database", False, "no table", 0)]
+        with self.assertRaises(Failure):
+            self.restore(self.day)
+        self.assertNotIn("replace", self.steps)
+
+
+class RecoverTest(Bench):
+    def settle(self, **undo):
+        with mock.patch.object(cli.restore, "undo", **undo), mock.patch.object(cli.trial, "remove"):
+            cli.settle(self.config)
+
+    def test_a_restore_that_was_cut_off_is_told(self):
+        self.settle(return_value=False)
+        self.assertEqual(config.read_state()["cut"], "")
+        self.settle(return_value=True)
+        self.assertTrue(config.read_state()["cut"])
+
+    def test_a_restore_that_cannot_be_undone_is_told_until_it_is(self):
+        with self.assertRaises(Failure):
+            self.settle(side_effect=Failure("no space"))
+        self.assertEqual(config.read_state()["stuck"], "no space")
+        self.settle(return_value=True)
+        self.assertEqual(config.read_state()["stuck"], "")
+
+    def test_every_step_that_changes_something_puts_things_right_first(self):
+        steps = []
+        self.swap(run, "LOCK", self.place / "lock")
+        self.swap(cli, "settle", lambda _config: steps.append("settle"))
+        self.swap(cli.night, "night", lambda *_, **__: steps.append("night"))
+        cli.run(self.config, cli.parser().parse_args(["now"]))
+        self.assertEqual(steps, ["settle", "night"])
+
+
+del Bench
 
 
 if __name__ == "__main__":
