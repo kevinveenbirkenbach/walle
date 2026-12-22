@@ -19,13 +19,15 @@ class Machine:
         self.alive: set[str] = set()
         self.refused: set[str] = set()
         self.stuck: set[str] = set()
+        self.queued: set[str] = set()
         self.calls: list[tuple[str, str]] = []
 
     def start(self, unit: str) -> bool:
         self.calls.append(("start", unit))
         if unit in self.refused:
             return False
-        self.alive.add(unit)
+        if unit not in self.queued:
+            self.alive.add(unit)
         return True
 
     def stop(self, unit: str) -> bool:
@@ -33,6 +35,7 @@ class Machine:
         if unit in self.stuck:
             return False
         self.alive.discard(unit)
+        self.queued.discard(unit)
         return True
 
     def cec(self, device: str, action: str) -> bool:
@@ -314,6 +317,27 @@ class NativeProgram(Stage):
         self.machine.stuck.clear()
         self.steps(2)
         self.assertEqual((self.machine.count(("start", KIOSK)), self.machine.alive), (2, {KIOSK}))
+
+    def test_program_whose_start_still_waits_is_called_off_before_the_face_returns(self) -> None:
+        self.steps(3)
+        self.machine.queued.add(MENU)
+        self.put(run=MENU)
+        self.steps(director.GRACE_SECONDS + 4)
+        self.machine.alive |= self.machine.queued
+        self.assertEqual((self.machine.alive, self.on().run), ({KIOSK}, ""))
+
+    def test_off_reaches_the_projector_while_a_program_does_not_stop(self) -> None:
+        self.steps(3)
+        self.put(run=MENU)
+        self.steps(3)
+        self.machine.stuck.add(MENU)
+        self.put(run="", show="off")
+        self.steps(4)
+        self.assertEqual((self.machine.count(("cec", "standby")), self.machine.alive), (1, {MENU}))
+
+    def test_state_that_systemd_did_not_tell_counts_as_still_there(self) -> None:
+        self.assertEqual([director.holds(word) for word in ("inactive", "failed")], [False, False])
+        self.assertTrue(all(director.holds(word) for word in ("", "active", "activating", "deactivating", "reloading", "maintenance")))
 
     def test_leftover_program_that_does_not_stop_keeps_the_kiosk_away(self) -> None:
         self.machine.alive.add(MENU)

@@ -11,7 +11,7 @@ from scripts.screen import config as settings
 from scripts.screen import control as controls
 from scripts.screen import projector, service
 
-ALIVE = ("active", "activating", "reloading", "deactivating")
+DEAD = ("inactive", "failed")
 TICK = 1.0
 GRACE_SECONDS = 5
 SYSTEMCTL_SECONDS = 30
@@ -114,8 +114,9 @@ class Director:
                 self._take(unit)
         elif self.clock() - self.unit_since >= GRACE_SECONDS and not self.system.alive(unit):
             _log(f"{unit} ended; the face comes back")
-            self._face("", unit)
-            self.unit = ""
+            if self._stopped(unit):
+                self._face("", unit)
+                self.unit = ""
 
     def _cec(self, action: str) -> None:
         heard = self.system.cec(self.config.cec_device, action)
@@ -164,15 +165,26 @@ class Director:
             control = self._control()
             if not self.system.connected(self.config.connector):
                 self._unplugged(control)
-            elif not self._clear():
-                return
             elif control.run:
-                self._native(control)
-            elif self._release():
-                self._kiosk(True)
+                if self._clear():
+                    self._native(control)
+            else:
+                free = self._clear() and self._release()
                 self._power(control.show == "off")
+                if free:
+                    self._kiosk(True)
         except (controls.ControlError, OSError) as error:
             _log(f"{error}; the next round tries again")
+
+
+def holds(status: str) -> bool:
+    """Args:
+        status: the word systemctl is-active printed for a unit, empty when it printed none.
+
+    Returns:
+        Whether the unit may still hold the screen. Only a unit that systemd calls inactive or failed does not.
+    """
+    return status not in DEAD
 
 
 def _systemctl(*arguments: str) -> tuple[bool, str]:
@@ -189,7 +201,7 @@ def _system() -> System:
         connected=projector.connected,
         start=lambda unit: _systemctl("start", "--no-block", unit)[0],
         stop=lambda unit: _systemctl("stop", unit)[0],
-        alive=lambda unit: _systemctl("is-active", unit)[1] in ALIVE,
+        alive=lambda unit: holds(_systemctl("is-active", unit)[1]),
         cec=projector.cec,
     )
 
