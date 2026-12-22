@@ -25,7 +25,8 @@ Each one is a **proposal** until the owner accepts it.
 | 6 | The folder `/srv/homedisk/shared` also exists on the system disk, empty and closed for writing by the box. | Incus refuses to start a box whose folder is missing. With it, the box starts without the disk and sees an empty folder. |
 | 7 | One home at a time. The second disk stays as it is. | `make disk-look` shows it. What happens to it is a decision for later. |
 | 8 | `make disk-adopt` takes only encrypted disks with ext4, xfs or btrfs. | The disk leaves the house one day. And only these file systems keep the owners the box needs. |
-| 9 | The commands bring their code along and leave nothing on the Pi but the key and three unit files. | Nothing on the Pi gets old. |
+| 9 | `make disk-adopt` refuses a disk whose `shared/` holds anything but the four media folders. | The box would see it without anybody having decided so. |
+| 10 | The commands bring their code along and leave nothing on the Pi but the key and three unit files. | Nothing on the Pi gets old. |
 
 ## Approach
 
@@ -63,6 +64,10 @@ An unprivileged container sees shifted owners: its root is a high number on the 
 
 A read-only mount is not enough: ext4 replays its journal even then. So the disk is closed for writing in the kernel (`blockdev --setro`), opened with `cryptsetup --readonly` and mounted with `ro,noload`, or with the same option of xfs and btrfs. When a journal waits, the report says that the newest files may be missing.
 
+### What a disk says is only data
+
+Labels, folder names, models and even the UUID in an encryption header are free text that somebody else may have written. Names are cleaned before they reach the terminal. A UUID that is none stops the command, because it would become a path. A link inside a media folder stops the copy, because it could lead elsewhere.
+
 ### The switch of the case
 
 Its mode cannot be asked for, so it is measured. Two disks on one case are separate. One disk is joined when it is bigger than the smallest disk that answers from a bay, else it is a mirror. No command changes the switch. On the real case this is still untested.
@@ -92,12 +97,13 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] After a restart the disk opens and mounts by itself, also under another device name.
 - [ ] With the disk missing, the Pi, Incus and the box still start.
 - [ ] The second passphrase opens the disk and is stored nowhere.
-- [ ] `make disk-adopt` keeps every file and formats nothing.
+- [ ] `make disk-adopt` keeps every file and formats nothing. It refuses a disk with a copy of itself next to it.
+- [ ] A second Ctrl-C, a lost connection or a damaged file system leaves no disk open and hides no other disk.
 - [ ] The box reads `shared/`, cannot write it, and does not see `backup/`.
 
 ### Films
 
-- [ ] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites. A second run copies nothing.
+- [ ] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi.
 - [ ] The docs say which formats play directly on phones, browsers and the projector.
 
 ## Tests

@@ -90,7 +90,8 @@ def refuse_folders(root):
             "which the box would see; rename that folder first"
         )
     for kind in sorted(names):
-        print(f"The box will see what is in shared/{kind} already.")
+        if any((shared / kind).iterdir()):
+            print(f"The box will see what is in shared/{kind} already.")
 
 
 def refuse_no_folder(path):
