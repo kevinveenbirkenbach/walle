@@ -50,6 +50,14 @@ class Devices(Inside):
         )
         self.assertEqual(self.rules("flat:left"), {"flat:box": "never"})
 
+    async def test_a_lamp_of_the_maker_that_the_owner_calls_hot_is_never(self) -> None:
+        self.add("left")
+        self.add("right")
+        device_registry.async_get(self.hass).async_update_device(
+            self.device, name_by_user="boiler", name="LED dimmer"
+        )
+        self.assertEqual(set(self.rules().values()), {"never"})
+
     async def test_the_name_of_one_half_says_nothing_about_the_other(self) -> None:
         self.add("left", original_name="left")
         self.add("right", original_name="right")
@@ -96,10 +104,24 @@ class Devices(Inside):
         line = policy.Entry("safe", "bedroom", policy.NEVER, "", None, None)
         people = self.home._last_good.chat
         self.home._last_good = policy.Policy({}, people, ("0", "0"), {"flat:box": line})
-        for state in ("on", "off"):
-            self.hass.states.async_set(leak.entity_id, state)
-            self.home._guard._look(leak.entity_id)
-        self.assertEqual(len(self.written()), 2)
+        second = entity_registry.async_get(self.hass).async_get_or_create(
+            "binary_sensor",
+            "flat",
+            "second leak",
+            device_id=self.device,
+            original_name="safe, left side",
+            original_device_class="moisture",
+        )
+        for sensor in (leak.entity_id, second.entity_id):
+            for state in ("on", "off"):
+                self.hass.states.async_set(sensor, state)
+                self.home._guard._look(sensor)
+        self.hass.states.async_set(leak.entity_id, "on")
+        self.home._guard._look(leak.entity_id)
+        self.hass.states.async_remove(leak.entity_id)
+        entity_registry.async_get(self.hass).async_remove(leak.entity_id)
+        self.home._guard._look(leak.entity_id)
+        self.assertEqual(len(self.written()), 6)
         for text in self.written():
             self.assertIn("bedroom", text)
             self.assertNotIn("safe", text)

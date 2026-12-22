@@ -76,10 +76,47 @@ class Alarms(Inside):
                 await self.says(word, line=water)
                 self.assertNotIn("turn_off", self.calls)
                 self.assertEqual(await self.later(1), ["turn_on"])
+                self.calls.clear()
                 await self.says(word, line=self.alarm())
+                self.assertEqual(self.calls, ["turn_off"])
                 self.assertEqual(await self.later(1), [])
                 await self.sensor(leak, "off", "moisture")
                 await self.smoke("off")
+
+    async def test_the_end_of_the_last_loud_alarm_stops_the_noise(self) -> None:
+        await self.sensor("binary_sensor.leak", "on", "moisture")
+        await self.smoke("on")
+        self.calls.clear()
+        await self.says("quiet", line=self.alarm())
+        self.assertEqual(self.calls, [])
+        self.assertEqual(
+            await self.sensor("binary_sensor.leak", "off", "moisture"), ["turn_off"]
+        )
+
+    async def test_an_old_alarm_can_still_be_answered(self) -> None:
+        await self.smoke("on")
+        box = self.home._outbox
+        box.sent(await box.first(), "$alarm")
+        for number in range(500):
+            box.put("more", None)
+            box.sent(await box.first(), f"${number}")
+        self.assertEqual(self.guard.meant(box.number_of("$alarm")), [SMOKE])
+
+    async def test_what_a_resident_ended_is_forgotten_for_good_once_it_is_calm(
+        self,
+    ) -> None:
+        for calm in ("off", None):
+            await self.smoke("on")
+            await self.says("over", line=self.alarm())
+            if calm is None:
+                await self.after(lambda: self.hass.states.async_remove(SMOKE))
+            else:
+                await self.smoke(calm)
+            again = guard.Guard(self.home)
+            await again.start()
+            self.addCleanup(again.stop)
+            with self.subTest(calm):
+                self.assertEqual(again._judged, {})
 
     async def test_a_detector_that_was_taken_away_is_forgotten(self) -> None:
         await self.smoke("on")

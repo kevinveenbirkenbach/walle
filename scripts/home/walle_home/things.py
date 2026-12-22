@@ -202,8 +202,8 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
         name = entry.name if entry else f"{unit.label} ({unit.key[-5:]})"
         rule = rulebook.rule_for(unit.kind, unit.forbidden, entry)
         changed = entry is None and not lost.isdisjoint(unit.aliases)
-        known = unit.maker if entry else f"{unit.maker} {unit.label}"
-        if changed or rulebook.sounds_hot(unit.kind, known):
+        called = {unit.maker} if entry else {unit.maker, unit.label}
+        if changed or any(rulebook.sounds_hot(unit.kind, one) for one in called):
             rule = rulebook.NEVER
         result.append(
             Thing(

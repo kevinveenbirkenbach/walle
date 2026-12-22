@@ -70,6 +70,22 @@ class Messages(Inside):
 
 
 class Files(Inside):
+    async def test_the_rules_are_known_before_the_first_alarm(self) -> None:
+        order: list[str] = []
+
+        def note(name: str) -> mock.AsyncMock:
+            return mock.AsyncMock(side_effect=lambda: order.append(name))
+
+        with (
+            mock.patch.object(self.home, "_reload", note("rules")),
+            mock.patch.object(self.home._guard, "start", note("alarms")),
+            mock.patch.object(self.home._door, "start", note("door")),
+            mock.patch.object(self.home._door, "stop", mock.AsyncMock()),
+        ):
+            await self.home.start()
+            self.addAsyncCleanup(self.home.stop)
+        self.assertEqual(order, ["rules", "alarms", "door"])
+
     async def test_a_file_that_cannot_be_read_lets_nothing_through(self) -> None:
         folder = self.home._folder
         folder.mkdir()

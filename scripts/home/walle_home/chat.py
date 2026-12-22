@@ -27,6 +27,7 @@ POLL_SECONDS = 30
 RETRY_SECONDS = 5
 RETRY_MOST = 60
 KEEP = 50
+KEEP_SENT = 2000
 OLD_SECONDS = 5 * 60
 LATE_SECONDS = 2 * 60
 Heard = Callable[[str, str, str | None], Awaitable[None]]
@@ -100,7 +101,7 @@ class Outbox:
             event_id: how the chat calls it.
         """
         self._sent[event_id] = line.number
-        for old in list(self._sent)[:-KEEP]:
+        for old in list(self._sent)[:-KEEP_SENT]:
             del self._sent[old]
         self.drop(line)
 

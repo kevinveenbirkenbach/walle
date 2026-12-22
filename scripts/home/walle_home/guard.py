@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +44,13 @@ HIDDEN = "A device that walle must not see needs care. Look into Home Assistant.
 _LOGGER = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class Alarm:
+    label: str
+    place: str
+    line: str | None
+
+
 class Guard:
     def __init__(self, home: Home) -> None:
         """
@@ -54,7 +62,7 @@ class Guard:
         self._store: Store[dict[str, Any]] = Store(self._hass, 1, f"{DOMAIN}.guard")
         self._watch = rules.Watch()
         self._heard: dict[str, float] = {}
-        self._active: dict[str, str | None] = {}
+        self._active: dict[str, Alarm] = {}
         self._peace: dict[str, float] = {}
         self._lost: dict[str, float] = {}
         self._judged: dict[str, float] = {}
@@ -91,7 +99,7 @@ class Guard:
     def _look(self, entity_id: str) -> None:
         state = self._hass.states.get(entity_id)
         if state is None:
-            self._judged.pop(entity_id, None)
+            self._forget(entity_id)
             self._over(entity_id, "the alarm is over")
             return
         kind = self._danger(entity_id, state.attributes.get("device_class"))
@@ -102,27 +110,32 @@ class Guard:
         elif entity_id in self._active:
             self._lost.setdefault(entity_id, time.time())
         if state.state == "off":
-            self._judged.pop(entity_id, None)
+            self._forget(entity_id)
         elif entity_id in self._judged:
             return
         if state.state == STATE_ON and entity_id not in self._active:
-            self._active[entity_id] = None
+            names = self._home.label(entity_id), self._home.place(entity_id)
+            alarm = self._active[entity_id] = Alarm(*names, None)
             self._peace.clear()
             self._ring()
-            self._active[entity_id] = self._tell(
-                entity_id, f"{WORDS[kind]}: {{}}! {HOW}"
-            )
+            line = self._tell(alarm, f"{WORDS[kind]}: {{}}! {HOW}")
+            self._active[entity_id] = replace(alarm, line=line)
         elif state.state == "off":
             self._over(entity_id, "the alarm is over")
 
     def _over(self, entity_id: str, why: str) -> None:
         if entity_id not in self._active:
             return
-        for memory in (self._active, self._peace, self._lost):
-            memory.pop(entity_id, None)
-        self._tell(entity_id, f"{{}}: {why}.")
-        if not self._active:
+        alarm = self._active.pop(entity_id)
+        self._peace.pop(entity_id, None)
+        self._lost.pop(entity_id, None)
+        self._tell(alarm, f"{{}}: {why}.")
+        if not self._loud():
             self._command("turn_off", {})
+
+    def _forget(self, entity_id: str) -> None:
+        if self._judged.pop(entity_id, None) is not None:
+            self._hass.async_create_task(self._save())
 
     def _danger(self, entity_id: str, shown: str | None) -> str | None:
         entry = entity_registry.async_get(self._hass).async_get(entity_id)
@@ -155,7 +168,7 @@ class Guard:
         Returns:
             The sensors whose running alarm this message told.
         """
-        return [e for e, told in self._active.items() if line and told == line]
+        return [e for e, told in self._active.items() if line and told.line == line]
 
     def hush(self, sensors: list[str]) -> None:
         """
@@ -165,7 +178,9 @@ class Guard:
         until = time.time() + PEACE_SECONDS
         for entity_id in sensors:
             self._peace[entity_id] = until
-            self._tell(entity_id, "{}: silent now. It rings again in 10 minutes.")
+            self._tell(
+                self._active[entity_id], "{}: silent now. It rings again in 10 minutes."
+            )
         if sensors and not self._loud():
             self._command("turn_off", {})
 
@@ -231,9 +246,9 @@ class Guard:
         if not self._active:
             self._command("turn_off", {})
 
-    def _tell(self, entity_id: str, text: str) -> str | None:
-        self._note(text.format(self._home.label(entity_id)))
-        return self._home.write(text.format(self._home.place(entity_id)))
+    def _tell(self, alarm: Alarm, text: str) -> str | None:
+        self._note(text.format(alarm.label))
+        return self._home.write(text.format(alarm.place))
 
     def _note(self, text: str) -> None:
         persistent_notification.async_create(self._hass, text, "walle home")

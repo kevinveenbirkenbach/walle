@@ -65,8 +65,10 @@ class Home:
 
     async def start(self) -> None:
         await self._outbox.load()
-        await self._guard.start()
-        await self._reload()
+        try:
+            await self._reload()
+        finally:
+            await self._guard.start()
         websocket_api.async_register_command(self.hass, _list_units)
         websocket_api.async_register_command(self.hass, _say_hello)
         self._undo = [
@@ -161,10 +163,16 @@ class Home:
         return f"a sensor ({entry.room})" if entry else "a sensor"
 
     def _reader(self, entity_id: str) -> devices.Unit | None:
-        for unit in devices.units(self.hass):
-            if entity_id in unit.readings.values():
-                return unit
-        return None
+        entry = entity_registry.async_get(self.hass).async_get(entity_id)
+        if entry is None or entry.device_id is None:
+            same = [
+                u for u in devices.units(self.hass) if entity_id in u.readings.values()
+            ]
+        else:
+            same = [
+                u for u in devices.units(self.hass) if u.device_id == entry.device_id
+            ]
+        return same[0] if same else None
 
     def visible(self) -> list[devices.Thing]:
         if self.policy is None:
