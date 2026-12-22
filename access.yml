@@ -43,6 +43,10 @@ devices:
       reason: camera speaker playback
     - path: /dev/snd/timer
       reason: ALSA timer every sound client needs
+    - path: /dev/cec0
+      reason: HDMI 0 CEC, so that "screen off" sends the projector to standby and wakes it again
+    - path: /dev/cec1
+      reason: HDMI 1 CEC, the same for a projector on the second port
   usb:
     - id: 1d6b:b206
       reason: 360-degree camera as a USB device, for resets from inside the box

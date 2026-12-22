@@ -11,7 +11,7 @@ from scripts.screen import config as settings
 from scripts.screen import control as controls
 from scripts.screen import projector, service
 
-ALIVE = ("active", "activating", "reloading")
+ALIVE = ("active", "activating", "reloading", "deactivating")
 TICK = 1.0
 GRACE_SECONDS = 5
 SYSTEMCTL_SECONDS = 30
@@ -43,6 +43,7 @@ class Director:
         self.clock = clock
         self.unit = ""
         self.unit_since = 0.0
+        self.left: set[str] = set()
         self.kiosk = False
         self.standby = False
         self.owed = False
@@ -64,21 +65,44 @@ class Director:
 
         controls.update(self.config.run_dir, change)
 
-    def _kiosk(self, wanted: bool) -> None:
+    def _stopped(self, unit: str) -> bool:
+        self.system.stop(unit)
+        if self.system.alive(unit):
+            _log(f"{unit} did not stop and still holds the screen; nothing else starts until it has")
+            return False
+        return True
+
+    def _kiosk(self, wanted: bool) -> bool:
         alive = self.system.alive(self.config.kiosk_unit)
         if wanted and not alive:
             _log("the kiosk starts")
             self.system.start(self.config.kiosk_unit)
         elif not wanted and (alive or self.kiosk):
             _log("the kiosk stops")
-            self.system.stop(self.config.kiosk_unit)
+            if not self._stopped(self.config.kiosk_unit):
+                return False
         self.kiosk = wanted
+        return True
 
-    def _release(self) -> None:
+    def _release(self) -> bool:
         if self.unit:
             _log(f"{self.unit} gives the screen back")
-            self.system.stop(self.unit)
+            if not self._stopped(self.unit):
+                return False
             self.unit = ""
+        return True
+
+    def _clear(self) -> bool:
+        self.left = {unit for unit in self.left if not self._stopped(unit)}
+        return not self.left
+
+    def _take(self, unit: str) -> None:
+        self._power(False)
+        _log(f"{unit} takes the screen")
+        if self.system.start(unit):
+            self.unit, self.unit_since = unit, self.clock()
+        else:
+            self._face("That program did not start.", unit)
 
     def _native(self, control: controls.Control) -> None:
         unit = control.run
@@ -86,14 +110,8 @@ class Director:
             _log("a unit that is not in SCREEN_RUN_UNITS was asked for; the face stays")
             self._face("That program may not take the screen.", unit)
         elif unit != self.unit:
-            self._release()
-            self._kiosk(False)
-            self._power(False)
-            _log(f"{unit} takes the screen")
-            if self.system.start(unit):
-                self.unit, self.unit_since = unit, self.clock()
-            else:
-                self._face("That program did not start.", unit)
+            if self._release() and self._kiosk(False):
+                self._take(unit)
         elif self.clock() - self.unit_since >= GRACE_SECONDS and not self.system.alive(unit):
             _log(f"{unit} ended; the face comes back")
             self._face("", unit)
@@ -123,13 +141,16 @@ class Director:
                 self.unit, self.unit_since = unit, self.clock()
             else:
                 _log(f"{unit} still holds the screen from an earlier start; it stops")
-                self.system.stop(unit)
+                self.left.add(unit)
+        self._clear()
 
     def close(self) -> None:
+        self._clear()
         self._release()
         self.system.stop(self.config.kiosk_unit)
 
     def _unplugged(self, control: controls.Control) -> None:
+        self._clear()
         self._release()
         self._kiosk(False)
         self.standby = False
@@ -143,10 +164,11 @@ class Director:
             control = self._control()
             if not self.system.connected(self.config.connector):
                 self._unplugged(control)
+            elif not self._clear():
+                return
             elif control.run:
                 self._native(control)
-            else:
-                self._release()
+            elif self._release():
                 self._kiosk(True)
                 self._power(control.show == "off")
         except (controls.ControlError, OSError) as error:

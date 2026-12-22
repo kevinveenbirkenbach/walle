@@ -82,10 +82,11 @@ class _Reader:
 
     def address(self, key: str) -> str:
         value = self.filled(key)
-        if not value.startswith(SCHEMES):
-            raise ConfigError(f"{key} in {self.path} is '{value}'; set a web address that starts with http:// or https://")
-        if not HOST.fullmatch(host_of(value)):
-            raise ConfigError(f"{key} in {self.path} is '{value}'; set a web address with a plain host name")
+        if not _plain(value):
+            raise ConfigError(
+                f"{key} in {self.path} is no plain web address; set one that starts with http:// or https://, with a plain host name, "
+                "and without a user name, a password, a question mark or a hash sign. A sign-in belongs on the page, never in this file"
+            )
         return value
 
     def hosts(self, key: str) -> tuple[str, ...]:
@@ -110,6 +111,17 @@ class _Reader:
 
     def words(self, key: str) -> tuple[str, ...]:
         return tuple(word.strip() for word in self.text(key).split(",") if word.strip())
+
+
+def _plain(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+        ported = parts.port is None or parts.port > 0
+    except ValueError:
+        return False
+    if not value.startswith(SCHEMES) or not parts.hostname or not HOST.fullmatch(parts.hostname):
+        return False
+    return ported and "@" not in parts.netloc and "?" not in value and "#" not in value
 
 
 def host_of(url: str) -> str:

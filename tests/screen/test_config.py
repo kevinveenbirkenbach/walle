@@ -90,6 +90,23 @@ class Settings(unittest.TestCase):
                 self.assertFalse(self._loads({"SCREEN_FILMS_URL": value}))
                 self.assertFalse(self._loads({"SCREEN_GAMES_URL": value}))
 
+    def test_address_that_carries_a_secret_is_refused_and_never_repeated(self) -> None:
+        secret = "s3cr3t-t0ken"
+        addresses = (
+            f"https://films.example/web/?api_key={secret}",
+            f"https://walle:{secret}@films.example/",
+            f"https://{secret}@films.example/",
+            f"https://films.example/web/#{secret}",
+            f"https://films.example:port{secret}/",
+        )
+        for key in ("SCREEN_FILMS_URL", "SCREEN_GAMES_URL"):
+            for address in addresses:
+                with self.subTest(key=key, address=address):
+                    with self.assertRaises(config.ConfigError) as caught:
+                        self.load({key: address})
+                    self.assertIn(key, str(caught.exception))
+                    self.assertNotIn(secret, str(caught.exception))
+
     def test_good_addresses_are_kept_as_written(self) -> None:
         for value in ("http://films.example:8096/web/", "https://Films.Example/", "http://192.0.2.7/", "http://[fd00::7]:8096/"):
             with self.subTest(value=value):

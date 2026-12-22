@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 
 from scripts.screen import config as settings
@@ -44,6 +44,7 @@ MISSES = 3
 STEADY_SECONDS = 10
 PAUSES = (0.0, 0.5, 1.0, 2.0, 2.0, 2.0, 4.0, 8.0, 16.0, 30.0)
 LOST_SECONDS = 40
+STEADY = ("face", "off")
 
 
 def reachable(config: settings.Config, url: str) -> list[str]:
@@ -125,9 +126,23 @@ class Session:
         until = now + self.config.card_seconds
 
         def change(control: controls.Control) -> controls.Control:
-            if control.show != show or show not in controls.REMOTE:
+            if control.show != show or show in STEADY:
                 return control
             return controls.fallen(control, text, now, until)
+
+        controls.update(self.config.run_dir, change)
+
+    def _playing(self) -> str:
+        if self.browser is None or self.browser.poll() is not None:
+            return ""
+        remote = {self.config.games_url: "games", self.config.films_url: "films"}
+        return remote[self.url] if self.url in remote else ""
+
+    def _keep(self, failed: str, kept: str) -> None:
+        now = time.time()
+
+        def change(control: controls.Control) -> controls.Control:
+            return replace(control, show=kept, news=now) if control.show == failed else control
 
         controls.update(self.config.run_dir, change)
 
@@ -174,6 +189,9 @@ class Session:
         heard = True if target == self.home else self._heard(target)
         if heard:
             self._open(target, now)
+        elif heard is False and self._playing():
+            _log(f"{control.show} do not answer; the {self._playing()} stay on")
+            self._keep(control.show, self._playing())
         elif heard is False:
             _log(f"{control.show} do not answer; the face stays")
             self._to_face(f"The {control.show} do not answer.", control.show)

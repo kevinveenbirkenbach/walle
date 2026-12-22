@@ -18,6 +18,7 @@ class Machine:
     def __init__(self) -> None:
         self.alive: set[str] = set()
         self.refused: set[str] = set()
+        self.stuck: set[str] = set()
         self.calls: list[tuple[str, str]] = []
 
     def start(self, unit: str) -> bool:
@@ -29,6 +30,8 @@ class Machine:
 
     def stop(self, unit: str) -> bool:
         self.calls.append(("stop", unit))
+        if unit in self.stuck:
+            return False
         self.alive.discard(unit)
         return True
 
@@ -288,6 +291,39 @@ class NativeProgram(Stage):
         self.machine.alive.add(KIOSK)
         self.director.close()
         self.assertEqual(self.machine.alive, set())
+
+    def test_program_never_starts_while_the_kiosk_still_holds_the_screen(self) -> None:
+        self.steps(3)
+        self.machine.stuck.add(KIOSK)
+        self.put(run=MENU)
+        self.steps(4)
+        self.assertEqual(self.machine.count(("start", MENU)), 0)
+        self.assertEqual(self.on().run, MENU)
+        self.machine.stuck.clear()
+        self.steps(2)
+        self.assertEqual((self.machine.count(("start", MENU)), self.machine.alive), (1, {MENU}))
+
+    def test_kiosk_never_starts_while_the_program_still_holds_the_screen(self) -> None:
+        self.steps(3)
+        self.put(run=MENU)
+        self.steps(3)
+        self.machine.stuck.add(MENU)
+        self.put(run="", show="face")
+        self.steps(4)
+        self.assertEqual((self.machine.count(("start", KIOSK)), self.machine.alive), (1, {MENU}))
+        self.machine.stuck.clear()
+        self.steps(2)
+        self.assertEqual((self.machine.count(("start", KIOSK)), self.machine.alive), (2, {KIOSK}))
+
+    def test_leftover_program_that_does_not_stop_keeps_the_kiosk_away(self) -> None:
+        self.machine.alive.add(MENU)
+        self.machine.stuck.add(MENU)
+        self.director.sweep()
+        self.steps(3)
+        self.assertEqual(self.machine.count(("start", KIOSK)), 0)
+        self.machine.stuck.clear()
+        self.steps(2)
+        self.assertEqual(self.machine.alive, {KIOSK})
 
     def test_switching_the_picture_takes_the_screen_back(self) -> None:
         self.put(run=MENU)
