@@ -63,7 +63,7 @@ assert_no_placeholders() {
     count="$(count_matches '<(vault|set):' "$file")"
     if [ "$count" -gt 0 ]; then
       grep -noE '<(vault|set):[^>]*>' "$file" >&2
-      fail "$count placeholder(s) left in $file; replace them as the README describes"
+      fail "$count placeholder(s) left in $file; replace them as step 4.3 of docs/guide/setup.md describes"
     fi
   done
 }
