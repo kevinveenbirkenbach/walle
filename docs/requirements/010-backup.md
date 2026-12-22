@@ -16,7 +16,7 @@ Every decision is a proposal until the owner merges it.
 | 4 | What is a good copy? | A copy whose bytes were all read back and that carries the mark `good` | A run that was cut off never sets the mark. |
 | 5 | Which copies stay? | 7 daily, 4 weekly, 6 monthly, counted over good copies only | The newest good copy stays whatever the numbers say. |
 | 6 | How does the second place get its copies? | The Pi sends them with a key that can only add | See below. |
-| 7 | Who deletes in the second place? | The server itself, one folder per month, seven months | It needs no key for that, and the Pi has no say. |
+| 7 | Who deletes in the second place? | The server itself, one folder per month, seven months | It needs no key for that, and the Pi has no say. The owner chose the seven months. |
 | 8 | How is a deletion matched? | By the time of the consent, to the second | It is one of the two dates SOUL.md allows, and it names the folder of the person. |
 | 9 | Where does the news come from? | The Pi itself, with a chat account of its own, never walle's | An alarm must not depend on the thing it watches. walle's box knows his token and could end it. |
 | 10 | When? | Copy at 22:00 and again at 02:00 if there is no copy from this evening, test on the first day of the month at 04:30 | The house is quiet, and the owner hears of a failure in the morning. |
