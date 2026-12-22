@@ -30,6 +30,8 @@ After ten minutes without news his face goes black, so the room is dark at night
 | "walle, screen off" | `walle-screen show off` |
 | "walle, show your face" | `walle-screen show face` |
 
+"walle, press enter" makes him press that key on the film page or the games page: `walle-screen press enter`.
+
 While a film or a game is on he puts nothing over it. He speaks instead. Only smoke, water and fire take the screen. While such a warning is shown he switches nothing; "walle, show your face" is the all-clear that takes it away.
 
 ## What you need
@@ -65,22 +67,28 @@ Then run `sudo systemctl restart walle-screen`. The face shows within ten second
 > [!IMPORTANT]
 > The browser can find only the hosts you name. A film page that loads its pictures or its sign-in from another host stays partly empty until that host is in `SCREEN_HOSTS`. When the address sends the browser on to such a host at once, `walle-screen show films` is refused and names the host to add.
 
-## 3. Films: what works and what does not yet
+## 3. Films: the phone picks, the projector plays
 
-Say "walle, show a film". The projector opens the address of your film server. That is how far this goes today.
+1. Say "walle, show a film". The projector opens your film server.
+2. Sign the projector in, once. The film page offers a short code for that (Jellyfin calls it Quick Connect). Read the code from the projector and confirm it in the film app on your phone. When the page needs a button pressed first, tell walle, for example "press down and enter". He runs `walle-screen press down enter`.
+3. Pick a film in the app on your phone and choose "play on" with the projector as the device. The film starts on the projector. Pause, sound and the next film work from the phone too.
 
-> [!WARNING]
-> His box has no keyboard, no mouse and no remote control. So nobody can press a button on the film page yet: not to sign in, and not to pick a film. This is an open decision for you, see decision 16 of [the requirement](../requirements/003-screen.md). The ways out are: walle presses the keys himself when you tell him what to pick, you pass an input device into his box through `access.yml`, or you start the film from your phone and the projector only plays.
+When you ask walle for a film by name, he uses the same "play on another device" interface of the film server.
 
-walle never types a password on the projector.
+> [!IMPORTANT]
+> walle can press nine keys on the film page: tab, back, enter, up, down, left, right, escape and space. He cannot type a letter. So he never types a password on the projector, and nobody should read one out to him. No keyboard and no remote control goes into his box.
+
+The sign-in is kept in the browser's own folder, which only the user `walle-screen` can read. Write the film address without a user name, a password or a key in it; the settings refuse such an address.
 
 ## Photos
 
-Put `.jpg`, `.png` or `.webp` files directly into the photo folder. Each one shows for 20 seconds, the oldest first, always whole, with its date in a corner. Folders inside the folder are not shown. Links to pictures elsewhere are not shown either, so copy the pictures in. The user `walle-screen` must be able to read them.
+Put `.jpg`, `.png` or `.webp` files directly into the photo folder. Each one shows for 20 seconds, the oldest first, always whole, with its date in a corner. Folders inside the folder are not shown. Links to pictures elsewhere are not shown either, so copy the pictures in. The user `walle-screen` must be able to read them. A file above 64 megabytes is left out.
+
+In guest mode the photos give way to his face with the guest sign, and they come back when the guests have left. When you ask for the photos while guests are there, he shows them for this visit, with the guest sign above the picture.
 
 ## Switching the projector itself off
 
-`off` shows a black picture. It also sends the projector to standby when the projector understands HDMI-CEC and the box has the device `/dev/cec0`. The box does not have it yet. To allow it, add the device to `access.yml` with a pull request, as for every new access.
+`off` shows a black picture. It also sends the projector to standby when the projector understands HDMI-CEC and the box has the device `/dev/cec0` or `/dev/cec1`. `access.yml` passes both into the box. They arrive with the next deploy from the host. Run `ls /dev/cec*` on the Pi itself first: when it shows nothing, take the two entries out of `access.yml` again, and `off` only blackens the picture.
 
 ## When it does not work
 
@@ -93,6 +101,9 @@ Put `.jpg`, `.png` or `.webp` files directly into the photo folder. Each one sho
 | "the user walle-screen can read no picture" | make the photo folder and its pictures readable for that user |
 | "sends the browser on to ... which it may not find" | add the named host to `SCREEN_HOSTS` and restart |
 | "the smoke alarm is on the screen" | say "walle, show your face" when the danger is over; then switch |
+| "another command changed the screen" | two wishes came at once and the later one stays; ask again when you still want the first |
+| "is no plain web address" | the address in the settings holds a user name, a password, a question mark or a hash sign, or no host; write the plain address of the page |
+| "guest mode is on and ... names no usable start" | the photos stay away until guest mode ends |
 | "may not be written" | the user is not in the group `walle-screen`; run the install again with that user in `SCREEN_USERS` |
 
 The developers' page is [developer/screen.md](../developer/screen.md).
