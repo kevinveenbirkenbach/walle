@@ -16,12 +16,12 @@ description: Tell the household in at most 90 spoken words what the day brings, 
 
 The important thing first. Leave out what is empty; do not say that it is empty.
 
-1. What starts within the next two hours, with its time.
-2. Umbrella (`umbrella` is true: say from when until when), snow, or gusts over 60 km/h.
+1. What starts within two hours after `time`, with its time.
+2. Umbrella (`umbrella` is true: say from when until when, or only until when if it has begun), snow, and gusts over 60 km/h.
 3. Bins of today, then of tomorrow ("put out tonight").
 4. Birthdays: the name only, not the year in brackets and no age.
 5. The other entries by time: three at most, then how many more there are.
-6. The temperature, then the number of things on the shopping list.
+6. The lowest and the highest temperature, then the number of things on the shopping list.
 
 - No entry at all: a good morning, then line 6 in one sentence.
 - `missing` names a source that did not answer: say so in one short sentence at the end.

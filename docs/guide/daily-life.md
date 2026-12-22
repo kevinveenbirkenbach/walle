@@ -60,6 +60,9 @@ From your computer, `make guest-status` shows whether a process still holds micr
 | --- | --- |
 | "The setting ... is missing" or "still holds its placeholder" | fill in that line of the file it names |
 | "... waits here and is sent later" | nothing; the cloud was away and the entry is sent with the next command |
-| "Guest mode is on, but not tight" | stop what it names; a service goes into `units` |
+| "The cloud refuses the login of walle" | make a new app password and write it into `daily-life.env`; after wrong tries Nextcloud blocks him for up to half an hour |
+| "The cloud does not take this, so it is dropped" | say it again in other words |
+| "Guest mode is on, but not tight" | stop what it names; a service goes into `units`, a memory folder must be a real folder and no link |
+| "sudo: sorry, you are not allowed to preserve the environment" | walle's sudo rule for `walle-guest` needs the tag `SETENV:` |
 
 What was decided and why: [Requirement 008](../requirements/008-daily-life.md).

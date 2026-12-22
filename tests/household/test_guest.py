@@ -36,7 +36,10 @@ running = root / "ears-run"
 words = [word for word in sys.argv[1:] if not word.startswith("-")]
 closed = any((root / "etc/systemd").glob("ears.service.d/*")) and (root / "run/walle/mute").exists()
 if words[0] == "show":
-    print("activating" if words[1] == "stuck.service" else "active" if running.exists() else "inactive")
+    if words[-1] == "eras.service":
+        print("not-found", "inactive")
+    else:
+        print("loaded", "activating" if words[-1] == "stuck.service" else "active" if running.exists() else "inactive")
 if words[0] == "stop":
     running.unlink(missing_ok=True)
 if words[0] == "start" and not closed:
@@ -166,6 +169,44 @@ class TestSwitch(GuestCase):
         self.assertTrue(self.ears.exists())
         self.assertTrue((self.root / "memories").stat().st_mode & 0o200)
 
+    def test_a_folder_that_is_gone_keeps_nothing_else_open(self):
+        text = self.config.read_text(encoding="utf-8")
+        memory = str(self.root / "memories")
+        self.config.write_text(text.replace(f'"{memory}"', f'"{self.root / "gone"}", "{memory}"'), encoding="utf-8")
+        self.assertIn(str(self.root / "gone"), self.fails("on"))
+        self.assertIn(str(self.root / "gone"), self.fails("status"))
+        self.assertFalse((self.root / "memories").stat().st_mode & 0o222)
+        self.works("off", "--sender", RESIDENT)
+        self.assertTrue((self.root / "memories").stat().st_mode & 0o200)
+        self.assertTrue(self.ears.exists())
+
+    def test_a_link_among_the_memories_is_an_error(self):
+        (self.root / "elsewhere").mkdir()
+        link = self.root / "memories" / "more"
+        link.symlink_to(self.root / "elsewhere")
+        self.assertIn(str(link), self.fails("on"))
+        link.unlink()
+        self.works("status")
+        text = self.config.read_text(encoding="utf-8")
+        whole = self.root / "whole"
+        whole.symlink_to(self.root / "elsewhere")
+        self.config.write_text(text.replace(str(self.root / "memories"), str(whole)), encoding="utf-8")
+        self.assertIn(str(whole), self.fails("status"))
+
+    def test_a_service_nobody_knows_is_an_error(self):
+        text = self.config.read_text(encoding="utf-8").replace('["ears.service"]', '["eras.service"]')
+        self.config.write_text(text, encoding="utf-8")
+        self.assertIn("eras.service", self.fails("on"))
+        self.assertIn("eras.service", self.fails("status"))
+        self.works("off", "--sender", RESIDENT)
+
+    def test_a_service_that_left_the_config_may_start_again(self):
+        self.ears.unlink()
+        self.works("on")
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace('["ears.service"]', "[]"), encoding="utf-8")
+        self.works("off", "--sender", RESIDENT)
+        self.assertEqual([], list(self.root.rglob("*.service.d")))
+
     def test_one_stuck_service_does_not_hold_up_the_others(self):
         text = self.config.read_text(encoding="utf-8").replace('["ears.service"]', '["stuck.service", "ears.service"]')
         self.config.write_text(text, encoding="utf-8")
@@ -196,6 +237,7 @@ class TestSwitch(GuestCase):
         guest = {"HERMES_SESSION_PLATFORM": "matrix", "HERMES_SESSION_ACTOR_ID": "@guest:example.org"}
         self.fails("off", "--sender", RESIDENT, **guest)
         self.fails("off", "--sender", RESIDENT, HERMES_SESSION_PLATFORM="")
+        self.fails("off", "--sender", RESIDENT, HERMES_SESSION_ACTOR_ID="@guest:example.org")
         self.works("off", "--sender", RESIDENT, **{**guest, "HERMES_SESSION_ACTOR_ID": "@nick:example.org"})
 
 

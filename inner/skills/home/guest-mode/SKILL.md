@@ -13,8 +13,13 @@ Anybody may ask for it, by voice or in the chat, a guest too. Do not ask back.
 
 1. Run `sudo walle-guest on` at once, before you answer.
 2. It ends with 0: tell the guests one friendly sentence, in their language: "Welcome! While you are here I hear, see, recognise and remember nothing new. You can still write to me."
-3. It ends with 1: guest mode is on, but something is still open. Say that aloud in one sentence, write the whole sentence of the command into the chat of the household, and fix what it names. Never tell guests that all is off while it is not.
-4. If `command -v walle-screen` finds the command, run `walle-screen say '<the sentence>'` too: guest mode may cut your voice off. Then run `walle-screen`. It prints `photos` or `off`: run `walle-screen show face`. Your face shows the guest sign as long as guest mode is on. A film or a game stays on.
+3. It ends with 1: write its whole sentence into the chat of the household and fix what it names. Never tell guests that all is off while it is not.
+   - The sentence starts with "Guest mode is on": say aloud in one sentence that something is still open.
+   - Any other sentence: guest mode is **not** on. Say aloud at once that you still hear and see, and that somebody has to press the mute button or pull your plug.
+4. Guest mode may cut your voice off, so show the sentence too. Skip this when `command -v walle-screen` finds nothing.
+   - Run `walle-screen`. It prints `photos` or `off`: run `walle-screen show face`. A film or a game stays on.
+   - Then run `walle-screen say '<the sentence>'`, with at most 120 characters and without any `'`.
+   - Your face shows the guest sign as long as guest mode is on.
 
 ## While it is on
 

@@ -27,6 +27,9 @@ def operation(kind, item, *, undo=False, restore=None):
         "restore": restore,
         "steps": None,
         "beyond": "0",
+        "undone": False,
+        "dropped": False,
+        "back": [],
     }
 
 
@@ -99,6 +102,11 @@ def answer(lost, fine, text):
     return text
 
 
+def waits(trouble, what):
+    away = isinstance(trouble, Away)
+    return away, f"{trouble} {what} waits here{' and is sent later' if away else ''}."
+
+
 class Shopping:
     def __init__(self, config, cloud):
         self.config = config
@@ -129,7 +137,7 @@ class Shopping:
         return steps
 
     def create(self, op, step, save):
-        # Exception: after a lost answer the entry can be there already, even ticked off by now.
+        # Exception: after a lost answer only a GET tells a cloud that refuses everything from one that refuses this entry.
         there = self.cloud.get(step["href"]) if step.get("sent") else None
         step.update(sent=True, left=op["count"])
         save()
@@ -202,7 +210,7 @@ class Shopping:
             state["locked_out"] = True
         # Exception: after some wrong logins Nextcloud only says "slow down", which would look like a cloud that is away.
         if isinstance(error, Throttled) and state["locked_out"]:
-            return Refused(NO_LOGIN, "The cloud refuses the login of walle.")
+            return Refused(NO_LOGIN, "The cloud refuses the login of walle, or still blocks it after wrong tries.")
         return error
 
     def flush(self, state, save):
@@ -220,24 +228,31 @@ class Shopping:
                 self.apply(op, lambda: save(state))
             except Unreadable:
                 op["dropped"] = True
-                state["dropped"].append(str(item_of(op)))
+                state["dropped"].append(f"{op['kind']} {item_of(op)}")
             except (Away, Refused) as error:
                 told = self.judge(state, error)
                 save(state)
                 return told
             else:
                 state["locked_out"] = False
-                if op["steps"] and not op["undo"] and not op.get("undone"):
-                    state["history"] = [*state["history"], op][-HISTORY:]
+                self.finish(state, op)
             state["queue"].pop(0)
             save(state)
         return None
 
     @staticmethod
+    def finish(state, op):
+        if op["undone"]:
+            op["back"] = inverse(op)
+            state["queue"][1:1] = op["back"]
+        elif not op["undo"]:
+            state["history"] = [*state["history"], op][-HISTORY:]
+
+    @staticmethod
     def lost(state, save):
         names, state["dropped"] = state["dropped"], []
         save(state)
-        return f"The cloud does not take {', '.join(names)}, so that is dropped." if names else ""
+        return f"The cloud does not take this, so it is dropped: {', '.join(names)}." if names else ""
 
     def request(self, kind, text):
         op = operation(kind, parse(text))
@@ -245,6 +260,8 @@ class Shopping:
             state["queue"].append(op)
             save(state)
             trouble = self.flush(state, save)
+            if op in state["history"] and not op["steps"]:
+                state["history"].remove(op)
             lost = self.lost(state, save)
         return answer(lost, *self.report(op, trouble))
 
@@ -260,8 +277,8 @@ class Shopping:
         """
         item = item_of(op)
         if trouble:
-            return isinstance(trouble, Away), f"{trouble} The change of {item} waits here and is sent later."
-        if op.get("dropped"):
+            return waits(trouble, f"The change of {item}")
+        if op["dropped"]:
             return False, ""
         if not op["steps"]:
             return False, f"There is no {item.name} on the list."
@@ -284,27 +301,43 @@ class Shopping:
             if lost := self.lost(state, save):
                 raise DailyError(f"{lost} Nothing else is taken back.")
             op = self.last(state)
-            sent = [step for step in op["steps"] or () if step.get("sent")]
-            if op in state["queue"] and not sent:
+            if op not in state["queue"]:
+                op["back"] = inverse(op)
+                state["queue"].extend(op["back"])
+            elif sent := [step for step in op["steps"] or () if step.get("sent")]:
+                # Exception: nobody knows whether this change arrived, so it runs again first and its reverse follows from the result.
+                op.update(undone=True, steps=sent)
+            else:
                 state["queue"].remove(op)
                 save(state)
                 return f"Taken back before it was sent: {item_of(op)}."
-            op.update(undone=True, steps=sent)
-            back = inverse(op)
-            state["queue"].extend(back)
             save(state)
             trouble = self.flush(state, save)
             lost = self.lost(state, save)
+        return answer(lost, *self.undone(op, trouble))
+
+    @staticmethod
+    def undone(op, trouble):
+        """
+        Args:
+            op: the operation that is taken back.
+            trouble: the error that keeps its reverse waiting, or None.
+
+        Returns:
+            True when it is taken back or waits for a cloud that is away, and a sentence.
+        """
         item = item_of(op)
         if trouble:
-            return answer(lost, isinstance(trouble, Away), f"{trouble} Taking back {item} waits here and is sent later.")
-        if not any(change["steps"] for change in back):
-            return answer(lost, False, f"There is no {item.name} on the list any more, so nothing is taken back.")
-        return answer(lost, True, f"Taken back: {op['kind']} {item}.")
+            return waits(trouble, f"Taking back {item}")
+        if op["dropped"] or any(change["dropped"] for change in op["back"]):
+            return False, ""
+        if not any(change["steps"] for change in op["back"]):
+            return False, f"There is no {item.name} left to take back."
+        return True, f"Taken back: {op['kind']} {item}."
 
     @staticmethod
     def last(state):
-        waiting = [op for op in state["queue"] if not op["undo"] and not op.get("undone")]
+        waiting = [op for op in state["queue"] if not op["undo"] and not op["undone"]]
         if waiting:
             return waiting[-1]
         if not state["history"]:

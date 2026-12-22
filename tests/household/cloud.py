@@ -34,6 +34,7 @@ class FakeCloud:
         self.files = {}
         self.away = False
         self.lose_answer_of = None
+        self.lose_question_of = None
         self.refuse = {}
         self.forecasts = []
         self.forecast = None
@@ -114,10 +115,15 @@ def handler(cloud):
             if self.command == "GET":
                 found = cloud.files.get(url.path)
                 return self.answer(404) if found is None else self.answer(200, found, cloud.etag(found))
-            status = cloud.change(self.command, url.path, data, self.headers)
+            return self.change(url.path, data)
+
+        def change(self, path, data):
+            if cloud.lose_question_of == self.command:
+                cloud.lose_question_of, cloud.away = None, True
+                return self.connection.close()
+            status = cloud.change(self.command, path, data, self.headers)
             if cloud.lose_answer_of == self.command:
-                cloud.lose_answer_of = None
-                cloud.away = True
+                cloud.lose_answer_of, cloud.away = None, True
                 return self.connection.close()
             return self.answer(status)
 

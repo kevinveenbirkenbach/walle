@@ -11,8 +11,9 @@ from .shared import READABLE, put
 WRITE = 0o222
 SECONDS = 20
 PAUSE = 0.1
-DOWN = ("inactive", "failed")
-UP = ("active",)
+DOWN = {"inactive", "failed"}
+UP = {"active", "oneshot"}
+FACTS = "--property=LoadState,ActiveState,Type"
 DROP_IN = "walle-guest.conf"
 
 
@@ -35,53 +36,49 @@ def systemctl(*words):
         raise GuestError(f"systemctl {' '.join(words)} hangs.") from error
 
 
-def state(unit):
-    return systemctl("show", "--property=ActiveState", "--value", unit)
+def facts(unit):
+    return set(systemctl("show", FACTS, "--value", unit).split())
 
 
 def running(units):
-    return [unit for unit in units if state(unit) not in DOWN]
+    return [unit for unit in units if not facts(unit) & DOWN]
+
+
+def unknown(units):
+    return [unit for unit in units if "not-found" in facts(unit)]
 
 
 def late(units, wanted):
     """
     Args:
         units: the services to wait for.
-        wanted: states that end the wait.
+        wanted: facts of which one ends the wait.
 
     Returns:
-        The services that are in no such state when the time is up.
+        The services that have none of them when the time is up.
     """
     end = time.monotonic() + SECONDS
     while True:
-        waiting = [unit for unit in units if state(unit) not in wanted]
+        waiting = [unit for unit in units if not facts(unit) & wanted]
         if not waiting or time.monotonic() > end:
             return waiting
         time.sleep(PAUSE)
 
 
-def condition(settings, unit):
-    return settings.unit_dir / f"{unit}.d" / DROP_IN
-
-
 def stop(settings):
     """
     Args:
-        settings: the Settings; every unit stops and cannot start while the mute file is there.
-
-    Raises:
-        GuestError: a unit does not stop.
+        settings: the Settings; every unit gets time to stop and cannot start while the mute file is there.
     """
     if not settings.units:
         return
     for unit in settings.units:
-        path = condition(settings, unit)
+        path = settings.unit_dir / f"{unit}.d" / DROP_IN
         path.parent.mkdir(parents=True, exist_ok=True)
         put(path, f"[Unit]\nConditionPathExists=!{settings.mute}\n", READABLE)
     systemctl("daemon-reload")
     systemctl("stop", "--no-block", *settings.units)
-    if stuck := late(settings.units, DOWN):
-        raise GuestError(f"The service {', '.join(stuck)} does not stop.")
+    late(settings.units, DOWN)
 
 
 def start(settings, units):
@@ -93,10 +90,10 @@ def start(settings, units):
     Raises:
         GuestError: a service does not run again.
     """
-    closed = list(dict.fromkeys([*settings.units, *units]))
-    for path in [condition(settings, unit) for unit in closed]:
-        path.unlink(missing_ok=True)
-        if path.parent.is_dir() and not any(path.parent.iterdir()):
+    closed = list(settings.unit_dir.glob(f"*.d/{DROP_IN}"))
+    for path in closed:
+        path.unlink()
+        if not any(path.parent.iterdir()):
             path.parent.rmdir()
     if closed:
         systemctl("daemon-reload")
@@ -104,6 +101,10 @@ def start(settings, units):
         systemctl("start", "--no-block", *units)
     if dead := late(units, UP):
         raise GuestError(f"The service {', '.join(dead)} does not run again yet.")
+
+
+def walk(folder):
+    return os.fwalk(folder) if Path(folder).is_dir() else ()
 
 
 def entries(folder):
@@ -114,7 +115,7 @@ def entries(folder):
     Returns:
         An iterator with path and open handle of the folder and of every folder and plain file in it.
     """
-    for root, _folders, files, handle in os.fwalk(folder):
+    for root, _folders, files, handle in walk(folder):
         yield root, handle
         for name in files:
             # Exception: the folder belongs to another user, who could put a link to a file of root here.
@@ -124,6 +125,13 @@ def entries(folder):
                     yield os.path.join(root, name), file
                 finally:
                     os.close(file)
+
+
+def links(folder):
+    if Path(folder).is_symlink():
+        yield folder
+    for root, folders, files, _handle in walk(folder):
+        yield from filter(os.path.islink, [os.path.join(root, name) for name in [*folders, *files]])
 
 
 def mode_of(handle):
@@ -144,18 +152,46 @@ def rights(folders):
 def lock(settings):
     for folder in settings.memory_dirs:
         for _path, handle in entries(folder):
-            os.fchmod(handle, mode_of(handle) & ~WRITE)
-    missing = [folder for folder in settings.memory_dirs if not Path(folder).is_dir()]
-    if missing:
-        raise GuestError(f"The memory folder {', '.join(missing)} does not exist.")
+            # Exception: one file that cannot be changed must not keep the others open; still_open names its folder.
+            with contextlib.suppress(OSError):
+                os.fchmod(handle, mode_of(handle) & ~WRITE)
 
 
 def unlock(folders, kept):
+    """
+    Args:
+        folders: the memory folders.
+        kept: path to the rights it had before guest mode.
+
+    Raises:
+        GuestError: something does not take new memories again.
+    """
+    stuck = []
     for folder in folders:
         for path, handle in entries(folder):
-            if path in kept:
-                os.fchmod(handle, kept[path])
+            try:
+                if path in kept:
+                    os.fchmod(handle, kept[path])
+            except OSError:
+                stuck.append(path)
+    if stuck:
+        raise GuestError(f"{', '.join(stuck)} does not open again.")
 
 
-def writable(settings):
-    return [folder for folder in settings.memory_dirs if any(mode_of(handle) & WRITE for _path, handle in entries(folder))]
+def still_open(settings):
+    """
+    Args:
+        settings: the Settings.
+
+    Returns:
+        Why a service may still run or a memory may still be written, one text each.
+    """
+    problems = [f"systemd does not know {unit}" for unit in unknown(settings.units)]
+    problems += [f"{unit} still runs" for unit in running(settings.units)]
+    for folder in settings.memory_dirs:
+        if not Path(folder).is_dir():
+            problems.append(f"the memory folder {folder} does not exist")
+        elif any(mode_of(handle) & WRITE for _path, handle in entries(folder)):
+            problems.append(f"{folder} still takes new memories")
+        problems += [f"{link} is a link, so what it points to stays open" for link in links(folder)]
+    return problems

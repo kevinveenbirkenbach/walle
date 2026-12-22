@@ -37,8 +37,11 @@ def main(arguments=None):
     except GuestError as error:
         print(error, file=sys.stderr)
         return 1
+    except PermissionError as error:
+        print(f"{error.filename} is closed; run this with sudo.", file=sys.stderr)
+        return 1
     except OSError as error:
-        print(f"{error.filename} cannot be used: {error.strerror}; run this with sudo.", file=sys.stderr)
+        print(f"A file cannot be used: {error.strerror}; check {error.filename if error.filename else 'the disk'}.", file=sys.stderr)
         return 1
     return 0
 

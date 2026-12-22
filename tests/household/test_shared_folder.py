@@ -43,6 +43,19 @@ class TestSharedFolder(GuestCase):
                 self.mute.unlink(missing_ok=True)
                 self.state_file.unlink()
 
+    def test_a_folder_in_place_of_a_file_does_not_stop_guest_mode(self):
+        for path in (self.mute, self.state_file):
+            with self.subTest(path=path.name):
+                self.state_file.unlink(missing_ok=True)
+                path.mkdir()
+                self.call("on")
+                self.assertFalse(self.ears.exists())
+                self.assertFalse((self.root / "memories").stat().st_mode & 0o222)
+                self.assertTrue((self.root / "etc" / "tmpfiles.d" / "walle-guest.conf").exists())
+                self.call("off", "--sender", RESIDENT)
+                self.assertTrue(self.ears.exists())
+                path.rmdir()
+
     def test_a_forged_time_does_not_change_the_boot_rule(self):
         forged = {"state": "guest", "since": 'x", "state": "idle', "by": "ears"}
         self.state_file.write_text(json.dumps(forged), encoding="utf-8")
@@ -77,7 +90,7 @@ class TestMemory(GuestCase):
         (self.root / "memories" / "link.md").symlink_to(outside)
         paths = (old, old.parent, outside)
         before = [path.stat().st_mode for path in paths]
-        self.works("on")
+        self.assertIn("link.md", self.fails("on"))
         self.assertFalse((old.stat().st_mode | old.parent.stat().st_mode) & 0o222)
         self.assertEqual(before[-1], outside.stat().st_mode)
         old.chmod(0o644)

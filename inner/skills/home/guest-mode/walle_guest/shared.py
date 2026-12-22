@@ -62,12 +62,12 @@ def read(path):
         Its first bytes as text, empty when it is no plain file.
     """
     try:
-        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        # Exception: anything can lie here, also a folder, a pipe or a link to a file only root may read.
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+            plain = stat.S_ISREG(os.fstat(source.fileno()).st_mode)
+            return source.read(MAX_BYTES).decode("utf-8", "replace") if plain else ""
     except OSError:
         return ""
-    with open(handle, "rb") as source:
-        plain = stat.S_ISREG(os.fstat(handle).st_mode)
-        return source.read(MAX_BYTES).decode("utf-8", "replace") if plain else ""
 
 
 def read_state(path):

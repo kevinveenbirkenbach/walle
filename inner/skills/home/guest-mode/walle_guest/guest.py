@@ -85,9 +85,7 @@ def leaks(settings, found, hidden):
         problems.append(f"{settings.state} does not say guest, because {shared.writer(settings)} changed it")
     if not settings.boot_file.exists():
         problems.append("a restart would end it")
-    problems += [f"{folder} still takes new memories" for folder in closing.writable(settings)]
-    problems += [f"{unit} still runs" for unit in attempt(problems, closing.running, settings.units) or ()]
-    return problems
+    return problems + (attempt(problems, closing.still_open, settings) or [])
 
 
 def on(settings):
@@ -127,9 +125,8 @@ def allowed(settings, sender, environ=None):
         True when the sender is a resident and Hermes does not name somebody else.
     """
     environ = os.environ if environ is None else environ
-    if environ.get(PLATFORM) is not None and sender != f"{environ[PLATFORM]}:{environ.get(ACTOR, '')}":
-        return False
-    return sender in settings.residents
+    told = [environ[name] for name in (PLATFORM, ACTOR) if name in environ]
+    return sender in settings.residents and (not told or sender == ":".join(told))
 
 
 def off(settings, sender):

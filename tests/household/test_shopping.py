@@ -271,6 +271,44 @@ class TestServerAway(ProgramCase):
         self.cloud.refuse = {"REPORT": 429}
         self.works("list", "add", "tea")
 
+    def test_undo_of_a_waiting_removal_that_found_nothing_takes_nothing_else(self):
+        self.works("list", "add", "bread")
+        self.cloud.away = True
+        self.works("list", "remove", "mlk")
+        self.cloud.away = False
+        self.fails("list", "undo")
+        self.assertEqual(["bread"], self.cloud.titles())
+        self.works("list", "undo")
+        self.assertEqual([], self.cloud.titles())
+
+    def test_undo_that_is_refused_does_not_claim_success(self):
+        for _ in range(2):
+            self.works("list", "add", "milk")
+        self.cloud.refuse = {"PUT": 415}
+        self.fails("list", "undo")
+        self.assertEqual(["2 milk"], self.cloud.titles())
+        self.assertEqual(0, self.waiting())
+
+    def test_undo_of_a_removal_that_never_arrived_keeps_a_change_on_the_phone(self):
+        self.cloud.task("phone", "milk")
+        self.cloud.lose_question_of = "DELETE"
+        self.works("list", "remove", "milk")
+        self.cloud.task("phone", "5 milk")
+        self.works("list", "undo")
+        self.cloud.away = False
+        self.works("list", "show")
+        self.assertEqual(["5 milk"], self.cloud.titles())
+
+    def test_undo_of_an_entry_that_never_arrived_leaves_others_alone(self):
+        self.cloud.task("phone", "2 milk")
+        self.cloud.lose_question_of = "PUT"
+        self.works("list", "add", "2 milk")
+        self.works("list", "undo")
+        self.cloud.away = False
+        self.cloud.refuse = {"PUT": 415}
+        self.fails("list", "show")
+        self.assertEqual(["2 milk"], self.cloud.titles())
+
     def test_undo_of_something_that_is_gone_says_so(self):
         self.works("list", "add", "milk")
         self.cloud.files.clear()
