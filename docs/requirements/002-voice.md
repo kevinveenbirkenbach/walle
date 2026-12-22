@@ -10,8 +10,8 @@ Two ways were tried on the same recordings, made with piper voices.
 
 | | A: Hermes' own terminal surface | B: a small listener in front of his API |
 | --- | --- | --- |
-| Wake phrase "hey walle", English voices | 9 of 79 | 37 of 79 |
-| Wake phrase "hey walle", German voices | 0 of 72 | 39 of 72 |
+| Wake phrase "hey walle", English voices | 9 of 79 | 79 of 79 |
+| Wake phrase "hey walle", German voices | 0 of 72 | 64 of 72 |
 | Runs without a screen | only inside a pseudo terminal; without one `hermes` starts the gateway | yes, a plain systemd unit |
 | Question in the same breath as the wake phrase | by its source code it closes the microphone, beeps and opens it again, so the first words are lost | keeps the microphone open, no word is lost |
 | Mute that closes the device, by file and by button | not there | there |
@@ -29,12 +29,13 @@ Facts behind the table, read in the source of Hermes v1.0.8 and tried in its ima
 1. **Proposal: way B.** A service in walle's box hands the text to `/v1/responses` with a named conversation, as [scripts/host/ask.sh](../../scripts/host/ask.sh) does. So the charter, the skills and the memory of his chats apply. Every day starts a new conversation.
 2. **Proposal: sherpa-onnx with the phone based keyword model** `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` (Apache-2.0 upstream). It spells a phrase in sounds, so German and English "walle" are both on the list. It can only answer with a listed phrase, so no transcript exists before the wake phrase.
 3. **Proposal: the transcript confirms the wake phrase.** After the wake phrase the local recogniser writes down the whole sentence. If the sentence does not start with the wake phrase, it is dropped and never reaches the agent.
-4. **Proposal: sound stays in the box, checked for every question.** The listener asks the model gateway where `whisper-1` and `tts-1` lead and sends nothing when that is outside. Only `speech.cloud = true` in the config changes this.
+4. **Proposal: sound stays in the box, checked for every question.** The listener asks the model gateway where `whisper-1` and `tts-1` lead, second choices included. It sends nothing when a way leads out of the containers named in the config. Only `speech.cloud = true` changes this.
 5. **Proposal: German is spoken by the piper voice `de_DE-thorsten-medium`** (data set CC0). The core role `svc-ai-speech` has one English voice and ignores the field `voice`. `piper-tts` (GPL-3.0-or-later) runs as its own process and only while he speaks.
 6. **Proposal: `muted` means that the device is closed,** whatever the reason: mute file, button, spoken word, pulled plug, broken light or stopped service. So the sign on the screen cannot lie.
-7. **Proposal: the state `guest` closes the microphone too,** and the button does not end it. Only who set `guest` ends it.
-8. **Proposal: a voice proves nothing.** Every question from the room carries the mark `[spoken in the room, speaker unknown]`, and his instructions say what needs a chat account.
-9. **Proposal: "walle, mute" works at any time,** also while he speaks. Inside a question it counts only when silence follows, because "Hey walle, mach bitte ..." sounds close to it.
+7. **Proposal: the state `guest` closes the microphone too,** and the button does not end it. Only who set `guest` or wrote its name into the mute file ends it. An answer that has begun may end, so a guest is welcomed aloud.
+8. **Proposal: a voice proves nothing.** Every question from the room carries the mark `[spoken in the room, speaker unknown]`. His instructions say what needs a chat account, and that nothing from the room goes into his memory.
+9. **Proposal: "walle, mute" works at any time,** also while he speaks. Inside a question it counts when silence follows or when it is said twice, because "Hey walle, mach bitte ..." sounds close to it.
+10. **Proposal: no sign, no hearing.** Without a light and without a screen the service refuses to start.
 
 Left out: the German streaming model of Kroko heard German best, but its licence is unclear and some sources call it non-commercial. Also left out: follow-up questions without the wake phrase, and recognising who speaks.
 
@@ -65,15 +66,20 @@ flowchart TD
 
 ## Measured
 
-Recordings from ten English and four German piper voices, new sentences, not used for tuning. The recogniser was whisper small, as in the core role. Machine: four x86 cores, not the Pi.
+Every recording was made with piper voices. The sentences and most speakers of this table were not used for tuning. The recogniser was whisper small, as in the core role. Machine: four x86 cores, not the Pi.
 
 | Recordings | Clips | Wake phrase found | Reached the agent | Delay after the phrase, median |
 | --- | --- | --- | --- | --- |
-| "Hey walle", German | 20 | 19 | 8 of 11 questions | 0.53 s |
-| "Hey walle", English | 20 | 19 | 9 of 10 questions | 0.48 s |
-| Something close: "Hey Alexa", "Wally ...", "Hey Walter" | 40 | 6 false alarms | 0 | |
+| "Hey walle", English voices | 20 | 20 | 10 of 10 questions | 0.15 s |
+| "Hey walle", German voices | 20 | 16 | 6 of 10 questions | 0.34 s |
+| "Hey walle" with German sounds, 20 more speakers | 20 | 18 | | 0.36 s |
+| Something close: "Hey Alexa", "Wally ...", "Hey Walter" | 40 | 4 false alarms | 0 | |
 | Television talk, 5 minutes | 32 | 0 false alarms | 0 | |
-| "Walle, mute", both languages | 20 | 18 | | 0.49 s |
+| "Walle, mute", both languages | 20 | 17 | | 0.33 s |
+
+A false alarm means that he looks up and the recogniser in the box gets the sentence. It is dropped there. In 23 minutes of unbroken television talk this happened 16 times. In all 696 recordings that only sound close or come from television, one sentence got through: "bei Walle an der Weser".
+
+"Walle hat sich ..." or "In Walle gibt es ..." can sound like "walle, mute". That happened in 4 of 776 recordings. Then he is deaf until somebody presses the button or writes to him.
 
 | What | Result |
 | --- | --- |
@@ -86,7 +92,7 @@ Recordings from ten English and four German piper voices, new sentences, not use
 | Service killed or frozen | the recorder ends with it, the sign says `muted`, back after 10 to 20 s |
 | Full round, German and English, twice each | from the last word to the first sound of the answer 1.9 to 2.6 s, with a stand-in for his API |
 
-Limits of these numbers: piper voices are cleaner than a room, most German clips come from one speaker with eight moods, and the Pi is slower. Whisper small needs several seconds per question there. The real numbers come from the test on the Pi.
+Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. German is the weaker language. The four German calls he missed came from three voices of low quality, two of them women, so try it with high voices too. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
 
 ## Acceptance criteria
 
@@ -96,7 +102,8 @@ Limits of these numbers: piper voices are cleaner than a room, most German clips
 - [x] Talk without the wake phrase never reaches the agent.
 - [x] Mute by file, button and spoken word closes the device within one second and survives a restart.
 - [x] A pulled plug gives one message, no crash loop, and he hears again when it is back.
-- [x] The light follows the device as the kernel sees it. Without a working light the microphone stays closed.
+- [x] The light follows the device as the kernel sees it. When the light cannot be switched, the microphone stays closed.
+- [x] Without a light and without a screen the service does not start.
 - [x] `/run/walle/state.json` holds the agreed states and is replaced by rename.
 - [x] In quiet hours he speaks softly or only shows the answer.
 - [ ] On the Pi: all steps of [tests/on-pi/voice.md](../../tests/on-pi/voice.md) come out as written.
@@ -105,6 +112,6 @@ Limits of these numbers: piper voices are cleaner than a room, most German clips
 
 - `make voice-test` drives the listener with pretend sound cards, a button, a light and stand-in services. It needs no model and no microphone.
 - `make voice-bench CONFIG=<voice.toml> WAVES=<folder>` prints the first table above for any folder of recordings.
-- `sudo make voice-packets SECONDS=600` counts on the Pi what the service sends.
+- [packets.sh](../../tests/voice/bench/packets.sh) counts on the Pi what the service sends.
 
 How the parts fit together is in [docs/developer/voice.md](../developer/voice.md); how to use it is in [docs/guide/voice.md](../guide/voice.md).

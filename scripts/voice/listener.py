@@ -19,9 +19,8 @@ MEMORY_SECONDS = 2.0
 WAIT_SECONDS = 0.1
 PATIENCE_SECONDS = 3.0
 RETRY_SECONDS = 2.0
-LONG_RETRY_SECONDS = 60.0
-PAUSE_SECONDS = 0.2
-DOUBT_SECONDS = 0.6
+SILENT_RETRY_SECONDS = 10.0
+LIGHT_RETRY_SECONDS = 60.0
 
 
 class Spotting(Protocol):
@@ -52,8 +51,6 @@ class Listener:
         self.clock = clock
         self.before: deque[bytes] = deque()
         self.question: Question | None = None
-        self.maybe_mute: float | None = None
-        self.mutes = 0
         self.turn: Turn | None = None
         self.trouble = ""
         self.next_try = 0.0
@@ -74,7 +71,8 @@ class Listener:
 
     def _shown(self) -> str:
         if not self.hears:
-            return state.MUTED
+            waited = self.clock() - self.last_sound > WAIT_SECONDS
+            return state.IDLE if waited and self.senses.microphone.records() else state.MUTED
         if self.question is not None:
             return state.LISTENING
         return self.turn.state if self.turn is not None else state.IDLE
@@ -96,7 +94,6 @@ class Listener:
         self.hears = False
         self.before.clear()
         self.question = None
-        self.maybe_mute = None
         self.board.put(state.MUTED)
 
     def _keep_mute(self) -> None:
@@ -108,7 +105,8 @@ class Listener:
     def _deaf(self) -> None:
         if self.senses.microphone.is_open():
             self._shut()
-            self.tools.log("the microphone is closed")
+            unreadable = self.board.read().state == state.UNREADABLE
+            self.tools.log(f"{self.board.path} cannot be read, so he stays deaf until walle-voice unmute" if unreadable else "the microphone is closed")
         self._keep_mute()
         self.next_try = 0.0
         time.sleep(WAIT_SECONDS)
@@ -119,7 +117,7 @@ class Listener:
             time.sleep(WAIT_SECONDS)
             return
         if not self.senses.light.ready():
-            self._lost(self.senses.light.fault, LONG_RETRY_SECONDS)
+            self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
             return
         try:
             self.senses.microphone.open()
@@ -145,12 +143,12 @@ class Listener:
             self._lost(str(error), RETRY_SECONDS)
             return
         if self.senses.light.fault:
-            self._lost(self.senses.light.fault, LONG_RETRY_SECONDS)
+            self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
         elif frame is not None:
             self._found()
             self._listen(frame)
         elif self.clock() - self.last_sound > PATIENCE_SECONDS:
-            self._lost(f"the microphone {self.senses.microphone.name} gives no sound", LONG_RETRY_SECONDS if self.trouble else RETRY_SECONDS)
+            self._lost(f"the microphone {self.senses.microphone.name} gives no sound", SILENT_RETRY_SECONDS if self.trouble else RETRY_SECONDS)
 
     def _found(self) -> None:
         self.last_sound = self.clock()
@@ -163,34 +161,20 @@ class Listener:
         if self.turn is not None and not self.turn.is_alive():
             self.turn = None
         heard = self.senses.spotter.feed(frame)
-        if self.question is not None:
-            if heard == MUTE:
-                self.mutes += 1
-                self.maybe_mute = self.question.age
+        if heard == MUTE:
+            self.close()
+            self.tools.mute.close()
+        elif self.question is not None:
             self._collect(self.question, frame)
-        elif heard == MUTE:
-            self._mute()
         else:
             self.before.append(frame)
             if heard == WAKE:
                 self._hush()
                 self.question = Question(b"".join(self.before), self.tools.config.listen, self.senses.new_ear())
                 self.before.clear()
-                self.maybe_mute = None
-                self.mutes = 0
-
-    def _mute(self) -> None:
-        self.close()
-        self.tools.mute.close()
 
     def _collect(self, question: Question, frame: bytes) -> None:
-        over = question.add(frame)
-        if self.mutes > 1 or (self.maybe_mute is not None and question.quiet >= PAUSE_SECONDS):
-            self._mute()
-            return
-        if self.maybe_mute is not None and question.age - self.maybe_mute > DOUBT_SECONDS:
-            self.maybe_mute = None
-        if over:
+        if question.add(frame):
             self.question = None
             self.turn = Turn(question.sound(), self.tools)
             self.turn.start()

@@ -69,7 +69,6 @@ class Room(TestCase):
 
     def example(self):
         data = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))
-        data["files"] = {"run_dir": str(self.path / "run"), "keep_dir": str(self.path / "keep")}
         for name in ("speech", "agent"):
             data[name].update(url=self.services.url, header_file=str(self.path / "header"), timeout_seconds=5)
         data["voice"]["de"].update(engine="gateway", model="german")

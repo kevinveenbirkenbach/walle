@@ -4,6 +4,7 @@ import fcntl
 import os
 import select
 import subprocess
+from array import array
 from pathlib import Path
 
 from scripts.voice.sound import cards
@@ -13,8 +14,22 @@ WIDTH = 2
 FRAME = 1280
 FRAME_BYTES = FRAME * WIDTH
 FRAME_SECONDS = FRAME / RATE
-PIPE_BYTES = 8192
+RAW_WIDTH = 4
+RAW_BYTES = FRAME * RAW_WIDTH
+# A pipe holds at least one memory page. That is 16384 bytes on a Raspberry Pi 5, a quarter of a second with samples of 32 bits.
+PIPE_BYTES = 16384
 CARD_MICROSECONDS = 200000
+WITH_ME = ["setpriv", "--pdeathsig", "KILL"]
+
+
+def upper(raw: bytes) -> bytes:
+    """Args:
+        raw: samples of 32 bits, little endian.
+
+    Returns:
+        Their upper 16 bits.
+    """
+    return array("H", raw)[1::2].tobytes()
 
 
 class Microphone:
@@ -27,6 +42,7 @@ class Microphone:
         self.asound = asound
         self.recorder: subprocess.Popen[bytes] | None = None
         self.rest = b""
+        self.card = -1
         self.behind = 0.0
 
     def is_open(self) -> bool:
@@ -35,18 +51,25 @@ class Microphone:
         """
         return self.recorder is not None
 
+    def records(self) -> bool:
+        """Returns:
+            True while the recorder runs and the kernel says that the device is open.
+        """
+        if self.recorder is None or self.recorder.poll() is not None:
+            return False
+        return cards.recording(self.card, self.asound)
+
     def open(self) -> None:
         """Raises:
             Missing: the sound card is not plugged in.
         """
-        card = cards.number(self.name, self.asound)
-        command = ["arecord", "-q", "-D", f"plughw:{card},0", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]
+        self.card = cards.number(self.name, self.asound)
+        command = [*WITH_ME, "arecord", "-q", "-D", f"plughw:{self.card},0", "-t", "raw", "-f", "S32_LE", "-r", str(RATE), "-c", "1"]
         command.append(f"--buffer-time={CARD_MICROSECONDS}")
         self.recorder = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert self.recorder.stdout is not None
-        # A pipe holds at least one memory page, and that is 16384 bytes on a Raspberry Pi 5.
         pipe = fcntl.fcntl(self.recorder.stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
-        self.behind = (pipe + FRAME_BYTES) / WIDTH / RATE + CARD_MICROSECONDS / 1_000_000
+        self.behind = (pipe + RAW_BYTES) / RAW_WIDTH / RATE + CARD_MICROSECONDS / 1_000_000
         self.rest = b""
 
     def read(self, seconds: float) -> bytes | None:
@@ -63,14 +86,14 @@ class Microphone:
             raise cards.Missing("the microphone is closed")
         if not select.select([self.recorder.stdout], [], [], seconds)[0]:
             return None
-        piece = os.read(self.recorder.stdout.fileno(), FRAME_BYTES - len(self.rest))
+        piece = os.read(self.recorder.stdout.fileno(), RAW_BYTES - len(self.rest))
         if not piece:
             raise cards.Missing(self._last_words())
         self.rest += piece
-        if len(self.rest) < FRAME_BYTES:
+        if len(self.rest) < RAW_BYTES:
             return None
         frame, self.rest = self.rest, b""
-        return frame
+        return upper(frame)
 
     def _last_words(self) -> str:
         assert self.recorder is not None and self.recorder.stderr is not None

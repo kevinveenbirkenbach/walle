@@ -16,12 +16,6 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
-class Files:
-    run_dir: str
-    keep_dir: str
-
-
-@dataclass(frozen=True)
 class Sound:
     microphone: str
     speaker: str
@@ -97,7 +91,6 @@ class Screen:
 
 @dataclass(frozen=True)
 class Config:
-    files: Files
     sound: Sound
     wake: Wake
     listen: Listen

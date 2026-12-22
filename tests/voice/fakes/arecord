@@ -3,6 +3,7 @@ import os
 import sys
 import time
 
+LEVELS = {"silence": 0, "wake": 1, "mute": 2, "speech": 3}
 room = os.environ["FAKE_ROOM"]
 card = sys.argv[sys.argv.index("-D") + 1].split(":")[1].split(",")[0]
 status = f"{room}/asound/card{card}/pcm0c/sub0/status"
@@ -31,17 +32,17 @@ with open(f"{room}/opened", "a") as log:
 frame = 1280
 while os.path.exists(f"{room}/asound/card{card}"):
     script = f"{room}/say"
-    sound = 0
     if os.path.exists(script):
         with open(script) as file:
             words = file.read().split()
         os.remove(script)
         for word in words:
             name, _, count = word.partition("*")
-            sample = {"silence": 0, "wake": 1, "mute": 2, "speech": 3}[name].to_bytes(2, "little")
+            sample = (LEVELS[name] << 16).to_bytes(4, "little")
             for _ in range(int(count)):
                 os.write(1, sample * frame)
                 time.sleep(0.004)
-    os.write(1, sound.to_bytes(2, "little") * frame)
+    if not os.path.exists(f"{room}/silent"):
+        os.write(1, bytes(4 * frame))
     time.sleep(0.004)
 sys.exit("arecord: pcm_read: read error: No such device")

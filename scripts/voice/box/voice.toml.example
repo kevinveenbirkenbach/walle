@@ -1,9 +1,3 @@
-[files]
-# Param: files.run_dir - folder every topic shares; it holds state.json and the file mute, and a restart empties it
-run_dir = "/run/walle"
-# Param: files.keep_dir - folder of the copy of mute that survives a restart
-keep_dir = "/var/lib/walle-voice/keep"
-
 [sound]
 # Param: sound.microphone - part of the name in /proc/asound/cards; the number in front of it moves, the name stays
 microphone = "Coolpo Pana Audio"

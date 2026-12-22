@@ -34,7 +34,7 @@ class LightTest(Room):
         (self.path / "asound/card2/pcm0c/sub0/status").write_text("state: RUNNING\n")
         self.until(lambda: self.lamp() == ON)
 
-    @mock.patch("scripts.voice.listener.LONG_RETRY_SECONDS", 0.2)
+    @mock.patch("scripts.voice.listener.LIGHT_RETRY_SECONDS", 0.2)
     def test_no_working_light_means_the_microphone_never_opens(self):
         (self.path / "broken").touch()
         self.start()

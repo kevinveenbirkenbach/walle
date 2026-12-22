@@ -2,7 +2,7 @@
 # Param: $1 - seconds to count the packets the voice service sends
 set -uo pipefail
 
-seconds="${1:?usage: sudo make voice-packets SECONDS=<seconds>}"
+seconds="${1:?usage: bash packets.sh <seconds>}"
 table=walle_voice_probe
 trap 'nft delete table inet "$table" 2>/dev/null' EXIT
 

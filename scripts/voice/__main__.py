@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from scripts.voice.turn import Tools
 from scripts.voice.wake.spotter import Ear, ModelError, Spotter
 
 ALIVE_SECONDS = 1.0
-GUEST_STAYS = "guest mode is on, so walle stays deaf; end guest mode first"
+GUEST_STAYS = "guest mode or another service keeps walle deaf; it has to end that itself"
 
 
 def _log(text: str) -> None:
@@ -38,12 +39,32 @@ def _tell_systemd(text: str) -> None:
             line.sendto(text.encode(), f"\0{address[1:]}" if address.startswith("@") else address)
 
 
-def _board(config: settings.Config) -> state.Board:
-    return state.Board(Path(config.files.run_dir), state.now)
+@dataclass(frozen=True)
+class Places:
+    run_dir: Path
+    keep_dir: Path
+    config: Path
 
+    def board(self) -> state.Board:
+        """Returns:
+            The state file every topic reads.
+        """
+        return state.Board(self.run_dir, state.now)
 
-def _mute(config: settings.Config) -> state.Mute:
-    return state.Mute(_board(config), Path(config.files.keep_dir))
+    def mute(self) -> state.Mute:
+        """Returns:
+            The mute file and its copy.
+        """
+        return state.Mute(self.board(), self.keep_dir)
+
+    def settings(self) -> settings.Config:
+        """Returns:
+            The checked settings.
+
+        Raises:
+            ConfigError: a setting is missing or wrong.
+        """
+        return settings.load(self.config)
 
 
 def _press(mute: state.Mute) -> None:
@@ -55,13 +76,14 @@ def _light(config: settings.Config) -> Light:
     return Light(config.panel, config.sound.microphone, cards.ASOUND)
 
 
-def _tools(config: settings.Config) -> Tools:
+def _tools(config: settings.Config, mute: state.Mute) -> Tools:
     gateway = Gateway(config.speech)
     mouth = Mouth(gateway, Speaker(config.sound.speaker, cards.ASOUND))
-    return Tools(config, gateway, Brain(config.agent), mouth, _mute(config), _log, datetime.now)
+    return Tools(config, gateway, Brain(config.agent), mouth, mute, _log, datetime.now)
 
 
-def _listener(config: settings.Config, tools: Tools, light: Light) -> Listener:
+def _listener(board: state.Board, tools: Tools, light: Light) -> Listener:
+    config = tools.config
     model = Path(config.wake.speech_model)
     Ear(model)
     senses = Senses(
@@ -70,17 +92,18 @@ def _listener(config: settings.Config, tools: Tools, light: Light) -> Listener:
         new_ear=lambda: Ear(model).speech,
         light=light,
     )
-    return Listener(senses, tools, _board(config), time.monotonic)
+    return Listener(senses, tools, board, time.monotonic)
 
 
-def _listen(config: settings.Config) -> int:
+def _listen(places: Places) -> int:
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
-    tools = _tools(config)
+    config = places.settings()
+    tools = _tools(config, places.mute())
     tools.mute.restore()
     light = _light(config)
-    listener = _listener(config, tools, light)
+    listener = _listener(places.board(), tools, light)
     light.start()
     button = Button(config.panel, lambda: _press(tools.mute), _log)
     button.start()
@@ -99,34 +122,35 @@ def _listen(config: settings.Config) -> int:
     return 0
 
 
-def _set_mute(config: settings.Config) -> int:
-    mute = _mute(config)
+def _set_mute(places: Places) -> int:
+    mute = places.mute()
     mute.close()
     _log(mute.fault or "walle is deaf")
     return 0
 
 
-def _set_unmute(config: settings.Config) -> int:
-    opened = _mute(config).open()
+def _set_unmute(places: Places) -> int:
+    opened = places.mute().open()
     _log("walle may hear again" if opened else GUEST_STAYS)
     return 0 if opened else 1
 
 
-def _status(config: settings.Config) -> int:
-    sign = _board(config).read()
+def _status(places: Places) -> int:
+    sign = places.board().read()
     known = f"state {sign.state}" if sign.state in state.STATES else "no known state"
     _log(f"{known}, written by {sign.by if state.OWNER.fullmatch(sign.by.encode()) else 'nobody known'}")
-    _log("the mute file is there" if _mute(config).on() else "the mute file is not there")
+    _log("the mute file is there" if places.mute().on() else "the mute file is not there")
     return 0
 
 
-def _settings(config: settings.Config) -> int:
-    _log(f"every setting is there; he waits on {config.sound.microphone}")
+def _settings(places: Places) -> int:
+    _log(f"every setting is there; he waits on {places.settings().sound.microphone}")
     return 0
 
 
-def _check(config: settings.Config) -> int:
-    tools = _tools(config)
+def _check(places: Places) -> int:
+    config = places.settings()
+    tools = _tools(config, places.mute())
     problems = []
     for name in (config.sound.microphone, config.sound.speaker):
         try:
@@ -153,9 +177,9 @@ def _check(config: settings.Config) -> int:
     return 1 if problems else 0
 
 
-def _ended(config: settings.Config) -> int:
-    _board(config).put(state.MUTED)
-    _light(config).off()
+def _ended(places: Places) -> int:
+    places.board().put(state.MUTED)
+    _light(places.settings()).off()
     return 0
 
 
@@ -172,19 +196,20 @@ COMMANDS = {
 
 def main(argv: list[str]) -> int:
     """Args:
-        argv: path of the config file and one command.
+        argv: folder every topic shares, folder that survives a restart, path of the settings, and one command.
 
     Returns:
         0 when the command took effect, 1 when it did not; a wrong word ends with 2 and the choices.
     """
     parser = argparse.ArgumentParser(prog="walle-voice", description="Let walle hear and speak in the room.")
-    parser.add_argument("config", type=Path, help="the TOML file with the settings")
+    for name in ("run_dir", "keep_dir", "config"):
+        parser.add_argument(name, type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, (_, words) in COMMANDS.items():
         commands.add_parser(name, help=words)
     arguments = parser.parse_args(argv)
     try:
-        return COMMANDS[arguments.command][0](settings.load(arguments.config))
+        return COMMANDS[arguments.command][0](Places(arguments.run_dir, arguments.keep_dir, arguments.config))
     except (settings.ConfigError, ServiceError, ModelError) as error:
         sys.stderr.write(f"walle-voice: {error}\n")
     except OSError as error:

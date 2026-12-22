@@ -57,7 +57,7 @@ def _rate(model: Path) -> int:
     try:
         return int(json.loads(Path(f"{model}.json").read_text(encoding="utf-8"))["audio"]["sample_rate"])
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise ServiceError(f"the voice {model}.json is missing or broken; run make voice-install again") from error
+        raise ServiceError(f"the voice {model}.json is missing or broken; run make deploy-voice again") from error
 
 
 class Mouth:

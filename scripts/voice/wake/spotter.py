@@ -19,7 +19,7 @@ class ModelError(Exception):
 
 def _need(path: Path) -> str:
     if not path.is_file():
-        raise ModelError(f"the model file {path} is missing; run make voice-install again")
+        raise ModelError(f"the model file {path} is missing; run make deploy-voice again")
     return str(path)
 
 

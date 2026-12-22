@@ -12,12 +12,13 @@ from scripts.voice import config as settings
 from scripts.voice import phrase
 from scripts.voice.listener import MUTE, WAKE
 from scripts.voice.services import Gateway
-from scripts.voice.sound.microphone import FRAME_BYTES, RATE
+from scripts.voice.sound.microphone import FRAME_BYTES, RATE, WIDTH
 from scripts.voice.wake.spotter import Spotter, samples
 
 LEAD = bytes(RATE)
 TAIL = bytes(RATE * 3)
 FLOOR = 0.02
+PI_FRAMES = 15
 WORDS_ALONE = "alone"
 
 
@@ -36,15 +37,20 @@ def _end_of_speech(sound: bytes) -> float:
     return loud[-1] / RATE
 
 
-def _spot(spotter: Spotter, sound: bytes, word: str) -> float | None:
+def _spot(spotter: Spotter, sound: bytes, word: str) -> int | None:
     spotter.forget()
     for start in range(0, len(sound) - FRAME_BYTES + 1, FRAME_BYTES):
         if spotter.feed(sound[start : start + FRAME_BYTES]) == word:
-            return (start + FRAME_BYTES) / 2 / RATE
+            return start + FRAME_BYTES
     return None
 
 
-def _group(folder: Path, spotter: Spotter, gateway: Gateway) -> Row:
+def _question(sound: bytes, found: int, silence: float) -> bytes:
+    end = int((_end_of_speech(sound) + silence) * RATE) * WIDTH
+    return sound[max(0, found - PI_FRAMES * FRAME_BYTES) : max(end, found)]
+
+
+def _group(folder: Path, spotter: Spotter, gateway: Gateway, silence: float) -> Row:
     row = Row()
     word = folder.name if folder.name == MUTE else WAKE
     for path in sorted(folder.glob("*.wav")):
@@ -59,9 +65,9 @@ def _group(folder: Path, spotter: Spotter, gateway: Gateway) -> Row:
             continue
         row.spotted += 1
         if alone:
-            row.delays.append(found - _end_of_speech(sound))
+            row.delays.append(found / WIDTH / RATE - _end_of_speech(sound))
             continue
-        heard = gateway.hear(sound[: RATE * 2 * 20])
+        heard = gateway.hear(_question(sound, found, silence))
         row.confirmed += phrase.request(heard.text) is not None
     return row
 
@@ -83,7 +89,7 @@ def main(argv: list[str]) -> int:
     print("| --- | --- | --- | --- | --- | --- |")
     seconds, start = 0.0, time.process_time()
     for folder in sorted(path for path in Path(argv[1]).iterdir() if path.is_dir()):
-        row = _group(folder, spotter, gateway)
+        row = _group(folder, spotter, gateway, config.listen.silence_seconds)
         seconds += row.seconds
         delay = f"{median(row.delays):.2f} s" if row.delays else "-"
         print(f"| {folder.name} | {row.clips} | {row.seconds / 60:.1f} | {row.spotted} | {row.confirmed} of {row.asked} | {delay} |")

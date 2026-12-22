@@ -6,7 +6,13 @@ import time
 import unittest
 
 from scripts.voice.listener import MEMORY_SECONDS
-from scripts.voice.sound.microphone import CARD_MICROSECONDS, RATE, WIDTH
+from scripts.voice.sound.microphone import (
+    CARD_MICROSECONDS,
+    RATE,
+    RAW_BYTES,
+    RAW_WIDTH,
+    WIDTH,
+)
 from tests.voice.room import Room
 
 QUESTION = "silence*3 wake*2 speech*8 silence*14"
@@ -126,14 +132,8 @@ class Deaf(Room):
         self.until(lambda: self.device() == "closed" and (self.path / "run/mute").exists())
         self.assertEqual(self.services.asked("/v1/responses"), [])
 
-    def test_a_question_that_only_sounds_like_mute_goes_on(self):
-        self.start()
-        self.say("wake*2 mute*1 speech*12 silence*14")
-        self.until(lambda: self.services.asked("/v1/responses"))
-        self.assertFalse((self.path / "run/mute").exists())
-
-    def test_mute_right_after_the_wake_phrase_needs_no_recogniser(self):
-        self.closes(lambda: self.say("wake*2 mute*1 silence*14"))
+    def test_the_spoken_word_counts_in_the_middle_of_a_question(self):
+        self.closes(lambda: self.say("wake*2 speech*12 mute*1 speech*60"))
         self.until((self.path / "run/mute").exists)
         self.assertEqual(self.services.seen, [])
 
@@ -197,10 +197,6 @@ class Deaf(Room):
         time.sleep(0.3)
         self.assertEqual((self.path / "played").stat().st_size, played)
 
-    def test_a_second_mute_in_loud_talk_counts(self):
-        self.closes(lambda: self.say("wake*2 mute*1 speech*12 mute*1 speech*60"))
-        self.assertEqual(self.services.seen, [])
-
     def test_mute_works_when_its_copy_cannot_be_written(self):
         (self.path / "keep").rmdir()
         self.closes((self.path / "run/mute").touch)
@@ -209,13 +205,15 @@ class Deaf(Room):
         (self.path / "run/mute").unlink()
         self.until(lambda: self.device() != "closed")
 
-    def test_a_state_nobody_can_read_counts_as_guest(self):
+    def test_a_state_nobody_can_read_closes_the_device(self):
         self.start()
         self.until(lambda: self.device() != "closed" and self.shown() == "idle")
         (self.path / "run/link").symlink_to(self.path / "run/state.json")
         (self.path / "run/link").rename(self.path / "run/state.json")
         self.until(lambda: self.device() == "closed")
         self.assertTrue((self.path / "run/state.json").is_symlink())
+        self.assertTrue(self.mute.open())
+        self.until(lambda: self.device() != "closed" and self.shown() == "idle")
 
     def test_a_guest_closes_the_device_and_keeps_the_sign(self):
         self.start()
@@ -289,6 +287,22 @@ class Unplugged(Room):
         self.until(lambda: self.shown() == "idle")
         self.assertEqual(len(self.logs), 2)
 
+    def test_the_sign_follows_a_device_that_gives_no_sound(self):
+        (self.path / "silent").touch()
+        self.start()
+        self.until(lambda: self.device() != "closed")
+        self.assertLess(self.until(lambda: self.shown() == "idle"), 0.5)
+        self.until(lambda: self.device() == "closed" and self.shown() == "muted")
+
+    def test_the_device_closes_when_the_listener_dies(self):
+        self.start()
+        self.until(lambda: self.device() != "closed")
+        recorder = self.senses.microphone.recorder.pid
+        self.senses.microphone.close = lambda: None
+        self.ended.set()
+        self.until(lambda: self.device() == "closed")
+        self.assertNotEqual(recorder, 0)
+
     def test_notices_a_microphone_that_falls_silent(self):
         self.start()
         self.until(lambda: self.shown() == "idle")
@@ -306,10 +320,11 @@ class Memory(Room):
         self.say("speech*200")
         self.until(lambda: len(self.listener.before) == self.listener.before.maxlen)
         pipe = fcntl.fcntl(self.senses.microphone.recorder.stdout, fcntl.F_GETPIPE_SZ)
-        kept = sum(map(len, self.listener.before)) + pipe + RATE * WIDTH * CARD_MICROSECONDS // 1_000_000
+        self.assertGreaterEqual(pipe, 16384)
+        kept = sum(map(len, self.listener.before)) / WIDTH / RATE + (pipe + RAW_BYTES) / RAW_WIDTH / RATE + CARD_MICROSECONDS / 1e6
         self.assertEqual(MEMORY_SECONDS, 2)
-        self.assertLessEqual(kept, 2 * RATE * WIDTH)
-        self.assertGreaterEqual(kept, 1.8 * RATE * WIDTH)
+        self.assertLessEqual(kept, 2)
+        self.assertGreaterEqual(kept, 1.9)
 
     def test_a_muted_listener_holds_no_sound(self):
         self.start()

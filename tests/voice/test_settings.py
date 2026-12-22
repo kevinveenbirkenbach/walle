@@ -3,10 +3,11 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import unittest
 from pathlib import Path
 
-from scripts.voice import config
+from scripts.voice import config, state
 from scripts.voice.turn import is_quiet
 from tests.voice.room import EXAMPLE, Room
 
@@ -70,10 +71,34 @@ class Settings(Room):
         self.assertEqual([is_quiet(quiet, hour * 60) for hour in (21, 22, 0, 6, 7)], [False, True, True, True, False])
 
 
+class Shared(Room):
+    def write(self, board, come):
+        come.wait()
+        for word in ("idle", "listening", "thinking", "speaking"):
+            board.put(word)
+
+    def test_a_guest_who_comes_during_a_write_is_never_lost(self):
+        board = state.Board(self.path / "run", state.now)
+        for _ in range(200):
+            (self.path / "run/state.json").unlink(missing_ok=True)
+            come = threading.Barrier(2)
+            writer = threading.Thread(target=self.write, args=(board, come))
+            writer.start()
+            come.wait()
+            self.guest()
+            writer.join()
+            self.assertEqual(self.shown(), "guest")
+        self.assertEqual([file.name for file in (self.path / "run").iterdir()], ["state.json"])
+
+
 class Command(Room):
-    def run_command(self, *arguments):
+    def setUp(self):
+        super().setUp()
         self.config()
-        command = [sys.executable, "-m", "scripts.voice", str(self.path / "voice.toml"), *arguments]
+
+    def run_command(self, *arguments):
+        places = [str(self.path / name) for name in ("run", "keep", "voice.toml")]
+        command = [sys.executable, "-m", "scripts.voice", *places, *arguments]
         return subprocess.run(command, cwd=ROOT, env=os.environ, capture_output=True, text=True, timeout=20, check=False)
 
     def test_mute_and_unmute_keep_both_files_together(self):
@@ -83,11 +108,28 @@ class Command(Room):
         self.assertEqual(self.run_command("unmute").returncode, 0)
         self.assertEqual([file.exists() for file in files], [False, False])
 
+    def test_mute_works_with_broken_settings(self):
+        (self.path / "voice.toml").write_text("[sound")
+        self.assertEqual(self.run_command("mute").returncode, 0)
+        self.assertTrue((self.path / "run/mute").exists())
+        self.assertEqual(self.run_command("settings").returncode, 1)
+
+    def test_unmute_replaces_a_state_nobody_can_read(self):
+        (self.path / "run/state.json").write_text("{")
+        self.assertEqual(self.run_command("unmute").returncode, 0)
+        self.assertEqual(self.run_command("ended").returncode, 0)
+        self.assertEqual(json.loads((self.path / "run/state.json").read_text())["state"], "muted")
+
     def test_unmute_is_refused_while_a_guest_is_there(self):
         self.run_command("mute")
         self.guest()
         self.assertEqual(self.run_command("unmute").returncode, 1)
         self.assertTrue((self.path / "run/mute").exists())
+
+    def test_unmute_leaves_the_mute_file_of_another_service(self):
+        (self.path / "run/mute").write_text("walle-guest")
+        self.assertEqual(self.run_command("unmute").returncode, 1)
+        self.assertEqual((self.path / "run/mute").read_text(), "walle-guest")
 
     def test_the_end_of_the_service_shows_that_nobody_listens(self):
         self.assertEqual(self.run_command("ended").returncode, 0)

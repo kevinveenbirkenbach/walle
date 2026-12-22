@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scripts.voice.config import NONE, Panel
 from scripts.voice.sound import cards
+from scripts.voice.sound.microphone import WITH_ME
 
 TICK_SECONDS = 0.05
 RETRY_SECONDS = 5.0
@@ -109,7 +110,7 @@ class Light(threading.Thread):
                 self._off()
 
     def _burn(self) -> None:
-        command = ["gpioset", "--chip", self.panel.chip, f"{self.panel.light}=1"]
+        command = [*WITH_ME, "gpioset", "--chip", self.panel.chip, f"{self.panel.light}=1"]
         try:
             self.lamp = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as error:

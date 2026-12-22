@@ -1,16 +1,10 @@
-.PHONY: voice-install voice-check voice-test voice-bench voice-packets
+.PHONY: deploy-voice voice-test voice-bench
 
-voice-install:
-	bash scripts/voice/box/install.sh
-
-voice-check:
-	walle-voice check
+deploy-voice:
+	bash scripts/deploy/voice.sh
 
 voice-test:
 	python3 -m unittest discover -s tests/voice -t .
 
 voice-bench:
 	python3 -m tests.voice.bench "$(CONFIG)" "$(WAVES)"
-
-voice-packets:
-	bash tests/voice/bench/packets.sh "$(SECONDS)"

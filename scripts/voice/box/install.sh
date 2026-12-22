@@ -14,8 +14,9 @@ settings=/etc/walle-voice
 home=/var/lib/walle-voice
 account=walle-voice
 group=walle
+screen=/usr/local/bin/walle-screen
 
-[ "$(id -u)" -eq 0 ] || fail "run this as root inside the box: sudo make voice-install"
+[ "$(id -u)" -eq 0 ] || fail "run this as root in walle's box, or run make deploy-voice on your computer"
 
 # Param: $1 - file that holds the Authorization header
 # Param: $2 - name of the variable in the hermes container that holds the key
@@ -59,7 +60,13 @@ chmod -R u=rwX,go=rX "$target" || fail "cannot open $target for reading"
 install -m 0755 "$box/command.sh" /usr/local/bin/walle-voice || fail "cannot install the walle-voice command"
 install -m 0644 "$box/tmpfiles.conf" /etc/tmpfiles.d/walle.conf || fail "cannot install /etc/tmpfiles.d/walle.conf"
 install -m 0644 "$box/walle-voice.service" /etc/systemd/system/walle-voice.service || fail "cannot install walle-voice.service"
-[ -e "$settings/voice.toml" ] || install -m 0644 "$box/voice.toml.example" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
+if [ ! -e "$settings/voice.toml" ]; then
+  install -m 0644 "$box/voice.toml.example" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
+  if [ -x "$screen" ]; then
+    sed -i "s|^command = \[\]\$|command = [\"$screen\", \"say\"]|" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
+    printf 'the screen shows when he hears, because %s is there\n' "$screen"
+  fi
+fi
 systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run/walle"
 
 header agent.header API_SERVER_KEY && header speech.header OLLAMA_API_KEY || exit 1

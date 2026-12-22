@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import errno
 import json
 import os
@@ -13,12 +14,14 @@ from pathlib import Path
 
 BY = "voice"
 IDLE, LISTENING, THINKING, SPEAKING, MUTED = "idle", "listening", "thinking", "speaking", "muted"
-GUEST, HOT = "guest", "hot"
-STATES = (IDLE, LISTENING, THINKING, SPEAKING, MUTED, GUEST, HOT)
+GUEST, HOT, UNREADABLE = "guest", "hot", "unreadable"
+STATES = (IDLE, LISTENING, THINKING, SPEAKING, MUTED, GUEST, HOT, UNREADABLE)
 READABLE = 0o644
-SHARED = 0o664
 MOST_BYTES = 4096
 OWNER = re.compile(rb"[A-Za-z0-9_.-]{1,64}")
+LIBC = ctypes.CDLL(None, use_errno=True)
+HERE = -100
+EXCHANGE = 2
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,22 @@ def _draft(path: Path, data: bytes, mode: int) -> Path:
     return fresh
 
 
+def _swap(one: Path, other: Path) -> None:
+    if LIBC.renameat2(HERE, os.fsencode(one), HERE, os.fsencode(other), EXCHANGE):
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number), str(other))
+
+
+def _sign(path: Path) -> Sign:
+    try:
+        data = json.loads(_read(path))
+        return Sign(str(data["state"]), str(data["by"]) if "by" in data else "")
+    except FileNotFoundError:
+        return Sign("", "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return Sign(UNREADABLE, "")
+
+
 def _settle(path: Path) -> None:
     handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     try:
@@ -73,40 +92,36 @@ class Board:
 
     def read(self) -> Sign:
         """Returns:
-            The state and who wrote it: both empty when nobody did, guest when the file is there but cannot be read.
+            The state and who wrote it: both empty when nobody did, and unreadable when the file is there but tells nothing.
         """
-        try:
-            data = json.loads(_read(self.path))
-            return Sign(str(data["state"]), str(data["by"]) if "by" in data else "")
-        except FileNotFoundError:
-            return Sign("", "")
-        except OSError:
-            return Sign(GUEST, "")
-        except (ValueError, KeyError, TypeError):
-            return Sign("", "")
+        return _sign(self.path)
 
     def guest(self) -> bool:
         """Returns:
-            True while another service says that a guest wants neither picture nor sound taken.
+            True while another service says that a guest wants neither picture nor sound taken; also when nobody can tell.
         """
-        return self.read().state == GUEST
+        return self.read().state in (GUEST, UNREADABLE)
 
     def put(self, state: str) -> None:
         """Args:
-            state: the new state; guest of another service stays, and its hot stays while he is only idle.
+            state: the new state; guest of another service stays, a file nobody can read too, and hot stays while he is only idle.
 
         Raises:
             OSError: the folder cannot be written.
         """
         shown = self.read()
-        if shown.state in (state, GUEST) or (shown.state == HOT and state == IDLE):
+        if shown.state in (state, GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE):
             return
         fresh = _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode(), READABLE)
-        # Another service may write guest while the draft is made, and that sign has to stay.
-        if self.guest():
-            fresh.unlink()
-        else:
-            fresh.replace(self.path)
+        try:
+            os.link(fresh, self.path)
+        except FileExistsError:
+            # Another service may write guest at any moment. A swap hands out what was there last, so that sign is never lost.
+            _swap(fresh, self.path)
+            if _sign(fresh).state in (GUEST, UNREADABLE):
+                _swap(fresh, self.path)
+        finally:
+            fresh.unlink(missing_ok=True)
 
 
 class Mute:
@@ -137,27 +152,30 @@ class Mute:
             OSError: the mute file cannot be written.
         """
         try:
-            os.close(os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, SHARED))
+            os.close(os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, READABLE))
         except FileExistsError:
             pass
         self.follow()
 
     def open(self) -> bool:
         """Returns:
-            True when he may hear again, False while a guest wants nobody to record; only who set guest ends it.
+            True when he may hear again, False while guest mode or another service keeps him deaf; only that service ends it.
 
         Raises:
             OSError: a file cannot be removed.
         """
-        if self.board.guest():
+        shown = self.board.read().state
+        if shown == GUEST or self._owner(self.file):
             return False
+        if shown == UNREADABLE:
+            self.board.path.unlink(missing_ok=True)
         self.kept.unlink(missing_ok=True)
         self.file.unlink(missing_ok=True)
         return True
 
     def toggle(self) -> bool:
         """Returns:
-            False when he stays deaf because of a guest.
+            False when guest mode or another service keeps him deaf.
 
         Raises:
             OSError: a file cannot be written.
@@ -172,7 +190,7 @@ class Mute:
             OSError: the mute file cannot be written.
         """
         if os.path.lexists(self.kept) and not self.on():
-            _draft(self.file, self._owner(self.kept), SHARED).replace(self.file)
+            _draft(self.file, self._owner(self.kept), READABLE).replace(self.file)
 
     def follow(self) -> None:
         try:
