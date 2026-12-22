@@ -24,7 +24,7 @@ It is written so that the agent can read it and rebuild the whole setup on its o
 
 ## access.yml
 
-[access.yml](../../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
+[access.yml](../../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`, `wifi`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
 
 ## make check-inventory
 

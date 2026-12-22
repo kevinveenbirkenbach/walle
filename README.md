@@ -71,6 +71,7 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 🤖 Let walle drive the toy robot Cozmo | [Wake up Cozmo](docs/guide/cozmo.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 
@@ -85,6 +86,7 @@ The guide walks you through every step, one command at a time.
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
+| Toy robot Cozmo: service, limits, tests | [Cozmo](docs/developer/cozmo.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |
 
