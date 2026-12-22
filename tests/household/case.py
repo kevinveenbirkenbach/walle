@@ -45,5 +45,21 @@ class ProgramCase(TestCase):
         self.assertEqual(1, errors.count("\n"), errors)
         return errors
 
+    def waiting(self):
+        states = (self.cloud.config.parent / "state").glob("list-*.json")
+        return sum(len(json.loads(state.read_text(encoding="utf-8"))["queue"]) for state in states)
+
+    def votes(self, voter, choice):
+        """
+        Args:
+            voter: name of the voter.
+            choice: number or name of the choice.
+
+        Returns:
+            Exit code, standard output and standard error.
+        """
+        with mock.patch("sys.stdin", io.StringIO(f"{voter}\n{choice}\n")):
+            return self.call("vote", "add")
+
     def json(self, *arguments):
         return json.loads(self.works(*arguments))

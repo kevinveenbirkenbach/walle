@@ -157,7 +157,24 @@ class Cloud:
             root = ET.fromstring(text)
         except ET.ParseError as error:
             raise Away("The cloud does not answer properly.") from error
-        return [entry for entry in map(self.entry, root.iter(f"{DAV}response")) if entry.data]
+        entries = [entry for entry in map(self.entry, root.iter(f"{DAV}response")) if entry.data]
+        if not all(self.inside(self.folder(name), entry.href) for entry in entries):
+            raise Refused(0, f"The cloud names an entry outside of {name}.")
+        return entries
+
+    def inside(self, folder, href):
+        """
+        Args:
+            folder: path of a calendar or list.
+            href: address of an entry, as the cloud names it.
+
+        Returns:
+            True when the entry lies in that folder and in no other.
+        """
+        # Exception: walle may write in several lists, and an answer that names another one would change that.
+        home, path = urllib.parse.unquote(folder), urllib.parse.unquote(href.removeprefix(self.origin))
+        name = path.removeprefix(home)
+        return path.startswith(home) and name not in ("", ".", "..") and not set(name) & set("/?#\\")
 
     @staticmethod
     def entry(response):
@@ -177,6 +194,9 @@ class Cloud:
             href: path of the new entry.
             data: its text.
 
+        Returns:
+            True; the entry is there now.
+
         Raises:
             Away: no usable answer came.
             Unreadable: the cloud does not take this text.
@@ -186,6 +206,7 @@ class Cloud:
         status = self.put(href, data, {"If-None-Match": "*"})
         if status in GONE:
             raise Refused(status, "The cloud has no such list for walle.")
+        return True
 
     def replace(self, href, data, etag):
         return self.put(href, data, {"If-Match": etag}) not in (*GONE, CHANGED)

@@ -1,10 +1,28 @@
-import json
+from unittest import mock
 
 from daily_life.config import Account
-from daily_life.dav import Cloud
+from daily_life.dav import Cloud, Unreadable
 
 from . import cloud
 from .case import ProgramCase
+
+
+def taking(name):
+    """
+    Args:
+        name: the only thing the cloud takes.
+
+    Returns:
+        Cloud.create of a cloud that refuses the text of everything else.
+    """
+    create = Cloud.create
+
+    def picky(self, href, data):
+        if name not in data:
+            raise Unreadable(415, "refused")
+        return create(self, href, data)
+
+    return picky
 
 
 class TestList(ProgramCase):
@@ -118,10 +136,6 @@ class TestUndo(ProgramCase):
 
 
 class TestServerAway(ProgramCase):
-    def waiting(self):
-        state = self.cloud.config.parent / "state" / "list.json"
-        return len(json.loads(state.read_text(encoding="utf-8"))["queue"])
-
     def test_entries_wait_and_are_sent_once(self):
         self.works("list", "add", "bread")
         self.cloud.away = True
@@ -248,16 +262,43 @@ class TestServerAway(ProgramCase):
         self.fails("list", "show")
         self.assertEqual(1, self.waiting())
 
-    def test_every_dropped_entry_is_named_once(self):
-        self.cloud.away = True
-        for entry in ("candles", "napkins"):
-            self.works("list", "add", entry)
-        self.cloud.away = False
+    def test_what_the_cloud_does_not_take_waits_until_it_does(self):
+        for status in (400, 415):
+            with self.subTest(status=status):
+                self.cloud.files.clear()
+                self.cloud.away = True
+                for entry in ("candles", "napkins"):
+                    self.works("list", "add", entry)
+                self.cloud.away = False
+                self.cloud.refuse = {"PUT": status}
+                self.assertEqual((0, 2), tuple(self.json("today")[key] for key in ("shopping", "shopping_waiting")))
+                told = self.works("list", "show")
+                self.assertTrue("candles" in told and "napkins" in told)
+                self.cloud.refuse = {}
+                self.works("today")
+                self.assertEqual(["candles", "napkins"], self.cloud.titles())
+                self.assertEqual(0, self.waiting())
+
+    def test_what_the_cloud_does_not_take_can_be_taken_back(self):
+        for step in (("undo",), ("remove", "napkins")):
+            with self.subTest(step=step):
+                self.cloud.refuse = {"PUT": 415}
+                self.fails("list", "add", "napkins")
+                self.works("list", *step)
+                self.cloud.refuse = {}
+                self.works("list", "show")
+                self.assertEqual([], self.cloud.titles())
+                self.assertEqual(0, self.waiting())
+
+    def test_a_later_change_of_the_same_thing_keeps_its_place(self):
+        self.cloud.task("phone", "milk")
         self.cloud.refuse = {"PUT": 415}
-        self.works("today")
-        told = self.fails("list", "undo")
-        self.assertTrue("candles" in told and "napkins" in told)
+        self.fails("list", "add", "milk")
+        self.fails("list", "remove", "2 milk")
+        self.assertEqual(["milk"], self.cloud.titles())
+        self.cloud.refuse = {}
         self.works("list", "show")
+        self.assertEqual([], self.cloud.titles())
 
     def test_a_wrong_password_is_not_a_cloud_that_is_away(self):
         self.cloud.refuse = {"REPORT": 401}
@@ -286,7 +327,9 @@ class TestServerAway(ProgramCase):
         self.cloud.refuse = {"PUT": 415}
         self.fails("list", "undo")
         self.assertEqual(["2 milk"], self.cloud.titles())
-        self.assertEqual(0, self.waiting())
+        self.cloud.refuse = {}
+        self.works("list", "show")
+        self.assertEqual(["milk"], self.cloud.titles())
 
     def test_undo_of_a_removal_that_never_arrived_keeps_a_change_on_the_phone(self):
         self.cloud.task("phone", "milk")
@@ -305,7 +348,10 @@ class TestServerAway(ProgramCase):
         self.works("list", "undo")
         self.cloud.away = False
         self.cloud.refuse = {"PUT": 415}
-        self.fails("list", "show")
+        self.works("list", "show")
+        self.assertEqual(["2 milk"], self.cloud.titles())
+        self.cloud.refuse = {}
+        self.works("list", "show")
         self.assertEqual(["2 milk"], self.cloud.titles())
 
     def test_undo_of_something_that_is_gone_says_so(self):
@@ -314,12 +360,11 @@ class TestServerAway(ProgramCase):
         self.fails("list", "undo")
 
     def test_an_entry_the_cloud_never_takes_does_not_block_the_next(self):
-        self.cloud.refuse = {"PUT": 415}
-        self.fails("list", "add", "milk")
-        self.assertEqual(0, self.waiting())
-        self.cloud.refuse = {}
-        self.works("list", "add", "bread")
+        with mock.patch.object(Cloud, "create", taking("bread")):
+            self.fails("list", "add", "milk")
+            self.works("list", "add", "bread")
         self.assertEqual(["bread"], self.cloud.titles())
+        self.assertEqual(1, self.waiting())
 
 
 class TestSecrets(ProgramCase):

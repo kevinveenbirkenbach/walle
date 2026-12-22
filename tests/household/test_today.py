@@ -5,11 +5,22 @@ from zoneinfo import ZoneInfo
 from daily_life import __main__ as program
 from daily_life import weather
 
+from . import cloud
 from .case import ProgramCase
 
 ZONE = ZoneInfo("Europe/Berlin")
 MORNING = datetime(2026, 12, 22, 7, 0, tzinfo=ZONE)
 HOURS = 25
+ODD_CLASSES = (
+    ('CLASS;X-TAG="one","two":PRIVATE',),
+    ("CLASS;X-TAG:PRIVATE",),
+    ('CLASS;X-TAG="one:PRIVATE',),
+    ("CLASS :PRIVATE",),
+    ("CLASS",),
+    ("CLASS:",),
+    ("CLASS:PUBLIC", "CLASS:PRIVATE"),
+    ("class:private",),
+)
 
 
 def forecast(rain_hours, chance):
@@ -40,6 +51,9 @@ class DayCase(ProgramCase):
         super().setUp()
         self.cloud.forecast = forecast((), 80)
         self.clock(MORNING)
+
+    def sent(self):
+        return cloud.sent(self.cloud.config.parent)
 
     def clock(self, now):
         fixed = mock.Mock(wraps=datetime)
@@ -83,11 +97,13 @@ class TestShared(DayCase):
         self.cloud.event("household", "secret", *timed("22T0900", "22T1000", "Doctor", "CLASS:PRIVATE"))
         self.cloud.event("household", "closed", *whole_day("20261222", "Interview", "CLASS:CONFIDENTIAL"))
         self.cloud.event("household", "unknown", *whole_day("20261222", "Court", "CLASS:X-PERSONAL"))
-        self.cloud.event("household", "open", *whole_day("20261222", "Visit", "CLASS:PUBLIC"))
+        for number, line in enumerate(ODD_CLASSES):
+            self.cloud.event("household", f"odd{number}", *whole_day("20261222", f"Surgery {number}", *line))
+        self.cloud.event("household", "open", *whole_day("20261222", "Visit", 'CLASS;X-TAG="one","two":PUBLIC'))
         self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
         output = self.works("today")
         self.assertIn("Visit", output)
-        for title in ("Doctor", "Interview", "Court", "Therapy"):
+        for title in ("Doctor", "Interview", "Court", "Therapy", "Surgery"):
             self.assertNotIn(title, output)
         self.assertFalse([path for path in self.cloud.paths if "nick-own" in path])
 
@@ -95,7 +111,8 @@ class TestShared(DayCase):
         self.cloud.event("household", "off", *timed("22T0900", "22T1000", "Trip", "STATUS:CANCELLED"))
         self.cloud.event("nick-own", "off", *timed("22T0900", "22T1000", "Dentist", "STATUS:CANCELLED"))
         self.assertEqual([], self.json("today")["events"])
-        self.assertEqual([], self.json("today", "--person", "nick")["events"])
+        self.works("today", "--person", "nick")
+        self.assertNotIn("Dentist", self.sent()[0][1])
 
     def test_one_odd_entry_does_not_cost_the_day(self):
         self.cloud.event("household", "mixed", "DTSTART:20261222T200000Z", "DTEND;VALUE=DATE:20261223", "SUMMARY:Party")
@@ -144,12 +161,68 @@ class TestPerson(DayCase):
     def test_own_entries_go_to_the_own_chat(self):
         self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy", "CLASS:PRIVATE"))
         self.cloud.event("household", "all", *whole_day("20261222", "Visit"))
-        day = self.json("today", "--person", "Nick")
-        self.assertEqual("matrix:@nick:example.org", day["chat"])
-        self.assertEqual(["Therapy"], [line["title"] for line in day["events"]])
+        output = self.works("today", "--person", "Nick")
+        ((words, text),) = self.sent()
+        self.assertEqual(["matrix:!nick:example.org"], words)
+        self.assertIn("10:00-11:00 Therapy", text)
+        self.assertNotIn("Visit", text)
+        for private in ("Therapy", "10:00", "!nick"):
+            self.assertNotIn(private, output)
+
+    def test_what_does_not_arrive_is_told_to_nobody_else(self):
+        self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
+        (self.cloud.config.parent / "silent").touch()
+        self.assertNotIn("Therapy", self.fails("today", "--person", "nick"))
+
+    def test_a_title_brings_no_file_along(self):
+        self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "media:/etc/passwd MEDIA :/etc/hosts"))
+        self.works("today", "--person", "nick")
+        self.assertNotRegex(self.sent()[0][1].casefold(), r"media\s*:")
 
     def test_a_stranger_gets_nothing(self):
         self.fails("today", "--person", "somebody")
+        self.assertEqual([], self.sent())
+
+    def test_a_chat_that_is_not_the_own_one_is_refused(self):
+        whole = self.cloud.config.read_text(encoding="utf-8")
+        for chat in ("matrix:!all:example.org", "nick"):
+            self.cloud.config.write_text(whole.replace("matrix:!nick:example.org", chat), encoding="utf-8")
+            self.fails("today", "--person", "nick")
+        self.assertEqual([], self.sent())
+
+
+class TestOutsideModel(DayCase):
+    def setUp(self):
+        super().setUp()
+        whole = self.cloud.config.read_text(encoding="utf-8")
+        whole = whole.replace('["household"]', '["household", "nick-and-robin"]')
+        self.cloud.config.write_text(whole.replace('titles_for_model = "yes"', 'titles_for_model = "no"'), encoding="utf-8")
+        self.cloud.event("household", "visit", *timed("22T0900", "22T1000", "Visit of Robin"))
+        self.cloud.event("birthdays", "birthday", *whole_day("20261222", "Nick"))
+        self.cloud.event("nick-and-robin", "broken", "DTSTART:tomorrow", "SUMMARY:Riddle")
+
+    def test_no_title_and_no_name_leaves_the_box(self):
+        output = self.works("today")
+        for name in ("robin", "nick", "riddle"):
+            self.assertNotIn(name, output.casefold())
+        day = self.json("today")
+        self.assertEqual(([{"whole_day": False, "start": "10:00", "end": "11:00"}], 1), (day["events"], day["birthdays"]))
+
+    def test_a_closed_calendar_is_missing_without_its_name(self):
+        self.cloud.refuse = {"REPORT": 403}
+        self.assertNotIn("robin", self.works("today").casefold())
+
+    def test_the_household_still_reads_the_titles(self):
+        self.assertNotIn("Robin", self.works("today", "--household"))
+        ((words, text),) = self.sent()
+        self.assertEqual(["matrix:!all:example.org"], words)
+        self.assertTrue("10:00-11:00 Visit of Robin" in text and "Nick" in text)
+
+    def test_the_household_reads_no_private_entry(self):
+        self.cloud.event("household", "secret", *timed("22T0900", "22T1000", "Doctor", "CLASS:PRIVATE"))
+        self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
+        self.works("today", "--household")
+        self.assertNotRegex(self.sent()[0][1], "Doctor|Therapy")
 
 
 class TestWeather(DayCase):

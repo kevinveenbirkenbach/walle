@@ -1,4 +1,5 @@
 import os
+import re
 import tomllib
 import urllib.parse
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from . import DailyError
 
 MAX_LATITUDE = 85
 MAX_LONGITUDE = 180
+CHOICES = {"yes": True, "no": False}
+CHAT = re.compile(r"[a-z]+:\S+")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 VARIABLES = ("WALLE_CLOUD_URL", "WALLE_CLOUD_USER", "WALLE_CLOUD_APP_PASSWORD")
 
@@ -43,6 +46,9 @@ class Config:
     birthday_calendar: str
     bin_calendar: str
     weather: Weather
+    tell: tuple
+    household: str
+    titles_for_model: bool
     people: dict = field(repr=False)
 
 
@@ -86,6 +92,12 @@ class Section:
         if not all(isinstance(value, str) and value for value in values):
             raise DailyError(f"The setting {self.prefix}{key} in {self.path} must be a list of texts.")
         return tuple(values)
+
+    def choice(self, key):
+        value = self.text(key)
+        if value not in CHOICES:
+            raise DailyError(f"The setting {self.prefix}{key} in {self.path} must be yes or no.")
+        return CHOICES[value]
 
     def section(self, key):
         return Section(self.path, self.take(key, dict, "a section"), f"{self.prefix}{key}.")
@@ -160,9 +172,13 @@ def load(path):
         birthday_calendar=section.text("birthday_calendar"),
         bin_calendar=section.text("bin_calendar"),
         weather=read_weather(section.section("weather")),
+        tell=section.texts("tell"),
+        household=section.text("household"),
+        titles_for_model=section.choice("titles_for_model"),
         people=read_people(section.section("people")),
     )
     refuse_mixed_calendars(config, path)
+    refuse_odd_chats(config, path)
     return config
 
 
@@ -171,6 +187,24 @@ def refuse_mixed_calendars(config, path):
     for person in config.people.values():
         if aloud & set(person.calendars):
             raise DailyError(f"A calendar in {path} is listed as shared and as private; decide for one.")
+
+
+def refuse_odd_chats(config, path):
+    """
+    Args:
+        config: the settings.
+        path: their file.
+
+    Raises:
+        DailyError: nothing would be sent, or an own chat is no chat of its own.
+    """
+    chats = [config.household, *(person.chat for person in config.people.values())]
+    if not config.tell:
+        raise DailyError(f"The setting tell in {path} is empty.")
+    if not all(map(CHAT.fullmatch, chats)):
+        raise DailyError(f"The chats in {path} must be written as platform:id.")
+    if len(set(chats)) < len(chats):
+        raise DailyError(f"Two people in {path} share a chat, or one has the chat of the household.")
 
 
 def account(environ=None):

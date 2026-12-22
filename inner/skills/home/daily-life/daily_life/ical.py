@@ -2,8 +2,9 @@ import re
 from dataclasses import dataclass
 
 LINE_BYTES = 75
-PROPERTY = re.compile(r'([A-Za-z0-9-]+)((?:;[^=:;,]+=(?:"[^"]*"|[^":;]*))*):(.*)', re.DOTALL)
-PARAMETER = re.compile(r';([^=:;,]+)=("[^"]*"|[^":;]*)')
+VALUE = r'(?:"[^"]*"|[^":;,]*)'
+PROPERTY = re.compile(rf"([A-Za-z0-9-]+)((?:;[^=:;,]+={VALUE}(?:,{VALUE})*)*):(.*)", re.DOTALL)
+PARAMETER = re.compile(rf";([^=:;,]+)=({VALUE}(?:,{VALUE})*)")
 ESCAPED = re.compile(r"\\([\\;,nN])")
 
 
@@ -11,6 +12,7 @@ ESCAPED = re.compile(r"\\([\\;,nN])")
 class Property:
     params: dict
     value: str
+    clear: bool = True
 
     @property
     def text(self):
@@ -43,7 +45,7 @@ def join(lines):
 
 
 def name_of(line):
-    return re.split("[:;]", line, maxsplit=1)[0].upper()
+    return re.split("[:;]", line, maxsplit=1)[0].strip().upper()
 
 
 def spans(lines, kind):
@@ -75,6 +77,13 @@ def own_lines(lines, span):
         depth -= name == "END"
 
 
+def read(line):
+    match = PROPERTY.fullmatch(line)
+    if match is None:
+        return Property({}, "", clear=False)
+    return Property({key.upper(): value.strip('"') for key, value in PARAMETER.findall(match[2])}, match[3])
+
+
 def components(data, kind):
     """
     Args:
@@ -82,16 +91,18 @@ def components(data, kind):
         kind: component to look for.
 
     Returns:
-        One dict per component, from property name to Property; parts such as alarms are left out.
+        One dict per component, from property name to its first Property; parts such as alarms are left out.
+        A Property is not clear when its line cannot be read or another line of that name says something else.
     """
     lines = unfold(data)
     result = []
     for span in spans(lines, kind):
         properties = {}
         for index in own_lines(lines, span):
-            if match := PROPERTY.fullmatch(lines[index]):
-                params = {key.upper(): value.strip('"') for key, value in PARAMETER.findall(match[2])}
-                properties.setdefault(match[1].upper(), Property(params, match[3]))
+            name, found = name_of(lines[index]), read(lines[index])
+            first = properties.setdefault(name, found)
+            if first.value != found.value or not found.clear:
+                properties[name] = Property(first.params, first.value, clear=False)
         result.append(properties)
     return result
 
@@ -102,9 +113,11 @@ def public(component):
         component: properties of an event or a task.
 
     Returns:
-        True when everybody may see it; a class nobody knows counts as private, as the standard asks.
+        True when everybody may see it; a class nobody knows or can read counts as private.
     """
-    return "CLASS" not in component or component["CLASS"].value.strip().upper() == "PUBLIC"
+    if "CLASS" not in component:
+        return True
+    return component["CLASS"].clear and component["CLASS"].value.strip().upper() == "PUBLIC"
 
 
 def change(data, kind, values):

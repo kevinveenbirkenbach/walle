@@ -1,4 +1,7 @@
-class DailyError(Exception):
+from walle_common import Trouble
+
+
+class DailyError(Trouble):
     pass
 
 

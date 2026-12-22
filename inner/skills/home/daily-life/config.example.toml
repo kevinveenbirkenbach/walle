@@ -12,6 +12,12 @@ shared_calendars = ["<set: calendar>"]
 birthday_calendar = "contact_birthdays"
 # Param: bin_calendar - calendar with the days of the bins
 bin_calendar = "<set: calendar>"
+# Param: titles_for_model - no: titles and names of the calendars stay in the box and the model gets times only; yes only when every model that can answer runs in the box, also the one that steps in
+titles_for_model = "<set: yes or no>"
+# Param: tell - program that writes into a chat; the chat comes behind these words, the text goes into its input. This one sends a small file, because Hermes copies plain text into the memory of the chat, where the model reads it
+tell = ["/usr/local/lib/walle/attach.sh", "hermes"]
+# Param: household - chat of the whole household as platform:id
+household = "<set: platform:id>"
 
 [weather]
 # Param: weather.url - forecast address of Open-Meteo, free and without a key
@@ -21,7 +27,7 @@ latitude = "<set: number>"
 # Param: weather.longitude - the same for the longitude
 longitude = "<set: number>"
 
-# Param: people.<nickname> - one section per person: the own chat as platform:id and the calendars only that chat gets
+# Param: people.<nickname> - one section per person: the own chat as platform:id, a room with nobody else in it, and the calendars only that chat gets
 [people.example]
 chat = "<set: platform:id>"
 calendars = ["<set: calendar>"]

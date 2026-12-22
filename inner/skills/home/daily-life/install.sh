@@ -34,7 +34,8 @@ for package in daily-life/daily_life guest-mode/walle_guest; do
   install -d -m 0755 "$target" || fail "cannot make $target"
   install -m 0644 "$home/$package"/*.py "$target/" || fail "cannot copy $package"
 done
-install -m 0755 "$home/daily-life/run.sh" "$lib/run.sh" || fail "cannot copy run.sh"
+install -m 0644 "$home/daily-life/walle_common.py" "$lib/" || fail "cannot copy walle_common.py"
+install -m 0755 "$home/daily-life/run.sh" "$home/daily-life/attach.sh" "$lib/" || fail "cannot copy run.sh and attach.sh"
 for name in daily-life walle-guest; do
   ln -sfn ../lib/walle/run.sh "$bin/$name" || fail "cannot link $bin/$name"
 done

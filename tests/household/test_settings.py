@@ -4,7 +4,7 @@ from unittest import mock
 from .case import ProgramCase
 
 CLOUD = ("dav_path", "task_list", "shared_calendars", "birthday_calendar", "bin_calendar")
-SETTINGS = ("state_dir", "timezone", *CLOUD, "latitude", "longitude", "chat", "calendars")
+SETTINGS = ("state_dir", "timezone", *CLOUD, "tell", "household", "titles_for_model", "latitude", "longitude", "chat", "calendars")
 
 
 class TestSettings(ProgramCase):
@@ -24,6 +24,14 @@ class TestSettings(ProgramCase):
     def test_a_placeholder_is_named(self):
         self.rewrite("latitude = 52.5163", 'latitude = "<set: number>"')
         self.assertIn("weather.latitude", self.fails("list", "show"))
+
+    def test_a_second_config_is_refused(self):
+        other = self.cloud.config.with_name("other.toml")
+        other.write_text(self.cloud.config.read_text(encoding="utf-8").replace('["household"]', '["garden"]'), encoding="utf-8")
+        for words in (("--config", str(other), "today"), (f"--config={other}", "today"), ("--conf", str(other), "today")):
+            with self.subTest(words=words):
+                self.fails(*words)
+        self.assertEqual([], self.cloud.paths)
 
     def test_a_missing_file_or_variable_is_named(self):
         for name in ("WALLE_CLOUD_URL", "WALLE_CLOUD_USER", "WALLE_CLOUD_APP_PASSWORD"):
@@ -46,6 +54,6 @@ class TestSettings(ProgramCase):
 
     def test_a_missing_argument_ends_with_one_and_names_it(self):
         self.assertIn("entry", self.fails("list", "add"))
-        self.assertIn("choice", self.fails("vote", "add", "Nick"))
+        self.assertIn("choice", self.fails("vote", "start", "film"))
         self.fails()
         self.fails("list", "dance")

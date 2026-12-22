@@ -1,7 +1,9 @@
 import re
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from functools import partial
 from zoneinfo import ZoneInfo
+
+from walle_common import tell
 
 from . import Away, DailyError, ical, weather
 
@@ -76,6 +78,33 @@ def on_day(event, day, zone):
     }
 
 
+def written(line):
+    """
+    Args:
+        line: one event of a day.
+
+    Returns:
+        Its times and its title as one line of text.
+    """
+    if line["whole_day"]:
+        return line["title"]
+    return f"{line['start'] or ''}-{line['end'] or ''} {line['title']}"
+
+
+def nameless(day):
+    """
+    Args:
+        day: what everybody may hear aloud.
+
+    Returns:
+        The same with the number of birthdays and without a title, for a model that runs somewhere else.
+    """
+    events = [{key: value for key, value in line.items() if key != "title"} for line in day["events"]]
+    # Exception: Nextcloud makes the address of a calendar from its title, and that often holds a name.
+    missing = list(dict.fromkeys("a shared calendar" if name.startswith("calendar ") else name for name in day["missing"]))
+    return {**day, "events": events, "birthdays": len(day["birthdays"]), "missing": missing, "titles": "stay in the box"}
+
+
 def cancelled(event):
     return "STATUS" in event and event["STATUS"].value.upper() == "CANCELLED"
 
@@ -119,7 +148,7 @@ class Day:
         try:
             return on_day(event, day, self.config.timezone)
         except (ValueError, OverflowError):
-            self.missing.append(f"one entry of calendar {calendar}")
+            self.missing.append("one entry that cannot be read")
             return None
 
     def attempt(self, name, read, otherwise):
@@ -144,7 +173,7 @@ class Day:
             shopping: the Shopping list, for its length.
 
         Returns:
-            What everybody may hear aloud, as a dict for JSON.
+            What everybody may hear aloud, as a dict for JSON; without titles when the model is not in the box.
 
         Raises:
             DailyError: no source answered at all.
@@ -163,16 +192,52 @@ class Day:
             "bins_tomorrow": self.attempt("bins", lambda: self.titles(self.config.bin_calendar, tomorrow), []),
             "weather": self.attempt("weather", self.weather, None),
         }
-        items, copied_at, *_rest = self.attempt("shopping", shopping.refresh, (None, None))
-        result |= {"shopping": None if items is None else len(items), "shopping_copy_from": copied_at}
+        items, copied_at, waiting, _trouble = self.attempt("shopping", shopping.refresh, (None, None, [], None))
+        result |= {"shopping": None if items is None else len(items), "shopping_copy_from": copied_at, "shopping_waiting": len(waiting)}
         result["missing"] = list(dict.fromkeys(self.missing))
         if self.failed == len(self.config.shared_calendars) + 5:
             raise DailyError("Neither the cloud nor the weather service answers.")
-        return result
+        return result if self.config.titles_for_model else nameless(result)
+
+    def household(self):
+        """
+        Returns:
+            One sentence; the shared titles of the day go straight to the chat of the household.
+
+        Raises:
+            DailyError: no calendar answered.
+        """
+        events = self.gather(self.config.shared_calendars, own=False)
+        birthdays = self.attempt("birthdays", lambda: self.titles(self.config.birthday_calendar, self.now.date()), [])
+        self.write(self.config.household, [*map(written, events), *birthdays])
+        return "The shared day went to the chat of the household."
 
     def weather(self):
         answer = weather.fetch(self.config.weather, self.config.timezone, self.now.date())
         return weather.summary(answer, self.now)
+
+    def gather(self, calendars, *, own):
+        """
+        Args:
+            calendars: names of the calendars.
+            own: True for the calendars of one person.
+
+        Returns:
+            What is still ahead today in all of them.
+
+        Raises:
+            DailyError: no calendar answered.
+        """
+        events = []
+        for calendar in calendars:
+            events += self.attempt(f"calendar {calendar}", partial(self.ahead, calendar, own=own), [])
+        if calendars and self.failed == len(calendars):
+            raise DailyError("The cloud does not answer.")
+        return sorted(events, key=lambda line: (line["start"] or "", line["title"]))
+
+    def write(self, chat, lines):
+        missing = [f"? {name}" for name in dict.fromkeys(self.missing)]
+        tell(self.config.tell, chat, "\n".join([self.now.date().isoformat(), *(lines or ["-"]), *missing]))
 
     def private(self, nickname):
         """
@@ -180,7 +245,7 @@ class Day:
             nickname: name of the person in the config.
 
         Returns:
-            The own entries of that person and the chat they belong to, as a dict for JSON.
+            One sentence; the own entries go straight to the chat of that person, because a nickname proves nothing about who asks.
 
         Raises:
             DailyError: the config has no such person or no calendar answered.
@@ -188,10 +253,5 @@ class Day:
         person = self.config.people.get(nickname.casefold())
         if person is None:
             raise DailyError("The config has no person with that nickname.")
-        events = []
-        for calendar in person.calendars:
-            events += self.attempt(f"calendar {calendar}", partial(self.ahead, calendar, own=True), [])
-        if person.calendars and self.failed == len(person.calendars):
-            raise DailyError("The cloud does not answer.")
-        day: date = self.now.date()
-        return {"chat": person.chat, "date": day.isoformat(), "events": events, "missing": self.missing}
+        self.write(person.chat, list(map(written, self.gather(person.calendars, own=True))))
+        return "The own day went to the own chat of that person."

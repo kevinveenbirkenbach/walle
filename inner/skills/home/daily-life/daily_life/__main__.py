@@ -1,7 +1,8 @@
-import argparse
 import json
 import sys
 from datetime import UTC, datetime
+
+from walle_common import execute, new_parser
 
 from . import DailyError, config
 from .dav import Cloud
@@ -10,31 +11,39 @@ from .today import Day
 from .vote import Vote
 
 
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        self.exit(1, f"{message[:1].upper()}{message[1:]}.\n")
-
-
 def parser():
-    main = Parser(prog="daily-life")
-    main.add_argument("--config", required=True)
+    main = new_parser("daily-life")
     areas = main.add_subparsers(dest="area", required=True)
     steps = areas.add_parser("list").add_subparsers(dest="step", required=True)
     for step in ("add", "remove"):
         steps.add_parser(step).add_argument("entry", nargs="+")
     for step in ("undo", "show"):
         steps.add_parser(step)
-    areas.add_parser("today").add_argument("--person")
+    ways = areas.add_parser("today").add_mutually_exclusive_group()
+    ways.add_argument("--person")
+    ways.add_argument("--household", action="store_true")
     steps = areas.add_parser("vote").add_subparsers(dest="step", required=True)
     start = steps.add_parser("start")
     start.add_argument("topic")
     start.add_argument("choice", nargs="+")
-    add = steps.add_parser("add")
-    add.add_argument("voter")
-    add.add_argument("choice", nargs="+")
-    for step in ("count", "end"):
+    for step in ("add", "count", "end"):
         steps.add_parser(step)
     return main
+
+
+def ballot():
+    """
+    Returns:
+        The voter and the choice, one line each on the standard input.
+
+    Raises:
+        DailyError: there are not exactly two lines.
+    """
+    # Exception: sudo writes every word of a command into its log, so who voted for what never stands there.
+    lines = sys.stdin.read().splitlines()
+    if len(lines) != 2:
+        raise DailyError("The vote needs two lines on its input: the voter and the choice.")
+    return lines
 
 
 def run_vote(options, settings):
@@ -42,7 +51,7 @@ def run_vote(options, settings):
     if options.step == "start":
         return vote.start(options.topic, options.choice)
     if options.step == "add":
-        return vote.add(options.voter, " ".join(options.choice))
+        return vote.add(*ballot())
     return vote.count() if options.step == "count" else vote.end()
 
 
@@ -61,24 +70,15 @@ def run(options):
     if options.area == "list":
         return run_list(options, shopping)
     day = Day(settings, cloud, datetime.now(UTC))
-    content = day.shared(shopping) if options.person is None else day.private(options.person)
-    return json.dumps(content, ensure_ascii=False, indent=1)
+    if options.household:
+        return day.household()
+    if options.person is not None:
+        return day.private(options.person)
+    return json.dumps(day.shared(shopping), ensure_ascii=False, indent=1)
 
 
 def main(arguments=None):
-    options = parser().parse_args(arguments)
-    try:
-        print(run(options))
-    except DailyError as error:
-        print(error, file=sys.stderr)
-        return 1
-    except PermissionError as error:
-        print(f"{error.filename} is closed; run this with sudo.", file=sys.stderr)
-        return 1
-    except OSError as error:
-        print(f"A file cannot be used: {error.strerror}; check {error.filename if error.filename else 'the disk'}.", file=sys.stderr)
-        return 1
-    return 0
+    return execute(parser(), run, arguments)
 
 
 if __name__ == "__main__":

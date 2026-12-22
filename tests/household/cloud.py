@@ -19,14 +19,54 @@ task_list = "shopping"
 shared_calendars = ["household"]
 birthday_calendar = "birthdays"
 bin_calendar = "bins"
+tell = ["{tell}"]
+household = "matrix:!all:example.org"
+titles_for_model = "yes"
 [weather]
 url = "{url}/forecast"
 latitude = 52.5163
 longitude = 13.3777
 [people.nick]
-chat = "matrix:@nick:example.org"
+chat = "matrix:!nick:example.org"
 calendars = ["nick-own"]
 """
+
+
+TELL = """#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+here = Path(sys.argv[0]).parent
+if (here / "silent").exists():
+    sys.exit(1)
+with open(here / "sent", "a", encoding="utf-8") as sent:
+    print(json.dumps([sys.argv[1:], sys.stdin.read()]), file=sent)
+"""
+
+
+def new_chat(folder):
+    """
+    Args:
+        folder: folder for the stand-in of the program that writes into a chat; a file named silent makes it fail.
+
+    Returns:
+        Path of the program.
+    """
+    program = Path(folder) / "tell"
+    program.write_text(TELL, encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+def sent(folder):
+    """
+    Args:
+        folder: the folder of new_chat.
+
+    Returns:
+        Pairs of the words behind the program and the text, one per message.
+    """
+    kept = Path(folder) / "sent"
+    return [tuple(json.loads(line)) for line in kept.read_text(encoding="utf-8").splitlines()] if kept.exists() else []
 
 
 class FakeCloud:
@@ -36,6 +76,7 @@ class FakeCloud:
         self.lose_answer_of = None
         self.lose_question_of = None
         self.refuse = {}
+        self.lies = {}
         self.forecasts = []
         self.forecast = None
         self.paths = []
@@ -61,7 +102,7 @@ class FakeCloud:
 
     def multistatus(self, folder):
         responses = "".join(
-            f"<D:response><D:href>{path}</D:href><D:propstat><D:prop><D:getetag>{escape(self.etag(data))}</D:getetag>"
+            f"<D:response><D:href>{self.lies.get(path, path)}</D:href><D:propstat><D:prop><D:getetag>{escape(self.etag(data))}</D:getetag>"
             f"<C:calendar-data>{escape(data)}</C:calendar-data></D:prop></D:propstat></D:response>"
             for path, data in self.files.items()
             if path.startswith(folder)
@@ -140,7 +181,7 @@ def running(folder):
     thread.start()
     cloud.url = f"http://127.0.0.1:{server.server_port}"
     cloud.config = Path(folder) / "config.toml"
-    cloud.config.write_text(CONFIG.format(state=Path(folder) / "state", dav=DAV_PATH, url=cloud.url), encoding="utf-8")
+    cloud.config.write_text(CONFIG.format(state=Path(folder) / "state", dav=DAV_PATH, url=cloud.url, tell=new_chat(folder)), encoding="utf-8")
     try:
         yield cloud
     finally:
