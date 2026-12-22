@@ -135,7 +135,7 @@ class ControlTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             lines = [
                 line
-                for line in (ROOT / "config.env.example").read_text(encoding="utf-8").splitlines()
+                for line in (ROOT / "inventory/config.env.example").read_text(encoding="utf-8").splitlines()
                 if line[:1] != "#"
             ]
             values = dict(line.split("=", 1) for line in lines if "=" in line)

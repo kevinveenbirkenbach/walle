@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: BACKUP_* - the settings of config.env.example that start with BACKUP_; the environment wins over config.env
+# Param: BACKUP_* - the settings of inventory/config.env.example that start with BACKUP_; the environment wins over config.env
 BACKUP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export BACKUP_HERE
 BACKUP_SETTINGS=(
@@ -25,7 +25,7 @@ require_backup_config() {
   local key
   for key in "${BACKUP_SETTINGS[@]}"; do
     [[ -v $key && -n ${!key} ]] ||
-      fail "$key is not set; copy the lines that start with BACKUP_ from config.env.example to $WALLE_CONFIG_FILE and fill them in"
+      fail "$key is not set; copy the lines that start with BACKUP_ from inventory/config.env.example to $WALLE_CONFIG_FILE and fill them in"
     export "${key?}"
   done
   [[ "$BACKUP_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "BACKUP_DIR '$BACKUP_DIR' is no absolute path"

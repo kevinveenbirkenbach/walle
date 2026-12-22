@@ -18,7 +18,7 @@ Every command runs on your own computer, in the folder `walle`. Plan 30 minutes.
 
 How much room do the copies need? On the data disk about as much as walle uses on the Pi now, because every day after the first adds little. On the server about six times that much, because every month starts with a full copy.
 
-1. Connect the data disk to the Pi. Open `config.env`, copy the lines that start with `BACKUP_` from `config.env.example` into it and write the folder of the copies into `BACKUP_DIR`. The folder above it must exist.
+1. Connect the data disk to the Pi. Open `config.env`, copy the lines that start with `BACKUP_` from `inventory/config.env.example` into it and write the folder of the copies into `BACKUP_DIR`. The folder above it must exist.
 2. Make the key and write it on paper:
 
    ```bash
