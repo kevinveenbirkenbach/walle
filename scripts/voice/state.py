@@ -271,13 +271,15 @@ class Mute:
             True when every service can see it and it outlives the mute of a service; else fault says why, and this process stays deaf until it worked.
         """
         with self.lock:
-            self.wish = True
+            self.wish, self.copied = True, False
             self.fault = self._trouble(self._keep)
-            lost = self._trouble(lambda: _make(self.file))
-            self.fault = lost if lost else self.fault
-            self.copied = _there(self.kept)
-            self.wish = bool(lost) or (self._owner() == OTHER and not self.copied)
+            self._share()
             return not self.wish
+
+    def _share(self) -> None:
+        lost = self._trouble(lambda: _make(self.file))
+        self.fault = lost if lost else self.fault
+        self.wish = bool(lost) or (self._owner() == OTHER and not self.copied)
 
     def open(self) -> bool:
         """Returns:
@@ -338,9 +340,11 @@ class Mute:
         with self.lock:
             owner, before = self._owner(), self.seen
             self.seen = owner
-            if self.wish and self.copied and not _there(self.kept):
-                self.wish = False
-            if self.wish or (owner == NOBODY and before != PERSON and _there(self.kept)):
+            if self.wish and self.copied:
+                self.wish = _there(self.kept)
+                if self.wish:
+                    self._share()
+            elif self.wish or (owner == NOBODY and before != PERSON and _there(self.kept)):
                 self.close()
             elif owner == NOBODY:
                 self.fault = self._trouble(lambda: self.kept.unlink(missing_ok=True))
@@ -362,14 +366,17 @@ class Mute:
         return ""
 
     def _keep(self) -> None:
-        if _there(self.kept):
-            return
+        new = not _there(self.kept)
         _make(self.kept)
+        self.copied = True
         try:
-            for path in (self.kept, self.kept.parent):
+            for path in (self.kept, self.kept.parent) if new else ():
                 _settle(path)
+        except FileNotFoundError:
+            return
         except OSError as error:
-            self.kept.unlink()
+            self.kept.unlink(missing_ok=True)
+            self.copied = False
             raise OSError(error.errno, error.strerror, str(self.kept)) from error
 
     def _owner(self) -> str:

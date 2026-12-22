@@ -223,6 +223,13 @@ class NoRoom(Shelf):
             self.until(lambda: self.device() != "closed")
             self.assertFalse(self.kept.exists())
 
+    def test_an_unmute_while_the_copy_is_written_is_not_forgotten(self):
+        with no_room(self.file), mock.patch("scripts.voice.state._settle", lambda path: path.unlink() or path.lstat()):
+            self.mute.close()
+            self.assertTrue(self.mute.on())
+            self.mute.follow()
+            self.assertFalse(self.mute.on())
+
     def test_he_stays_deaf_after_a_restart_without_the_shared_file(self):
         self.kept.touch()
         with no_room(self.file):
