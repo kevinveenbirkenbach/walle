@@ -57,6 +57,16 @@ class IllContainer(Rig):
         told = [text for _ in range(90) for text in self.minute(50)]
         self.assertEqual(len(told), 1)
 
+    def test_a_third_restart_that_helps_is_not_told(self):
+        self.config["containers"]["waits"] = [1, 2, 3]
+        told = []
+        for _ in range(20):
+            told += self.minute(50)
+            if len(self.calls(RESTARTS)) == 2:
+                self.write("after-restart", HEALTHY)
+        self.assertEqual(len(self.calls(RESTARTS)), 3)
+        self.assertEqual(told, [])
+
     def test_a_container_that_falls_over_again_and_again_is_told_once(self):
         loop = ("restarting\tRestarting (1) 2 seconds ago", STARTING)
         self.write("after-restart", loop[0])

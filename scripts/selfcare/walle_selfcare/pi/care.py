@@ -48,7 +48,7 @@ def follow(record, container, up, minutes):
     """
     ill, runs = sick(container, record), container["state"] == "running"
     if record is None:
-        fresh = {"tries": 0, "next": up, "well": None, "ran": True}
+        fresh = {"tries": 0, "next": up, "well": None, "ran": True, "lost": False}
         return fresh if ill else None
     record["ran"] = record["ran"] or runs
     if ill:
@@ -79,10 +79,11 @@ def plan(records, containers, up, config):
         kept[name] = record
         if up < record["next"]:
             continue
-        if record["tries"] >= len(config["waits"]):
-            lost.append(name)
-        elif sick(container, record):
-            due.append(name)
+        if record["tries"] < len(config["waits"]):
+            due += [name] if sick(container, record) else []
+            continue
+        record["lost"] = record["lost"] or sick(container, record)
+        lost += [name] if record["lost"] else []
     return kept, due[0] if due else None, lost
 
 
@@ -96,4 +97,10 @@ def count(record, up, config):
         The record with one more try and a longer wait.
     """
     wait = config["waits"][record["tries"]] * 60
-    return {"tries": record["tries"] + 1, "next": up + wait, "well": None, "ran": False}
+    return {
+        "tries": record["tries"] + 1,
+        "next": up + wait,
+        "well": None,
+        "ran": False,
+        "lost": False,
+    }

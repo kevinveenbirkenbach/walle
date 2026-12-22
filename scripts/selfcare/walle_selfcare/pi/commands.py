@@ -68,7 +68,7 @@ def sign(place, config, store, now):
     boot, up = sensors.boot(place.root)
     row = row_of(store, boot)
     topics = Topics(store, config["message"], now)
-    stands = up - (row["up"] if row else 0) > LATE
+    stands = store.path is not None and up - (row["up"] if row else 0) > LATE
     topics.tell("watcher", stands, words.WATCHER)
     if stands:
         topics.deliver(secret(place.etc / "token"), config["network"]["ways"])

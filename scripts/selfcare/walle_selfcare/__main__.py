@@ -11,7 +11,7 @@ from walle_selfcare.message import EVERY_WAY, request, send
 from walle_selfcare.pi import commands, sensors
 from walle_selfcare.pi.watch import Watch
 from walle_selfcare.shell import CommandError, note
-from walle_selfcare.store import NAME, Store, with_store
+from walle_selfcare.store import NAME, Store, beside, with_store
 
 FAILURES = (config.ConfigError, CommandError, lookout.SignError, OSError, sqlite3.Error)
 ON_PI = ("watch", "sign", "goodbye", "why", "check", "release")
@@ -51,7 +51,7 @@ def on_pi(place, now):
         return with_store(place, lambda store: commands.release(place, store))
     table = config.load(place.etc / "pi.toml", config.PI)
     if place.task == "sign":
-        return with_store(place, lambda store: commands.sign(place, table, store, now))
+        return beside(place, lambda store: commands.sign(place, table, store, now))
     if place.task == "watch":
         with_store(place, lambda store: Watch(place, table, store, now).run())
     elif place.task == "goodbye":

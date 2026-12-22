@@ -24,16 +24,22 @@ class NoDisk(Rig):
         self.assertEqual(len([text for text in told if "button" in text]), 1)
         self.assertTrue(self.sign())
 
-    def test_a_disk_that_fails_later_changes_nothing_he_does(self):
-        self.minute(79)
+    def full(self):
+        """Returns:
+            A change that lets the disk refuse every new row of values.
+        """
         add = values.Store.add
 
-        def full(store, row):
+        def refuse(store, row):
             if store.path == self.file:
                 raise sqlite3.OperationalError("database or disk is full")
             add(store, row)
 
-        with patch.object(values.Store, "add", full):
+        return patch.object(values.Store, "add", refuse)
+
+    def test_a_disk_that_fails_later_changes_nothing_he_does(self):
+        self.minute(79)
+        with self.full():
             told = [text for _ in range(5) for text in self.minute(79)]
             self.assertEqual(self.container("ollama"), "paused")
             self.assertEqual(len(told), 1)
@@ -41,6 +47,54 @@ class NoDisk(Rig):
         self.minute(60)
         self.assertEqual(self.container("ollama"), "running")
         self.assertFalse((self.root / values.SPARE / values.NAME).exists())
+        self.assertEqual(len(self.store().rows()), 8)
+
+    def test_a_disk_that_comes_and_goes_brings_no_false_alarm(self):
+        self.minute(50)
+        with self.full():
+            told = [text for _ in range(40) for text in self.minute(50)]
+            self.assertTrue(self.sign())
+        self.assertTrue(self.sign())
+        self.assertEqual(len(self.messages()), len(told))
+        self.file.rename(self.root / "away")
+        (self.root / values.SPARE / values.NAME).unlink()
+        self.file.mkdir()
+        self.assertTrue(self.sign())
+        self.assertEqual(len(self.messages()), len(told))
+
+    def test_a_disk_he_cannot_even_read_forgets_nothing_once_it_is_back(self):
+        self.minute(79)
+        self.file.rename(self.root / "away")
+        self.file.mkdir()
+        self.minute(79)
+        self.file.rmdir()
+        (self.root / "away").rename(self.file)
+        before = len(self.messages())
+        self.minute(79)
+        self.assertEqual(len(self.messages()), before)
+        self.minute(60)
+        self.assertEqual(self.container("ollama"), "running")
+
+    def test_a_sign_never_takes_the_file_of_a_running_watcher(self):
+        spare = self.root / values.SPARE / values.NAME
+        with self.full():
+            self.minute(79)
+        self.assertTrue(self.sign())
+        self.assertTrue(spare.exists())
+        self.minute(79)
+        self.file.rename(self.root / "away")
+        self.file.mkdir()
+        self.assertTrue(self.sign())
+        self.assertFalse(spare.exists())
+
+    def test_a_goodbye_because_of_heat_outlives_a_full_disk(self):
+        self.now = int(time.time())
+        with self.full():
+            for _ in range(3):
+                self.minute(85)
+        self.write("jobs", "7 poweroff.target start waiting\n")
+        self.assertEqual(self.finish("goodbye")[0], 0)
+        self.assertEqual(self.store().goodbye("a" * 32)["cause"], "heat")
 
     def test_a_disk_that_comes_back_leaves_nothing_paused(self):
         self.file.mkdir()

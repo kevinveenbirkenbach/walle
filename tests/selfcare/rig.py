@@ -14,7 +14,7 @@ from unittest.mock import patch
 from walle_selfcare import config
 from walle_selfcare.pi import commands
 from walle_selfcare.pi.watch import Watch
-from walle_selfcare.store import NAME, SPARE, Store, with_store
+from walle_selfcare.store import NAME, SPARE, Store, beside, with_store
 
 from . import PROGRAM
 
@@ -177,9 +177,7 @@ class Rig(unittest.TestCase):
         """
         place = self.place()
         table = config.load(place.etc / "pi.toml", config.PI)
-        return with_store(
-            place, lambda store: commands.sign(place, table, store, self.now)
-        )
+        return beside(place, lambda store: commands.sign(place, table, store, self.now))
 
     def pass_time(self, seconds):
         """Args:

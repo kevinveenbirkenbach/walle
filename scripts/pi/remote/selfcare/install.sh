@@ -62,7 +62,7 @@ fi
 echo "== install the program"
 rm -rf "$LIB"
 install -d -m 0755 "$LIB" || fail "could not create $LIB"
-cp -R "$NEW/walle_selfcare" "$NEW/boot" "$LIB/" || fail "could not copy the program to $LIB"
+cp -Rp "$NEW/walle_selfcare" "$NEW/boot" "$LIB/" || fail "could not copy the program to $LIB"
 chmod -R u=rwX,go=rX "$LIB" || fail "could not open $LIB for reading"
 for file in pi.toml token; do
   install -m 0600 "$NEW/etc/$file" "$ETC/$file" || fail "could not copy $file"

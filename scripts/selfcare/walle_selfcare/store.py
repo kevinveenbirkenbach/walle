@@ -8,6 +8,7 @@ DAYS = 7
 DAY = 86400
 NAME = "values.db"
 SPARE = "run/walle-selfcare"
+ALONE = "alone"
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 COLUMNS = (
     "at",
@@ -52,22 +53,6 @@ def set_aside(path):
         path.with_name(path.name + "-journal").unlink(missing_ok=True)
 
 
-def carry(source, target):
-    """Args:
-        source: value file whose states go on in the other one.
-        target: the open Store that takes them.
-    """
-    if not source.exists():
-        return
-    old = Store(source)
-    try:
-        states = old.states()
-    finally:
-        old.close()
-    for name, value in states.items():
-        target.put(name, value)
-
-
 def with_store(place, work):
     """Args:
         place: holds root and var of this Pi.
@@ -81,8 +66,9 @@ def with_store(place, work):
     for _ in range(2):
         try:
             with contextlib.closing(Store(path)) as store:
-                carry(spare, store)
-                spare.unlink(missing_ok=True)
+                if spare.exists():
+                    store.take(spare, True)
+                    spare.unlink()
                 return work(store)
         except sqlite3.Error as error:
             note(f"{path}: {error}")
@@ -94,15 +80,36 @@ def with_store(place, work):
     with contextlib.closing(Store(spare)) as store:
         store.spare = True
         if fresh:
-            with contextlib.suppress(sqlite3.Error):
-                carry(path, store)
+            store.begin_from(path)
+        return work(store)
+
+
+def beside(place, work):
+    """Args:
+        place: holds root and var of this Pi.
+        work: does the task with an open Store.
+
+    Returns:
+        What work returned. It may run at the same time as the watcher, so it uses the file
+        the watcher uses and never makes, moves or deletes one.
+    """
+    path, spare = place.var / NAME, place.root / SPARE / NAME
+    now = spare if spare.exists() else path
+    try:
+        with contextlib.closing(Store(now)) as store:
+            return work(store)
+    except sqlite3.Error as error:
+        note(f"{now}: {error}")
+    with contextlib.closing(Store(None)) as store:
+        store.begin_from(now)
         return work(store)
 
 
 class Store:
     def __init__(self, path):
         """Args:
-            path: the value file, made when it is missing.
+            path: the value file, made when it is missing; None for one that is gone after
+                this run.
         """
         self.path = path
         self.spare = False
@@ -112,7 +119,8 @@ class Store:
         """Returns:
             A connection that syncs every statement to the disk.
         """
-        base = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        name = ":memory:" if self.path is None else self.path
+        base = sqlite3.connect(name, timeout=10, isolation_level=None)
         base.row_factory = sqlite3.Row
         try:
             base.execute("PRAGMA synchronous = FULL")
@@ -121,6 +129,60 @@ class Store:
             base.close()
             raise
         return base
+
+    def begin_from(self, path):
+        """Args:
+            path: value file that takes no values; when it cannot even be read, this one is
+                marked as alone.
+        """
+        try:
+            self.take(path, False)
+        except sqlite3.Error:
+            self.put(ALONE, True)
+
+    def take(self, path, whole):
+        """Args:
+            path: value file whose content goes on in this one, all of it or nothing.
+            whole: True for every row of values, False for the last one.
+        """
+        self.base.execute("ATTACH ? AS other", [str(path)])
+        try:
+            with self.base:
+                self.base.execute("BEGIN")
+                only = (
+                    "" if whole else "WHERE rowid = (SELECT max(rowid) FROM other.vals)"
+                )
+                self.copy("vals", f"{only} ORDER BY rowid")
+                self.copy("boots", "")
+                self.copy("goodbyes", "")
+                if self.other(ALONE):
+                    ours = [*(self.get("paused") or []), *(self.other("paused") or [])]
+                    self.put("paused", sorted(set(ours)))
+                else:
+                    self.copy("state", "")
+        finally:
+            self.base.execute("DETACH other")
+
+    def copy(self, table, rest):
+        """Args:
+            table: a table of both files.
+            rest: end of the SELECT.
+        """
+        self.base.execute(
+            f"INSERT OR REPLACE INTO main.{table} SELECT * FROM other.{table} {rest}"
+        )
+
+    def other(self, name):
+        """Args:
+            name: name of a state.
+
+        Returns:
+            Its value in the other file, or None.
+        """
+        row = self.base.execute(
+            "SELECT value FROM other.state WHERE name = ?", [name]
+        ).fetchone()
+        return json.loads(row["value"]) if row else None
 
     def close(self):
         self.base.close()
@@ -166,13 +228,6 @@ class Store:
             "SELECT value FROM state WHERE name = ?", [name]
         ).fetchone()
         return json.loads(row["value"]) if row else None
-
-    def states(self):
-        """Returns:
-            Every kept state by its name.
-        """
-        rows = self.base.execute("SELECT name, value FROM state")
-        return {row["name"]: json.loads(row["value"]) for row in rows}
 
     def put(self, name, value):
         """Args:
