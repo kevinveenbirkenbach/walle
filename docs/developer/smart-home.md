@@ -73,5 +73,5 @@ Traps, all found by running it:
 ## Tests
 
 - `python -m unittest discover -s tests -t .` runs without Docker. The pairing events in `tests/home/recorded/` come from a real Home Assistant with an emulated radio. The USB names are the ones Home Assistant ships in its manifests; they were not read from a stick.
-- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 9 minutes.
+- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 8 minutes.
 - [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md) is the test on the real Pi.

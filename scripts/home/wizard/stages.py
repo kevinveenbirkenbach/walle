@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from zoneinfo import available_timezones
 
 from ..walle_home.policy import CLOCK, LAMP, SOCKET
+from ..walle_home.rules import DANGERS
 from . import chat, entries, lan, zigbee
 from .book import Book, Safe, Secrets
 from .hub import Hub
 from .pairing import Pairing
-from .terminal import Terminal
+from .terminal import Stop, Terminal
 
 PORT = "/dev/zigbee"
-ALARMS = {"smoke", "gas", "carbon_monoxide", "moisture"}
+ZONE = "Your time zone, like Europe/Berlin:"
 
 
 def _clock(terminal: Terminal, question: str) -> str:
@@ -38,6 +40,7 @@ class Stages:
         self._secrets = Secrets(safe, folder / "secrets.yml")
         self._safe = safe
         self._network = folder / "zigbee-network.json"
+        self._ways = folder / "lan.yml"
 
     def sign_in(self) -> None:
         self._terminal.step("Home Assistant")
@@ -59,21 +62,35 @@ class Stages:
         if not zigbee.ready(self._hub):
             self._terminal.tell("I set up the stick. This takes a minute.")
             zigbee.form(self._hub, PORT)
-        count = Pairing(self._terminal, self._hub, self._book).run()
-        if count or not self._network.exists():
-            self._keep_network()
-        self._terminal.step("Devices in your home network")
-        if self._terminal.yes("Shall I look for devices that need no cloud?"):
-            found = lan.usable(lan.look(), self._hub.integrations())
-            lan.show(self._terminal, found)
+        pairing = Pairing(self._terminal, self._hub, self._book)
+        pairing.run()
+        pairing.others()
+        self._keep_network()
         self._alarms()
         self._next_stage()
+        self._look_around()
+
+    def _look_around(self) -> None:
+        self._terminal.step("Devices in your home network")
+        if not self._terminal.yes("Shall I look for devices that need no cloud?"):
+            return
+        try:
+            listing = lan.look()
+        except Stop as err:
+            self._terminal.tell(f"I skip it: {err}.")
+            return
+        found = lan.usable(listing, self._hub.integrations())
+        if lan.choose(self._terminal, found, self._ways):
+            self._terminal.tell("Now run make deploy-home; it opens the way to them.")
 
     def _night(self) -> None:
         self._terminal.step("Your night")
         self._terminal.tell("At night I warn of smoke, water and an open fridge only.")
         begin = _clock(self._terminal, "When does your night begin, like 22:00?")
         end = _clock(self._terminal, "When does it end, like 07:00?")
+        while (zone := self._terminal.text(ZONE)) not in available_timezones():
+            self._terminal.tell("I do not know that one. Look for your capital.")
+        self._hub.ask("config/core/update", time_zone=zone)
         self._book.begin({"from": begin, "to": end})
 
     def _chat(self) -> None:
@@ -95,7 +112,7 @@ class Stages:
     def _alarms(self) -> None:
         self._terminal.step("Alarms")
         units = self._hub.ask("walle_home/units")
-        watching = [unit for unit in units if ALARMS & unit["readings"].keys()]
+        watching = [unit for unit in units if DANGERS & unit["readings"].keys()]
         states = self._hub.rest("GET", "/api/states", None)
         sirens = [s["entity_id"] for s in states if s["entity_id"].startswith("siren.")]
         self._terminal.tell(
@@ -113,6 +130,8 @@ class Stages:
                 self._hub.switch(siren, "off")
             if not self._terminal.yes("Did every siren ring?"):
                 self._terminal.tell("Check its battery and pair it again.")
+        if (settings := self._book.open().chat) is not None:
+            chat.greet(self._terminal, self._hub, settings.homeserver, self._ways)
 
     def _next_stage(self) -> None:
         self._terminal.step("What walle may switch")
@@ -122,10 +141,13 @@ class Stages:
             if policy.stages[stage]:
                 self._terminal.tell(f"walle may use the {stage}, each by its rule.")
                 continue
-            if kind not in kinds:
-                self._terminal.tell(f"There are no {stage} yet.")
+            question = f"May walle use the {stage} from now on?"
+            if kind not in kinds and stage == "sockets":
+                self._terminal.tell("There are no sockets yet.")
                 break
-            if not self._terminal.yes(f"May walle use the {stage} from now on?"):
+            if kind not in kinds:
+                question = "There are no lamps yet. May walle use later ones, each by its rule?"
+            if not self._terminal.yes(question):
                 break
             self._book.stage(stage)
             self._hub.save("policy.yml", self._book.text)

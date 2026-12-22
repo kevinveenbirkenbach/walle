@@ -34,7 +34,7 @@ class BoxTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "pi.yml"
         access = yaml.safe_load((ROOT / "access.yml").read_text())
-        self.block = box.build(access["home"], "10c4:ea60", "192.168.244.20")
+        self.block = box.build(access["home"], "10c4:ea60", "192.168.244.20", [])
 
     def put(self, memory: str, reserve: int = 768) -> dict:
         self.path.write_text(PI.format(memory=memory))

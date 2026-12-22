@@ -5,13 +5,16 @@ from dataclasses import dataclass, field
 MINUTE, HOUR = 60.0, 3600.0
 DAY = 24 * HOUR
 FRIDGE, BATTERY, SILENT, DEAF = "fridge", "battery", "silent", "deaf"
-NO_SIREN = "no siren"
+NO_SIREN, JUDGED = "no siren", "judged"
+DANGERS = frozenset({"smoke", "gas", "carbon_monoxide", "moisture"})
+OPENINGS = frozenset({"door", "window", "opening", "garage_door"})
 WAITS = {
     FRIDGE: 3 * MINUTE,
     BATTERY: 0.0,
     SILENT: DAY,
     DEAF: 10 * MINUTE,
     NO_SIREN: 10 * MINUTE,
+    JUDGED: DAY,
 }
 REPEATS = {
     FRIDGE: 30 * MINUTE,
@@ -19,8 +22,10 @@ REPEATS = {
     SILENT: DAY,
     DEAF: DAY,
     NO_SIREN: DAY,
+    JUDGED: DAY,
 }
-NOT_AT_NIGHT = frozenset({BATTERY, SILENT})
+NOT_AT_NIGHT = frozenset({BATTERY, SILENT, JUDGED})
+MUTE_AT_NIGHT = frozenset({DEAF, NO_SIREN})
 LOW_BATTERY = 15.0
 TEXTS = {
     FRIDGE: "{label} is open.",
@@ -28,6 +33,7 @@ TEXTS = {
     SILENT: "{label} has been silent for a day. Check its battery and its place.",
     DEAF: "I can no longer hear {label}. It would not warn you now.",
     NO_SIREN: "There is {label}, but no siren that I can reach. I cannot make noise.",
+    JUDGED: "{label} still reports danger, and I ignore it. Repair or replace it.",
 }
 
 
@@ -74,8 +80,9 @@ def battery_low(state: str, binary: bool) -> bool:
 @dataclass
 class Watch:
     told: dict[tuple[str, str], float] = field(default_factory=dict)
+    owed: set[tuple[str, str]] = field(default_factory=set)
 
-    def due(self, facts: list[Fact], now: float, quiet: bool) -> list[str]:
+    def due(self, facts: list[Fact], now: float, quiet: bool) -> tuple[list[str], bool]:
         """
         Args:
             facts: everything that is wrong right now, with the time it began.
@@ -83,10 +90,15 @@ class Watch:
             quiet: the quiet hours run.
 
         Returns:
-            What must be told now; a thing that ended is forgotten.
+            What must be told now, and whether it makes noise. A thing that
+            ended is forgotten; noise that the night held back comes after it.
         """
         present = {(fact.kind, fact.key) for fact in facts}
         self.told = {key: at for key, at in self.told.items() if key in present}
+        self.owed &= present
+        noise = bool(self.owed) and not quiet
+        if not quiet:
+            self.owed.clear()
         due = []
         for fact in facts:
             key = (fact.kind, fact.key)
@@ -99,4 +111,8 @@ class Watch:
                 continue
             self.told[key] = now
             due.append(TEXTS[fact.kind].format(label=fact.label))
-        return due
+            if quiet and fact.kind in MUTE_AT_NIGHT:
+                self.owed.add(key)
+            else:
+                noise = True
+        return due, noise

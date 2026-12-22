@@ -1,11 +1,14 @@
 import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from unittest import mock
 
 from scripts.home.walle_home import policy
-from scripts.home.wizard import chat
+from scripts.home.wizard import chat, lan
+from scripts.home.wizard.hub import HubError
 from scripts.home.wizard.terminal import Stop
 
 from .owner import Owner
@@ -86,6 +89,24 @@ class ChatTest(unittest.TestCase):
     def test_a_server_without_tls_is_refused(self):
         with self.assertRaises(Stop):
             self.settle("yes", "http://matrix.example.org")
+
+    def greet(self, hub: mock.Mock, server: str, *answers: str) -> list[dict]:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ways, owner = Path(folder.name) / "lan.yml", Owner(*answers)
+        chat.greet(owner.terminal(), hub, server, ways)
+        self.assertEqual(owner.left, [])
+        return lan.allowed(ways)
+
+    def test_the_way_to_a_chat_server_at_home_is_opened_only_when_it_fails(self):
+        here = "https://192.168.244.99:8448"
+        self.assertEqual(self.greet(mock.Mock(), here, "yes"), [])
+        broken = mock.Mock(ask=mock.Mock(side_effect=HubError("no answer")))
+        self.assertEqual(
+            self.greet(broken, here),
+            [{"cidr": "192.168.244.99/32", "proto": "tcp", "port": 8448}],
+        )
+        self.assertEqual(self.greet(broken, "https://8.8.8.8"), [])
 
 
 if __name__ == "__main__":

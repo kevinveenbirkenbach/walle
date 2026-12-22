@@ -13,38 +13,55 @@ def fact(kind: str, age: float) -> Fact:
 class WhatIsTold(unittest.TestCase):
     def test_an_open_fridge_is_told_after_three_minutes(self) -> None:
         watch = Watch()
-        self.assertEqual(watch.due([fact("fridge", 2 * MINUTE)], NOW, False), [])
-        self.assertEqual(len(watch.due([fact("fridge", 3 * MINUTE)], NOW, False)), 1)
+        self.assertEqual(watch.due([fact("fridge", 2 * MINUTE)], NOW, False)[0], [])
+        self.assertEqual(len(watch.due([fact("fridge", 3 * MINUTE)], NOW, False)[0]), 1)
 
     def test_a_fridge_is_told_at_night_too(self) -> None:
-        self.assertTrue(Watch().due([fact("fridge", 5 * MINUTE)], NOW, True))
+        self.assertTrue(Watch().due([fact("fridge", 5 * MINUTE)], NOW, True)[1])
 
     def test_a_sensor_is_told_after_a_silent_day(self) -> None:
         watch = Watch()
-        self.assertEqual(watch.due([fact("silent", DAY - 1)], NOW, False), [])
-        self.assertEqual(len(watch.due([fact("silent", DAY)], NOW, False)), 1)
+        self.assertEqual(watch.due([fact("silent", DAY - 1)], NOW, False)[0], [])
+        self.assertEqual(len(watch.due([fact("silent", DAY)], NOW, False)[0]), 1)
 
     def test_a_low_battery_waits_for_the_morning(self) -> None:
         watch, low = Watch(), [fact("battery", 0)]
-        self.assertEqual(watch.due(low, NOW, True), [])
-        self.assertEqual(len(watch.due(low, NOW + 1, False)), 1)
+        self.assertEqual(watch.due(low, NOW, True)[0], [])
+        self.assertEqual(len(watch.due(low, NOW + 1, False)[0]), 1)
+
+    def test_a_lost_detector_is_told_at_night_and_makes_noise_in_the_morning(
+        self,
+    ) -> None:
+        watch, lost = Watch(), [fact("deaf", 10 * MINUTE)]
+        texts, noise = watch.due(lost, NOW, True)
+        self.assertEqual((len(texts), noise), (1, False))
+        self.assertEqual(watch.due(lost, NOW + MINUTE, True), ([], False))
+        self.assertEqual(watch.due(lost, NOW + 2 * MINUTE, False), ([], True))
+        self.assertEqual(watch.due(lost, NOW + 3 * MINUTE, False), ([], False))
+
+    def test_a_detector_that_came_back_at_night_makes_no_noise(self) -> None:
+        watch = Watch()
+        watch.due([fact("deaf", 10 * MINUTE)], NOW, True)
+        self.assertEqual(watch.due([], NOW + MINUTE, False), ([], False))
 
     def test_nothing_is_told_every_minute(self) -> None:
         watch, wrong = Watch(), [fact("fridge", 5 * MINUTE)]
         watch.due(wrong, NOW, False)
-        self.assertEqual(watch.due(wrong, NOW + MINUTE, False), [])
-        self.assertEqual(len(watch.due(wrong, NOW + 30 * MINUTE, False)), 1)
+        self.assertEqual(watch.due(wrong, NOW + MINUTE, False)[0], [])
+        self.assertEqual(len(watch.due(wrong, NOW + 30 * MINUTE, False)[0]), 1)
 
     def test_a_thing_that_ended_and_came_back_is_told_again(self) -> None:
         watch, wrong = Watch(), [fact("fridge", 5 * MINUTE)]
         watch.due(wrong, NOW, False)
         watch.due([], NOW + MINUTE, False)
-        self.assertEqual(len(watch.due(wrong, NOW + 2 * MINUTE, False)), 1)
+        self.assertEqual(len(watch.due(wrong, NOW + 2 * MINUTE, False)[0]), 1)
 
     def test_every_kind_can_be_told(self) -> None:
         for kind in rules.WAITS:
             with self.subTest(kind):
-                self.assertEqual(len(Watch().due([fact(kind, 9 * DAY)], NOW, False)), 1)
+                self.assertEqual(
+                    len(Watch().due([fact(kind, 9 * DAY)], NOW, False)[0]), 1
+                )
 
 
 class HowThingsAreRead(unittest.TestCase):

@@ -177,6 +177,39 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("instances.shadow shares the box ipv4", out)
 
+    def home(self, **changes):
+        limits = {"cpu": 2, "memory": "2GiB", "disk": "16GiB"}
+        door = {"listen": "tcp:0.0.0.0:8443", "connect": "tcp:127.0.0.1:443"}
+        self.access["home"] = {
+            "box": {"type": "container", "limits": limits},
+            "network": {"proxies": [door | {"reason": "web"}]},
+        }
+        incus = self.pi["applications"]["svc-virt-incus"]["services"]["incus"]
+        incus["instances"]["home"] = {
+            "type": "container",
+            "limits": limits,
+            "devices": {"hotplug": ["10c4:ea60"], "proxy": [door]},
+        } | changes
+
+    def test_the_second_box_is_checked_too(self):
+        open_port = {"listen": "tcp:0.0.0.0:8123", "connect": "tcp:127.0.0.1:8123"}
+        lan = {"cidr": "192.0.2.0/24", "proto": "tcp", "port": 80}
+        for changes, word in (
+            ({}, None),
+            ({"lan_egress": [lan | {"cidr": "192.0.2.9/32"}]}, None),
+            ({"lan_egress": [lan]}, "lan_egress"),
+            ({"devices": {"proxy": [open_port]}}, "8123"),
+            ({"devices": {"usb": ["10c4:ea60"]}}, "usb"),
+            ({"limits": {"cpu": 2, "memory": "6GiB", "disk": "16GiB"}}, "memory"),
+        ):
+            with self.subTest(changes):
+                self.home(**changes)
+                code, out, _ = self.run_check()
+                self.assertEqual(code, 0 if word is None else 1)
+                self.assertNotIn("192.0.2.9", out)
+                if word is not None:
+                    self.assertRegex(out, f"BLOCK: .*instances.home.*{word}")
+
     def test_quoted_true_flag_blocks(self):
         instance_of(self.pi)["snapshot_certificate"] = "true"
         code, out, _ = self.run_check()

@@ -4,13 +4,13 @@ import time
 from typing import Any
 
 from ..walle_home import policy as rulebook
+from ..walle_home.rules import OPENINGS
 from .book import Book
 from .hub import Hub, HubError
 from .terminal import Terminal
 
 OPEN_SECONDS = 180
 SWITCH_SECONDS = 3
-OPENINGS = {"door", "window", "opening"}
 WORDS = {
     rulebook.LAMP: "a lamp",
     rulebook.SOCKET: "a socket or a switch",
@@ -87,7 +87,7 @@ class Pairing:
         model = device["model"] or "unknown model"
         self._terminal.tell(f"Here it is: {maker}, {model}.")
         for unit in self._units(f"zha:{device['ieee']}"):
-            self.introduce(unit, device["device_reg_id"])
+            self.introduce(unit)
 
     def _units(self, key: str) -> list[dict[str, Any]]:
         for _ in range(10):
@@ -102,11 +102,29 @@ class Pairing:
         self._terminal.tell("It has nothing to switch and nothing to read.")
         return []
 
-    def introduce(self, unit: dict[str, Any], device_id: str) -> None:
+    def others(self) -> None:
+        known = self._book.open().devices
+        units = self._hub.ask("walle_home/units")
+        for unit in units:
+            if unit["key"] in known or unit["forbidden"]:
+                continue
+            if self._terminal.yes(f"There is also {unit['label']}. Shall we name it?"):
+                self.introduce(unit)
+        while True:
+            known = self._book.open().devices
+            here = [unit for unit in units if unit["key"] in known]
+            if not here or not self._terminal.yes(
+                "Do you want to change the name or the rule of a device?"
+            ):
+                return
+            named = [known[unit["key"]] for unit in here]
+            lines = [f"{one.name} in {one.room}, rule {one.rule}" for one in named]
+            self.introduce(here[self._terminal.choose("Which one?", lines)])
+
+    def introduce(self, unit: dict[str, Any]) -> None:
         """
         Args:
             unit: what the device can do.
-            device_id: its id in Home Assistant.
         """
         known = self._book.open().devices.get(unit["key"])
         if known is not None:
@@ -126,9 +144,21 @@ class Pairing:
                 break
             except rulebook.PolicyError as err:
                 self._terminal.tell(f"That does not work: {err}. Try another name.")
+        rule = self._real_rule(unit)
         self._hub.save("policy.yml", self._book.text)
-        self._show(device_id, place)
-        self._terminal.tell(f"Saved: {place['name']} in {place['room']}.")
+        if unit["device_id"] is not None:
+            self._show(unit["device_id"], place)
+        self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
+
+    def _real_rule(self, unit: dict[str, Any]) -> str:
+        entry = self._book.open().devices[unit["key"]]
+        rule = rulebook.rule_for(unit["kind"], unit["forbidden"], entry)
+        if rule == rulebook.NEVER != entry.rule:
+            self._terminal.tell(
+                "This name means something hot, so walle never sees it.",
+                "If that is wrong, change the name of the device below.",
+            )
+        return rule
 
     def _place(self) -> dict[str, str]:
         rooms = sorted({entry.room for entry in self._book.open().devices.values()})

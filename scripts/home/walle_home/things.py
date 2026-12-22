@@ -11,11 +11,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry, entity_registry
 
 from . import policy as rulebook
+from .rules import DANGERS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-DANGERS = frozenset({"smoke", "gas", "carbon_monoxide", "moisture"})
 FORBIDDEN = frozenset({"lock", "alarm_control_panel", "climate", "water_heater"})
 KINDS = {"light": rulebook.LAMP, "switch": rulebook.SOCKET}
 NO_ROOM = "new"
@@ -35,6 +35,7 @@ class Unit:
     switch: str | None
     readings: dict[str, str]
     battery: str | None
+    device_id: str | None
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,6 @@ class Thing:
     room: str
     name: str
     rule: str
-    guard: str | None
 
 
 def _device_key(device: device_registry.DeviceEntry) -> str:
@@ -81,14 +81,19 @@ def _units_of(
     domains = {entity.domain for entity in main}
     readings, battery = _readings(entities), _battery(entities)
     danger = bool(DANGERS & readings.keys())
+    device = entities[0].device_id
     switches = [entity for entity in main if entity.domain in KINDS]
     own = key or f"{entities[0].platform}:{entities[0].unique_id}"
     if danger:
-        return [Unit(own, label, rulebook.SENSOR, False, None, readings, battery)]
+        return [
+            Unit(own, label, rulebook.SENSOR, False, None, readings, battery, device)
+        ]
     if "siren" in domains or FORBIDDEN & domains:
-        return [Unit(own, label, OTHER, True, None, {}, battery)]
+        return [Unit(own, label, OTHER, True, None, {}, battery, device)]
     if not switches and readings:
-        return [Unit(own, label, rulebook.SENSOR, False, None, readings, battery)]
+        return [
+            Unit(own, label, rulebook.SENSOR, False, None, readings, battery, device)
+        ]
     single = key is not None and len(switches) == 1
     return [
         Unit(
@@ -99,6 +104,7 @@ def _units_of(
             switch=entity.entity_id,
             readings={},
             battery=battery,
+            device_id=device,
         )
         for entity in switches
     ]
@@ -143,7 +149,7 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
         entry = policy.devices.get(unit.key)
         name = entry.name if entry else f"{unit.label} ({unit.key[-5:]})"
         rule = rulebook.rule_for(unit.kind, unit.forbidden, entry)
-        if entry is None and rulebook.hot_word(unit.label):
+        if entry is None and rulebook.sounds_hot(unit.kind, unit.label):
             rule = rulebook.NEVER
         result.append(
             Thing(
@@ -151,7 +157,6 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
                 room=entry.room if entry else NO_ROOM,
                 name=name,
                 rule=rule,
-                guard=entry.guard if entry else None,
             )
         )
     return result

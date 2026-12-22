@@ -17,12 +17,15 @@ SIZE = re.compile(r"([0-9]+)\s*(MiB|GiB)")
 MIB = {"MiB": 1, "GiB": 1024}
 
 
-def build(access: dict[str, Any], stick: str, address: str) -> dict[str, Any]:
+def build(
+    access: dict[str, Any], stick: str, address: str, lan: list[dict[str, Any]]
+) -> dict[str, Any]:
     """
     Args:
         access: the home section of access.yml.
         stick: the USB id of the Zigbee stick.
         address: the address of the box on the bridge of the Pi.
+        lan: what the owner allowed in the home network, from the live inventory.
 
     Returns:
         The box as core's inventory wants it.
@@ -44,7 +47,7 @@ def build(access: dict[str, Any], stick: str, address: str) -> dict[str, Any]:
         "shared_directory": None,
         "autostart": box["autostart"],
         "nesting": box["nesting"]["enabled"],
-        "lan_egress": network["lan_egress"],
+        "lan_egress": [*network["lan_egress"], *lan],
         "snapshot_certificate": False,
     }
 

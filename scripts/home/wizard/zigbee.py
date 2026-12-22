@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from . import entries
@@ -18,6 +19,7 @@ FROM_FILE = (
     "upload_manual_backup",
     "skip_reset_old_radio",
 )
+FRAMES_A_DAY = 20_000
 DONE = ("create_entry", "reconfigure_successful")
 
 
@@ -133,6 +135,41 @@ def save(hub: Hub) -> str:
     return json.dumps(answer["backup"])
 
 
+def _network(backup: dict[str, Any]) -> tuple[str, str]:
+    info = backup["network_info"]
+    return info["network_key"]["key"], info["extended_pan_id"]
+
+
+def freshest(saved: str, listed: list[dict[str, Any]], now: datetime) -> str:
+    """
+    Args:
+        saved: what save returned some time ago.
+        listed: the copies that Home Assistant made by itself.
+        now: the time.
+
+    Returns:
+        The newest copy of the saved network. Its frame counter is ahead of
+        everything the old stick can have sent, or the devices would ignore it.
+    """
+    first = json.loads(saved)
+    same = [backup for backup in listed if _network(backup) == _network(first)]
+    best = max(
+        [first, *same], key=lambda one: datetime.fromisoformat(one["backup_time"])
+    )
+    age = now - datetime.fromisoformat(best["backup_time"])
+    best["network_info"]["network_key"]["tx_counter"] += FRAMES_A_DAY * (
+        max(age.days, 0) + 1
+    )
+    return json.dumps(best)
+
+
+def _listed(hub: Hub) -> list[dict[str, Any]]:
+    try:
+        return hub.ask("zha/network/backups/list")
+    except HubError:
+        return []
+
+
 def restore(hub: Hub, port: str, saved: str) -> None:
     """
     Args:
@@ -144,7 +181,7 @@ def restore(hub: Hub, port: str, saved: str) -> None:
         HubError: the stick does not answer or did not take the network.
     """
     before = entries.of(hub, ZHA)
-    walk = _Walk(hub, port, saved)
+    walk = _Walk(hub, port, freshest(saved, _listed(hub), datetime.now(UTC)))
     if before:
         entry = before[0]["entry_id"]
         # A dead stick that Home Assistant still counts as alive breaks the options flow; the reload makes it notice.
@@ -153,10 +190,5 @@ def restore(hub: Hub, port: str, saved: str) -> None:
     else:
         walk.run(entries.FLOW, entries.begin(hub, ZHA))
     _wait(hub)
-    now = json.loads(save(hub))["network_info"]
-    then = json.loads(saved)["network_info"]
-    if (now["network_key"]["key"], now["extended_pan_id"]) != (
-        then["network_key"]["key"],
-        then["extended_pan_id"],
-    ):
+    if _network(json.loads(save(hub))) != _network(json.loads(saved)):
         raise HubError("the stick runs another network than the saved one")

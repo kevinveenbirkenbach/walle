@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import urllib.error
 import urllib.request
+from ipaddress import ip_address
+from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from ..walle_home.policy import MATRIX_ID
+from .hub import Hub, HubError
+from .lan import allow
 from .terminal import Stop, Terminal
 
 ROOM = re.compile(r"![^\s:]+(:\S+)?")
@@ -69,6 +74,39 @@ def _residents(terminal: Terminal) -> list[str]:
     return people
 
 
+def _near(homeserver: str, ways: Path) -> bool:
+    parts = urlsplit(homeserver)
+    try:
+        found = socket.getaddrinfo(parts.hostname, parts.port or 443, socket.AF_INET)
+    except OSError:
+        return False
+    address, port = found[0][4]
+    return ip_address(address).is_private and allow(ways, address, port)
+
+
+def greet(terminal: Terminal, hub: Hub, homeserver: str, ways: Path) -> None:
+    """
+    Args:
+        terminal: asks the owner.
+        hub: the signed-in connection.
+        homeserver: the address of the Matrix server.
+        ways: the list of addresses at home that the box may reach.
+    """
+    terminal.tell("Home Assistant writes a test message into the chat now.")
+    try:
+        hub.ask("walle_home/hello")
+    except HubError as err:
+        terminal.tell(f"THE CHAT DOES NOT WORK, so no warning leaves the flat: {err}")
+        if _near(homeserver, ways):
+            terminal.tell(
+                "The Matrix server stands in your home, and the box may not reach it yet.",
+                f"I wrote its address into {ways}. Run make deploy-home, then this again.",
+            )
+        return
+    if not terminal.yes("Did the message arrive?"):
+        terminal.tell("Then the room is wrong. Look at its internal room ID.")
+
+
 def settle(terminal: Terminal) -> tuple[dict[str, Any] | None, str | None]:
     """
     Args:
@@ -85,7 +123,10 @@ def settle(terminal: Terminal) -> tuple[dict[str, Any] | None, str | None]:
         "Matrix room, with an account of its own, not with walle's account.",
     )
     if not terminal.yes("Do you have a Matrix room and an account for the home?"):
-        terminal.tell("Then walle cannot switch devices on ask. You can add it later.")
+        terminal.tell(
+            "Then walle cannot switch devices on ask, and NO WARNING LEAVES THE FLAT:",
+            "smoke and water only ring there. You can add the chat later.",
+        )
         return None, None
     homeserver = terminal.text("Address of the Matrix server (https://...):").rstrip(
         "/"

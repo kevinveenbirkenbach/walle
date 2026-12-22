@@ -5,8 +5,12 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from fnmatch import fnmatch
+from pathlib import Path
 from typing import Any
 
+import yaml
+
+from .book import write
 from .sticks import known
 from .terminal import Stop, Terminal
 
@@ -19,6 +23,7 @@ ESCAPE = re.compile(r"\\([0-9]{3})")
 class Found:
     name: str
     address: str
+    port: int
     title: str
 
 
@@ -28,17 +33,20 @@ def look() -> str:
         What avahi-browse found in the home network of this computer.
 
     Raises:
-        Stop: avahi-browse is missing or failed.
+        Stop: avahi-browse is missing, failed or did not end.
     """
     if shutil.which("avahi-browse") is None:
         raise Stop("avahi-browse is missing; install the package avahi-utils")
-    done = subprocess.run(
-        ["avahi-browse", "--all", "--resolve", "--parsable", "--terminate"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=SECONDS,
-    )
+    try:
+        done = subprocess.run(
+            ["avahi-browse", "--all", "--resolve", "--parsable", "--terminate"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=SECONDS,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise Stop(f"avahi-browse did not end within {SECONDS} seconds") from err
     if done.returncode:
         raise Stop(f"avahi-browse failed: {done.stderr.strip()}")
     return done.stdout
@@ -85,24 +93,64 @@ def usable(listing: str, integrations: list[dict[str, Any]]) -> list[Found]:
         kind, name = f"{fields[4]}.local.", _plain(fields[3])
         for entry in local:
             if entry["kind"] == kind and _fits(entry, f"{name}.{kind}", fields[9]):
-                found.add(Found(name, fields[7], entry["title"]))
+                found.add(Found(name, fields[7], int(fields[8]), entry["title"]))
     return sorted(found, key=lambda one: (one.title, one.name))
 
 
-def show(terminal: Terminal, found: list[Found]) -> None:
+def allowed(path: Path) -> list[dict[str, Any]]:
     """
     Args:
-        terminal: shows them to the owner.
+        path: the list in the live inventory.
+
+    Returns:
+        The addresses in the home network that Home Assistant may reach.
+    """
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def allow(path: Path, address: str, port: int) -> bool:
+    """
+    Args:
+        path: the list in the live inventory.
+        address: a device or a server in the home network.
+        port: its port.
+
+    Returns:
+        Whether it is new; then the box has to be deployed again.
+    """
+    known, line = (
+        allowed(path),
+        {"cidr": f"{address}/32", "proto": "tcp", "port": port},
+    )
+    if line in known:
+        return False
+    write(path, yaml.safe_dump([*known, line]))
+    return True
+
+
+def choose(terminal: Terminal, found: list[Found], path: Path) -> bool:
+    """
+    Args:
+        terminal: asks the owner.
         found: what usable returned.
+        path: the list in the live inventory.
+
+    Returns:
+        Whether Home Assistant may reach a new address.
     """
     if not found:
         terminal.tell("I found no device that Home Assistant can use without a cloud.")
-        return
+        return False
     terminal.tell("Home Assistant can use these without an account of the maker:")
     for one in found:
         terminal.tell(f"  {one.title}: {one.name}, {one.address}")
-    terminal.tell(
-        "To use one, allow its address: add a line under home.network.lan_egress in",
-        "access.yml and run make deploy-home. Then add it in Home Assistant under",
-        "Settings, Devices and services, Add integration, with that address.",
-    )
+    new = False
+    for one in found:
+        if terminal.yes(f"Do you want to use {one.title}: {one.name}?"):
+            new = allow(path, one.address, one.port) or new
+            terminal.tell(
+                "After the next make deploy-home, add it in Home Assistant: Settings,",
+                f"Devices and services, Add integration, {one.title}, {one.address}.",
+                "Then run make setup-home again, it asks for its room and name.",
+            )
+    return new

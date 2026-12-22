@@ -18,12 +18,24 @@ DEVICE_KEYS = {"name", "room", "rule", "plugged_in", "hot", "guard"}
 CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 MATRIX_ID = re.compile(r"@[^\s:]+:[^\s]+")
 HOT_WORDS = frozenset(
-    "oven stove hob cooker iron heater heating radiator boiler kettle toaster fryer grill "
-    "griddle hairdryer dryer sauna fireplace soldering espresso blanket "
-    "toaster fön föhn frittöse fritteuse sauna kamin lötkolben kochplatte".split()
+    "oven stove hob cooker iron radiator boiler kettle toaster fryer grill "
+    "griddle hairdryer dryer sauna fireplace soldering espresso blanket hot "
+    "straightener curler fön föhn frittöse fritteuse kamin kochplatte kochfeld lötkolben "
+    "lockenstab".split()
 )
-HOT_ENDINGS = ("ofen", "herd", "kocher", "eisen", "grill", "trockner", "boiler")
-HOT_BEGINNINGS = ("heiz", "bügel", "koch", "wasserkoch")
+HOT_ENDINGS = (
+    "ofen",
+    "herd",
+    "kocher",
+    "eisen",
+    "grill",
+    "trockner",
+    "boiler",
+    "heizung",
+)
+HOT_LAMPS = ("heat", "heiz", "infra", "wärmelampe", "rotlicht")
+HOT_BEGINNINGS = ("bügel", "wasserkoch", *HOT_LAMPS)
+LIGHT = re.compile(r"\b(light|lights|lamp|lamps|bulb|spot|led)\b|licht|lampe|leuchte")
 
 
 class PolicyError(ValueError):
@@ -87,6 +99,23 @@ def hot_word(*texts: str) -> str | None:
         ):
             return word
     return None
+
+
+def sounds_hot(kind: str, name: str) -> bool:
+    """
+    Args:
+        kind: lamp, socket or sensor.
+        name: what the owner or the maker calls it.
+
+    Returns:
+        Whether it switches something hot; the light of a stove does not, a sensor neither.
+    """
+    if kind == SENSOR:
+        return False
+    text = name.casefold()
+    if kind == LAMP and LIGHT.search(text):
+        return any(word.startswith(HOT_LAMPS) for word in re.findall(r"\w+", text))
+    return hot_word(name) is not None
 
 
 def _exact(where: str, value: object, wanted: set[str], optional: set[str]) -> dict:
@@ -242,11 +271,11 @@ def rule_for(kind: str, forbidden: bool, entry: Entry | None) -> str:
         return NEVER
     if entry is None:
         return ASK
-    if entry.hot or hot_word(entry.name, entry.plugged_in):
+    if entry.hot or hot_word(entry.plugged_in) or sounds_hot(kind, entry.name):
         return NEVER
-    if entry.rule == ALONE and kind == SOCKET:
-        if not entry.plugged_in or entry.hot is None:
-            return ASK
+    known = bool(entry.plugged_in) and entry.hot is not None
+    if entry.rule == ALONE and kind == SOCKET and not known:
+        return ASK
     return entry.rule
 
 

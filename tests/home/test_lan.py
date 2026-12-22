@@ -1,9 +1,14 @@
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
 from scripts.home.wizard import lan
+from scripts.home.wizard.terminal import Stop
+
+from .owner import Owner
 
 RECORDED = Path(__file__).parent / "recorded"
 LISTING = (RECORDED / "lan.txt").read_text()
@@ -19,6 +24,29 @@ class LanTest(unittest.TestCase):
 
     def test_an_empty_network_gives_an_empty_list(self):
         self.assertEqual(lan.usable("", INTEGRATIONS), [])
+
+    def test_the_box_may_reach_only_what_the_owner_chose_and_only_once(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ways = Path(folder.name) / "lan.yml"
+        found = [one for one in lan.usable(LISTING, INTEGRATIONS)]
+        answers = ["yes" if one.title == "Shelly" else "no" for one in found]
+        self.assertTrue(lan.choose(Owner(*answers).terminal(), found, ways))
+        self.assertFalse(lan.choose(Owner(*answers).terminal(), found, ways))
+        self.assertEqual(
+            lan.allowed(ways), [{"cidr": "192.0.2.11/32", "proto": "tcp", "port": 80}]
+        )
+
+    def test_a_missing_or_a_hanging_search_is_named(self):
+        late = lan.subprocess.TimeoutExpired("avahi-browse", 1)
+        for there, run in ((None, None), ("/usr/bin/avahi-browse", late)):
+            with (
+                self.subTest(there),
+                mock.patch.object(lan.shutil, "which", return_value=there),
+                mock.patch.object(lan.subprocess, "run", side_effect=run),
+                self.assertRaisesRegex(Stop, "avahi-browse"),
+            ):
+                lan.look()
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ import asyncio
 import json
 import ssl
 import sys
+import time
 
 from aiohttp import web
 
@@ -19,6 +20,7 @@ async def _add(sender: str, text: str) -> None:
             {
                 "type": "m.room.message",
                 "sender": sender,
+                "origin_server_ts": int(time.time() * 1000),
                 "content": {"msgtype": "m.text", "body": text},
             }
         )

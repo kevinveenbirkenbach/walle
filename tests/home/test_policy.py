@@ -55,8 +55,33 @@ class WhichRuleHolds(unittest.TestCase):
     def test_a_lamp_needs_no_word_about_what_is_plugged_in(self) -> None:
         self.assertEqual(rule_for(LAMP, False, entry(plugged_in="", hot=None)), ALONE)
 
+    def test_the_light_of_a_stove_is_no_stove(self) -> None:
+        plain = {"plugged_in": "", "hot": None}
+        for name, rule in (
+            ("stove light", ALONE),
+            ("Backofenlampe", ALONE),
+            ("heat lamp", NEVER),
+            ("heater lamp", NEVER),
+            ("Heizlampe", NEVER),
+            ("Infrarotlampe", NEVER),
+            ("oven", NEVER),
+        ):
+            with self.subTest(name):
+                self.assertEqual(rule_for(LAMP, False, entry(name=name, **plain)), rule)
+        self.assertEqual(rule_for(SOCKET, False, entry(name="oven light")), NEVER)
+        self.assertEqual(rule_for(SENSOR, False, entry(name="heating room")), ALONE)
+
     def test_hot_things_are_never_switched_whatever_the_rule_says(self) -> None:
-        for thing in ("iron", "Backofen", "Wasserkocher", "space heater", "Bügeleisen"):
+        for thing in (
+            "iron",
+            "Backofen",
+            "Wasserkocher",
+            "space heater",
+            "Bügeleisen",
+            "hot plate",
+            "Elektroheizung",
+            "hair straightener",
+        ):
             with self.subTest(thing):
                 found = rule_for(SOCKET, False, entry(plugged_in=thing))
                 self.assertEqual(found, NEVER)

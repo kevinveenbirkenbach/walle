@@ -4,7 +4,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 55401,
+     "nwk": 11613,
      "ieee": "02:00:00:00:00:00:00:01",
      "pairing_status": "PAIRED"
     }
@@ -12,16 +12,18 @@
    {
     "type": "log_output",
     "log_entry": {
-     "message": "['New device 0xd869 (02:00:00:00:00:00:00:01) joined the network']"
+     "message": [
+      "New device 0x2d5d (02:00:00:00:00:00:00:01) joined the network"
+     ]
     }
    },
    {
     "type": "raw_device_initialized",
     "device_info": {
      "ieee": "02:00:00:00:00:00:00:01",
+     "pairing_status": "INTERVIEW_COMPLETE",
      "model": "lamp",
-     "manufacturer": "Virtual",
-     "pairing_status": "INTERVIEW_COMPLETE"
+     "manufacturer": "Virtual"
     }
    },
    {
@@ -30,7 +32,7 @@
      "ieee": "02:00:00:00:00:00:00:01",
      "manufacturer": "Virtual",
      "model": "lamp",
-     "device_reg_id": "1921878612c25d9aa7601a063294eb9c",
+     "device_reg_id": "5b1dcb819280d24ba8413bbf0953724f",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -43,7 +45,8 @@
     "forbidden": false,
     "switch": "light.virtual_lamp",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
    }
   ]
  },
@@ -52,13 +55,15 @@
    {
     "type": "log_output",
     "log_entry": {
-     "message": "['02:00:00:00:00:00:00:01-1: transition complete - future attribute reports will"
+     "message": [
+      "02:00:00:00:00:00:00:01-1: transition complete - future attribute reports will write HA state"
+     ]
     }
    },
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 2208,
+     "nwk": 49280,
      "ieee": "02:00:00:00:00:00:00:02",
      "pairing_status": "PAIRED"
     }
@@ -67,9 +72,9 @@
     "type": "raw_device_initialized",
     "device_info": {
      "ieee": "02:00:00:00:00:00:00:02",
+     "pairing_status": "INTERVIEW_COMPLETE",
      "model": "plug",
-     "manufacturer": "Virtual",
-     "pairing_status": "INTERVIEW_COMPLETE"
+     "manufacturer": "Virtual"
     }
    },
    {
@@ -78,7 +83,7 @@
      "ieee": "02:00:00:00:00:00:00:02",
      "manufacturer": "Virtual",
      "model": "plug",
-     "device_reg_id": "aed4bb8d97dd89f850d5c6d2b96fce7f",
+     "device_reg_id": "85bd32d7c4e400f85734b1f3446b0af1",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -91,7 +96,8 @@
     "forbidden": false,
     "switch": "light.virtual_lamp",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -100,7 +106,8 @@
     "forbidden": false,
     "switch": "switch.virtual_plug",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
    }
   ]
  },
@@ -109,7 +116,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 65135,
+     "nwk": 12044,
      "ieee": "02:00:00:00:00:00:00:03",
      "pairing_status": "PAIRED"
     }
@@ -117,16 +124,18 @@
    {
     "type": "log_output",
     "log_entry": {
-     "message": "['New device 0xfe6f (02:00:00:00:00:00:00:03) joined the network']"
+     "message": [
+      "New device 0x2f0c (02:00:00:00:00:00:00:03) joined the network"
+     ]
     }
    },
    {
     "type": "raw_device_initialized",
     "device_info": {
      "ieee": "02:00:00:00:00:00:00:03",
+     "pairing_status": "INTERVIEW_COMPLETE",
      "model": "smoke",
-     "manufacturer": "Virtual",
-     "pairing_status": "INTERVIEW_COMPLETE"
+     "manufacturer": "Virtual"
     }
    },
    {
@@ -135,7 +144,7 @@
      "ieee": "02:00:00:00:00:00:00:03",
      "manufacturer": "Virtual",
      "model": "smoke",
-     "device_reg_id": "7d1eaa2199f053d9fcb5cc696d03f1cf",
+     "device_reg_id": "b7dff0640d1b950aed6587b003926d8b",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -148,7 +157,8 @@
     "forbidden": false,
     "switch": "light.virtual_lamp",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -157,7 +167,8 @@
     "forbidden": false,
     "switch": "switch.virtual_plug",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
    },
    {
     "key": "zha:02:00:00:00:00:00:00:03",
@@ -168,7 +179,8 @@
     "readings": {
      "smoke": "binary_sensor.virtual_smoke"
     },
-    "battery": "sensor.virtual_smoke_battery"
+    "battery": "sensor.virtual_smoke_battery",
+    "device_id": "b7dff0640d1b950aed6587b003926d8b"
    }
   ]
  },
@@ -177,7 +189,7 @@
    {
     "type": "device_joined",
     "device_info": {
-     "nwk": 3750,
+     "nwk": 13939,
      "ieee": "02:00:00:00:00:00:00:01",
      "pairing_status": "PAIRED"
     }
@@ -185,7 +197,9 @@
    {
     "type": "log_output",
     "log_entry": {
-     "message": "['Device 0x0ea6 (02:00:00:00:00:00:00:01) joined the network']"
+     "message": [
+      "Device 0x3673 (02:00:00:00:00:00:00:01) joined the network"
+     ]
     }
    },
    {
@@ -194,7 +208,7 @@
      "ieee": "02:00:00:00:00:00:00:01",
      "manufacturer": "Virtual",
      "model": "lamp",
-     "device_reg_id": "1921878612c25d9aa7601a063294eb9c",
+     "device_reg_id": "5b1dcb819280d24ba8413bbf0953724f",
      "pairing_status": "CONFIGURED"
     }
    }
@@ -207,7 +221,8 @@
     "forbidden": false,
     "switch": "light.virtual_lamp",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "5b1dcb819280d24ba8413bbf0953724f"
    },
    {
     "key": "zha:02:00:00:00:00:00:00:02",
@@ -216,7 +231,8 @@
     "forbidden": false,
     "switch": "switch.virtual_plug",
     "readings": {},
-    "battery": null
+    "battery": null,
+    "device_id": "85bd32d7c4e400f85734b1f3446b0af1"
    },
    {
     "key": "zha:02:00:00:00:00:00:00:03",
@@ -227,7 +243,8 @@
     "readings": {
      "smoke": "binary_sensor.virtual_smoke"
     },
-    "battery": "sensor.virtual_smoke_battery"
+    "battery": "sensor.virtual_smoke_battery",
+    "device_id": "b7dff0640d1b950aed6587b003926d8b"
    }
   ]
  }

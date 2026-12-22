@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from ..walle_home.policy import PolicyError
-from . import box, sticks, terminal
+from . import box, lan, sticks, terminal
 from .book import Book, Safe, Secrets, write
 from .hub import Hub, HubError
 from .stages import Stages
@@ -70,7 +70,8 @@ def chosen() -> dict[str, str]:
 
 def put_box() -> None:
     access = yaml.safe_load(Path(setting("HOME_ACCESS")).read_text(encoding="utf-8"))
-    block = box.build(access["home"], chosen()["id"], setting("HOME_IPV4"))
+    ways = lan.allowed(live() / "lan.yml")
+    block = box.build(access["home"], chosen()["id"], setting("HOME_IPV4"), ways)
     path, name = Path(setting("HOME_PI_VARS")), setting("HOME_HOST")
     box.put(path, name, block, sys.stdin.read(), int(setting("HOME_PI_RESERVE_MB")))
     print(f"OK: the box {name} is in {path}")

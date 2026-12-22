@@ -126,7 +126,15 @@ def check_pi(report, access, data, source, instance_host):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")
     check_devices(report, where, devices, access)
     check_reach(report, where, instance, access)
-    check_shared_ipv4(report, source, dig(data, path[:-1], source), instance_host)
+    instances = dig(data, path[:-1], source)
+    check_shared_ipv4(report, source, instances, instance_host)
+    for name, other in sorted(instances.items()):
+        if name == instance_host or not isinstance(other, dict):
+            continue
+        if "home" in access:
+            check_home(report, f"{source}: instances.{name}", other, access["home"])
+        else:
+            report.warn(f"{source}: instances.{name} is not described in access.yml")
 
 
 def check_shared_ipv4(report, source, instances, instance_host):
@@ -143,6 +151,33 @@ def check_shared_ipv4(report, source, instances, instance_host):
                 f"{source}: instances.{name} shares the box ipv4 {ipv4}; "
                 "its rules would apply to the box"
             )
+
+
+def check_home(report, where, instance, access):
+    box, network = access["box"], access["network"]
+    for key in sorted(set(instance) - KNOWN_INSTANCE_KEYS):
+        report.warn(f"{where}.{key} is unknown to this check")
+    if instance.get("type") != box["type"]:
+        report.block(f"{where}.type differs from access.yml home.box.type")
+    compare_limits(report, where, instance.get("limits"), box["limits"])
+    devices = instance.get("devices") or {}
+    for key in sorted(set(devices) - {"hotplug", "proxy"}):
+        report.block(f"{where}.devices.{key} is not covered by access.yml home")
+    if len(devices.get("hotplug") or []) > 1:
+        report.block(f"{where}.devices.hotplug names more than the Zigbee stick")
+    proxies = devices.get("proxy")
+    compare_rules(
+        report, f"{where}.devices.proxy", proxies, network["proxies"], "proxy"
+    )
+    for key in ("shared_directory", "volumes", "snapshot_certificate"):
+        if instance.get(key):
+            report.block(f"{where}.{key} is set; access.yml grants none")
+    for way in instance.get("lan_egress") or []:
+        rule = describe_rule("lan_egress", way)
+        if str(way.get("cidr")).endswith("/32"):
+            report.warn(f"{where}.lan_egress: {rule} was allowed by make setup-home")
+        else:
+            report.block(f"{where}.lan_egress: {rule} opens more than one address")
 
 
 def check_box(report, where, instance, box):

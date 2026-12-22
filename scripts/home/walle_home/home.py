@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 import re
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
 import voluptuous as vol
 import yaml
 from homeassistant.components import persistent_notification, websocket_api
@@ -29,6 +32,9 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 LOOK_AGAIN = timedelta(seconds=5)
+QUIET = frozenset({"quiet", "leise", "ruhe"})
+OVER = frozenset({"over", "vorbei"})
+HELLO = "Hello from your home. Alarms and questions will come here."
 SHA256 = re.compile(r"[0-9a-f]{64}")
 NO_QUIET = ("00:00", "00:00")
 _LOGGER = logging.getLogger(__name__)
@@ -49,6 +55,7 @@ class Home:
         self._folder = Path(hass.config.path(DOMAIN))
         self._seen: tuple[str | None, str | None] | None = None
         self._chat_from: tuple[rulebook.Chat | None, str | None] = (None, None)
+        self._loading = asyncio.Lock()
         self._guard = Guard(self)
         self._door = Door(self)
         self._undo: list[Callable[[], None]] = []
@@ -57,6 +64,7 @@ class Home:
         await self._guard.start()
         await self._reload()
         websocket_api.async_register_command(self.hass, _list_units)
+        websocket_api.async_register_command(self.hass, _say_hello)
         self._undo = [
             async_track_time_interval(self.hass, self._reload, LOOK_AGAIN),
             llm.async_register_api(self.hass, WalleAPI(self)),
@@ -157,7 +165,36 @@ class Home:
         """
         return self.policy is not None and may_switch(self.policy, thing)
 
+    async def hello(self) -> None:
+        """
+        Raises:
+            PolicyError: no chat is set up.
+            aiohttp.ClientError: the chat server refused or cannot be reached.
+            TimeoutError: the chat server does not answer.
+        """
+        await self._reload()
+        if self.chat is None:
+            raise rulebook.PolicyError("no chat is set up")
+        await self.chat.send(HELLO, uuid.uuid4().hex)
+
+    async def _heard(self, sender: str, text: str) -> None:
+        settings = self._last_good.chat if self._last_good else None
+        word = text.casefold().strip(" .!")
+        if word not in QUIET | OVER:
+            await self.asks.heard(sender, text)
+            return
+        if settings is None or sender not in settings.residents:
+            _LOGGER.warning("somebody who is no resident wanted to stop an alarm")
+            return
+        stopped = self._guard.hush() if word in QUIET else self._guard.judge()
+        if not stopped and self.chat is not None:
+            self.chat.say("No alarm is running.", None)
+
     async def _reload(self, _now: object = None) -> None:
+        async with self._loading:
+            await self._take()
+
+    async def _take(self) -> None:
         seen = await self.hass.async_add_executor_job(_read, self._folder)
         if seen == self._seen:
             return
@@ -187,7 +224,7 @@ class Home:
             await self.chat.stop()
             self.chat = None
         if settings is not None and token is not None:
-            self.chat = Chat(self.hass, settings, token, self.asks.heard)
+            self.chat = Chat(self.hass, settings, token, self._heard)
             self.chat.start()
 
     def _complain(self, topic: str, text: str) -> None:
@@ -210,6 +247,23 @@ def _list_units(
 ) -> None:
     found = [dataclasses.asdict(unit) for unit in devices.units(hass)]
     connection.send_result(message["id"], found)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/hello"})
+@websocket_api.async_response
+async def _say_hello(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    message: dict[str, Any],
+) -> None:
+    home = hass.config_entries.async_loaded_entries(DOMAIN)[0].runtime_data
+    try:
+        await home.hello()
+    except (rulebook.PolicyError, aiohttp.ClientError, TimeoutError) as err:
+        connection.send_error(message["id"], "no_chat", str(err) or "no answer")
+    else:
+        connection.send_result(message["id"])
 
 
 def _there(name: str, text: str | None) -> str:

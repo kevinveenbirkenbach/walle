@@ -23,6 +23,7 @@ POLL_SECONDS = 30
 RETRY_SECONDS = 5
 RETRY_MOST = 60
 KEEP = 50
+OLD_SECONDS = 5 * 60
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -96,19 +97,30 @@ class Chat:
             response.raise_for_status()
             return await response.json()
 
+    async def send(self, text: str, number: str) -> None:
+        """
+        Args:
+            text: what to write.
+            number: the server drops a second message with the same number.
+
+        Raises:
+            aiohttp.ClientError: the server refused or cannot be reached.
+            TimeoutError: the server does not answer.
+        """
+        room = quote(self._settings.room, safe="")
+        path = f"/rooms/{room}/send/m.room.message/{number}"
+        await self._call("PUT", path, None, {"msgtype": "m.text", "body": text})
+
     async def _speak(self) -> None:
         pause = RETRY_SECONDS
-        room = quote(self._settings.room, safe="")
         while True:
             if not self._waiting:
                 self._wake.clear()
                 await self._wake.wait()
             line = self._waiting[0]
             if line.until is None or time.time() < line.until:
-                path = f"/rooms/{room}/send/m.room.message/{line.number}"
-                body = {"msgtype": "m.text", "body": line.text}
                 try:
-                    await self._call("PUT", path, None, body)
+                    await self.send(line.text, line.number)
                 except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                     _LOGGER.warning("a chat message is still waiting: %s", err)
                     await asyncio.sleep(pause)
@@ -151,11 +163,13 @@ class Chat:
 
     async def _pass_on(self, answer: dict[str, Any], room: str) -> None:
         joined = answer.get("rooms", {}).get("join", {}).get(room, {})
+        oldest = (time.time() - OLD_SECONDS) * 1000
         for event in joined.get("timeline", {}).get("events", []):
             content = event.get("content", {})
             sender, text = event.get("sender"), content.get("body")
             if (
                 event.get("type") == "m.room.message"
+                and event.get("origin_server_ts", 0) >= oldest
                 and content.get("msgtype") == "m.text"
                 and content.get("m.relates_to", {}).get("rel_type") != "m.replace"
                 and isinstance(sender, str)

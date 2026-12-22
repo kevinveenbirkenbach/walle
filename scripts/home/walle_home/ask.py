@@ -148,6 +148,8 @@ class Asks:
         answer = request.answer
         if answer["result"] == "done":
             self._say(f"{place} is {answer['state']}.")
+        elif answer["result"] == "sent":
+            self._say(f"{place}: sent, but {answer['reason']}.")
         else:
             self._say(f"{place} was not switched: {answer['reason']}.")
 

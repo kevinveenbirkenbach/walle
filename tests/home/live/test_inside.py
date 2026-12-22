@@ -1,0 +1,22 @@
+import unittest
+
+from .stand import HERE, IMAGE, ROOT, docker
+
+
+@unittest.skipUnless(IMAGE, "set HOME_LIVE_IMAGE, or run make test-home")
+class InsideHomeAssistant(unittest.TestCase):
+    def test_questions_and_alarms_over_time(self) -> None:
+        part = ROOT / "scripts" / "home" / "walle_home"
+        docker(
+            "run",
+            "--rm",
+            "--network=none",
+            "--entrypoint=python3",
+            "-v",
+            f"{part}:/part/walle_home:ro",
+            "-v",
+            f"{HERE}/inside.py:/inside.py:ro",
+            IMAGE,
+            "-B",
+            "/inside.py",
+        )

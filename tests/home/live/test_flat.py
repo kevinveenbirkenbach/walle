@@ -200,6 +200,19 @@ class WhenEverythingElseIsDown(Flat):
 
 
 class WhenSomethingNeedsCare(Flat):
+    def test_the_chat_works_and_a_resident_can_end_a_false_alarm_in_it(self) -> None:
+        before = len(self.heard())
+        self.hub.ask("walle_home/hello")
+        self.assertEqual(len(self.heard()), before + 1)
+        self.flat("show", key="water-contact", state="on")
+        self.is_now("siren.siren", "on", 5)
+        self.write("@walle:chat", "over")
+        time.sleep(1)
+        self.assertEqual(self.state("siren.siren")["state"], "on")
+        self.write(RESIDENT, "over")
+        self.is_now("siren.siren", "off", 5)
+        self.flat("show", key="water-contact", state="off")
+
     def test_an_open_fridge_and_a_low_battery_chirp_and_then_write(self) -> None:
         self.rules(quiet={"from": "00:00", "to": "00:00"})
         events = self.hub.follow("subscribe_events", event_type="state_changed")

@@ -5,7 +5,8 @@ from collections import deque
 from pathlib import Path
 from unittest import mock
 
-from scripts.home.wizard import pairing
+from scripts.home.walle_home import policy
+from scripts.home.wizard import pairing, stages
 from scripts.home.wizard.book import Book
 from scripts.home.wizard.hub import HubError
 
@@ -29,6 +30,7 @@ class Playback:
         self._names = list(names)
         self._events: deque[dict] = deque()
         self._units: list[dict] = []
+        self.asked: list[tuple[str, dict]] = []
 
     def follow(self, _kind: str, duration: int) -> int:
         self.open.append(duration)
@@ -43,6 +45,7 @@ class Playback:
         return self._events.popleft() if self._events else None
 
     def ask(self, kind: str, **values: str) -> object:
+        self.asked.append((kind, values))
         if kind == "walle_home/units":
             return self._units
         if kind == "config/area_registry/create":
@@ -136,6 +139,53 @@ class PairingTest(unittest.TestCase):
         asleep = self.pair(Playback("only the first event"), "yes", "no")
         self.assertEqual(self.book.text, before)
         self.assertNotEqual(quiet.lines, asleep.lines)
+
+    def test_a_name_that_means_something_hot_is_never_and_the_owner_hears_it(self):
+        owner = self.pair(Playback("lamp"), "yes", "yes", "1", "kitchen", "oven", "no")
+        self.assertIn("rule never", owner.lines[-2])
+        light = Playback("lamp again")
+        self.pair(light, "yes", "no", "yes", "1", "kitchen", "oven light", "no")
+        entry = self.book.open().devices[LAMP]
+        self.assertEqual(policy.rule_for("lamp", False, entry), "alone")
+
+    def test_a_device_that_did_not_come_over_the_stick_gets_a_name_and_a_rule(self):
+        hub = Playback()
+        hub._units = RECORDED["smoke"]["units"][:1]
+        owner = Owner("yes", "yes", "2", "hall", "lamp", "yes", "1", "no")
+        owner.left += ["yes", "3", "hall", "lamp", "no"]
+        pairing.Pairing(owner.terminal(), hub, self.book).others()
+        self.assertEqual(owner.left, [])
+        self.assertEqual(self.rule(LAMP), "never")
+
+
+class StagesTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.book = Book(self.folder / "policy.yml")
+
+    def work(self, hub: Playback, *answers: str) -> stages.Stages:
+        self.owner = Owner(*answers)
+        return stages.Stages(self.owner.terminal(), hub, self.book, None, self.folder)
+
+    def test_a_home_without_lamps_can_switch_on_its_sockets(self):
+        self.book.begin(QUIET)
+        hub = Playback()
+        hub._units = RECORDED["plug"]["units"][1:]
+        self.work(hub, "yes", "yes")._next_stage()
+        self.assertEqual(self.book.open().stages, {"lamps": True, "sockets": True})
+
+    def test_home_assistant_gets_the_time_zone_of_the_flat(self):
+        hub = Playback()
+        self.work(hub, "22:00", "7", "07:00", "Berlin", "Europe/Berlin")._night()
+        self.assertIn(("config/core/update", {"time_zone": "Europe/Berlin"}), hub.asked)
+
+    def test_the_wizard_goes_on_when_the_home_network_cannot_be_searched(self):
+        stop = stages.Stop("avahi-browse is missing")
+        with mock.patch.object(stages.lan, "look", side_effect=stop):
+            self.work(Playback(), "yes")._look_around()
+        self.assertEqual(self.owner.left, [])
 
 
 if __name__ == "__main__":

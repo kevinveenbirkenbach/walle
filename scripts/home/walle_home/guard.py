@@ -26,9 +26,9 @@ CHECK = timedelta(minutes=1)
 RING_SECONDS = 60
 CHIRP_SECONDS = 1
 PEACE_SECONDS = 10 * 60
+LOST_SECONDS = 10 * 60
 GRACE_SECONDS = 5 * 60
 SAVE_SECONDS = 60 * 60
-OPENINGS = frozenset({"door", "window", "opening", "garage_door"})
 WORDS = {
     "smoke": "SMOKE",
     "gas": "GAS",
@@ -51,6 +51,8 @@ class Guard:
         self._heard: dict[str, float] = {}
         self._active: dict[str, str] = {}
         self._peace: dict[str, float] = {}
+        self._lost: dict[str, float] = {}
+        self._judged: dict[str, float] = {}
         self._started = self._saved = time.time()
         self._undo: list[CALLBACK_TYPE] = []
 
@@ -60,11 +62,12 @@ class Guard:
             async_track_time_interval(self._hass, self._again, AGAIN),
             async_track_time_interval(self._hass, self._check, CHECK),
         ]
-        for state in self._hass.states.async_all("binary_sensor"):
-            self._look(state.entity_id)
         if (saved := await self._store.async_load()) is not None:
             self._heard = saved["heard"]
+            self._judged = saved["judged"]
             self._watch.told = {(kind, key): told for kind, key, told in saved["told"]}
+        for state in self._hass.states.async_all("binary_sensor"):
+            self._look(state.entity_id)
 
     def stop(self) -> None:
         for undo in self._undo:
@@ -82,46 +85,82 @@ class Guard:
     def _look(self, entity_id: str) -> None:
         state = self._hass.states.get(entity_id)
         if state is None:
-            self._over(entity_id)
+            self._over(entity_id, "the alarm is over")
             return
         kind = self._danger(entity_id, state.attributes.get("device_class"))
         if kind is None:
+            return
+        if state.state not in devices.GONE:
+            self._lost.pop(entity_id, None)
+        elif entity_id in self._active:
+            self._lost.setdefault(entity_id, time.time())
+        if state.state == "off":
+            self._judged.pop(entity_id, None)
+        elif entity_id in self._judged:
             return
         if state.state == STATE_ON and entity_id not in self._active:
             self._active[entity_id] = kind
             self._peace.clear()
             self._ring()
-            self._tell(f"{WORDS[kind]}: {self._home.label(entity_id)}!")
+            self._tell(
+                f"{WORDS[kind]}: {self._home.label(entity_id)}! "
+                "Write quiet to stop the noise for 10 minutes. "
+                "Write over when somebody looked and all is well."
+            )
         elif state.state == "off":
-            self._over(entity_id)
+            self._over(entity_id, "the alarm is over")
 
-    def _over(self, entity_id: str) -> None:
+    def _over(self, entity_id: str, why: str) -> None:
         if self._active.pop(entity_id, None) is None:
             return
         self._peace.pop(entity_id, None)
-        self._tell(f"{self._home.label(entity_id)}: the alarm is over.")
+        self._lost.pop(entity_id, None)
+        self._tell(f"{self._home.label(entity_id)}: {why}.")
         if not self._active:
             self._command("turn_off", {})
 
     def _danger(self, entity_id: str, shown: str | None) -> str | None:
         entry = entity_registry.async_get(self._hass).async_get(entity_id)
         known = entry and (entry.device_class or entry.original_device_class)
-        return next((kind for kind in (known, shown) if kind in devices.DANGERS), None)
+        return next((kind for kind in (known, shown) if kind in rules.DANGERS), None)
 
     @callback
     def _silenced(self, event: Event[EventStateChangedData]) -> None:
         new = event.data["new_state"]
         if new is None or new.state != "off" or event.context.user_id is None:
             return
+        self.hush()
+
+    def hush(self) -> bool:
+        """
+        Returns:
+            Whether an alarm was running; it is quiet for some minutes now.
+        """
         if self._active:
             until = time.time() + PEACE_SECONDS
             self._peace = dict.fromkeys(self._active, until)
             self._command("turn_off", {})
             self._tell("Somebody silenced the alarm. It rings again in 10 minutes.")
+        return bool(self._active)
+
+    def judge(self) -> bool:
+        """
+        Returns:
+            Whether an alarm was running; its sensor is ignored until it is calm.
+        """
+        now, running = time.time(), list(self._active)
+        for entity_id in running:
+            self._judged[entity_id] = now
+            self._over(entity_id, "a resident ended the alarm")
+        if running:
+            self._hass.async_create_task(self._save())
+        return bool(running)
 
     @callback
     def _again(self, _now: object) -> None:
         now = time.time()
+        for entity in [e for e, at in self._lost.items() if now - at >= LOST_SECONDS]:
+            self._over(entity, "it broke off during its alarm, so look there yourself")
         if any(now >= self._peace.get(entity, 0.0) for entity in self._active):
             self._ring()
 
@@ -168,17 +207,20 @@ class Guard:
         now = time.time()
         facts = self._facts(now)
         quiet = rules.quiet_now(f"{clock.now():%H:%M}", self._home.quiet)
-        due = self._watch.due(facts, now, quiet)
-        if due:
+        due, noise = self._watch.due(facts, now, quiet)
+        if noise:
             self._chirp()
         for text in due:
             self._tell(text)
-        if not due and now - self._saved < SAVE_SECONDS:
-            return
-        self._saved = now
+        if due or now - self._saved >= SAVE_SECONDS:
+            await self._save()
+
+    async def _save(self) -> None:
+        self._saved = time.time()
         await self._store.async_save(
             {
                 "heard": self._heard,
+                "judged": self._judged,
                 "told": [[*key, told] for key, told in self._watch.told.items()],
             }
         )
@@ -187,7 +229,7 @@ class Guard:
         facts: list[rules.Fact] = []
         dangers = 0
         for unit in devices.units(self._hass):
-            danger = bool(devices.DANGERS & unit.readings.keys())
+            danger = bool(rules.DANGERS & unit.readings.keys())
             dangers += danger
             entry = self._home.entry(unit.key)
             if entry is None and not danger:
@@ -200,6 +242,9 @@ class Guard:
                 facts += self._open(unit, label)
         if dangers and not self._sirens():
             facts.append(self._mute(dangers, now))
+        for entity_id, since in self._judged.items():
+            label = self._home.label(entity_id)
+            facts.append(rules.Fact(rules.JUDGED, entity_id, label, since))
         return facts
 
     def _mute(self, dangers: int, now: float) -> rules.Fact:
@@ -235,7 +280,7 @@ class Guard:
             lost = [
                 state.last_changed.timestamp()
                 for kind, entity in unit.readings.items()
-                if kind in devices.DANGERS
+                if kind in rules.DANGERS
                 and (state := self._hass.states.get(entity)) is not None
                 and state.state in devices.GONE
             ]
@@ -247,7 +292,7 @@ class Guard:
         return [
             rules.Fact(rules.FRIDGE, unit.key, label, state.last_changed.timestamp())
             for kind, entity in unit.readings.items()
-            if kind in OPENINGS
+            if kind in rules.OPENINGS
             and (state := self._hass.states.get(entity)) is not None
             and state.state == STATE_ON
         ]

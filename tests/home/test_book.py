@@ -3,9 +3,11 @@ import os
 import stat
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scripts.home.walle_home import policy
+from scripts.home.wizard import zigbee
 from scripts.home.wizard.book import Book, Safe, Secrets
 from scripts.home.wizard.terminal import Stop
 
@@ -100,6 +102,36 @@ class SecretsTest(Folder):
         with self.assertRaisesRegex(Stop, "secrets.yml"):
             self.secrets.token()
         self.assertFalse(self.path.exists())
+
+
+class NetworkTest(unittest.TestCase):
+    now = datetime(2026, 6, 1, tzinfo=UTC)
+
+    def copy(self, days: int, key: str, counter: int) -> dict:
+        made = self.now - timedelta(days=days)
+        info = {
+            "network_key": {"key": key, "tx_counter": counter},
+            "extended_pan_id": "1",
+        }
+        return {"backup_time": made.isoformat(), "network_info": info}
+
+    def counter(self, saved: dict, listed: list[dict]) -> int:
+        text = zigbee.freshest(json.dumps(saved), listed, self.now)
+        return json.loads(text)["network_info"]["network_key"]["tx_counter"]
+
+    def test_the_counter_is_ahead_of_all_that_the_old_stick_sent(self):
+        a_day = 24 * 60 * 60 // 15
+        for days in (0, 1, 30, 400):
+            with self.subTest(days):
+                sent = 1000 + (days + 1) * a_day
+                self.assertGreater(self.counter(self.copy(days, "a", 1000), []), sent)
+
+    def test_the_newest_copy_of_the_same_network_wins(self):
+        saved = self.copy(100, "a", 5)
+        listed = [self.copy(2, "a", 7_000_000), self.copy(1, "b", 90_000_000)]
+        found = self.counter(saved, listed)
+        self.assertGreater(found, 7_000_000)
+        self.assertLess(found, 8_000_000)
 
 
 if __name__ == "__main__":

@@ -21,11 +21,11 @@ class Plain:
 
 class WizardTest(RadioStand):
     def test_a_beginner_gets_from_an_empty_home_to_a_lamp_walle_may_switch(self):
-        night, chat, pair = ("22:00", "07:00"), ("no",), ("yes", "yes", "1")
-        owner = Owner(
-            "owner", "secret", *night, *chat, *pair, "kitchen", "lamp", "no", "yes"
-        )
-        owner.left.append("yes")
+        night, chat = ("22:00", "07:00", "Europe/Berlin"), ("no",)
+        pair, rename = ("yes", "yes", "1", "kitchen", "lamp", "no"), ("no",)
+        stage, look_around = ("yes",), ("yes", "no", "no", "no")
+        owner = Owner("owner", "secret", *night, *chat, *pair, *rename)
+        owner.left += [*stage, *look_around]
         book = Book(self.folder / "policy.yml")
         with (
             mock.patch.object(stages, "PORT", "/config/stick-a"),
@@ -38,6 +38,7 @@ class WizardTest(RadioStand):
             work.run()
         print("\n" + "\n".join(owner.lines))
         self.assertEqual(owner.left, [])
+        self.assertEqual(self.hub.ask("get_config")["time_zone"], "Europe/Berlin")
         policy = book.open()
         self.assertEqual(policy.devices[f"zha:{LAMP}"].rule, "alone")
         self.assertEqual(policy.stages, {"lamps": True, "sockets": False})
