@@ -1,5 +1,9 @@
 import io
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -10,8 +14,9 @@ import write_inventory
 from inventory_values import load
 from walle_cozmo import settings
 
-from .desk import NETWORK, PASSWORD, SPEECH_KEY, Desk
+from .desk import NETWORK, PASSWORD, ROOT, SPEECH_KEY, STUBS, Desk
 
+BOX = "scripts/agent/cozmo/box"
 ONE = "ADAPTER wlan0 uplink pi\\\\nADAPTER wlan1 usb pi\\\\nADAPTER wlan2 built-in pi"
 ANSWERS = ["", "yes", "", "12ab34", PASSWORD, "21:00", "07:00", "Europe/Berlin"]
 
@@ -38,7 +43,7 @@ class TestWizard(Desk):
         self.deploys()
 
     def deploys(self) -> None:
-        code, shown = self.talk("deploy/cozmo.sh", [], "")
+        code, shown = self.talk("deploy/cozmo.sh install", [], "")
         self.assertEqual(code, 0, shown)
         chosen, *others = (self.root / "lines").read_text().splitlines()
         self.assertEqual(others, ["wlan1", NETWORK, PASSWORD, SPEECH_KEY])
@@ -53,28 +58,55 @@ class TestWizard(Desk):
         for adapters, answers in (
             ("ADAPTER wlan0 uplink pi", ANSWERS),
             (ONE, ["", "no"]),
-            (ONE, [*ANSWERS[:5], "25:00", *ANSWERS[6:]]),
-            (ONE, [*ANSWERS[:7], "Moon/Crater"]),
+            (ONE, [*ANSWERS[:5], ""]),
+            (ONE, [*ANSWERS[:7], ""]),
         ):
             with self.subTest(answers=answers):
                 code, shown = self.talk("setup/cozmo/wizard.sh", answers, adapters)
                 self.assertEqual(code, 1, shown)
                 self.assertEqual([path.read_text() for path in (self.access, self.pi, self.instance)], before)
 
-    def test_a_second_run_replaces_the_first(self) -> None:
+    def test_a_second_run_keeps_the_password_or_replaces_it(self) -> None:
         self.assertEqual(self.talk("setup/cozmo/wizard.sh", ANSWERS, ONE)[0], 0)
         once = [path.read_text() for path in (self.access, self.pi)]
-        self.assertEqual(self.talk("setup/cozmo/wizard.sh", [*ANSWERS[:5], "22:00", *ANSWERS[6:]], ONE)[0], 0)
+        first = load(self.instance)[read_inventory.BLOCK]
+        self.assertEqual(self.talk("setup/cozmo/wizard.sh", ["", "yes", "keep", "22:00", *ANSWERS[6:]], ONE)[0], 0)
         self.assertEqual([path.read_text() for path in (self.access, self.pi)], once)
-        self.assertEqual(load(self.instance)[read_inventory.BLOCK]["quiet_from"], "22:00")
+        self.assertEqual(load(self.instance)[read_inventory.BLOCK], {**first, "quiet_from": "22:00"})
+        self.deploys()
+        fresh = ["", "yes", "maybe", "new", "", "AAAAAA", "B" * 12, *ANSWERS[5:]]
+        self.assertEqual(self.talk("setup/cozmo/wizard.sh", fresh, ONE)[0], 0)
+        last = load(self.instance)[read_inventory.BLOCK]
+        self.assertEqual((last["network"], last["quiet_from"]), ("Cozmo_AAAAAA", "21:00"))
+        self.assertNotEqual(last["wifi_password"], first["wifi_password"])
+
+    def test_it_asks_again_after_a_time_or_a_zone_that_does_not_exist(self) -> None:
+        answers = [*ANSWERS[:5], "25:00", "21:00", "21:00", "7", "07:00", "Moon/Crater", "Europe/Berlin"]
+        code, shown = self.talk("setup/cozmo/wizard.sh", answers, ONE)
+        self.assertEqual(code, 0, shown)
+        block = load(self.instance)[read_inventory.BLOCK]
+        self.assertEqual(
+            (block["quiet_from"], block["quiet_to"], block["timezone"]), ("21:00", "07:00", "Europe/Berlin")
+        )
+
+    def test_it_takes_everything_out_of_the_box_again(self) -> None:
+        self.assertEqual(self.talk("deploy/cozmo.sh remove", [], "")[0], 0)
+        self.assertEqual((self.root / "removal").read_bytes(), (ROOT / BOX / "remove.sh").read_bytes())
+        self.assertFalse((self.root / "lines").exists())
+        for words in ("", " both", " install remove"):
+            with self.subTest(words=words):
+                self.assertEqual(self.talk(f"deploy/cozmo.sh{words}", [], "")[0], 1)
 
 
 class TestHelpers(Desk):
-    def write(self, vaulted: str, **changed: str) -> tuple[int, str]:
+    def write(self, vaulted: str, keep: bool = False, **changed: str) -> tuple[int, str]:
         chosen = {"adapter": "wlan1", "network": NETWORK, "quiet-from": "21:00", "quiet-to": "07:00"}
         chosen |= {"timezone": "UTC", "instance-host": "walle-robot"}
         files = {"access": self.access, "pi": self.pi, "instance": self.instance}
         argv = [word for name, value in (files | chosen | changed).items() for word in (f"--{name}", str(value))]
+        if keep:
+            place = argv.index("--network")
+            argv[place : place + 2] = ["--keep-network"]
         with (
             mock.patch("sys.stdin", io.StringIO(vaulted)),
             redirect_stderr(io.StringIO()) as wrong,
@@ -98,6 +130,7 @@ class TestHelpers(Desk):
                 self.assertEqual(code, 1)
                 self.assertIn(named, wrong)
         self.assertEqual(self.write(f"wifi_password: {PASSWORD}")[0], 1)
+        self.assertEqual(self.write("", keep=True)[0], 1)
         self.assertEqual([path.read_text() for path in (self.access, self.pi, self.instance)], before)
 
     def test_a_missing_line_is_named_and_a_wrong_secret_is_not_shown(self) -> None:
@@ -111,6 +144,22 @@ class TestHelpers(Desk):
             self.assertIn(named, wrong.getvalue())
             self.assertNotIn("no password", wrong.getvalue())
             self.assertEqual(out.getvalue(), "")
+
+
+class TestAdapters(unittest.TestCase):
+    def test_the_box_cannot_offer_an_adapter_of_the_pi(self) -> None:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(STUBS / "box.sh", folder / "incus")
+        (folder / "incus").chmod(0o755)
+        done = subprocess.run(
+            ["bash", ROOT / "scripts/pi/remote/wifi-adapters.sh", "walle-robot", "default"],
+            env={"PATH": f"{folder}:{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("ADAPTER radio9 usb box", done.stdout.splitlines())
+        self.assertNotIn(" lo ", done.stdout)
 
 
 class TestSettings(unittest.TestCase):

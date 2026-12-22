@@ -18,10 +18,7 @@ TOOLS = ("ip", "nft", "bash")
 SERVICE, STRANGER = 4242, 4343
 ROBOT = ("172.31.1.1", 5551)
 OWN = "172.31.1.172"
-CLIENT = """#!/bin/sh
-cat "$6" >"$CLIENT_SAW"
-exec sleep 60
-"""
+CLIENT = Path(__file__).parent / "stubs" / "wpa_supplicant.sh"
 
 
 class Room:
@@ -78,7 +75,7 @@ class TestFence(unittest.TestCase):
         fence.write_text((BOX / "fence.nft").read_text().replace("skuid walle-cozmo", f"skuid {SERVICE}"))
         self.box.run(lambda: subprocess.run(["nft", "-D", "adapter=radio0", "-f", fence], check=True))
         client = self.folder / "wpa_supplicant"
-        client.write_text(CLIENT)
+        shutil.copy(CLIENT, client)
         client.chmod(0o755)
         (self.folder / "wifi-key").write_text("ABCDEF123456")
         self.saw = self.folder / "saw"
@@ -149,6 +146,21 @@ class TestFence(unittest.TestCase):
             inside.recvfrom(100)
         with self.assertRaises(TimeoutError):
             self.open(self.robot, socket.SOCK_STREAM, 0, ("172.31.1.1", 0)).connect((OWN, 8080))
+
+    def test_nobody_else_can_pretend_to_be_the_robot(self) -> None:
+        stranger = Room()
+        self.addCleanup(stranger.leave)
+        self.box.ip("link", "set", "home1", "netns", str(stranger.number))
+        stranger.ip("address", "add", "192.0.2.99/24", "dev", "home1")
+        stranger.ip("address", "add", "172.31.1.1/32", "dev", "lo")
+        stranger.ip("link", "set", "home1", "up")
+        service = self.open(self.box, socket.SOCK_DGRAM, SERVICE, ("0.0.0.0", 0))
+        target = ("192.0.2.10", service.getsockname()[1])
+        self.open(stranger, socket.SOCK_DGRAM, 0, ("192.0.2.99", 5551)).sendto(b"honest", target)
+        self.assertEqual(service.recvfrom(100)[0], b"honest")
+        self.open(stranger, socket.SOCK_DGRAM, 0, ROBOT).sendto(b"false", target)
+        with self.assertRaises(TimeoutError):
+            service.recvfrom(100)
 
     def test_a_missing_adapter_sends_nothing_to_the_internet(self) -> None:
         self.box.ip("link", "delete", "radio0")

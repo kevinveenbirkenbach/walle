@@ -36,24 +36,8 @@ applications:
         {key}
 tail: end
 """
-SSH = """#!/usr/bin/env python3
-import socket, sys, time
-if "-L" in sys.argv:
-    listener = socket.socket(socket.AF_UNIX)
-    listener.bind(sys.argv[sys.argv.index("-L") + 1].split(":")[0])
-    time.sleep(60)
-"""
-ANSIBLE = """#!/bin/sh
-printf 'walle | CHANGED => {"stdout": "%s"}\\n' "$ADAPTERS"
-"""
-INCUS = """#!/bin/sh
-printf '%s\\n' "$*" >>"$INCUS_SAW/words"
-case "$*" in
-  "remote list"*) echo "walle,ssh" ;;
-  *"tar -C"*) tar -tf - >"$INCUS_SAW/files" ;;
-  *install.sh) cat >"$INCUS_SAW/lines" ;;
-esac
-"""
+STUBS = Path(__file__).parent / "stubs"
+COMMANDS = {"ssh": "ssh.py", "ansible": "ansible.sh", "incus": "incus.sh"}
 
 
 @unittest.skipUnless(find_spec("ansible"), "ansible is not installed, so there is no vault to try")
@@ -75,10 +59,11 @@ class Desk(unittest.TestCase):
             INSTANCE.format(key=self.vaulted("litellm_api_key", SPEECH_KEY).replace("\n", "\n    "))
         )
         self.access = self.root / "access.yml"
+        (self.host_vars.parent / "servers.yml").write_text("all: {}")
         self.stubs = self.root / "stubs"
         self.stubs.mkdir()
-        for name, text in (("ssh", SSH), ("ansible", ANSIBLE), ("incus", INCUS)):
-            (self.stubs / name).write_text(text)
+        for name, source in COMMANDS.items():
+            shutil.copy(STUBS / source, self.stubs / name)
             (self.stubs / name).chmod(0o755)
 
     def vaulted(self, name: str, text: str) -> str:
@@ -104,7 +89,7 @@ class Desk(unittest.TestCase):
 
     def talk(self, script: str, answers: list[str], adapters: str) -> tuple[int, str]:
         """Args:
-            script: a script under scripts/.
+            script: a script under scripts/, with its arguments.
             answers: what the owner types, one per question.
             adapters: the lines the Pi answers.
 
@@ -114,7 +99,8 @@ class Desk(unittest.TestCase):
         child, terminal = pty.fork()
         if child == 0:
             environment = self.environment(adapters)
-            os.execvpe("bash", ["bash", str(self.root / "scripts" / script)], environment)
+            path, *words = script.split()
+            os.execvpe("bash", ["bash", str(self.root / "scripts" / path), *words], environment)
         shown, left, deadline = b"", list(answers), time.monotonic() + 60
         while time.monotonic() < deadline:
             ready, _, _ = select.select([terminal], [], [], 0.1)

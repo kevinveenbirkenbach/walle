@@ -88,6 +88,9 @@ class Service:
             self._guard.halt(Reason.QUIET)
         if self._guard.camera_on and self._house.camera_refusal():
             self._guard.close_camera()
+        self._watch_battery(robot)
+
+    def _watch_battery(self, robot: Robot) -> None:
         battery = self.orders.battery
         battery.read(robot)
         if battery.wants_home and not robot.lifted and not self._house.quiet() and not self.orders.busy:

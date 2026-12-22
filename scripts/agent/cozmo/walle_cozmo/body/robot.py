@@ -118,14 +118,16 @@ class Robot(pycozmo.Client):
         strength = math.sqrt(self.accel.x**2 + self.accel.y**2 + self.accel.z**2)
         upright = strength == 0.0 or self.accel.z / strength >= limits.TIPPED_COSINE
         self._tipped = 0 if upright else self._tipped + 1
-        if not self.guard.wheels:
-            return
+        danger = self._danger()
+        if danger and self.guard.wheels:
+            self.guard.halt(danger)
+
+    def _danger(self) -> Reason | None:
         if self.lifted:
-            self.guard.halt(Reason.LIFTED)
-        elif self.tipped:
-            self.guard.halt(Reason.TIPPED)
-        elif self.edge and not self.guard.blind and not self.on_charger:
-            self.guard.halt(Reason.EDGE)
+            return Reason.LIFTED
+        if self.tipped:
+            return Reason.TIPPED
+        return Reason.EDGE if self.edge and not self.guard.blind and not self.on_charger else None
 
     def _on_lifted(self, _: Any, lifted: bool) -> None:
         self.motion.forget_ground()

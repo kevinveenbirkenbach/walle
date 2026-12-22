@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
-import tempfile
 from pathlib import Path
 
-from inventory_put import put
+from inventory_put import put, replace_file
 from read_inventory import (
     BLOCK,
     INSTANCES,
+    OWNER_KEYS,
     PASSWORD,
     InventoryError,
     dig,
@@ -35,17 +34,33 @@ def _nested(path: tuple[str, ...], value: str) -> str:
     return f"{opened}{'  ' * (len(path) - 1)}{path[-1]}: {value}\n"
 
 
-def _block(args: argparse.Namespace, vaulted: str) -> str:
-    chosen = ("network", "quiet_from", "quiet_to", "timezone")
-    lines = [f"  {name}: {json.dumps(getattr(args, name))}\n" for name in chosen]
+def _instance(args: argparse.Namespace, vaulted: str) -> str:
+    text = args.instance.read_text(encoding="utf-8")
+    keys = [*OWNER_KEYS] if args.keep_network else ["network", *OWNER_KEYS]
+    lines = [f"  {name}: {json.dumps(getattr(args, name))}\n" for name in keys]
     lines += [f"  {line}\n" for line in vaulted.splitlines()]
-    return f"{BLOCK}:\n{''.join(lines)}"
+    fragment = f"{BLOCK}:\n{''.join(lines)}"
+    for key in keys if args.keep_network else [*keys, PASSWORD]:
+        text = put(text, fragment, (BLOCK, key))
+    return text
+
+
+def _check_network(args: argparse.Namespace, vaulted: str) -> None:
+    if not args.keep_network:
+        shaped("network", args.network)
+        if not vaulted.startswith(f"{PASSWORD}: !vault |"):
+            raise InventoryError(f"stdin holds no vaulted {PASSWORD}")
+        return
+    for key in ("network", PASSWORD):
+        dig(read(args.instance), (BLOCK, key), args.instance)
+    if vaulted:
+        raise InventoryError(f"stdin holds a {PASSWORD}, but the known one shall stay")
 
 
 def texts(args: argparse.Namespace, vaulted: str) -> dict[Path, str]:
     """Args:
         args: the three files, the name of the box and what the owner chose.
-        vaulted: the lines ansible-vault made of the password, with its key.
+        vaulted: the lines ansible-vault made of the password, with its key; empty when the known one stays.
 
     Returns:
         The new text of each file.
@@ -53,10 +68,8 @@ def texts(args: argparse.Namespace, vaulted: str) -> dict[Path, str]:
     Raises:
         InventoryError: a file or a choice is wrong; nothing is written then.
     """
-    if not vaulted.startswith(f"{PASSWORD}: !vault |"):
-        raise InventoryError(f"stdin holds no vaulted {PASSWORD}")
+    _check_network(args, vaulted)
     shaped("adapter", args.adapter)
-    shaped("network", args.network)
     service_settings(vars(args), args.instance)
     device = (*INSTANCES, args.instance_host, "devices")
     dig(read(args.pi), device, args.pi)
@@ -71,16 +84,8 @@ def texts(args: argparse.Namespace, vaulted: str) -> dict[Path, str]:
     return {
         args.access: access,
         args.pi: put(args.pi.read_text(encoding="utf-8"), _nested(wifi, args.adapter), wifi),
-        args.instance: put(args.instance.read_text(encoding="utf-8"), _block(args, vaulted), (BLOCK,)),
+        args.instance: _instance(args, vaulted),
     }
-
-
-def _replace(target: Path, text: str) -> None:
-    handle, temp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        out.write(text)
-    os.chmod(temp, target.stat().st_mode & 0o777)
-    os.replace(temp, target)
 
 
 def main(argv: list[str]) -> int:
@@ -93,12 +98,15 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="write the lines for the robot into access.yml and the inventory")
     for name in ("--access", "--pi", "--instance"):
         parser.add_argument(name, required=True, type=Path)
-    for name in ("--instance-host", "--adapter", "--network", "--quiet-from", "--quiet-to", "--timezone"):
+    for name in ("--instance-host", "--adapter", "--quiet-from", "--quiet-to", "--timezone"):
         parser.add_argument(name, required=True)
+    network = parser.add_mutually_exclusive_group(required=True)
+    network.add_argument("--network")
+    network.add_argument("--keep-network", action="store_true")
     args = parser.parse_args(argv)
     try:
         for target, text in texts(args, sys.stdin.read()).items():
-            _replace(target, text)
+            replace_file(target, text)
             sys.stdout.write(f"OK: {target} is written\n")
     except (InventoryError, OSError) as error:
         sys.stderr.write(f"FAIL: {error}\n")

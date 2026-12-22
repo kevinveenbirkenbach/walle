@@ -61,6 +61,38 @@ ask_password() {
   done
 }
 
+knows_cozmo() {
+  local reply
+  grep -q '^WALLE_COZMO:' "$INSTANCE_VARS" || return 1
+  while :; do
+    reply="$(answer "The inventory knows your Cozmo and its password. Type keep to keep them, or new to type them again: ")" || exit 1
+    case "$reply" in
+      keep) return 0 ;;
+      new) return 1 ;;
+    esac
+  done
+}
+
+ask_time() {
+  local reply
+  while :; do
+    reply="$(answer "$1")" || exit 1
+    if [[ "$reply" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] && [ "$reply" != "${2-}" ]; then
+      printf '%s' "$reply"
+      return 0
+    fi
+    tell "Please type a time from 00:00 to 23:59 with four digits, and not the same one twice." >&2
+  done
+}
+
+ask_timezone() {
+  while :; do
+    timezone="$(answer "Your time zone, for example Europe/Berlin: ")" || exit 1
+    "$PYTHON_BIN" -c 'import sys, zoneinfo; zoneinfo.ZoneInfo(sys.argv[1])' "$timezone" 2>/dev/null && return 0
+    tell "This computer knows no time zone of that name. Please try again."
+  done
+}
+
 wizard_require
 for file in "$ACCESS" "$PI_VARS" "$INSTANCE_VARS"; do
   [ -f "$file" ] || fail "$file is missing; run make render and make provision first"
@@ -68,37 +100,45 @@ done
 
 step "1 of 5: plug the WiFi stick in"
 tell "Cozmo opens its own WiFi. walle's box joins it with a second WiFi adapter, so it never loses its own way to the internet." \
-  "Plug the WiFi stick into a USB port of the Pi. Any stick for 2.4 GHz will do."
+  "Plug the WiFi stick into a USB port of the Pi. Take one for 2.4 GHz that Linux knows without an extra driver."
 pause
 adapters=()
 find_adapters
 [ "${#adapters[@]}" -gt 0 ] || fail "the Pi sees no WiFi stick on USB; try another port, wait ten seconds and run the wizard again"
 choose_adapter
 
-step "2 of 5: wake Cozmo"
-tell "  1. Put the charger on a table and plug it in. Keep 30 cm of free table in front of it." \
-  "  2. Put Cozmo on the charger. Its face lights up." \
-  "  3. Move its lift up and down once, slowly, by hand." \
-  "Now its face shows the name of its WiFi and the password."
-pause
+vaulted=""
+chosen=(--keep-network)
+if ! knows_cozmo; then
+  step "2 of 5: wake Cozmo"
+  tell "  1. Put the charger on a table and plug it in. Keep 30 cm of free table in front of it." \
+    "  2. Put Cozmo on the charger. Its face lights up." \
+    "  3. Move its lift up and down once, slowly, by hand." \
+    "Now its face shows the name of its WiFi and the password."
+  pause
 
-step "3 of 5: type what its face shows"
-ask_network
-tell "You will not see the password while you type; that is normal."
-ask_password
+  step "3 of 5: type what its face shows"
+  ask_network
+  tell "You will not see the password while you type; that is normal."
+  ask_password
+  chosen=(--network "$network")
+fi
 
 step "4 of 5: choose the quiet hours"
 tell "In the quiet hours Cozmo makes no sound and does not drive."
-quiet_from="$(answer "They begin at, for example 21:00: ")" || exit 1
-quiet_to="$(answer "They end at, for example 07:00: ")" || exit 1
-timezone="$(answer "Your time zone, for example Europe/Berlin: ")" || exit 1
+quiet_from="$(ask_time "They begin at, for example 21:00: ")" || exit 1
+quiet_to="$(ask_time "They end at, for example 07:00: " "$quiet_from")" || exit 1
+ask_timezone
 
 step "5 of 5: lock the password away and write the lines"
-vaulted="$(vault_secret wifi_password)" || exit 1
+if [ "${chosen[0]}" = --network ]; then
+  vaulted="$(vault_secret wifi_password)" || exit 1
+  vaulted+=$'\n'
+fi
 unset WIZARD_SECRET
-printf '%s\n' "$vaulted" | PYTHONPATH="$HERE/..:$WALLE_ROOT/scripts/agent/cozmo" "$PYTHON_BIN" \
+printf '%s' "$vaulted" | PYTHONPATH="$HERE/..:$WALLE_ROOT/scripts/agent/cozmo" "$PYTHON_BIN" \
   "$HERE/write_inventory.py" --access "$ACCESS" --pi "$PI_VARS" \
-  --instance "$INSTANCE_VARS" --instance-host "$INSTANCE_HOST" --adapter "$adapter" --network "$network" \
+  --instance "$INSTANCE_VARS" --instance-host "$INSTANCE_HOST" --adapter "$adapter" "${chosen[@]}" \
   --quiet-from "$quiet_from" --quiet-to "$quiet_to" --timezone "$timezone" ||
   fail "nothing was written; correct what the line above names and run the wizard again"
 
