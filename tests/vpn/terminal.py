@@ -23,25 +23,30 @@ def _read(master: int, seen: str, wanted: str, deadline: float) -> tuple[str, bo
 
 
 def run(
-    command: list[str], env: dict[str, str], cwd: Path, answers: list[tuple[str, str]]
+    command: list[str],
+    env: dict[str, str],
+    cwd: Path,
+    answers: list[tuple[str, str]],
+    limit: float = 60,
 ) -> tuple[int, str]:
     """Args:
         command: program and arguments.
         env: its whole environment.
         cwd: where it runs.
         answers: text to wait for and what a person types then.
+        limit: seconds for the whole run.
 
     Returns:
         Exit status and everything the terminal showed.
 
     Raises:
-        TimeoutError: a prompt did not come within 60 seconds.
+        TimeoutError: a prompt or the end did not come in time.
     """
     child, master = pty.fork()
     if child == 0:
         os.chdir(cwd)
         os.execvpe(command[0], command, env)
-    shown, deadline = "", time.time() + 60
+    shown, deadline = "", time.time() + limit
     ended = False
     for prompt, answer in answers:
         seen, ended = _read(master, "", prompt, deadline)

@@ -223,9 +223,8 @@ def chat() -> dict[str, bool]:
 
 def chat_reachable(name: str) -> bool:
     home = os.environ.get("MATRIX_HOMESERVER", "") if name == "matrix" else ""
-    scheme, _, rest = home.partition("://")
-    host, _, port = rest.split("/", 1)[0].partition(":")
-    fallback = 80 if scheme == "http" else 443
+    host, _, port = home.split("://")[-1].split("/")[0].partition(":")
+    fallback = 80 if home.startswith("http://") else 443
     try:
         address = (host or "api.telegram.org", int(port or fallback))
         socket.create_connection(address, timeout=10).close()
