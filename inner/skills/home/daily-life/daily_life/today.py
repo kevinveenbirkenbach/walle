@@ -237,7 +237,8 @@ class Day:
 
     def write(self, chat, lines):
         missing = [f"? {name}" for name in dict.fromkeys(self.missing)]
-        tell(self.config.tell, chat, "\n".join([self.now.date().isoformat(), *(lines or ["-"]), *missing]))
+        told = lines if lines else ["-"]
+        tell(self.config.tell, chat, "\n".join([self.now.date().isoformat(), *told, *missing]))
 
     def private(self, nickname):
         """

@@ -189,6 +189,6 @@ class TestWriters(KeeperCase):
 
     def test_a_resident_stays_a_resident_after_a_restart_of_the_keeper(self):
         self.works("on")
-        code = self.ask()
+        code = self.ask(RESIDENT)
         self.keeper.tick()
         self.works("off", "--sender", RESIDENT, "--code", code)

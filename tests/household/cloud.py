@@ -101,8 +101,9 @@ class FakeCloud:
         self.put(folder, name, "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", f"UID:{name}", *lines, "END:VEVENT", "END:VCALENDAR", ""]))
 
     def multistatus(self, folder):
+        shown = {**{path: path for path in self.files}, **self.lies}
         responses = "".join(
-            f"<D:response><D:href>{self.lies.get(path, path)}</D:href><D:propstat><D:prop><D:getetag>{escape(self.etag(data))}</D:getetag>"
+            f"<D:response><D:href>{shown[path]}</D:href><D:propstat><D:prop><D:getetag>{escape(self.etag(data))}</D:getetag>"
             f"<C:calendar-data>{escape(data)}</C:calendar-data></D:prop></D:propstat></D:response>"
             for path, data in self.files.items()
             if path.startswith(folder)

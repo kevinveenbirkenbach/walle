@@ -29,13 +29,12 @@ units="$root/etc/systemd/system"
 
 install -d -m 0755 "$lib" "$bin" || fail "cannot make $lib and $bin"
 install -d -m 0755 "$etc" "$units/sysinit.target.wants" || fail "cannot make $etc and $units"
-for package in daily-life/daily_life guest-mode/walle_guest; do
+for package in daily-life/walle_common daily-life/daily_life guest-mode/walle_guest; do
   target="$lib/$(basename "$package")"
   rm -rf "$target" || fail "cannot replace $target"
   install -d -m 0755 "$target" || fail "cannot make $target"
   install -m 0644 "$home/$package"/*.py "$target/" || fail "cannot copy $package"
 done
-install -m 0644 "$home/daily-life/walle_common.py" "$lib/" || fail "cannot copy walle_common.py"
 install -m 0755 "$home/daily-life/run.sh" "$home/daily-life/attach.sh" "$lib/" || fail "cannot copy run.sh and attach.sh"
 for name in daily-life walle-guest; do
   ln -sfn ../lib/walle/run.sh "$bin/$name" || fail "cannot link $bin/$name"

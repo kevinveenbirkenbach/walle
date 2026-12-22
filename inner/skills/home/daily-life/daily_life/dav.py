@@ -153,14 +153,17 @@ class Cloud:
             raise Refused(status, f"The cloud has no calendar or list named {name} for walle.")
         if status != MULTISTATUS:
             raise Away("The cloud does not answer properly.")
+        entries = self.entries(text)
+        if not all(self.inside(self.folder(name), entry.href) for entry in entries):
+            raise Refused(0, f"The cloud names an entry outside of {name}.")
+        return entries
+
+    def entries(self, text):
         try:
             root = ET.fromstring(text)
         except ET.ParseError as error:
             raise Away("The cloud does not answer properly.") from error
-        entries = [entry for entry in map(self.entry, root.iter(f"{DAV}response")) if entry.data]
-        if not all(self.inside(self.folder(name), entry.href) for entry in entries):
-            raise Refused(0, f"The cloud names an entry outside of {name}.")
-        return entries
+        return [entry for entry in map(self.entry, root.iter(f"{DAV}response")) if entry.data]
 
     def inside(self, folder, href):
         """

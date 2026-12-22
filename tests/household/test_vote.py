@@ -1,7 +1,6 @@
 import io
 import subprocess
 import sys
-import unittest
 from unittest import mock
 
 from . import HOME
@@ -65,7 +64,3 @@ class TestVote(ProgramCase):
             process.communicate()
         self.assertEqual([0] * VOTERS, [process.returncode for process in running])
         self.assertIn(f"Metropolis {VOTERS}", self.works("vote", "count"))
-
-
-if __name__ == "__main__":
-    unittest.main()

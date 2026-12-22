@@ -52,7 +52,7 @@ class TestSharedFolder(GuestCase):
                 self.assertFalse(self.ears.exists())
                 self.assertFalse((self.root / "memories").stat().st_mode & 0o222)
                 self.assertTrue((self.root / "etc" / "tmpfiles.d" / "walle-guest.conf").exists())
-                self.call("off", "--sender", RESIDENT, "--code", self.ask())
+                self.call("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT))
                 path.rmdir()
                 self.works("keep")
                 self.assertTrue(self.ears.exists())

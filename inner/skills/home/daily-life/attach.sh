@@ -3,16 +3,19 @@
 # Param: $2 - chat that gets the text of the standard input as a small file, as platform:id
 set -uo pipefail
 
-[ "$#" -eq 2 ] || {
-  printf 'FAIL: usage: attach.sh <container> <platform:id>\n' >&2
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
   exit 1
 }
+
+inside() {
+  docker exec -i --user hermes "$@"
+}
+
+[ "$#" -eq 2 ] || fail "usage: attach.sh <container> <platform:id>"
+box="$1"
 # Exception: Hermes puts the text of a message into the history the model reads, but of a file it only notes that there was one.
-# shellcheck disable=SC2016
-exec docker exec -i --user hermes "$1" sh -c '
-  umask 077
-  folder="$(mktemp -d)" || exit 1
-  trap "rm -rf \"$folder\"" EXIT
-  cat >"$folder/day.txt" || exit 1
-  hermes send --quiet --to "$1" "MEDIA:$folder/day.txt"
-' sh "$2"
+folder="$(inside "$box" mktemp -d </dev/null)" || fail "no folder in $box"
+trap 'inside "$box" rm -rf "$folder" </dev/null' EXIT
+inside "$box" tee "$folder/day.txt" >/dev/null || fail "no file in $box"
+inside "$box" hermes send --quiet --to "$2" "MEDIA:$folder/day.txt" </dev/null || fail "the chat did not take the file"

@@ -2,6 +2,7 @@ import hashlib
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from functools import partial
 
 from . import Away, DailyError, tasks
 from .dav import NO_LOGIN, Refused, Throttled, Unreadable
@@ -246,7 +247,7 @@ class Shopping:
             step.update(left=str(left), seen={"etag": task.etag, "mark": task.mark})
             if op["kind"] == "remove":
                 step["taken"] = taken(task, task.item.count - left)
-            if self.write(step, save, lambda task=task, left=left: self.replace(task, left, op)):
+            if self.write(step, save, partial(self.replace, task, left, op)):
                 return True
         raise Away("The list changes too fast right now.")
 

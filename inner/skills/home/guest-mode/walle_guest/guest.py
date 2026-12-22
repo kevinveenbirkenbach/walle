@@ -1,5 +1,6 @@
 import json
 import time
+from functools import partial
 from pathlib import Path
 
 from walle_common import Trouble
@@ -179,11 +180,13 @@ def reopen(settings):
     attempt(problems, shared.put, settings.state, shared.state_text("muted" if settings.mute.exists() else "idle", shared.now()), shared.READABLE)
     attempt(problems, start_units, settings, units)
     for path in (settings.keep_file, settings.code_file):
-        attempt(problems, lambda path=path: path.unlink(missing_ok=True))
+        attempt(problems, partial(path.unlink, missing_ok=True))
     if problems:
         raise GuestError(f"Guest mode is off, but {'; '.join(problems)}.")
+    if waiting(settings):
+        return f"Guest mode is off{held(settings)}."
     if settings.mute.exists():
-        return f"Guest mode is off{held(settings) or '; the mute button is still pressed'}."
+        return "Guest mode is off; the mute button is still pressed."
     return "Guest mode is off: microphone, camera, recognition of people and new memories may work again."
 
 

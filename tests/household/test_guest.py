@@ -122,7 +122,7 @@ class GuestCase(TestCase):
         self.assertEqual(1, code, text)
         return text
 
-    def ask(self, sender=RESIDENT):
+    def ask(self, sender):
         """
         Args:
             sender: chat id of who asks to end guest mode.
@@ -135,7 +135,7 @@ class GuestCase(TestCase):
         return CODE.search(cloud.sent(self.root)[-1][1])[0]
 
     def off(self, **environ):
-        return self.works("off", "--sender", RESIDENT, "--code", self.ask(), **environ)
+        return self.works("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT), **environ)
 
     def state(self):
         return json.loads(self.state_file.read_text(encoding="utf-8"))["state"]
@@ -250,7 +250,7 @@ class TestSwitch(GuestCase):
         self.config.write_text(text, encoding="utf-8")
         self.assertIn("stuck.service", self.fails("on"))
         self.assertFalse(self.ears.exists())
-        self.fails("off", "--sender", RESIDENT, "--code", self.ask())
+        self.fails("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT))
         self.assertTrue(self.ears.exists())
 
     def test_the_mute_button_outlives_guest_mode(self):
@@ -290,7 +290,7 @@ class TestCode(GuestCase):
         self.still_on("--sender", RESIDENT, "--code", "1", **session)
 
     def test_the_code_goes_to_the_own_chat_only(self):
-        code = self.ask()
+        code = self.ask(RESIDENT)
         ((words, text),) = cloud.sent(self.root)
         self.assertEqual(["matrix:!nick:example.org"], words)
         self.assertIn(code, text)
@@ -303,7 +303,7 @@ class TestCode(GuestCase):
         self.works("off", "--sender", OTHER, "--code", code)
 
     def test_a_code_does_not_last(self):
-        code = self.ask()
+        code = self.ask(RESIDENT)
         for seconds in (proof.LIFE + 1, -5):
             with self.subTest(seconds=seconds), mock.patch.object(proof.time, "time", return_value=time.time() + seconds):
                 self.still_on("--sender", RESIDENT, "--code", code)
@@ -312,7 +312,7 @@ class TestCode(GuestCase):
         self.still_on("--sender", RESIDENT, "--code", code)
 
     def test_nobody_guesses_for_long(self):
-        code = self.ask()
+        code = self.ask(RESIDENT)
         wrong = f"{(int(code) + 1) % 10**6:06}"
         for _ in range(proof.TRIES):
             self.still_on("--sender", RESIDENT, "--code", wrong)
@@ -320,7 +320,7 @@ class TestCode(GuestCase):
         self.still_on("--sender", RESIDENT)
         self.assertEqual(1, len(cloud.sent(self.root)))
         with mock.patch.object(proof, "PAUSE", 0):
-            self.works("off", "--sender", RESIDENT, "--code", self.ask())
+            self.works("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT))
 
     def test_without_the_chat_guest_mode_stays(self):
         (self.root / "silent").touch()
