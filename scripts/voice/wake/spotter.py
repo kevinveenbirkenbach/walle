@@ -9,7 +9,7 @@ ENCODER = "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 DECODER = "decoder-epoch-13-avg-2-chunk-16-left-64.onnx"
 JOINER = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 PATHS = 32
-TRAILING_BLANKS = 3
+TRAILING_BLANKS = 0
 WINDOW = 512
 
 

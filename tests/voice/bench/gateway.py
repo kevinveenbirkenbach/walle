@@ -46,7 +46,8 @@ class Gateway(StandIn):
             self.model.decode_stream(stream)
         result = stream.result
         self.language = result.lang
-        return json.dumps({"text": result.text.strip(), "language": LANGUAGES.get(result.lang, result.lang)}).encode()
+        language = LANGUAGES[result.lang] if result.lang in LANGUAGES else result.lang
+        return json.dumps({"text": result.text.strip(), "language": language}).encode()
 
     def reply(self, path: str) -> bytes:
         """Args:

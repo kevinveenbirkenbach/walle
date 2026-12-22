@@ -16,6 +16,7 @@ ExecStart=/opt/walle-voice/bin/python -m scripts.voice /etc/walle/voice/voice.to
 ExecStopPost=/opt/walle-voice/bin/python -m scripts.voice /etc/walle/voice/voice.toml ended
 Restart=always
 RestartSec=10
+KillMode=mixed
 UMask=0002
 MemoryMax=1200M
 LimitCORE=0
