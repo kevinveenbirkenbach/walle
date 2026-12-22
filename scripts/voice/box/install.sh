@@ -61,9 +61,8 @@ bash "$box/models.sh" "$home/models" || exit 1
 [ -x "$python/bin/pip" ] || python3 -m venv --clear "$python" || fail "cannot create $python"
 "$python/bin/pip" install --quiet --require-hashes --only-binary :all: --requirement "$box/requirements.txt" \
   || fail "the Python packages could not be installed"
-for unit in "$service" "$guard"; do
-  install -m 0644 "$box/$unit" "/etc/systemd/system/$unit" || fail "cannot install $unit"
-done
+install -m 0644 "$box/listen.service" "/etc/systemd/system/$service" || fail "cannot install $service"
+install -m 0644 "$box/guard.service" "/etc/systemd/system/$guard" || fail "cannot install $guard"
 systemctl daemon-reload || fail "systemctl daemon-reload failed"
 systemctl disable --now "$service" || fail "cannot stop $service"
 rm -rf "$target/scripts/voice"
@@ -81,7 +80,8 @@ if [ ! -e "$settings/voice.toml" ]; then
 fi
 systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run/walle"
 
-systemctl enable "$guard" && systemctl restart "$guard" || fail "$guard did not start; read journalctl -u $guard"
+systemctl enable "$guard" || fail "cannot enable $guard"
+systemctl restart "$guard" || fail "$guard did not start; read journalctl -u $guard"
 
 header speech.header OLLAMA_API_KEY || exit 1
 rm -f "$settings/agent.header" || fail "cannot remove $settings/agent.header, which opens more than the room may ask for"

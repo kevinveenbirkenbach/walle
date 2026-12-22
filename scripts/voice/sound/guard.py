@@ -120,7 +120,7 @@ class Guard:
         for node in list(self._nodes()):
             try:
                 if not stat.S_IMODE(node.stat().st_mode):
-                    node.chmod(self.modes.get(node, OPEN_TO_AUDIO))
+                    node.chmod(self.modes[node] if node in self.modes else OPEN_TO_AUDIO)
             except FileNotFoundError:
                 continue
             except OSError as error:

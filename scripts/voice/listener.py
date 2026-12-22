@@ -11,7 +11,7 @@ from typing import Protocol
 from scripts.voice import state
 from scripts.voice.panel import Display, Light
 from scripts.voice.sound.cards import Missing
-from scripts.voice.sound.microphone import FRAME_SECONDS, RATE, WIDTH, Microphone
+from scripts.voice.sound.microphone import FRAME_SECONDS, RATE, Microphone
 from scripts.voice.turn import Tools, Turn
 from scripts.voice.wake.question import Question
 
@@ -176,23 +176,21 @@ class Listener:
         time.sleep(WAIT_SECONDS)
 
     def _try_open(self) -> None:
-        barred = self.senses.microphone.barred()
-        if self.clock() < self.next_try or (barred and self.clock() - self.last_bar < BARRED_SECONDS):
+        barred, display = self.senses.microphone.barred(), self.senses.display
+        waits = barred and self.clock() - self.last_bar < BARRED_SECONDS
+        if self.clock() < self.next_try or waits or (display.needed and not display.looked):
             time.sleep(WAIT_SECONDS)
-            return
-        if barred:
+        elif barred:
             self._lost("nobody may open the microphone although he is not muted; look at walle-mute.service", RETRY_SECONDS)
-            return
-        display = self.senses.display
-        if display.needed and not display.looked:
-            time.sleep(WAIT_SECONDS)
-            return
-        if not self.senses.light.ready() or not display.sees():
+        elif not self.senses.light.ready() or not display.sees():
             self._lost(self._dark(), LIGHT_RETRY_SECONDS)
-            return
+        else:
+            self._open()
+
+    def _open(self) -> None:
         try:
             self.board.try_write()
-            if display.needed and self.board.put(state.MUTED, again=True):
+            if self.senses.display.needed and self.board.put(state.MUTED, again=True):
                 self.last_sign = self.clock()
             self.senses.microphone.open()
         except Missing as error:

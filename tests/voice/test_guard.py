@@ -115,12 +115,11 @@ class Recorders(Room):
         self.assertEqual(self.open_nodes(), set(self.nodes))
 
     def test_a_decoder_stays_open(self):
+        def answers(_handle, _question, answer):
+            answer[84:92] = capabilities.to_bytes(4, "little") * 2
+
         for capabilities, stays in ((0x04200001, False), (0x04204000, True), (0x04201000, False), (0x04000002, True)):
             with self.subTest(hex(capabilities)):
-
-                def answers(_handle, _question, answer, can=capabilities):
-                    answer[84:92] = can.to_bytes(4, "little") * 2
-
                 self.mute.open()
                 self.nodes["video0"].chmod(0o620)
                 with mock.patch("fcntl.ioctl", answers):

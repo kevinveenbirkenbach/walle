@@ -7,6 +7,7 @@ fail() {
   exit 1
 }
 
+box="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || fail "cannot find the folder of ${BASH_SOURCE[0]}"
 [ $# -eq 1 ] || fail "usage: room.sh <header file>"
 header="$1"
 profile=room
@@ -41,13 +42,5 @@ if [ ! -s "$header" ]; then
   (umask 0077 && printf 'Authorization: Bearer %s\n' "$key" >"$header") || fail "cannot write $header"
 fi
 
-# shellcheck disable=SC2016
-sed -n 's/^Authorization: Bearer //p' "$header" | "${as_walle[@]}" sh -c '
-  set -u
-  umask 077
-  read -r key && [ -n "$key" ] || exit 1
-  {
-    printf "API_SERVER_KEY=%s\n" "$key"
-    env | grep -E "^(OLLAMA_API_KEY|OLLAMA_BASE_URL)="
-  } >"$1/.env.new" && mv "$1/.env.new" "$1/.env" && ln -sfn ../../SOUL.md "$1/SOUL.md"
-' sh "$folder" || fail "cannot give the profile $profile its key; $header must hold the line \"Authorization: Bearer <key>\""
+sed -n 's/^Authorization: Bearer //p' "$header" | "${as_walle[@]}" sh -c "$(cat "$box/key.sh")" sh "$folder" \
+  || fail "cannot give the profile $profile its key; $header must hold the line \"Authorization: Bearer <key>\""
