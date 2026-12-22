@@ -146,11 +146,18 @@ def around_box(provider, ipv4):
         return False
 
 
-def check_tunnel(report, source, data, access, ipv4):
+def running_tunnel(data):
     provider = data
     for key in TUNNEL_PATH:
         provider = provider.get(key) if isinstance(provider, dict) else None
-    if not isinstance(provider, dict) or not ansible_bool(provider.get("enabled")):
+    if isinstance(provider, dict) and ansible_bool(provider.get("enabled")):
+        return provider
+    return None
+
+
+def check_tunnel(report, source, data, access, ipv4):
+    provider = running_tunnel(data)
+    if provider is None:
         return
     where = f"{source}: {'.'.join(TUNNEL_PATH)}"
     for name in ("forwards", "lan_ports", "mesh"):

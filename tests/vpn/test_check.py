@@ -64,6 +64,7 @@ class CheckTest(unittest.TestCase):
         status, shown = self.check()
         self.assertEqual(status, 0, shown)
         self.assertEqual(self.calls(), ["look", "stop", "chat"])
+        self.assertEqual(self.table(shown), dict.fromkeys("12345", "yes"))
 
     def test_one_no_is_enough_to_fail(self):
         for phase in ("look", "stop", "chat"):

@@ -14,5 +14,5 @@ Before you start: an active plan and a fresh file, see [docs/guide/vpn.md](../..
 | 6 | `make deploy-pi` | last line `OK: <PI_HOST> deployed, log ...` |
 | 7 | in the box: `curl -4s https://api.ipify.org \| sha256sum` | another checksum than in step 2 |
 | 8 | `make vpn-check`, answer `yes` | five times `yes`, last line `OK: ...` |
-| 9 | `make vpn-check`, answer `yes`, press Ctrl+C while `2/3` is the last line | `OK: the tunnel runs again`; then `make vpn-check` once more: five times `yes` |
+| 9 | `make vpn-check`, answer `yes`, press Ctrl+C while `2/3` is the last line | `OK: the tunnel runs again`; wait a minute, then `make vpn-check` once more: five times `yes` |
 | 10 | `make vpn-off`, `make deploy-pi`, then step 2 again | the checksum of step 2; `make vpn-on` and `make deploy-pi` bring the tunnel back |

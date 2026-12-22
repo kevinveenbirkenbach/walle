@@ -322,11 +322,11 @@ Every SSH call of the scripts runs with `StrictHostKeyChecking=yes` and `BatchMo
 
 [access.yml](access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
 
-`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
+`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` and, while it is on, the VPN tunnel of `svc-net-wireguard` in the Pi file and `ROBOT_DEVICE_ALLOWLIST` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
 
 | Result | When |
 | --- | --- |
-| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting or snapshot certificate on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
+| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting or snapshot certificate on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them; a VPN tunnel that opens a port or a device access.yml does not list, or that does not hold the box |
 | `WARN:` | the inventory grants less or differs harmlessly: a device or port missing, a lower limit, another image, autostart, no `gid` |
 | `OK:` | the file matches access.yml |
 

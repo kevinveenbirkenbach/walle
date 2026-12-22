@@ -229,9 +229,10 @@ def look_at_lookups(box: Box) -> None:
 
 
 def restore(last: bool) -> None:
-    """Args:
-    last: no other run of this script can stop the tunnel after this one;
-        only then the timer may go.
+    """
+    Args:
+        last: whether no other run can stop the tunnel after this one, so the
+            timer may go.
     """
     started = run("systemctl", "start", UNIT) and tunnel_exists()
     if started and last:
@@ -324,7 +325,7 @@ def wait_for_chat(box: Box) -> None:
             say("chat", True, "no chat app is set up, so this is his web page only")
             return
         if isinstance(apps, dict) and set(apps) <= set(CHAT_APPS):
-            away = [name for name in CHAT_APPS if apps.get(name, True) is not True]
+            away = [name for name in sorted(apps) if apps[name] is not True]
             if not away:
                 say("chat", True, "")
                 return

@@ -21,7 +21,7 @@ phase() {
   (ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
     -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program") >"$work/output" 2>&1 ||
     grep -aE 'FAIL|ERROR|UNREACHABLE' "$work/output" | head -n 3 >&2
-  grep -aE "^ +\"VPN-CHECK\\|(${keys[$1]})\\|(yes|no)\\|[^\"\\\\|]*\",?\$" "$work/output" >"$work/lines"
+  grep -aE "^ +\"?VPN-CHECK\\|(${keys[$1]})\\|(yes|no)\\|[^\"\\\\|]*(\",?)?\$" "$work/output" >"$work/lines"
   while IFS='|' read -r _ key value why; do
     answer[$key]="$value"
     reason[$key]="${why%%\"*}"
@@ -69,16 +69,16 @@ web_page() {
     code="$(curl -sS --insecure --noproxy '*' --max-time 20 -o /dev/null -w '%{http_code}' \
       --resolve "$HERMES_FQDN:80:$PI_ADDRESS" --resolve "$HERMES_FQDN:443:$PI_ADDRESS" \
       "$scheme://$HERMES_FQDN/" 2>/dev/null)"
-    case "$scheme $code" in
-      *" "2?? | *" "401 | *" "403 | "https "3??) return 0 ;;
-    esac
+    if [[ "$code" =~ ^(2..|401|403)$ || "$scheme$code" =~ ^https3..$ ]]; then
+      return 0
+    fi
   done
   return 1
 }
 
 judge_home() {
   answer[4]="${answer[chat]:-no}"
-  reason[4]="${reason[chat]:-the Pi did not answer}"
+  reason[4]="${reason[chat]-the Pi did not answer}"
   if ! web_page; then
     answer[4]=no
     reason[4]="his web page does not answer"

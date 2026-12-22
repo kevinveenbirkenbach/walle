@@ -7,8 +7,6 @@ read -r _ phase _ <<<"$2"
 printf '%s\n' "$phase" >>"$FAKE_PI/calls"
 [ ! -e "$FAKE_PI/$phase.wait" ] || sleep 20
 sleep 0.2
-printf 'walle | CHANGED => {\n    "stdout": "'
-awk '{ printf "%s\\r\\n", $0 }' "$FAKE_PI/$phase"
-printf '",\n    "stdout_lines": [\n'
-awk '{ printf "        \"%s\",\n", $0 }' "$FAKE_PI/$phase"
-printf '    ]\n}\n'
+printf 'walle | CHANGED => \n    changed: true\n    stdout: |-\n'
+awk '{ printf "        %s\n", $0 }' "$FAKE_PI/$phase"
+printf '    stdout_lines: <omitted>\n'

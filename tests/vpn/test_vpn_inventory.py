@@ -3,8 +3,8 @@ import io
 import sys
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "vpn"))
 
@@ -52,7 +52,7 @@ class InventoryTest(unittest.TestCase):
     def refused(self, *commands, **options):
         files = (self.space.pi_vars, self.space.servers)
         before = [path.read_bytes() for path in files]
-        for command in commands or ("store", "ready"):
+        for command in commands:
             with self.subTest(command=command):
                 self.assertEqual(self.call(command, **options)[0], 1)
                 self.assertEqual([path.read_bytes() for path in files], before)
@@ -88,7 +88,7 @@ class InventoryTest(unittest.TestCase):
             "  svc-net-wireguard: &role\n    networks: {}\n  copy:\n    <<: *role\n",
         ):
             self.pi_vars("applications:\n", "applications:\n" + layout)
-            self.refused()
+            self.refused("store", "ready")
 
     def test_damaged_values_are_refused(self):
         for old, new in (
@@ -115,7 +115,7 @@ class InventoryTest(unittest.TestCase):
         ):
             with self.subTest(new=new):
                 self.pi_vars(old, new)
-                self.refused()
+                self.refused("store", "ready")
         self.space.pi_vars.write_bytes(PI_VARS.encode() + b"note: \xff\n")
         self.refused("store", "ready", "devices", "state")
 
@@ -162,16 +162,16 @@ class InventoryTest(unittest.TestCase):
 
     def test_wide_or_name_server_egress_is_refused(self):
         self.access("192.0.2.20/32", "192.0.2.0/24")
-        self.refused()
+        self.refused("store", "ready")
         self.access("8096", "53")
-        self.refused()
+        self.refused("store", "ready")
         self.access(", reason: films", "")
-        self.refused()
+        self.refused("store", "ready")
 
     def test_box_outside_the_bridge_is_refused(self):
         self.pi_vars("192.168.244.10", "192.168.7.10")
-        self.refused()
-        self.refused(instance="other")
+        self.refused("store", "ready")
+        self.refused("store", "ready", instance="other")
 
     def test_own_bridge_wins_over_the_one_of_core(self):
         self.pi_vars(
@@ -179,7 +179,7 @@ class InventoryTest(unittest.TestCase):
             "        instance_network: {name: br7, ipv4: 192.168.7.1/24}\n"
             "        instances:\n",
         )
-        self.refused()
+        self.refused("store", "ready")
         text = self.space.pi_vars.read_text().replace("192.168.244.10", "192.168.7.10")
         self.space.pi_vars.write_text(text, encoding="utf-8")
         self.assertEqual(self.call("store")[0], 0)
@@ -193,8 +193,8 @@ class InventoryTest(unittest.TestCase):
         self.refused("store", vault_password_file="", vault_bin="/bin/false")
 
     def test_missing_inventory_files_are_refused(self):
-        self.refused(access=self.space.root / "none.yml")
-        self.refused(inventory=self.space.root / "none.yml")
+        self.refused("store", "ready", access=self.space.root / "none.yml")
+        self.refused("store", "ready", inventory=self.space.root / "none.yml")
 
     def test_device_the_box_firewall_lacks_is_marked(self):
         before = self.call("devices")[1]
