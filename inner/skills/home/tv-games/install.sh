@@ -40,6 +40,8 @@ check_machine() {
   [ "$(id -u)" -eq 0 ] || fail "run this as root inside the box: sudo bash install.sh $settings"
   [ "$(dpkg --print-architecture)" = arm64 ] || fail "the pinned downloads are for arm64, this machine is $(dpkg --print-architecture)"
   grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || fail "the pinned packages are for Debian 13 (trixie), this is another system"
+  command -v python3 >/dev/null || fail "python3 is missing; install it with apt-get install python3"
+  command -v curl >/dev/null || fail "curl is missing; install it with apt-get install curl"
 }
 
 read_settings() {
@@ -66,21 +68,31 @@ set_non_free_source() {
   fi
 }
 
+wanted_packages() {
+  printf '%s\n' cage retroarch retroarch-assets libretro-core-info procps
+  python3 "$box/tvgames/platforms.py" packages no && python3 "$box/tvgames/platforms.py" non-free-packages "$GAMES_NON_FREE"
+}
+
+check_offered() {
+  local name offers offered tested
+  offers="$(apt-cache show --no-all-versions "$@" | awk '/^Package:/ { p = $2 } /^Version:/ { v = $2 } /^SHA256:/ { print p "\t" v " " $2 }')"
+  for name in "$@"; do
+    tested="$(pinned "$name" 2) $(pinned "$name" 3)"
+    [ "$tested" != " " ] || continue
+    offered="$(awk -F '\t' -v name="$name" '$1 == name { print $2; exit }' <<<"$offers")"
+    [ "$offered" = "$tested" ] || fail "$name: Debian offers '$offered', tested was '$tested'; test the new one and update box/downloads.tsv"
+  done
+}
+
 install_packages() {
-  local name version offered missing=()
-  for name in cage retroarch retroarch-assets libretro-core-info procps python3 $(python3 "$box/tvgames/platforms.py" packages no) \
-    $(python3 "$box/tvgames/platforms.py" non-free-packages "$GAMES_NON_FREE"); do
+  local name wanted missing=()
+  wanted="$(wanted_packages)" || fail "cannot read the list of packages from $box/platforms.json"
+  for name in $wanted; do
     [ "$(dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null)" = installed ] || missing+=("$name")
   done
   [ "${#missing[@]}" -gt 0 ] || return 0
   apt-get update || fail "apt-get update failed; read its output above"
-  for name in "${missing[@]}"; do
-    version="$(pinned "$name" 2)"
-    [ -n "$version" ] || continue
-    offered="$(apt-cache show --no-all-versions "$name" | awk '/^Version:/ { v = $2 } /^SHA256:/ { print v, $2; exit }')"
-    [ "$offered" = "$version $(pinned "$name" 3)" ] \
-      || fail "$name: Debian offers '$offered', tested was '$version $(pinned "$name" 3)'; test the new one and update box/downloads.tsv"
-  done
+  check_offered "${missing[@]}"
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}" || fail "apt-get install failed; read its output above"
   changed "packages: ${missing[*]}"
 }
@@ -90,7 +102,6 @@ install_menu() {
   version="$(pinned es-de 2)" sha="$(pinned es-de 3)" url="$(pinned es-de 4)"
   target="/opt/walle-tv-games/es-de-$version"
   if [ ! -d "$target" ]; then
-    command -v curl >/dev/null || fail "curl is missing; install it with apt-get install curl"
     install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
     work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
     trap 'rm -rf "$work"' EXIT
@@ -119,11 +130,12 @@ create_account() {
 }
 
 create_folders() {
-  local platform
+  local platform platforms
+  platforms="$(python3 "$box/tvgames/platforms.py" folders "$GAMES_NON_FREE")" || fail "cannot read the list of platforms from $box/platforms.json"
   folder 755 root:root "$GAMES_ROMS_DIR"
   folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR"
   folder 2775 walle-games:walle-games "$GAMES_PICTURES_DIR"
-  for platform in $(python3 "$box/tvgames/platforms.py" folders "$GAMES_NON_FREE"); do
+  for platform in $platforms; do
     folder 755 root:root "$GAMES_ROMS_DIR/$platform"
     folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR/$platform"
   done
