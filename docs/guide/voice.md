@@ -25,7 +25,7 @@ On your computer:
 make deploy-voice
 ```
 
-It downloads about 200 MB and starts the service. At the end you should see `OK: walle-voice.service runs`. When you see `NEXT:` or `FAIL:`, do what the line says and run it again. Until then he does not listen, also not with the version from before. The first run without a screen always stops, because you have to name the light.
+It downloads about 200 MB and starts the service. At the end you should see `OK: walle-voice.service runs`. When you see `NEXT:` or `FAIL:`, do what the line says and run it again. Until then he does not listen, also not with the version from before. Only when your computer does not reach his box at all, everything stays as it was. The first run without a screen always stops, because you have to name the light.
 
 The settings are in his box in `/etc/walle-voice/voice.toml`. To change them, run `make tunnel` and leave it open. Then open a shell in his box from a second terminal:
 
@@ -53,7 +53,7 @@ He talks and searches the web. He does not switch, order, save or send anything 
 Two things you can change:
 
 - **What he knows.** Ask him in your chat to write it into his notes for the room, for example the dinner plan. Everybody in the room can ask for it.
-- **What he may use.** In his box, `docker exec hermes hermes -p room config set platform_toolsets.api_server '["web","no_mcp"]'` sets the list of tool groups. Then name every tool of these groups in `tools` in the table `[agent]` of the settings. Anybody who talks in the room can use them then, also a guest or a film.
+- **What he may use.** In his box, `docker exec hermes hermes -p room config set platform_toolsets.api_server '["web","no_mcp"]'` sets the list of tool groups. Then name every tool of these groups in `tools` in the table `[agent]` of the settings, and run `make deploy-voice`. `no_mcp` has to stay in the list. The names are those of `hermes tools list`; groups of groups such as `all` are refused. Anybody who talks in the room can use them then, also a guest or a film.
 
 Did you change his model or its key? Run `make deploy-voice` again.
 
