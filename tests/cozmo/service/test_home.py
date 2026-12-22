@@ -111,7 +111,7 @@ class TestInANarrowPlace(Household):
 
     def test_it_does_not_trust_its_charger_after_a_push(self) -> None:
         self.assertEqual(self.order("drive", "200")[0], 0)
-        self.cozmo.push(100.0, 0.0)
+        self.cozmo.push(100.0, 0.0, noticed=True)
         self.wait_for(lambda: self.robot.charger.pose is None)
 
 

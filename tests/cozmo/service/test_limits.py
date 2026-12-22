@@ -133,7 +133,7 @@ class TestCaps(Household):
 
     def test_a_push_or_a_minute_makes_the_ground_unknown(self) -> None:
         self.leave_charger()
-        self.cozmo.push(-60.0, 0.0)
+        self.cozmo.push(-60.0, 0.0, noticed=True)
         self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
         self.assertEqual(self.order("drive", "100")[0], 0)
@@ -149,7 +149,7 @@ class TestCaps(Household):
     def test_a_push_on_the_way_makes_the_ground_unknown(self) -> None:
         self.leave_charger()
         self.roll("drive", "300")
-        self.cozmo.push(-60.0, 0.0)
+        self.cozmo.push(-60.0, 0.0, noticed=True)
         self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
         self.assertEqual(self.order("stop")[0], 0)
         self.assertEqual(self.order("drive", "-60")[0], 1)
@@ -157,7 +157,7 @@ class TestCaps(Household):
     def test_a_push_ends_the_way_back(self) -> None:
         self.leave_charger()
         self.roll("drive", "-60")
-        self.cozmo.push(-60.0, 0.0)
+        self.cozmo.push(-60.0, 0.0, noticed=True)
         self.wait_within(SOON, lambda: not self.world.rolling)
 
     def test_known_ground_lies_behind_it_only(self) -> None:
