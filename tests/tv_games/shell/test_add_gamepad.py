@@ -39,7 +39,7 @@ class AddGamepadTest(unittest.TestCase):
         self.walle = self.root / "walle"
         shutil.copytree(ROOT / "scripts", self.walle / "scripts")
         (self.walle / "access.yml").write_text("devices:\n  hotplug: []\n", encoding="utf-8")
-        shutil.copyfile(ROOT / "config.env.example", self.walle / "config.env")
+        shutil.copyfile(ROOT / "inventory/config.env.example", self.walle / "config.env")
         self.host_vars = self.root / "pi.yml"
         self.host_vars.write_text(HOST_VARS, encoding="utf-8")
         (self.root / "bin").mkdir()
