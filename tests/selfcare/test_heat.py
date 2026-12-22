@@ -43,6 +43,13 @@ class WarmDay(Rig):
         store = self.store()
         self.assertEqual(store.goodbye(store.last()["boot"])["cause"], "heat")
 
+    def test_every_shutdown_is_told_even_twice_in_an_hour(self):
+        for boot in ("b" * 32, "c" * 32):
+            self.start_again(boot)
+            for _ in range(3):
+                self.minute(85)
+        self.assertEqual(len([t for t in self.messages() if "button" in t]), 2)
+
     def test_one_cooler_minute_starts_the_two_minutes_again(self):
         for degrees in (85, 85, 83, 85, 85):
             self.minute(degrees)

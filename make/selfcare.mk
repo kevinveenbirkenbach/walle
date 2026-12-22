@@ -10,4 +10,4 @@ setup-lockedsign:
 	bash scripts/selfcare/locked.sh
 
 why:
-	bash scripts/pi/run.sh selfcare/why
+	bash scripts/selfcare/why.sh

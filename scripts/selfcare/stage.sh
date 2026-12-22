@@ -21,3 +21,8 @@ ask_token() {
     printf '%s\n' "$token" >"$STAGE/token" || fail "could not keep the token for the copy"
   fi
 }
+
+on_pi() {
+  local said
+  said="$(ansible_pi -m "$1" -a "$2")" || fail "$3: $said"
+}

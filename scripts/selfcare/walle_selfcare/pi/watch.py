@@ -7,6 +7,7 @@ from walle_selfcare.pi.box import RESTART, SOON, Box
 from walle_selfcare.pi.topics import Topics
 from walle_selfcare.shell import CommandError, note, run
 
+SWITCHED_OFF = "switched off"
 POWER_OFF = ["systemctl", "poweroff", "--check-inhibitors=no"]
 
 
@@ -54,6 +55,7 @@ class Watch:
         self.store.put("heat", heat.begin())
         self.store.put("care", {})
         self.store.put("since", {})
+        self.topics.forget(SWITCHED_OFF)
         self.store.put("boot", self.boot)
 
     def feel(self):
@@ -237,7 +239,8 @@ class Watch:
 
     def shut_down(self):
         self.store.add_goodbye(self.boot, self.now, "off", "heat")
-        self.warn_heat()
+        text = words.heat(self.step, self.values["temperature"], self.act, [])
+        self.topics.tell(SWITCHED_OFF, True, text)
         self.topics.deliver(self.token, self.config["network"]["ways"])
         self.look()
         if self.containers is not None:

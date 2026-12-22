@@ -17,7 +17,11 @@ class Topics:
         self.store = store
         self.message = message
         self.now = now
-        self.known = store.get("topics") or {}
+        self.known = {
+            name: entry
+            for name, entry in (store.get("topics") or {}).items()
+            if entry["told"] or entry["text"] or now - (entry["last"] or 0) < KEEP
+        }
 
     def ages(self, topic):
         """Args:
@@ -65,6 +69,13 @@ class Topics:
         if topic in self.known:
             self.known[topic]["text"] = None
             self.save()
+
+    def forget(self, topic):
+        """Args:
+        topic: a thing that is new when it happens again, even within the quiet time.
+        """
+        self.known.pop(topic, None)
+        self.save()
 
     def save(self):
         self.store.put("topics", self.known)
