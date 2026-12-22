@@ -73,7 +73,7 @@ accounts:
     reason: the agent's own account on the operator's single sign-on, with two-factor login; the box never holds its password
     secrets: []
   nextcloud:
-    reason: files, the whole account synced into the box, and the agent's KeePass database; reached with its own revocable app password
+    reason: files, the whole account synced into the box, the agent's KeePass database, and the shopping list and calendars people share with the account; reached with its own revocable app password
     secrets:
       - vault_nextcloud_app_password
       - vault_master_password

@@ -1,0 +1,42 @@
+---
+name: morning-round
+description: Tell the household in at most 90 spoken words what the day brings, from the shared calendars, birthdays, bins, weather and shopping list. Use when somebody asks what is on today, whether an umbrella is needed or when the bins go out, and when the morning job wakes you.
+---
+
+# Morning round
+
+## Steps
+
+1. Run `sudo daily-life today`. It prints JSON with shared entries only. If it ends with 1, say its sentence and stop.
+2. Make one short text of it, in the language of the person who asked. For the morning job take the language the household speaks at home.
+3. Count the words. More than 90: drop from the end of the order below and count again.
+4. Say it. If `command -v walle-screen` finds the command, also run `walle-screen say "<text>"`.
+
+## Order
+
+The important thing first. Leave out what is empty; do not say that it is empty.
+
+1. What starts within the next two hours, with its time.
+2. Umbrella (`umbrella` is true: say from when until when), snow, or gusts over 60 km/h.
+3. Bins of today, then of tomorrow ("put out tonight").
+4. Birthdays.
+5. The next entries by time. From the fourth on say only how many more there are.
+6. The temperature, then the number of things on the shopping list.
+
+- Nothing at all: one sentence with the weather and a good morning.
+- `missing` names a source that did not answer: say so in one short sentence at the end.
+- `shopping_copy_from` holds a time: the number is from then, so leave it out when that is older than a day.
+- Say times and numbers the way people speak: "half past eight", "halb neun".
+
+## What stays quiet
+
+- Aloud you use only what `sudo daily-life today` prints. Never add something you know from a chat, a memory or the calendar of one person.
+- Entries of one person go only to the chat of that person. Run `sudo daily-life today --person <nickname>` and send its events to the `chat` it names, nowhere else. If somebody asks aloud for own entries, answer "I write it to you".
+- A name or a title of an entry goes into no web search and to no other service. Use a local model for this skill when one runs (see `model-choice`).
+
+## The morning job
+
+- You speak when somebody asks. You speak on your own only when the owner switched it on, and then once per morning.
+- Switch on: the owner says so in the chat and names a time. Make one Hermes cron job named `morning-round` with that time and this skill. If the job exists already, change it; never make a second one.
+- Switch off: remove the job.
+- The job speaks also in guest mode; it needs neither microphone nor camera.
