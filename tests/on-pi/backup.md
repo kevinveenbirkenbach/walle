@@ -2,7 +2,7 @@
 
 Ten steps, about 90 minutes, most of it waiting. Steps 1 to 4 and 6 to 10 run on the owner's computer in the folder `walle`. Step 5 runs in walle's box. Before you start, do steps 1 to 4 of [Copies of walle](../../docs/guide/backup.md), so that `config.env` and the key are there.
 
-Every `OK` and `FAIL` below is the start of a line that must come out. Note the time of each step: the page [The Pi is broken](../../docs/guide/pi-is-broken.md) still holds estimates.
+Every `OK` and `FAIL` below must come out, sometimes after a time stamp or more lines. Note the time of each step: the page [The Pi is broken](../../docs/guide/pi-is-broken.md) still holds estimates.
 
 | # | Command | What must come out |
 | --- | --- | --- |

@@ -43,12 +43,15 @@ A restore uses the same box: deletions first, then a snapshot of the clean state
 
 ## Deletions
 
-`people/<time of consent>/person.json` in walle's data holds the names and contacts of one person. `people/withdrawn.csv` holds two dates per deleted person and nothing else. The time of the consent, to the second, is the key: an old copy still holds a folder of that name, and the record in it says what to look for. The Pi reads the list every hour and before every restore, accepts only lines of two dates, and keeps it on the system disk, beside the copies and in the second place. The list only grows.
+`people/<time of consent>/person.json` in walle's data holds the names and contacts of one person. `people/withdrawn.csv` holds two dates per deleted person and nothing else. The time of the consent, to the second, is the key: an old copy still holds a folder of that name, and the record in it says what to look for. The Pi reads the list every hour and before every restore, takes only lines of two dates, and keeps it on the system disk and beside the copies. When it grew, it goes to the second place within the hour. `make backup-fetch` reads the lists of all months there. The list only grows.
 
-`forget.py` deletes the folder, the direct chats, every memory entry, line, message and packed log that names the person, and the stored pictures and sounds. In programs and settings it takes out only contacts and full names, so that a first name that is also a common word breaks nothing.
+`forget.py` deletes the folder, the direct chats, every memory entry, line, message and packed log that names the person, and the stored pictures and sounds. In programs and settings it takes out only contacts and full names, so that a first name that is also a common word breaks nothing. A name that somebody else with a folder has too is left alone, and walle is told to look himself.
 
 ## Limits
 
+- A copy holds the root disk of the box and nothing else. Attached disks, such as the films, are not in it. The restore plan names them.
+- A copy that is older than the folder of a person cannot be matched with the list of deletions. That is why every person needs a folder before the first copy.
+- The monthly test finds accidents. A box that somebody took over can answer the test with a lie, because the test runs its programs.
 - The box must be a container on a btrfs pool. A virtual machine is refused.
 - Copies share their unchanged files. One damaged file can damage several copies at once. The next night mends it when the box still holds the file. The second place is the answer to a dying disk.
 - An old copy holds a deleted person, encrypted, until it runs out: about six months on the Pi, about seven in the second place.

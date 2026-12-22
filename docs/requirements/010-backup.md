@@ -19,7 +19,7 @@ Every decision is a proposal until the owner merges it.
 | 7 | Who deletes in the second place? | The server itself, one folder per month, seven months | It needs no key for that, and the Pi has no say. |
 | 8 | How is a deletion matched? | By the time of the consent, to the second | It is one of the two dates SOUL.md allows, and it names the folder of the person. |
 | 9 | Where does the news come from? | The Pi itself, not walle | An alarm must not depend on the thing it watches. |
-| 10 | When? | Copy at 22:00 and again at 02:00 if the first one failed, test on the first day of the month at 04:30 | The house is quiet, and the owner hears of a failure in the morning. |
+| 10 | When? | Copy at 22:00 and again at 02:00 if there is no copy from this evening, test on the first day of the month at 04:30 | The house is quiet, and the owner hears of a failure in the morning. |
 
 ### Comparison
 
@@ -71,13 +71,13 @@ Shown in the test machine: both databases took more than 1100 changes a second w
 
 ### Memory
 
-The second box gets at most 1 GiB. It starts only its base system, Docker and the one database, so it does not need more: with one million rows it reached 646 MiB and never touched the limit. walle keeps running beside it. When less than 1.5 GiB are free, the test does not start and says so. On a Pi with 8 GB this fits beside the running box. The monthly test runs at 04:30, when nobody talks to him.
+The second box gets at most 1 GiB. It starts only its base system, Docker and the one database, so it does not need more: with one million rows it reached 646 MiB and never touched the limit. walle keeps running beside it. When less than 1.5 GiB are free, the test does not start and says so. The sum for a Pi with 8 GB: the box may take 6 GiB at most, and the second box 1 GiB. That leaves less than 1 GiB for the Pi itself when walle is at his limit, for example with a language model on the Pi. So the test runs at 04:30, when nobody talks to him and the local model server has long given its memory back. The first run on the real Pi must show the real number.
 
 ### Deletions
 
 The consent of a person has a folder named after its moment, and the list of deletions holds this moment and the day of the deletion: two dates and no name. The Pi collects the list every hour and never takes a line away. Before a restore the second box deletes each listed person from the old copy, with the same script walle uses. Only then the copy replaces him.
 
-A person whose consent was stored before this work has no such folder. walle makes one with the skill `forget-person` when he next stores something about that person.
+A person whose consent was stored before this work has no such folder. walle makes one for everybody with the skill `forget-person` before the first copy is made. The guide has a step for it.
 
 ## Acceptance criteria
 

@@ -10,11 +10,13 @@ Every copy is locked with one key. It has 8 groups of 4 signs. Without it nobody
 
 - The key lies in your vault, in `inventory/live/host_vars/<PI_HOST>.yml`.
 - **Write it on paper too**, and keep the paper in another place than the Pi. A fire that takes your computer and the Pi must not take the key.
-- Copy the folder `inventory/live` and the file `config.env` to a USB stick and keep it with the paper. They hold everything that built your walle.
+- Copy the folder `inventory/live` and the file `config.env` to a USB stick and keep it with the paper. They hold everything that built your walle. The vault password is in that folder too, so whoever finds the stick can open everything: keep it as safe as money.
 
 ## Set it up once
 
 Every command runs on your own computer, in the folder `walle`. Plan 30 minutes.
+
+How much room do the copies need? On the data disk about as much as walle uses on the Pi now, because every day after the first adds little. On the server about six times that much, because every month starts with a full copy.
 
 1. Connect the data disk to the Pi. Open `config.env`, copy the lines that start with `BACKUP_` from `config.env.example` into it and write the folder of the copies into `BACKUP_DIR`. The folder above it must exist.
 2. Make the key and write it on paper:
@@ -38,7 +40,8 @@ Every command runs on your own computer, in the folder `walle`. Plan 30 minutes.
    make backup-second ADMIN=<your login>@<server>
    ```
 
-7. Make the first copy, and send the test message if you chose a messenger:
+7. Tell walle: "Give everybody who said yes to being recognised a folder, with your skill forget-person." Wait until he says he is done. A copy that is older than such a folder brings the person back when it is restored.
+8. Make the first copy, and send the test message if you chose a messenger:
 
    ```bash
    make backup-now
@@ -68,9 +71,9 @@ Seven daily, four weekly and six monthly copies stay. The newest good copy alway
 make backup-restore DATE=<day>
 ```
 
-1. It shows what will be replaced and what will be lost.
+1. It shows what will be replaced and what will be lost. Films and other files on attached disks are in no copy and stay as they are.
 2. It asks you to type the date again. Anything else stops it.
-3. It starts the copy in a second box and checks it. walle keeps running meanwhile.
+3. It starts the copy in a second box and checks it. walle keeps running meanwhile. The second box needs 1.5 GB of free memory. Is there less, because walle is busy? Try again when he is quiet.
 4. It saves how walle is now, as one more copy. `make backup-list` shows it as `before-restore` for two weeks. To bring that one back, give its time too: `DATE=2026-12-21T09:15`.
 5. It replaces walle and starts him. If a step fails, he is back as he was before.
 
@@ -80,11 +83,14 @@ People who took back their consent do not come back with an old copy. They are d
 
 | Message | Do this |
 | --- | --- |
-| No good copy for 36 hours | Run `make backup-now`. It names the reason: often the data disk is full or not connected. |
+| No good copy for 36 hours | Run `make backup-now`. It names the reason. |
+| The folder holds no copies | The data disk is not connected or not open. Connect it, then run `make backup-now`. |
 | The second place was not reached for 3 days | Is the server on and online? Run `make backup-now` afterwards. |
 | The second place holds damaged files | The disk of the server is failing. Replace it, then run `make backup-second` and `make backup-now`. |
 | The monthly test failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. |
 | The data disk is nearly full | Delete other files on it, or use a bigger disk. Never delete files in the folder of the copies by hand. |
 | A restore was cut off | walle is as he was before. Run the restore again. |
+| walle is not back yet | A restore was cut off and the Pi could not undo it. It tries again every hour. The message names the reason. |
+| The list of deletions could not be read | Tell walle to look at `people/withdrawn.csv`: every line is two dates and nothing else. |
 
 Each problem is told once. `make status` shows it as long as it lasts.
