@@ -89,7 +89,9 @@ class TestFence(unittest.TestCase):
             "CREDENTIALS_DIRECTORY": str(self.folder),
             "CLIENT_SAW": str(self.saw),
         }
-        wifi = self.box.run(lambda: subprocess.Popen(["bash", BOX / "wifi.sh"], env=environment, start_new_session=True))
+        wifi = self.box.run(
+            lambda: subprocess.Popen(["bash", BOX / "wifi.sh"], env=environment, start_new_session=True)
+        )
         self.addCleanup(wifi.wait)
         self.addCleanup(os.killpg, wifi.pid, signal.SIGKILL)
         self.assertTrue(self.soon(lambda: self.saw.exists() and "}" in self.saw.read_text()))

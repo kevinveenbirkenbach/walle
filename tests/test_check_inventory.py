@@ -161,6 +161,18 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertIn("BLOCK:", out)
         self.assertIn("/dev/mem", out)
 
+    def test_wifi_adapter_follows_access(self):
+        instance_of(self.pi)["devices"]["wifi"] = "wlan1"
+        self.assertEqual(self.run_check()[0], 1)
+        self.access["devices"]["wifi"] = {"value": "wlan1", "reason": "robot"}
+        code, out, _ = self.run_check()
+        self.assertEqual((code, out.count("WARN:")), (0, 0))
+        instance_of(self.pi)["devices"]["wifi"] = "wlan0"
+        self.assertEqual(self.run_check()[0], 1)
+        del instance_of(self.pi)["devices"]["wifi"]
+        code, out, _ = self.run_check()
+        self.assertEqual((code, out.count("WARN:")), (0, 1))
+
     def test_higher_limit_blocks(self):
         instance_of(self.pi)["limits"]["memory"] = "8GiB"
         code, out, _ = self.run_check()

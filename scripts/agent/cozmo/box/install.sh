@@ -6,7 +6,8 @@ SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOME_DIR=/opt/walle-cozmo
 CONFIG=/etc/walle-cozmo
 ACCOUNT=walle-cozmo
-UNITS=(walle-cozmo-wifi.service walle-cozmo.service)
+UNITS=(walle-cozmo-wifi walle-cozmo)
+UNIT_DIR=/etc/systemd/system
 STARTED_WITHIN=30
 
 fail() {
@@ -61,7 +62,7 @@ install_program() {
   rm -rf "$site/walle_cozmo" || fail "$site/walle_cozmo cannot be replaced"
   cp -R "$SOURCE/walle_cozmo" "$site/walle_cozmo" || fail "$site/walle_cozmo cannot be written"
   chmod -R u=rwX,go=rX "$HOME_DIR" || fail "the rights of $HOME_DIR cannot be set"
-  install -m 0755 "$SOURCE/box/walle-cozmo.sh" /usr/local/bin/walle-cozmo || fail "walle-cozmo cannot be installed"
+  install -m 0755 "$SOURCE/box/command.sh" /usr/local/bin/walle-cozmo || fail "walle-cozmo cannot be installed"
 }
 
 seal() {
@@ -77,11 +78,14 @@ write_config() {
   printf '%s' "$speech_key" | seal speech-key || fail "systemd-creds could not lock the speech key away"
 }
 
+install_unit() {
+  install -m 0644 "$SOURCE/box/units/$1.service" "$UNIT_DIR/$2.service" || fail "$2.service cannot be written to $UNIT_DIR"
+}
+
 start_units() {
-  local unit deadline=$((SECONDS + STARTED_WITHIN))
-  for unit in "${UNITS[@]}"; do
-    install -m 0644 "$SOURCE/box/$unit" "/etc/systemd/system/$unit" || fail "$unit cannot be installed"
-  done
+  local deadline=$((SECONDS + STARTED_WITHIN))
+  install_unit wifi walle-cozmo-wifi
+  install_unit robot walle-cozmo
   systemctl daemon-reload || fail "systemd does not read its units again"
   systemctl enable "${UNITS[@]}" || fail "the units cannot be switched on"
   systemctl restart "${UNITS[@]}" || fail "the units do not start; read journalctl -u walle-cozmo -u walle-cozmo-wifi"

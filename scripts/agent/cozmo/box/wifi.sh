@@ -14,19 +14,10 @@ fail() {
   exit 1
 }
 
-# shellcheck disable=SC2329
-quit() {
-  if [ -n "$client" ]; then
-    kill "$client" 2>/dev/null
-    wait "$client"
-  fi
-  exit 0
-}
-
 network() {
   local key
   key="$(<"$CREDENTIALS_DIRECTORY/wifi-key")" || return 1
-  # The robot sends its broadcasts with TKIP, so a client that insists on CCMP for them never joins.
+  # Exception: the robot sends its broadcasts with TKIP, so a client that insists on CCMP for them never joins.
   printf 'autoscan=periodic:%s\nnetwork={\n  ssid="%s"\n  psk="%s"\n  key_mgmt=WPA-PSK\n  proto=RSN\n  pairwise=CCMP\n  group=CCMP TKIP\n}\n' \
     "$LOOK_AGAIN" "$WIFI_NETWORK" "$key"
 }
@@ -53,7 +44,7 @@ for name in WIFI_INTERFACE WIFI_NETWORK CREDENTIALS_DIRECTORY; do
 done
 [ -s "$CREDENTIALS_DIRECTORY/wifi-key" ] || fail "the credential wifi-key is missing; run make deploy-cozmo"
 
-trap quit TERM INT
+trap 'kill "$client" 2>/dev/null; exit 0' TERM INT
 wait_for_adapter
 ip address replace "$OWN_ADDRESS" peer "$ROBOT_ADDRESS/32" dev "$WIFI_INTERFACE" ||
   fail "$WIFI_INTERFACE takes no address"

@@ -33,7 +33,7 @@ KNOWN_INSTANCE_KEYS = {
     "lan_egress",
     "snapshot_certificate",
 }
-KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy"}
+KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy", "wifi"}
 
 
 class Report:
@@ -204,6 +204,21 @@ def check_devices(report, where, devices, access):
         access["network"]["proxies"],
         "proxy",
     )
+    check_wifi(
+        report,
+        f"{where}.devices.wifi",
+        devices.get("wifi"),
+        access_devices["wifi"]["value"] if "wifi" in access_devices else None,
+    )
+
+
+def check_wifi(report, where, granted, allowed):
+    if granted == allowed:
+        return
+    if granted is None:
+        report.warn(f"{where}: adapter {allowed} from access.yml is missing")
+    else:
+        report.block(f"{where}: adapter {granted} is not in access.yml")
 
 
 def check_reach(report, where, instance, access):
