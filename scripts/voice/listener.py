@@ -162,7 +162,7 @@ class Listener:
 
     def _mute(self) -> None:
         self.close()
-        self.tools.mute.set(True)
+        self.tools.mute.close()
 
     def _collect(self, question: Question, frame: bytes) -> None:
         over = question.add(frame)

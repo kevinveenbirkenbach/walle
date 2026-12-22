@@ -173,14 +173,30 @@ class Deaf(Room):
         self.assertFalse((self.path / "played").exists())
 
     def test_a_guest_closes_the_device_and_keeps_the_sign(self):
-        guest = json.dumps({"state": "guest", "since": "2026-01-31T12:00:00Z", "by": "somebody"})
         self.start()
         self.until(lambda: self.device() != "closed")
-        (self.path / "run/new").write_text(guest)
-        (self.path / "run/new").rename(self.path / "run/state.json")
+        guest = self.guest()
         self.assertLess(self.until(lambda: self.device() == "closed"), 1.0)
         time.sleep(0.2)
         self.assertEqual((self.path / "run/state.json").read_text(), guest)
+
+    def test_the_button_does_not_end_guest_mode(self):
+        self.settings["panel"] = {"chip": "gpiochip0", "button": 17, "light": -1}
+        self.closes((self.path / "run/mute").touch)
+        self.guest()
+        (self.path / "press").touch()
+        self.until(lambda: not (self.path / "press").exists())
+        time.sleep(0.2)
+        self.assertTrue((self.path / "run/mute").exists())
+        self.assertEqual(self.device(), "closed")
+
+    def test_the_mute_file_of_another_service_comes_back_with_its_owner(self):
+        self.closes(lambda: (self.path / "run/mute").write_text("walle-guest"))
+        self.until((self.path / "keep/mute").exists)
+        self.finish()
+        (self.path / "run/mute").unlink()
+        self.start()
+        self.assertEqual((self.path / "run/mute").read_text(), "walle-guest")
 
 
 class Unplugged(Room):

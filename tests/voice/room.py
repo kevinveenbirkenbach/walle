@@ -96,14 +96,15 @@ class Room(TestCase):
         asound = self.path / "asound"
         gateway = Gateway(settings.speech)
         mouth = Mouth(gateway, Speaker(settings.sound.speaker, asound))
-        self.mute = state.Mute(self.path / "run", self.path / "keep")
+        board = state.Board(self.path / "run", state.now)
+        self.mute = state.Mute(board, self.path / "keep")
         self.mute.restore()
         self.tools = Tools(settings, gateway, Brain(settings.agent), mouth, self.mute, self.logs.append, self.time)
         self.light = Light(settings.panel, settings.sound.microphone, asound)
         self.senses = Senses(Microphone(settings.sound.microphone, asound), Marks(), lambda: speech, self.light)
-        self.listener = Listener(self.senses, self.tools, state.Board(self.path / "run", state.now), time.monotonic)
+        self.listener = Listener(self.senses, self.tools, board, time.monotonic)
         self.light.start()
-        self.button = Button(settings.panel, lambda: self.mute.set(not self.mute.on()), self.logs.append)
+        self.button = Button(settings.panel, lambda: self.mute.open() if self.mute.on() else self.mute.close(), self.logs.append)
         self.button.start()
         self.ended = threading.Event()
         self.states = []
@@ -134,6 +135,12 @@ class Room(TestCase):
             return json.loads((self.path / "run/state.json").read_text())["state"]
         except FileNotFoundError:
             return ""
+
+    def guest(self):
+        text = json.dumps({"state": "guest", "since": "2026-01-31T12:00:00Z", "by": "somebody"})
+        (self.path / "run/new").write_text(text)
+        (self.path / "run/new").rename(self.path / "run/state.json")
+        return text
 
     def device(self):
         found = [status.read_text().strip() for status in (self.path / "asound").glob("card*/pcm0c/sub0/status")]

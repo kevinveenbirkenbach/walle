@@ -124,7 +124,7 @@ class Turn(threading.Thread):
         if request is None:
             self.tools.log("the recogniser did not find the wake phrase, so the sound was dropped")
         elif phrase.is_mute(request):
-            self.tools.mute.set(True)
+            self.tools.mute.close()
         elif request and not phrase.is_stop(request) and not self.stop.is_set():
             self._reply(request, self._language(heard.language))
 

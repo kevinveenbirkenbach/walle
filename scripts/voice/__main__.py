@@ -23,6 +23,7 @@ from scripts.voice.turn import Tools
 from scripts.voice.wake.spotter import Ear, ModelError, Spotter
 
 ALIVE_SECONDS = 1.0
+GUEST_STAYS = "guest mode is on, so walle stays deaf; end guest mode first"
 
 
 def _log(text: str) -> None:
@@ -37,12 +38,19 @@ def _tell_systemd(text: str) -> None:
             line.sendto(text.encode(), f"\0{address[1:]}" if address.startswith("@") else address)
 
 
-def _mute(config: settings.Config) -> state.Mute:
-    return state.Mute(Path(config.files.run_dir), Path(config.files.keep_dir))
-
-
 def _board(config: settings.Config) -> state.Board:
     return state.Board(Path(config.files.run_dir), state.now)
+
+
+def _mute(config: settings.Config) -> state.Mute:
+    return state.Mute(_board(config), Path(config.files.keep_dir))
+
+
+def _toggle(mute: state.Mute) -> None:
+    if not mute.on():
+        mute.close()
+    elif not mute.open():
+        _log(GUEST_STAYS)
 
 
 def _tools(config: settings.Config) -> Tools:
@@ -72,7 +80,7 @@ def _listen(config: settings.Config) -> int:
     light = Light(config.panel, config.sound.microphone, cards.ASOUND)
     listener = _listener(config, tools, light)
     light.start()
-    Button(config.panel, lambda: tools.mute.set(not tools.mute.on()), _log).start()
+    Button(config.panel, lambda: _toggle(tools.mute), _log).start()
     told = 0.0
     _tell_systemd("READY=1")
     try:
@@ -90,15 +98,15 @@ def _listen(config: settings.Config) -> int:
 
 
 def _set_mute(config: settings.Config) -> int:
-    _mute(config).set(True)
+    _mute(config).close()
     _log("walle is deaf")
     return 0
 
 
 def _set_unmute(config: settings.Config) -> int:
-    _mute(config).set(False)
-    _log("walle may hear again")
-    return 0
+    opened = _mute(config).open()
+    _log("walle may hear again" if opened else GUEST_STAYS)
+    return 0 if opened else 1
 
 
 def _status(config: settings.Config) -> int:

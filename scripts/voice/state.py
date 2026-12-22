@@ -11,6 +11,7 @@ BY = "voice"
 IDLE, LISTENING, THINKING, SPEAKING, MUTED = "idle", "listening", "thinking", "speaking", "muted"
 GUEST, HOT = "guest", "hot"
 READABLE = 0o644
+OWNER_BYTES = 200
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,10 @@ class Board:
         fresh.replace(self.path)
 
 
-def _keep(path: Path) -> None:
-    path.touch()
+def _keep(path: Path, owner: bytes) -> None:
+    with path.open("wb") as file:
+        file.write(owner)
+        os.fsync(file.fileno())
     folder = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(folder)
@@ -77,12 +80,13 @@ def _keep(path: Path) -> None:
 
 
 class Mute:
-    def __init__(self, run_dir: Path, keep_dir: Path) -> None:
+    def __init__(self, board: Board, keep_dir: Path) -> None:
         """Args:
-            run_dir: folder of the mute file every topic obeys; a restart empties it.
+            board: the state file; the mute file every topic obeys lies next to it, and a restart empties that folder.
             keep_dir: folder of the copy that survives a restart.
         """
-        self.file = run_dir / "mute"
+        self.board = board
+        self.file = board.path.with_name("mute")
         self.kept = keep_dir / "mute"
 
     def on(self) -> bool:
@@ -97,32 +101,43 @@ class Mute:
             return True
         return True
 
-    def set(self, muted: bool) -> None:
-        """Args:
-            muted: True to make him deaf, False to let him hear again.
+    def close(self) -> None:
+        """Raises:
+            OSError: a file cannot be written.
+        """
+        self.file.touch()
+        self.follow()
+
+    def open(self) -> bool:
+        """Returns:
+            True when he may hear again, False while a guest wants nobody to record; only who set guest ends it.
 
         Raises:
             OSError: a file cannot be written.
         """
-        if muted:
-            self.file.touch()
-            _keep(self.kept)
-        else:
-            self.kept.unlink(missing_ok=True)
-            self.file.unlink(missing_ok=True)
+        if self.board.guest():
+            return False
+        self.kept.unlink(missing_ok=True)
+        self.file.unlink(missing_ok=True)
+        return True
 
     def restore(self) -> None:
         """Raises:
             OSError: a file cannot be written.
         """
-        if self.kept.exists():
-            self.file.touch()
+        if self.kept.exists() and not self.on():
+            self.file.write_bytes(self.kept.read_bytes())
 
     def follow(self) -> None:
         """Raises:
             OSError: a file cannot be written.
         """
-        if self.on() and not self.kept.exists():
-            _keep(self.kept)
-        elif not self.on():
+        try:
+            owner = self.file.read_bytes()[:OWNER_BYTES]
+        except FileNotFoundError:
             self.kept.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            owner = b""
+        if not self.kept.exists():
+            _keep(self.kept, owner)

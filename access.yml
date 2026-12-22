@@ -29,10 +29,14 @@ devices:
       reason: GPIO header of the Raspberry Pi 5
     - path: /dev/snd/controlC0
       reason: HDMI 0 audio control
+    - path: /dev/snd/pcmC0D0c
+      reason: camera microphone when a restart makes the camera sound card 0
     - path: /dev/snd/pcmC0D0p
       reason: HDMI 0 audio playback
     - path: /dev/snd/controlC1
       reason: HDMI 1 audio control
+    - path: /dev/snd/pcmC1D0c
+      reason: camera microphone when a restart makes the camera sound card 1
     - path: /dev/snd/pcmC1D0p
       reason: HDMI 1 audio playback
     - path: /dev/snd/controlC2

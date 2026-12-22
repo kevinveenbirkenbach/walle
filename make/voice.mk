@@ -1,4 +1,4 @@
-.PHONY: voice-install voice-check voice-mute voice-unmute voice-status voice-test voice-bench
+.PHONY: voice-install voice-check voice-mute voice-unmute voice-status voice-test voice-bench voice-packets
 
 voice-install:
 	bash scripts/voice/box/install.sh
@@ -20,3 +20,6 @@ voice-test:
 
 voice-bench:
 	python3 -m tests.voice.bench "$(CONFIG)" "$(WAVES)"
+
+voice-packets:
+	bash tests/voice/bench/packets.sh "$(SECONDS)"

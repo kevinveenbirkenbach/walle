@@ -73,6 +73,12 @@ class Command(Room):
         self.assertEqual(self.run_command("unmute").returncode, 0)
         self.assertEqual([file.exists() for file in files], [False, False])
 
+    def test_unmute_is_refused_while_a_guest_is_there(self):
+        self.run_command("mute")
+        self.guest()
+        self.assertEqual(self.run_command("unmute").returncode, 1)
+        self.assertTrue((self.path / "run/mute").exists())
+
     def test_the_end_of_the_service_shows_that_nobody_listens(self):
         self.assertEqual(self.run_command("ended").returncode, 0)
         shown = json.loads((self.path / "run/state.json").read_text())
