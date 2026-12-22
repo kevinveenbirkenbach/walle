@@ -69,6 +69,21 @@ class OpenedTest(HomeCase):
             programs = [call.args[0][0] for call in run.call_args_list]
             self.assertEqual("vgchange" in programs, started)
 
+    def test_a_volume_with_a_snapshot_is_shown_and_not_its_parts(self):
+        before = device("before")
+        parts = device("real", children=[device("home"), before])
+        changes = device("cow", children=[before])
+        disk = device("sdb", children=[parts, changes, device("swap")])
+        self.enterContext(
+            mock.patch.object(contents, "run", return_value="1 some-uuid data")
+        )
+        with (
+            mock.patch.object(contents, "lsblk", lambda _path: [disk]),
+            contents.lvm_opened("/dev/sdb") as volumes,
+        ):
+            shown = [volume["name"] for volume in volumes]
+        self.assertEqual(sorted(shown), ["before", "home", "swap"])
+
     def test_only_the_volumes_on_this_disk_are_stopped_the_upper_ones_first(self):
         pool = device("pool", children=[device("films")])
         lower = [device(name, children=[pool]) for name in ("meta", "data")]

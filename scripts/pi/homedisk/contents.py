@@ -142,7 +142,8 @@ def lvm_opened(path):
         path: an opened device that holds LVM.
 
     Returns:
-        A context with the read-only LVM volumes on it as devices of lsblk.
+        A context with the read-only LVM volumes on it as devices of lsblk. A
+        volume with a snapshot is made of parts, which are not shown.
 
     Raises:
         RefusedError: it is no whole volume group, so starting its volumes
@@ -162,7 +163,9 @@ def lvm_opened(path):
     try:
         select = ["--select", f"vg_uuid={identity}"]
         run(["vgchange", "--activate", "y", "--config", config, *select])
-        yield lsblk(path)[0].get("children", [])
+        inside = nodes(lsblk(path)[0])[1:]
+        whole = {node["name"]: node for node in inside if not node.get("children")}
+        yield list(whole.values())
     finally:
         with undisturbed():
             close_lvm(path)
