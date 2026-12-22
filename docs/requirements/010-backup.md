@@ -38,7 +38,7 @@ Measured on a machine with 4 cores and 8 GB of memory, with a box of about 7.5 G
 - **core's roles** run where Docker runs, which is inside the box. walle could delete those copies. They hold volumes only, and Hermes stops for each copy. Their idea of a database dump lives on in the monthly test, which dumps every database once.
 - **restic** costs the most memory, for less than a minute.
 
-The finished program does more than this table: it reads every old byte again before it adds a new copy. A whole night took 59 s for the first copy and 22 to 43 s for a later one.
+The finished program does more than this table: it reads every old byte again before it adds a new copy. A whole night took 59 s for the first copy and 22 to 47 s for a later one.
 
 ### Why the Pi sends
 
@@ -97,6 +97,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/backup/test_copies.py` | reading the list of copies, choosing one, free space, changed bytes, the lock, endless output, a box that sees the copies |
 | `tests/backup/test_restore.py` | the order of a restore, the exchange of walle's disk, and the way back after a failure at each step |
 | `tests/backup/test_trial.py` | what counts as a passed test |
+| `tests/backup/test_inside.py` | what each check in the second box finds, and that a link spoils no copy |
 | `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
 | `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |

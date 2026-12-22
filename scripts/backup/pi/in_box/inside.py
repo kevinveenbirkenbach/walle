@@ -79,12 +79,17 @@ def postgres(container: str) -> tuple[str, int]:
     return f"{len(databases)} databases, {tables} tables, {rows} rows", rows
 
 
+def is_own(path: str) -> bool:
+    # Exception: a link in a copy may lead nowhere, and root in walle's box can make one on purpose.
+    return os.path.isfile(path) and not os.path.islink(path)
+
+
 def sqlite_files(data: str) -> list[str]:
     found = []
     for root, _, files in os.walk(data):
         for name in files:
             path = os.path.join(root, name)
-            if not os.path.isfile(path) or os.path.islink(path):
+            if not is_own(path):
                 continue
             with open(path, "rb") as source:
                 if source.read(len(SQLITE)) == SQLITE:
@@ -93,10 +98,10 @@ def sqlite_files(data: str) -> list[str]:
 
 
 def chats(data: str) -> tuple[str, int]:
-    if not os.path.isfile(os.path.join(data, CHAT)):
-        raise Wrong(f"the copy holds no chat database {CHAT}")
     messages = 0
     files = sqlite_files(data)
+    if os.path.join(data, CHAT) not in files:
+        raise Wrong(f"the copy holds no chat database {CHAT}")
     for path in files:
         db = sqlite3.connect(path)
         try:
@@ -117,16 +122,16 @@ def memory(data: str) -> tuple[str, int]:
     if not os.path.isdir(folder):
         raise Wrong("the copy holds no folder memories")
     entries = 0
-    for name in sorted(os.listdir(folder)):
-        if name.endswith(".md"):
-            with open(os.path.join(folder, name), encoding="utf-8") as source:
-                text = source.read().strip()
-            entries += len(text.split("\n§\n")) if text else 0
+    for path in filter(is_own, glob.glob(f"{glob.escape(folder)}/*.md")):
+        with open(path, encoding="utf-8") as source:
+            text = source.read().strip()
+        entries += len(text.split("\n§\n")) if text else 0
     return f"{entries} entries", entries
 
 
 def skills(data: str) -> tuple[str, int]:
-    found = [path for path in glob.glob(f"{data}/skills/**/SKILL.md", recursive=True) if os.path.getsize(path) > 0]
+    paths = glob.glob(f"{glob.escape(data)}/skills/**/SKILL.md", recursive=True)
+    found = [path for path in paths if is_own(path) and os.path.getsize(path) > 0]
     if not found:
         raise Wrong("the copy holds no skill")
     return f"{len(found)} skills", len(found)
