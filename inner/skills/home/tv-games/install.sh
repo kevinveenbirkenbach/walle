@@ -122,12 +122,18 @@ install_menu() {
 }
 
 create_account() {
-  local account=walle-games home=/var/lib/walle-tv-games
+  local account=walle-games home=/var/lib/walle-tv-games group
   if ! id "$account" >/dev/null 2>&1; then
-    useradd --system --user-group --groups video --home-dir "$home" --shell /usr/sbin/nologin "$account" \
+    useradd --system --user-group --home-dir "$home" --shell /usr/sbin/nologin "$account" \
       || fail "cannot create the user $account"
     changed "user $account"
   fi
+  for group in video input; do
+    getent group "$group" >/dev/null || continue
+    case " $(id -nG "$account") " in *" $group "*) continue ;; esac
+    usermod --append --groups "$group" "$account" || fail "cannot add the user $account to the group $group"
+    changed "group $group"
+  done
   folder 750 "$account:$account" "$home"
 }
 
