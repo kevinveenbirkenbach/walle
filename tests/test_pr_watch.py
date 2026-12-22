@@ -1,117 +1,139 @@
-import importlib.util
+import contextlib
+import importlib
+import io
+import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "pr_watch", ROOT / "inner/skills/pr-watch/scripts/pr_watch.py"
-)
-pr_watch = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(pr_watch)
+SCRIPTS = Path(__file__).resolve().parents[1] / "inner" / "skills" / "pr-watch" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+pr_watch = importlib.import_module("pr_watch")
+
+PULL = "https://github.com/o/r/pull/7"
+ACCOUNTS = ("walle", ["operator", "robot[bot]"])
+RED = {"status": "completed", "conclusion": "failure"}
+GREEN = {"status": "completed", "conclusion": "success"}
+RUNNING = {"status": "in_progress", "conclusion": None}
 
 
-def fake_api(pr, runs=None, reviews=None):
-    def get(path):
-        if path.endswith("/check-runs"):
-            return {"check_runs": runs or []}
-        if path.endswith("/reviews"):
-            return reviews or []
-        return pr
+class GitHub:
+    def __init__(self):
+        self.listed = True
+        self.updated = "1"
+        self.pull = {"state": "open", "merged": False, "head": {"sha": "a"}}
+        self.rows = {"issues/7/comments": [], "pulls/7/comments": [], "pulls/7/reviews": []}
+        self.runs = {"a": []}
 
-    return get
+    def write(self, login, kind, body):
+        rows = self.rows[kind]
+        rows.append({"html_url": f"{PULL}#{kind}-{len(rows)}", "user": {"login": login}, "body": body})
+        self.updated += "1"
+        return rows[-1]["html_url"]
 
+    def comment(self, login):
+        return self.write(login, "issues/7/comments", "text")
 
-def pull(**over):
-    base = {
-        "title": "t",
-        "state": "open",
-        "merged": False,
-        "head": {"sha": "abc"},
-        "comments": 0,
-        "review_comments": 0,
-    }
-    base.update(over)
-    return base
+    def push(self, head, *runs):
+        self.pull["head"]["sha"] = head
+        self.runs[head] = list(runs)
+        self.updated += "1"
+
+    def get(self, path):
+        if path.startswith("/search/"):
+            found = [{"html_url": PULL, "updated_at": self.updated}]
+            return {"items": found if self.listed else []}
+        name, _, query = path.removeprefix("/repos/o/r/").partition("?")
+        if name == "pulls/7":
+            return self.pull
+        page = int(re.search(r"&page=(\d+)", query).group(1))
+        part = slice((page - 1) * pr_watch.PAGE_SIZE, page * pr_watch.PAGE_SIZE)
+        if name in self.rows:
+            return self.rows[name][part]
+        return {"check_runs": self.runs[name.split("/")[1]][part]}
 
 
 class PrWatchTest(unittest.TestCase):
-    def test_unchanged_pr_stays_silent_and_listed(self):
-        get = fake_api(pull())
-        state = {"o/r#1": pr_watch.snapshot("o/r#1", get)}
-        lines, kept = pr_watch.check(state, get)
-        self.assertEqual(lines, [])
-        self.assertIn("o/r#1", kept)
+    def setUp(self):
+        self.github = GitHub()
+        self.state = {}
 
-    def test_new_comment_is_reported_and_baseline_updated(self):
-        state = {"o/r#1": pr_watch.snapshot("o/r#1", fake_api(pull()))}
-        lines, kept = pr_watch.check(state, fake_api(pull(comments=2)))
-        self.assertIn("comments 0->2", lines[0])
-        self.assertEqual(kept["o/r#1"]["comments"], 2)
-        again, _ = pr_watch.check(kept, fake_api(pull(comments=2)))
-        self.assertEqual(again, [])
+    def news(self):
+        lines, self.state = pr_watch.check(self.github.get, self.state, ACCOUNTS)
+        return lines
 
-    def test_new_commit_and_failed_check_are_reported(self):
-        state = {"o/r#1": pr_watch.snapshot("o/r#1", fake_api(pull()))}
-        run = [{"status": "completed", "conclusion": "failure"}]
-        lines, _ = pr_watch.check(state, fake_api(pull(head={"sha": "def"}), run))
-        self.assertIn("head abc->def", lines[0])
-        self.assertIn("checks none->failure", lines[0])
+    def test_nothing_new_says_nothing(self):
+        self.assertEqual(self.news(), [])
+        self.assertEqual(self.news(), [])
 
-    def test_merged_pr_is_removed_from_the_list(self):
-        state = {"o/r#1": pr_watch.snapshot("o/r#1", fake_api(pull()))}
-        lines, kept = pr_watch.check(state, fake_api(pull(state="closed", merged=True)))
-        self.assertTrue(lines[0].startswith("MERGED o/r#1"))
-        self.assertEqual(kept, {})
+    def test_a_known_accounts_comment_is_named_once_and_own_ones_never(self):
+        self.github.comment("walle")
+        addresses = [self.github.write("operator", kind, "text") for kind in self.github.rows]
+        lines = self.news()
+        self.assertEqual(len(lines), len(addresses))
+        for address, line in zip(addresses, lines, strict=True):
+            self.assertIn(address, line)
+        self.assertEqual(self.news(), [])
 
-    def test_closed_unmerged_pr_is_removed_too(self):
-        state = {"o/r#1": pr_watch.snapshot("o/r#1", fake_api(pull()))}
-        lines, kept = pr_watch.check(state, fake_api(pull(state="closed")))
-        self.assertTrue(lines[0].startswith("CLOSED o/r#1"))
-        self.assertEqual(kept, {})
+    def test_strangers_are_counted_without_the_address_of_their_comment(self):
+        written = [self.github.comment("stranger"), self.github.comment("other")]
+        (line,) = self.news()
+        self.assertTrue(line.endswith(" 2"))
+        self.assertFalse([address for address in written if address in line])
 
-    def test_api_error_keeps_the_entry(self):
-        def broken(path):
-            raise OSError("down")
+    def test_a_comment_of_a_deleted_account_counts_as_a_strangers(self):
+        self.github.comment("gone")
+        self.github.rows["issues/7/comments"][0]["user"] = None
+        (line,) = self.news()
+        self.assertTrue(line.endswith(" 1"))
 
-        old = {"title": "t"}
-        lines, kept = pr_watch.check({"o/r#1": old}, broken)
-        self.assertTrue(lines[0].startswith("ERROR o/r#1"))
-        self.assertEqual(kept, {"o/r#1": old})
+    def test_a_review_without_text_is_no_news(self):
+        self.github.write("operator", "pulls/7/reviews", "")
+        self.assertEqual(self.news(), [])
 
-    def test_parse_ref_accepts_url_and_short_form(self):
-        self.assertEqual(pr_watch.parse_ref("o/r#6"), "o/r#6")
-        self.assertEqual(
-            pr_watch.parse_ref("https://github.com/o/r/pull/6"), "o/r#6"
-        )
-        with self.assertRaises(SystemExit):
-            pr_watch.parse_ref("nonsense")
+    def test_comments_beyond_the_first_page_are_read(self):
+        for _ in range(pr_watch.PAGE_SIZE + 1):
+            self.github.comment("operator")
+        self.assertEqual(len(self.news()), pr_watch.PAGE_SIZE + 1)
 
-    def test_cli_add_check_and_merge_cycle(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            pr_watch.STATE = Path(tmp) / "state.json"
-            pr_watch.main(["x", "add", "o/r#1"], fake_api(pull()))
-            self.assertIn("o/r#1", pr_watch.load())
-            pr_watch.main(["x", "check"], fake_api(pull(state="closed", merged=True)))
-            self.assertEqual(pr_watch.load(), {})
+    def test_each_result_of_a_commit_is_reported_once_and_running_checks_never(self):
+        self.github.push("b", GREEN, RUNNING)
+        self.assertEqual(self.news(), [])
+        self.github.runs["b"] = [GREEN, RED]
+        self.assertEqual(self.news(), [f"RED {PULL}"])
+        self.assertEqual(self.news(), [])
+        self.github.push("c", RED)
+        self.assertEqual(self.news(), [f"RED {PULL}"])
+        self.github.push("d", GREEN)
+        self.assertEqual(self.news(), [f"GREEN {PULL}"])
 
+    def test_a_finished_pull_request_is_reported_once_and_forgotten(self):
+        for merged, word in ((True, "MERGED"), (False, "CLOSED")):
+            with self.subTest(word):
+                self.setUp()
+                self.news()
+                self.github.listed = False
+                self.github.pull |= {"state": "closed", "merged": merged}
+                self.assertEqual(self.news(), [f"{word} {PULL}"])
+                self.assertEqual(self.news(), [])
 
-class CronModeTest(unittest.TestCase):
-    def test_cron_prints_nothing_when_unchanged(self):
-        import contextlib
-        import io
+    def test_an_open_pull_request_missing_in_the_search_stays_watched(self):
+        self.news()
+        self.github.listed = False
+        self.assertEqual(self.news(), [])
+        self.assertIn(PULL, self.state)
 
-        with tempfile.TemporaryDirectory() as tmp:
-            pr_watch.STATE = Path(tmp) / "state.json"
-            pr_watch.main(["x", "add", "o/r#1"], fake_api(pull()))
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                pr_watch.main(["x", "cron"], fake_api(pull()))
-            self.assertEqual(out.getvalue().strip(), "")
-            with contextlib.redirect_stdout(out):
-                pr_watch.main(["x", "cron"], fake_api(pull(comments=1)))
-            self.assertIn("CHANGED o/r#1", out.getvalue())
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_the_state_file_carries_the_news_over_to_the_next_run(self):
+        self.github.comment("operator")
+        with tempfile.TemporaryDirectory() as folder:
+            argv = ["--state", f"{folder}/new/state.json", "--author", "walle", "--known", "operator"]
+            shown = []
+            for _ in range(2):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    pr_watch.main(argv, self.github.get)
+                shown.append(out.getvalue())
+        self.assertEqual(len(shown[0].splitlines()), 1)
+        self.assertEqual(shown[1], "")

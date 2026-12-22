@@ -1,125 +1,120 @@
-#!/usr/bin/env python3
+import argparse
 import json
 import os
-import re
-import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 API = "https://api.github.com"
-STATE = Path(os.environ.get("PR_WATCH_STATE", "/opt/data/pr-watch/state.json"))
-REF = re.compile(r"^(?:https://github\.com/)?([\w.-]+/[\w.-]+?)(?:#|/pull/)(\d+)$")
+SITE = "https://github.com/"
+PAGE_SIZE = 100
+GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
+UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
 
 
 def api_get(path):
     request = urllib.request.Request(
         API + path,
-        headers={
-            "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
-            "Accept": "application/vnd.github+json",
-        },
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "walle-pr-watch"},
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return json.load(answer)
 
 
-def checks_state(runs):
-    if not runs:
-        return "none"
-    if any(r["status"] != "completed" for r in runs):
-        return "pending"
-    if all(r["conclusion"] in ("success", "skipped", "neutral") for r in runs):
-        return "success"
-    return "failure"
+def every_row(get, path, rows_in):
+    rows, page = [], 1
+    while True:
+        batch = rows_in(get(f"{path}?per_page={PAGE_SIZE}&page={page}"))
+        rows += batch
+        if len(batch) < PAGE_SIZE:
+            return rows
+        page += 1
 
 
-def snapshot(key, get=api_get):
-    repo, number = key.split("#")
-    pr = get(f"/repos/{repo}/pulls/{number}")
-    sha = pr["head"]["sha"]
-    runs = get(f"/repos/{repo}/commits/{sha}/check-runs")["check_runs"]
-    reviews = get(f"/repos/{repo}/pulls/{number}/reviews")
-    return {
-        "title": pr["title"],
-        "state": "merged" if pr.get("merged") else pr["state"],
-        "head": sha,
-        "comments": pr["comments"],
-        "review_comments": pr["review_comments"],
-        "reviews": len(reviews),
-        "checks": checks_state(runs),
-    }
+def open_pulls(get, author):
+    query = urllib.parse.quote(f"is:pr is:open author:{author}")
+    found = get(f"/search/issues?q={query}&per_page={PAGE_SIZE}")["items"]
+    return {pull["html_url"]: pull["updated_at"] for pull in found}
 
 
-def diff(old, new):
-    keys = ("head", "comments", "review_comments", "reviews", "checks")
-    return [f"{k} {old.get(k)}->{new[k]}" for k in keys if old.get(k) != new[k]]
+def api_paths(url):
+    owner, repository, _, number = url.removeprefix(SITE).split("/")
+    base = f"/repos/{owner}/{repository}"
+    return base, f"{base}/pulls/{number}", f"{base}/issues/{number}"
 
 
-def check(state, get=api_get):
+def login_of(row):
+    return row["user"]["login"] if row["user"] else "a deleted account"
+
+
+def comments_by_others(get, url, author):
+    _, pull, issue = api_paths(url)
+    rows = every_row(get, f"{issue}/comments", list) + every_row(get, f"{pull}/comments", list)
+    rows += [review for review in every_row(get, f"{pull}/reviews", list) if review["body"]]
+    return {row["html_url"]: login_of(row) for row in rows if login_of(row) != author}
+
+
+def checks_of(get, url, head):
+    base, _, _ = api_paths(url)
+    runs = every_row(get, f"{base}/commits/{head}/check-runs", lambda answer: answer["check_runs"])
+    finished = [run["conclusion"] for run in runs if run["status"] == "completed"]
+    if any(conclusion not in GOOD_CONCLUSIONS for conclusion in finished):
+        return "RED"
+    return "GREEN" if runs and len(finished) == len(runs) else "PENDING"
+
+
+def visit(get, url, updated, old, accounts):
+    author, known = accounts
+    head, fresh = old["head"], {}
+    if updated != old["updated"]:
+        head = get(api_paths(url)[1])["head"]["sha"]
+        written = comments_by_others(get, url, author)
+        fresh = {address: login for address, login in written.items() if address not in old["seen"]}
+    checks = checks_of(get, url, head)
+    lines = [f"COMMENT {address} by {login}" for address, login in fresh.items() if login in known]
+    strangers = sum(login not in known for login in fresh.values())
+    if strangers:
+        lines.append(f"OTHERS {url} {strangers}")
+    if checks != "PENDING" and (head, checks) != (old["head"], old["checks"]):
+        lines.append(f"{checks} {url}")
+    entry = {"updated": updated, "head": head, "checks": checks, "seen": old["seen"] + list(fresh)}
+    return lines, entry
+
+
+def check(get, state, accounts):
     lines, kept = [], {}
-    for key, old in state.items():
-        try:
-            new = snapshot(key, get)
-        except Exception as error:
-            lines.append(f"ERROR {key}: {error}")
-            kept[key] = old
-            continue
-        if new["state"] == "merged":
-            lines.append(f"MERGED {key} {new['title']} (removed from list)")
-        elif new["state"] == "closed":
-            lines.append(f"CLOSED {key} {new['title']} (removed from list)")
+    found = open_pulls(get, accounts[0])
+    for url, updated in found.items():
+        news, kept[url] = visit(get, url, updated, state[url] if url in state else UNSEEN, accounts)
+        lines += news
+    for url in state.keys() - found.keys():
+        pull = get(api_paths(url)[1])
+        if pull["state"] == "open":
+            kept[url] = state[url]
         else:
-            changes = diff(old, new)
-            if changes:
-                lines.append(f"CHANGED {key} {new['title']}: " + ", ".join(changes))
-            kept[key] = new
+            lines.append(f"{'MERGED' if pull['merged'] else 'CLOSED'} {url}")
     return lines, kept
 
 
-def parse_ref(text):
-    match = REF.match(text)
-    if not match:
-        raise SystemExit(f"bad PR reference: {text} (use owner/repo#N or a PR URL)")
-    return f"{match.group(1)}#{match.group(2)}"
+def save(path, state):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_suffix(".new")
+    draft.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(draft, path)
 
 
-def load():
-    return json.loads(STATE.read_text()) if STATE.exists() else {}
-
-
-def save(state):
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(state, indent=2, sort_keys=True))
-
-
-def main(argv, get=api_get):
-    command = argv[1] if len(argv) > 1 else "check"
-    state = load()
-    if command == "add":
-        for text in argv[2:]:
-            key = parse_ref(text)
-            state[key] = snapshot(key, get)
-            print(f"WATCHING {key} {state[key]['title']}")
-    elif command == "remove":
-        for text in argv[2:]:
-            state.pop(parse_ref(text), None)
-    elif command == "list":
-        for key, entry in sorted(state.items()):
-            print(f"{key} {entry['checks']} {entry['title']}")
-        return 0
-    elif command in ("check", "cron"):
-        lines, state = check(state, get)
-        if command == "cron":
-            print("\n".join(lines))
-        else:
-            print("\n".join(lines))
-            print(f"WATCHED={len(state)}")
-            print("ACTION_NEEDED=" + ("yes" if lines else "no"))
-    else:
-        raise SystemExit("usage: pr_watch.py add|remove|list|check|cron [owner/repo#N ...]")
-    save(state)
-    return 0
+def main(argv, get):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--author", required=True)
+    parser.add_argument("--known", action="append", required=True)
+    args = parser.parse_args(argv)
+    state = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {}
+    lines, state = check(get, state, (args.author, args.known))
+    if lines:
+        print("\n".join(lines))
+    save(args.state, state)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    main(None, api_get)
