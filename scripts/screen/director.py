@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from scripts.screen import config as settings
+from scripts.screen import control as controls
+from scripts.screen import projector
+
+ALIVE = ("active", "activating", "reloading")
+TICK = 1.0
+GRACE_SECONDS = 5
+SYSTEMCTL_SECONDS = 30
+
+
+@dataclass(frozen=True)
+class System:
+    connected: Callable[[str], str]
+    start: Callable[[str], bool]
+    stop: Callable[[str], bool]
+    alive: Callable[[str], bool]
+    cec: Callable[[str, str], bool]
+
+
+def _log(text: str) -> None:
+    sys.stdout.write(f"{text}\n")
+    sys.stdout.flush()
+
+
+class Director:
+    def __init__(self, config: settings.Config, system: System, clock: Callable[[], float]) -> None:
+        """Args:
+            config: the settings of the screen.
+            system: looks for the projector, starts, stops and asks units, and sends HDMI-CEC messages.
+            clock: answers the time in seconds.
+        """
+        self.config = config
+        self.system = system
+        self.clock = clock
+        self.unit = ""
+        self.unit_since = 0.0
+        self.kiosk = False
+        self.standby = False
+
+    def _control(self) -> controls.Control:
+        try:
+            return controls.read(self.config.run_dir)
+        except controls.ControlError as error:
+            _log(f"{error}; the control file starts again with the face")
+            return controls.reset(self.config.run_dir, self.clock())
+
+    def _face(self, text: str) -> None:
+        now = self.clock()
+
+        def change(control: controls.Control) -> controls.Control:
+            face = controls.to_face(control, now)
+            return controls.with_card(face, text, "", now + self.config.card_seconds) if text else face
+
+        controls.update(self.config.run_dir, change)
+
+    def _kiosk(self, wanted: bool) -> None:
+        alive = self.system.alive(self.config.kiosk_unit)
+        if wanted and not alive:
+            _log("the kiosk starts")
+            self.system.start(self.config.kiosk_unit)
+        elif not wanted and (alive or self.kiosk):
+            _log("the kiosk stops")
+            self.system.stop(self.config.kiosk_unit)
+        self.kiosk = wanted
+
+    def _release(self) -> None:
+        if self.unit:
+            _log(f"{self.unit} gives the screen back")
+            self.system.stop(self.unit)
+            self.unit = ""
+
+    def _native(self, control: controls.Control) -> None:
+        unit = control.run
+        if unit not in self.config.run_units:
+            _log(f"{unit} is not in SCREEN_RUN_UNITS; the face stays")
+            self._face("That program may not take the screen.")
+        elif unit != self.unit:
+            self._release()
+            self._kiosk(False)
+            self._power(False)
+            self.unit, self.unit_since = unit, self.clock()
+            _log(f"{unit} takes the screen")
+            if not self.system.start(unit):
+                self.unit = ""
+                self._face("That program did not start.")
+        elif self.clock() - self.unit_since >= GRACE_SECONDS and not self.system.alive(unit):
+            _log(f"{unit} ended; the face comes back")
+            self.unit = ""
+            self._face("")
+
+    def _power(self, off: bool) -> None:
+        if off != self.standby:
+            action = "standby" if off else "wake"
+            heard = self.system.cec(self.config.cec_device, action)
+            _log(f"projector {action}: {'acknowledged' if heard else 'no HDMI-CEC answer'}")
+            self.standby = off
+
+    def step(self) -> None:
+        """Raises:
+            OSError: the control file cannot be written.
+        """
+        control = self._control()
+        if not self.system.connected(self.config.connector):
+            self._release()
+            self._kiosk(False)
+            self.standby = False
+            if control.run:
+                self._face("")
+        elif control.run:
+            self._native(control)
+        else:
+            self._release()
+            self._kiosk(True)
+            self._power(control.show == "off")
+
+
+def _systemctl(*arguments: str) -> tuple[bool, str]:
+    try:
+        done = subprocess.run(["systemctl", *arguments], capture_output=True, text=True, timeout=SYSTEMCTL_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        _log(f"systemctl {' '.join(arguments)} took longer than {SYSTEMCTL_SECONDS} seconds")
+        return False, ""
+    return done.returncode == 0, done.stdout.strip()
+
+
+def _system() -> System:
+    return System(
+        connected=projector.connected,
+        start=lambda unit: _systemctl("start", "--no-block", unit)[0],
+        stop=lambda unit: _systemctl("stop", unit)[0],
+        alive=lambda unit: _systemctl("is-active", unit)[1] in ALIVE,
+        cec=projector.cec,
+    )
+
+
+def _loop(config: settings.Config, stop: threading.Event) -> None:
+    director = Director(config, _system(), time.time)
+    try:
+        while not stop.is_set():
+            director.step()
+            stop.wait(TICK)
+    finally:
+        director.system.stop(config.kiosk_unit)
+
+
+def main() -> int:
+    """Returns:
+        0 after a stop signal, 1 after an error; walle-screen.service starts the director again.
+    """
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
+    try:
+        _loop(settings.from_environment(os.environ), stop)
+    except (settings.ConfigError, controls.ControlError, OSError) as error:
+        sys.stderr.write(f"walle-screen director: {error}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

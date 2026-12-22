@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+VARIABLE = "WALLE_SCREEN_CONFIG"
+EXAMPLE = "scripts/screen/box/screen.env.example"
+SCHEMES = ("http://", "https://")
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    films_url: str
+    games_url: str
+    photos_dir: Path
+    state_file: Path
+    run_dir: Path
+    page_dir: Path
+    port: int
+    browser: str
+    browser_flags: tuple[str, ...]
+    profile_dir: Path
+    connector: str
+    cec_device: str
+    idle_seconds: int
+    card_seconds: int
+    photo_seconds: int
+    reach_seconds: int
+    run_units: tuple[str, ...]
+    kiosk_unit: str
+
+
+def _pairs(path: Path) -> dict[str, str]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise ConfigError(f"config file {path} cannot be read ({error.strerror}); copy {EXAMPLE} there and fill it in") from error
+    pairs = {}
+    for line in lines:
+        key, mark, value = line.strip().partition("=")
+        if mark and not key.startswith("#"):
+            pairs[key.strip()] = value.strip().strip('"')
+    return pairs
+
+
+class _Reader:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.pairs = _pairs(path)
+
+    def text(self, key: str) -> str:
+        if key not in self.pairs:
+            raise ConfigError(f"{key} is not set in {self.path}; add it as {EXAMPLE} shows")
+        return self.pairs[key]
+
+    def filled(self, key: str) -> str:
+        value = self.text(key)
+        if not value:
+            raise ConfigError(f"{key} is empty in {self.path}; give it a value as {EXAMPLE} shows")
+        return value
+
+    def number(self, key: str) -> int:
+        value = self.filled(key)
+        if not value.isdigit():
+            raise ConfigError(f"{key} in {self.path} is '{value}'; set a whole number")
+        return int(value)
+
+    def address(self, key: str) -> str:
+        value = self.filled(key)
+        if not value.startswith(SCHEMES):
+            raise ConfigError(f"{key} in {self.path} is '{value}'; set a web address that starts with http:// or https://")
+        return value
+
+    def words(self, key: str) -> tuple[str, ...]:
+        return tuple(word.strip() for word in self.text(key).split(",") if word.strip())
+
+
+def load(path: Path) -> Config:
+    """Args:
+        path: the settings file of the screen.
+
+    Returns:
+        Its values, each checked.
+
+    Raises:
+        ConfigError: the file or one of its keys is missing or malformed.
+    """
+    reader = _Reader(path)
+    return Config(
+        films_url=reader.address("SCREEN_FILMS_URL"),
+        games_url=reader.address("SCREEN_GAMES_URL"),
+        photos_dir=Path(reader.filled("SCREEN_PHOTOS_DIR")),
+        state_file=Path(reader.filled("SCREEN_STATE_FILE")),
+        run_dir=Path(reader.filled("SCREEN_RUN_DIR")),
+        page_dir=Path(reader.filled("SCREEN_PAGE_DIR")),
+        port=reader.number("SCREEN_PORT"),
+        browser=reader.filled("SCREEN_BROWSER"),
+        browser_flags=reader.words("SCREEN_BROWSER_FLAGS"),
+        profile_dir=Path(reader.filled("SCREEN_PROFILE_DIR")),
+        connector=reader.filled("SCREEN_CONNECTOR"),
+        cec_device=reader.filled("SCREEN_CEC_DEVICE"),
+        idle_seconds=reader.number("SCREEN_IDLE_SECONDS"),
+        card_seconds=reader.number("SCREEN_CARD_SECONDS"),
+        photo_seconds=reader.number("SCREEN_PHOTO_SECONDS"),
+        reach_seconds=reader.number("SCREEN_REACH_SECONDS"),
+        run_units=reader.words("SCREEN_RUN_UNITS"),
+        kiosk_unit=reader.filled("SCREEN_KIOSK_UNIT"),
+    )
+
+
+def from_environment(environment: Mapping[str, str]) -> Config:
+    """Args:
+        environment: the process environment.
+
+    Returns:
+        The settings of the file the environment names.
+
+    Raises:
+        ConfigError: the variable is not set, or the file is missing or malformed.
+    """
+    if not environment.get(VARIABLE):
+        raise ConfigError(f"{VARIABLE} is not set; export it with the path of the settings file, in the box /etc/walle/screen.env")
+    return load(Path(environment[VARIABLE]))

@@ -1,0 +1,20 @@
+[Unit]
+Description=walle screen kiosk: cage with one full-screen browser
+
+[Service]
+User=walle-screen
+Group=walle-screen
+SupplementaryGroups=video render audio
+UMask=0002
+EnvironmentFile=/etc/walle/screen.env
+Environment=WALLE_SCREEN_CONFIG=/etc/walle/screen.env
+Environment=PYTHONPATH=/usr/local/lib/walle-screen
+Environment=PYTHONUNBUFFERED=1
+Environment=XDG_RUNTIME_DIR=/run/walle-screen-kiosk
+RuntimeDirectory=walle-screen-kiosk
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/walle-screen
+ExecStart=/bin/bash /usr/local/lib/walle-screen/scripts/screen/box/kiosk.sh
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
