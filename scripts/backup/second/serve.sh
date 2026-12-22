@@ -31,6 +31,9 @@ prepare() {
     [ -f "$STORE/$1/config" ] || fail "the Pi may only open the current month, not $1"
     chmod -R a-w "$STORE/$1" || fail "could not close the month $1"
   elif [ -f "$STORE/$1/config" ]; then
+    # Exception: a clock that was ahead for a moment has closed the month too early.
+    [ -z "$(find "$STORE/$1" -type d ! -name keys ! -perm -200 -print -quit)" ] || chmod -R u+w "$STORE/$1" ||
+      fail "could not open the month $1"
     chmod a-w "$STORE/$1/keys" || fail "could not close the keys of $1"
   else
     [ -z "$(find "$STORE/$1/snapshots" "$STORE/$1/data" -type f -print -quit 2>/dev/null)" ] ||

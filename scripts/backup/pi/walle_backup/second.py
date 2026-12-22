@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import datetime
 import shlex
 import time
@@ -38,6 +39,11 @@ class Place:
 
     def months(self) -> list[str]:
         return call([*self.command, "months"], timeout=SHORT).split()
+
+    def answers(self) -> bool:
+        with contextlib.suppress(Failure):
+            return time.monotonic() < self.end and bool(self.months())
+        return False
 
     def repo(self, month: str) -> Repo:
         program = shlex.join([*self.command, "month", month])
@@ -119,6 +125,9 @@ def send(config: Config, seconds: float) -> None:
 def survey(config: Config) -> None:
     """Args:
         config: the settings. The months whose copies lack a file in the second place are noted for the news.
+
+    Raises:
+        Failure: when the second place stops answering, which says nothing about its files.
     """
     if config.second == NONE:
         return
@@ -128,6 +137,8 @@ def survey(config: Config) -> None:
         try:
             place.repo(month).restic("check", "--no-lock")
         except Failure:
+            if not place.answers():
+                raise
             lost.append(month)
     note({"lost": lost})
 

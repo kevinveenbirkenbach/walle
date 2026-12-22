@@ -36,6 +36,7 @@ WHO = ("user_id", "chat_id", "session_key", "display_name", "origin_json")
 CACHES = ("audio_cache", "image_cache", "video_cache", "cache/audio", "cache/images", "cache/vision", "cache/videos")
 FRAGILE = (".yaml", ".yml")
 SHORT = 3
+SURE_LENGTH = 5
 BUSY = 60
 
 
@@ -84,17 +85,20 @@ def save_list(data: Path, entries: dict[str, str]) -> None:
     write_same_owner(target, "".join(lines))
 
 
-def pattern(words: set[str]) -> re.Pattern | None:
+def pattern(words: set[str], others: set[str]) -> re.Pattern | None:
     """Args:
-        words: names and contacts.
+        words: names and contacts of the person.
+        others: the words of the other records; "Jens" is no "Jen" with an s when somebody is called that.
 
     Returns:
-        What finds each of them as a whole word, also with the s of "Quillon's"; None without any word.
+        What finds each of them as a whole word, also with the s of "Quillon's" or "Quillons"; None without any word.
     """
     if not words:
         return None
-    both = sorted(words | {json.dumps(word)[1:-1] for word in words}, key=len, reverse=True)
-    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, both)) + r")(?:['’]?s)?(?!\w)", re.IGNORECASE)
+    ending = {word + "s" for word in words if (word + "s").casefold() not in others}
+    both = words | ending
+    forms = "|".join(map(re.escape, sorted(both | {json.dumps(word)[1:-1] for word in both}, key=len, reverse=True)))
+    return re.compile(rf"(?<!\w)(?:{forms})(?:['’]s)?(?!\w)", re.IGNORECASE)
 
 
 def words_of(record: Path) -> tuple[set[str], set[str]]:
@@ -120,31 +124,38 @@ def words_of(record: Path) -> tuple[set[str], set[str]]:
 
 def repair(record: Path) -> None:
     """Args:
-        record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
+        record: the person.json of one person in an old copy. A wrong one keeps the texts of both lists, and one that
+            cannot be read gets every quoted word in it as a name.
     """
     with contextlib.suppress(Refused):
         words_of(record)
         return
     text = record.read_text(encoding="utf-8", errors="replace") if record.is_file() else ""
-    found = set(QUOTED.findall(text)) - {"names", "contacts"}
-    write_same_owner(record, json.dumps({"names": [], "contacts": sorted(found)}))
+    try:
+        values = json.loads(text)
+        lists = {key: values[key] if key in values else [] for key in ("names", "contacts")}
+        lists = {key: words if isinstance(words, list) else [words] for key, words in lists.items()}
+        fixed = {key: [str(word) for word in words if isinstance(word, (str, int))] for key, words in lists.items()}
+    except (ValueError, TypeError):
+        fixed = {"names": sorted(set(QUOTED.findall(text)) - {"names", "contacts"}), "contacts": []}
+    write_same_owner(record, json.dumps(fixed))
 
 
-def shared_words(data: Path, consent: str) -> set[str]:
+def words_of_others(data: Path, consent: str) -> set[str]:
     """Args:
         data: the agent's data folder.
         consent: the time of the person's consent.
 
     Returns:
-        The names and contacts of the person that somebody else in the records has too.
+        The names and contacts in the other records, whole and word by word, in small letters.
     """
-    mine = set().union(*words_of(data / PEOPLE / consent / RECORD))
     others: set[str] = set()
     for record in (data / PEOPLE).glob(f"*/{RECORD}"):
         if record.parent.name != consent:
             with contextlib.suppress(Refused):
-                others |= {word.casefold() for word in set().union(*words_of(record))}
-    return {word for word in mine if word.casefold() in others}
+                for word in set().union(*words_of(record)):
+                    others |= {word.casefold(), *word.casefold().split()}
+    return others
 
 
 def names(value: object, words: re.Pattern) -> bool:
@@ -153,14 +164,18 @@ def names(value: object, words: re.Pattern) -> bool:
         words: the names and contacts of the person.
 
     Returns:
-        Whether it names the person; a number counts from five digits on, as account numbers have.
+        Whether it names the person. A number counts from five digits on, as account numbers have, and so does a word
+        in packed bytes that are no text, where a short one stands by chance.
     """
     if isinstance(value, bytes):
-        value = value.decode(errors="ignore")
+        try:
+            value = value.decode()
+        except UnicodeDecodeError:
+            return any(len(hit[0]) >= SURE_LENGTH for hit in words.finditer(value.decode(errors="ignore")))
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         return False
     text = str(value)
-    return (isinstance(value, str) or len(text) >= 5) and words.search(text) is not None
+    return (isinstance(value, str) or len(text) >= SURE_LENGTH) and words.search(text) is not None
 
 
 def without(value: object, words: re.Pattern) -> object:
@@ -337,15 +352,17 @@ def files_of(data: Path, person: Path) -> Iterator[Path]:
                 yield path
 
 
-def clean_one(path: Path, words: re.Pattern) -> None:
+def clean_one(path: Path, data: Path, words: re.Pattern) -> None:
     """Args:
         path: a file.
-        words: the names and contacts of the person; a file that is named after them goes as a whole.
+        data: the agent's data folder.
+        words: the names and contacts of the person; a file or folder that is named after them goes as a whole.
     """
-    if words.search(APART.sub(" ", path.name)) or words.search(path.name):
-        path.unlink()
-    else:
-        clean_file(path, words)
+    for part in [*reversed(path.relative_to(data).parents[:-1]), path.relative_to(data)]:
+        if words.search(APART.sub(" ", part.name)) or words.search(part.name):
+            shutil.rmtree(data / part) if (data / part).is_dir() else path.unlink()
+            return
+    clean_file(path, words)
 
 
 def forget(data: Path, consent: str) -> None:
@@ -358,16 +375,17 @@ def forget(data: Path, consent: str) -> None:
     """
     folder = data / PEOPLE / consent
     names, contacts = words_of(folder / RECORD)
-    shared = shared_words(data, consent)
-    every = pattern((names | contacts) - shared)
-    sure = pattern(({name for name in names if " " in name} | contacts) - shared)
+    others = words_of_others(data, consent)
+    own = {word for word in names | contacts if word.casefold() not in others}
+    every = pattern(own, others)
+    sure = pattern({word for word in own if " " in word or word in contacts}, others)
     failed = []
     for path in files_of(data, folder):
         careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
         words = sure if careful else every
         try:
-            if words:
-                clean_one(path, words)
+            if words and path.exists():
+                clean_one(path, data, words)
         except (OSError, sqlite3.Error, ValueError) as error:
             failed.append(f"{path.relative_to(data)} ({error})")
     if failed:
@@ -400,9 +418,11 @@ def advice(data: Path, consent: str) -> str:
     Returns:
         What walle has to look for himself, empty when the script finds everything.
     """
-    if not set().union(*words_of(data / PEOPLE / consent / RECORD)):
+    own = set().union(*words_of(data / PEOPLE / consent / RECORD))
+    if not own:
         return f"look yourself: the record of {consent} names nobody, so only the folder is gone"
-    shared = len(shared_words(data, consent))
+    others = words_of_others(data, consent)
+    shared = sum(word.casefold() in others for word in own)
     if shared:
         return f"look yourself: somebody else has {shared} names or contacts of {consent} too, so those entries stayed"
     return ""

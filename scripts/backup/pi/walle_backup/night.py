@@ -28,6 +28,7 @@ from .repo import (
 from .run import Failure, call, named
 
 RESERVE = ".reserve"
+HALF = "*-tmp-*"
 RESERVE_BYTES = 256 << 20
 FLOOR = 2 << 30
 EXTRA_DAYS = 14
@@ -128,6 +129,10 @@ def tidy(repo: Repo, finished: bool) -> None:
         finished: whether the last run came to its end, so that nothing half-written lies about.
     """
     repo.unlock()
+    if not finished:
+        # Exception: restic never removes the files it was writing when it was killed.
+        for path in Path(repo.address).rglob(HALF):
+            path.unlink()
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
     repo.forget(unfinished)
     if unfinished or not finished:
@@ -319,6 +324,8 @@ def night(config: Config, again: bool) -> str:
         raise
     try:
         second.send(config, second.LONG)
+        if read_state()["lost"]:
+            second.survey(config)
     except Failure as error:
         raise Failure(f"{said}, but it did not reach the second place: {error}") from error
     return said

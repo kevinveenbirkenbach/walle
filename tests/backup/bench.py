@@ -30,9 +30,10 @@ class FakeBox:
 
 class FakeRepo:
     def __init__(self):
-        self.rows, self.torn, self.calls, self.dies = [], set(), [], False
+        self.rows, self.torn, self.calls, self.dies, self.address = [], set(), [], False, ""
 
-    def __call__(self, *_words, **_options):
+    def __call__(self, address, *_words, **_options):
+        self.address = address
         return self
 
     def copies(self):

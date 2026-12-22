@@ -110,6 +110,8 @@ class Repo:
         if not self.key.is_file():
             raise Failure(f"{self.key} is missing; run make backup-install")
         place = {"RESTIC_REPOSITORY": self.address, "RESTIC_PASSWORD_FILE": str(self.key)}
+        # Exception: by default restic reports its progress 60 times a second, which is more than call() takes.
+        place["RESTIC_PROGRESS_FPS"] = "0.01"
         left = None if self.end is None else max(1, self.end - time.monotonic())
         return call(["restic", *args[:1], "--no-cache", *self.options, *args[1:]], env=place, cwd=cwd, timeout=left)
 

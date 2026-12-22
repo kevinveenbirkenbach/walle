@@ -79,9 +79,23 @@ def read_state() -> dict:
     if not STATE.exists():
         return dict(FIRST)
     try:
-        return {**FIRST, **json.loads(STATE.read_text(encoding="utf-8"))}
-    except (ValueError, TypeError) as error:
+        stored = json.loads(STATE.read_text(encoding="utf-8"))
+        return {key: fitted(first, stored.get(key)) for key, first in FIRST.items()}
+    except (ValueError, AttributeError) as error:
         raise Failure(f"{STATE} is damaged; delete it and run make backup-install") from error
+
+
+def fitted(first: object, value: object) -> object:
+    """Args:
+        first: what a new state file holds.
+        value: what the file of an older version holds in that place.
+
+    Returns:
+        The value with everything that was added since, or the first one when its kind has changed.
+    """
+    if not isinstance(value, type(first)):
+        return first
+    return {**first, **value} if isinstance(first, dict) else value
 
 
 def note(changes: dict) -> None:

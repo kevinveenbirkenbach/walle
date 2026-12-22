@@ -122,7 +122,7 @@ class Box:
         """
         root = self.root()
         # Exception: root in the box can make read-only subvolumes, and nobody can delete a file in those.
-        own = ("-execdir", "btrfs", "property", "set", "-ts", "{}", "ro", "false", ";")
+        own = ("-execdir", "btrfs", "property", "set", "-f", "-ts", "{}", "ro", "false", ";")
         call(["find", str(root), "-type", "d", "-inum", "256", *own])
         call(["rm", "-rf", "--", str(root)])
         return root

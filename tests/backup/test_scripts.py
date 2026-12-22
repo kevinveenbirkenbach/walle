@@ -81,6 +81,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.run_script("tidy.sh", "7").returncode, 0)
         self.assertFalse((self.store / "2026-01").exists())
 
+    def test_a_clock_that_was_ahead_for_a_moment_locks_the_running_month_only_until_the_next_run(self):
+        self.month(self.now, copies=1)
+        for folder in (self.store / self.now).rglob("*"):
+            folder.chmod(folder.stat().st_mode & ~0o222)
+        self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+        self.assertLessEqual({("data",), ("snapshots",)}, self.writable(self.now))
+        self.assertFalse((self.store / self.now / "keys").stat().st_mode & 0o222)
+
     def test_a_month_that_never_got_its_config_starts_over_only_while_it_is_empty(self):
         self.month(self.now, copies=0)
         (self.store / self.now / "config").unlink()

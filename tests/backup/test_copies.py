@@ -169,6 +169,14 @@ class SettingsTest(Folder):
                     self.load(values)
                 self.assertIn(name, str(caught.exception))
 
+    def test_a_state_file_of_an_older_version_still_works(self):
+        old = {"told": ["x"], "trial": {"at": "2026-12-01", "ok": False}, "newest": "2026-12-02"}
+        with mock.patch.object(config, "STATE", self.folder / "state.json"):
+            (self.folder / "state.json").write_text(json.dumps(old), encoding="utf-8")
+            state = config.read_state()
+        self.assertEqual((state["told"], state["newest"], state["trial"]["at"]), ({}, "2026-12-02", "2026-12-01"))
+        self.assertEqual((state["trial"]["counts"], state["trial"]["ok"]), ({}, False))
+
     def test_notes_add_up(self):
         with mock.patch.object(config, "STATE", self.folder / "state.json"):
             self.assertEqual(config.read_state(), config.FIRST)
@@ -269,7 +277,10 @@ class DeletionListTest(Folder):
         own = mock.Mock()
         own.read.return_value = withdrawn.write(self.LINES)
         place = mock.Mock(folder=str(self.folder), agent_data="/data")
-        self.assertEqual([withdrawn.late(place, own), withdrawn.late(place, own)], [1, 0])
+        applied = withdrawn.entries_of(place)
+        withdrawn.keep(self.LINES, self.folder)
+        self.assertEqual(withdrawn.late(place, own, applied), 1)
+        self.assertEqual(withdrawn.late(place, own, withdrawn.entries_of(place)), 0)
         self.assertEqual(withdrawn.known(self.kept), self.LINES)
 
     def test_one_bad_line_does_not_hide_the_good_ones(self):
@@ -317,7 +328,12 @@ class SecondPlaceTest(unittest.TestCase):
             mock.patch.object(second, "note", side_effect=noted.update),
         ):
             second.survey(away)
-        self.assertEqual(noted, {"lost": ["2026-11"]})
+            self.assertEqual(noted, {"lost": ["2026-11"]})
+            noted.clear()
+            second.Place.months.side_effect = [["2026-11"], Failure("no route")]
+            with self.assertRaises(Failure):
+                second.survey(away)
+        self.assertEqual(noted, {})
 
     def test_a_failure_keeps_the_time_of_the_last_success(self):
         state = {"second": {"reached": "then", "newest": "then", "damaged": [], "why": ""}}

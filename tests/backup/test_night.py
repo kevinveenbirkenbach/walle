@@ -71,6 +71,25 @@ class NightTest(Bench):
         self.night()
         self.assertEqual(self.good(), [True, True])
 
+    def test_half_written_files_of_a_killed_run_go(self):
+        half = self.place / "copies/data/ab/0f3c-tmp-123"
+        half.parent.mkdir(parents=True)
+        half.touch()
+        whole = half.with_name("0f3c")
+        whole.touch()
+        config.note({"night": {"at": "", "ok": False, "why": "the run was cut off"}})
+        self.night()
+        self.assertEqual((half.exists(), whole.exists()), (False, True))
+
+    def test_files_that_were_lost_in_the_second_place_are_looked_for_again(self):
+        self.swap(night.second, "send", mock.Mock())
+        survey = self.swap(night.second, "survey", mock.Mock())
+        night.night(self.config, again=True)
+        survey.assert_not_called()
+        config.note({"lost": ["2026-11"]})
+        night.night(self.config, again=True)
+        survey.assert_called_once()
+
     def test_a_copy_that_lost_a_piece_is_marked_and_every_file_is_read_afresh_once(self):
         self.night_of(1)
         self.wrong = itertools.chain([["a"], ["a"]], itertools.repeat([]))

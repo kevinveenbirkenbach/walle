@@ -109,29 +109,32 @@ def collect(config: Config) -> str:
     return why
 
 
-def late(config: Config, own: Box) -> int:
+def late(config: Config, own: Box, applied: dict[str, str]) -> int:
     """Args:
         config: the settings.
         own: walle's box, stopped, so that its list can no longer change.
+        applied: the entries the old copy was cleaned with.
 
     Returns:
-        How many people that list names whom the Pi did not know. It knows them afterwards.
+        How many people took back their consent since then. The Pi knows them afterwards.
     """
-    before = known(KEPT)
     keep(sift(own.read(f"{config.agent_data}/people/{NAME}", MOST))[0], Path(config.folder))
-    return len(known(KEPT)) - len(before)
+    return len(known(KEPT).keys() - applied.keys())
 
 
-def apply(config: Config, box: Box) -> str:
+def entries_of(config: Config) -> dict[str, str]:
+    return known(KEPT, Path(config.folder) / NAME)
+
+
+def apply(config: Config, box: Box, entries: dict[str, str]) -> str:
     """Args:
         config: the settings.
         box: a running box filled from an old copy, before any service of walle starts in it.
+        entries: the deletion list.
 
     Returns:
         How many people of the list were in the copy and are gone now.
     """
     script = pkgutil.get_data(__package__, "forget.py").decode()
-    entries = write(known(KEPT, Path(config.folder) / NAME)).encode()
-    return box.run(
-        "python3", "-I", "-c", script, "--data", config.agent_data, "apply", "-", stdin=entries, timeout=LONG
-    ).strip()
+    command = ("python3", "-I", "-c", script, "--data", config.agent_data, "apply", "-")
+    return box.run(*command, stdin=write(entries).encode(), timeout=LONG).strip()

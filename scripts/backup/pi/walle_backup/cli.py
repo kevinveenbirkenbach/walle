@@ -117,12 +117,12 @@ def watch(config: Config) -> str:
     Returns:
         What the hourly look found.
     """
-    withdrawn.collect(config)
     said = []
-    for step in (lambda: tend(config), lambda: tell(config), lambda: resend(config)):
-        # Exception: one step that fails, such as a messenger that is away, must not keep the others from their work.
+    for step in (withdrawn.collect, tend, tell, resend):
+        # Exception: a step that fails, on a dying disk for example, must not keep the message from the owner.
         try:
-            said.append(step())
+            with named():
+                said.append(step(config))
         except Failure as error:
             said.append(f"{error}")
     return "\n".join(filter(None, said))

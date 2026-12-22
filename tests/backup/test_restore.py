@@ -89,7 +89,7 @@ class ReplaceTest(unittest.TestCase):
             mock.patch.object(restore, "attempt", self.attempt),
             mock.patch.object(restore.withdrawn, "late", self.late),
         ):
-            restore.replace(CONFIG, second, unsaved)
+            restore.replace(CONFIG, second, {}, unsaved)
 
     def test_the_copy_replaces_a_running_box(self):
         box = FakeBox("", "present")
@@ -141,7 +141,7 @@ class RestoreTest(Bench):
         self.swap(restore, "replace", lambda *_: self.steps.append("replace"))
         self.swap(restore.withdrawn, "apply", self.forget)
 
-    def forget(self, _config, box):
+    def forget(self, _config, box, _entries):
         self.assertIs(box, self.second)
         self.steps.append("forget")
         return "gone: 1"

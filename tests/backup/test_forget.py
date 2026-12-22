@@ -241,6 +241,39 @@ class ForgetTest(unittest.TestCase):
         self.assertEqual([row[0] for row in db.execute("SELECT body FROM facts")], [b"", b"\xff\x00bins"])
         self.assertEqual(db.execute("SELECT number FROM calls").fetchall(), [(4910000002,)])
 
+    def test_a_name_that_only_looks_like_another_one_stays(self):
+        jen, jens = "20260701T080000Z", "20260702T080000Z"
+        self.write(f"people/{jen}/person.json", '{"names": ["Jen", "Jo"], "contacts": []}')
+        self.write(f"people/{jens}/person.json", '{"names": ["Jens Probe"], "contacts": []}')
+        notes = self.write("notes/list.md", "Jens hates onions\nJen hates tea\nbins\n")
+        self.write("notes/jens.md", "likes chess")
+        db = sqlite3.connect(self.data / "vectors.db")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE facts (body BLOB)")
+        packed = [(b"\xff\x00jo\x00",), (b"Jo likes chess",)]
+        db.executemany("INSERT INTO facts VALUES (?)", packed)
+        db.commit()
+        self.assertEqual(forget.withdraw(self.data, jen), "")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "Jens hates onions\nbins\n")
+        self.assertTrue((self.data / "notes/jens.md").exists())
+        self.assertEqual([row[0] for row in db.execute("SELECT body FROM facts")], [packed[0][0], b""])
+
+    def test_a_folder_named_after_the_person_goes(self):
+        self.write("notes/Quillon Testmann/about/games.md", "likes chess")
+        self.write("notes/bins/list.md", "on Monday")
+        self.assertEqual(forget.withdraw(self.data, QUILLON), "")
+        self.assertEqual([path.name for path in (self.data / "notes").iterdir()], ["bins"])
+
+    def test_a_wrong_record_in_an_old_copy_takes_only_what_the_person_is_called(self):
+        record = {"names": "Quillon", "language": "de", "role": "guest", "name": "voice"}
+        self.write(f"people/{QUILLON}/person.json", json.dumps(record))
+        settings = self.write("config.yaml", "name: walle\nlanguage: de\n")
+        notes = self.write("memories/MEMORY.md", "a guest likes tea\n§\nQuillon is here")
+        forget.apply(self.data, f"{QUILLON},2026-10-01\n")
+        self.assertEqual(settings.read_text(encoding="utf-8"), "name: walle\nlanguage: de\n")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "a guest likes tea")
+        self.assertFalse((self.data / "people" / QUILLON).exists())
+
     def test_a_contact_two_people_share_deletes_nothing_of_the_other(self):
         self.write(f"people/{BRISA}/person.json", json.dumps({"names": ["Brisa"], "contacts": ["4910000001"]}))
         notes = self.write("notes/phone.md", "4910000001 is the phone of Brisa\n")
