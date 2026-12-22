@@ -20,3 +20,4 @@ report() {
 
 report "$PI_HOST" "$PI_LOG"
 report "$INSTANCE_HOST" "$INSTANCE_LOG"
+bash "$(dirname "${BASH_SOURCE[0]}")/backup/status.sh"

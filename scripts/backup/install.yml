@@ -1,0 +1,99 @@
+---
+- name: "Install the backup of walle on the Pi"
+  hosts: "{{ lookup('ansible.builtin.env', 'PI_HOST') }}"
+  become: true
+  gather_facts: false
+  vars:
+    stage: "{{ lookup('ansible.builtin.env', 'BACKUP_STAGE') }}"
+    folder: "{{ lookup('ansible.builtin.env', 'BACKUP_DIR') }}"
+    news: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS') }}"
+    agent: "{{ hostvars[lookup('ansible.builtin.env', 'INSTANCE_HOST')].applications['web-app-hermes'] }}"
+    token_name: "{{ {'matrix': 'matrix_access_token', 'telegram': 'telegram_bot_token'}[news] }}"
+    settings:
+      box: "{{ lookup('ansible.builtin.env', 'INSTANCE_HOST') }}"
+      project: "{{ lookup('ansible.builtin.env', 'INCUS_PROJECT') }}"
+      folder: "{{ folder }}"
+      agent_data: "{{ lookup('ansible.builtin.env', 'BACKUP_AGENT_DATA') }}"
+      database_container: "{{ lookup('ansible.builtin.env', 'BACKUP_DATABASE_CONTAINER') }}"
+      keep_daily: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_DAILY') | int }}"
+      keep_weekly: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_WEEKLY') | int }}"
+      keep_monthly: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_MONTHLY') | int }}"
+      second: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND') }}"
+      second_port: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND_PORT') | int }}"
+      news: "{{ news }}"
+      news_server: "{{ agent.services.hermes.matrix.homeserver if news == 'matrix' else 'none' }}"
+      news_to: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_TO') }}"
+  tasks:
+    - name: "Look for the place of the copies"
+      ansible.builtin.stat:
+        path: "{{ folder | dirname }}"
+      register: place
+
+    - name: "Stop when the data disk is not there"
+      ansible.builtin.assert:
+        that: place.stat.isdir | default(false)
+        fail_msg: "{{ folder | dirname }} does not exist on the Pi; connect the data disk or change BACKUP_DIR"
+
+    - name: "Install restic"
+      ansible.builtin.package:
+        name: restic
+        state: present
+
+    - name: "Create the folders"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: ["/etc/walle-backup", "/var/lib/walle-backup", "{{ folder }}"]
+
+    - name: "Copy the program and the timers"
+      ansible.builtin.copy:
+        src: "{{ item.from }}"
+        dest: "{{ item.to }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {from: "{{ stage }}/walle-backup.pyz", to: /usr/local/lib/walle-backup.pyz}
+        - {from: pi/units/, to: /etc/systemd/system/}
+
+    - name: "Write the settings and the keys"
+      ansible.builtin.copy:
+        content: "{{ item.content }}\n"
+        dest: "/etc/walle-backup/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - {name: config.json, content: "{{ settings | to_json }}"}
+        - {name: key, content: "{{ BACKUP_KEY }}"}
+        - {name: known_hosts, content: "{{ lookup('ansible.builtin.file', stage ~ '/known_hosts') }}"}
+        - {name: news_token, content: "{{ '' if news == 'none' else agent.secrets.credentials[token_name] }}"}
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: "Create the key for the second place"
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N "" -C walle-backup -f /etc/walle-backup/second_key
+        creates: /etc/walle-backup/second_key
+
+    - name: "Prepare the folder of the copies"
+      ansible.builtin.command:
+        cmd: /usr/bin/python3 -I /usr/local/lib/walle-backup.pyz prepare
+      register: prepared
+      changed_when: false
+
+    - name: "Say what the folder holds"
+      ansible.builtin.debug:
+        msg: "{{ prepared.stdout }}"
+
+    - name: "Start the timers"
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop: [walle-backup-night.timer, walle-backup-watch.timer, walle-backup-monthly.timer]

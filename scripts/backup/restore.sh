@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Param: $1 - the day of the copy to bring back, such as 2026-12-21, or its day and time, such as 2026-12-21T22:00
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR source=config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/config.sh"
+require_backup_config
+
+DATE="${1:-}"
+[[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$ ]] ||
+  fail "DATE '$DATE' is no day such as 2026-12-21; make backup-list shows the copies, then use make backup-restore DATE=<day>"
+(exec </dev/tty) 2>/dev/null || fail "a restore needs a terminal, because you type the date again"
+on_pi plan "$DATE" || fail "nothing was replaced"
+read -r -p "Type the date again to replace all of this (anything else stops): " typed </dev/tty
+[ "$typed" = "${DATE%T*}" ] || fail "'$typed' is not ${DATE%T*}; nothing was replaced"
+say "bringing back the copy of $DATE; walle keeps running while the copy is checked, then he is away for some minutes"
+on_pi restore "$DATE" "$typed" || fail "walle is as he was before; the lines above say why"

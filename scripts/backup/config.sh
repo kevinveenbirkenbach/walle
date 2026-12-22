@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Param: BACKUP_* - the settings of config.env.example that start with BACKUP_; the environment wins over config.env
+BACKUP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export BACKUP_HERE
+BACKUP_KEYS=(
+  BACKUP_DIR BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY BACKUP_KEEP_MONTHLY BACKUP_SECOND BACKUP_SECOND_PORT
+  BACKUP_NEWS BACKUP_NEWS_TO BACKUP_AGENT_DATA BACKUP_DATABASE_CONTAINER
+)
+declare -A backup_environment=()
+for backup_key in "${BACKUP_KEYS[@]}"; do
+  if [[ -v $backup_key ]]; then
+    backup_environment[$backup_key]="${!backup_key}"
+  fi
+done
+# shellcheck source-path=SCRIPTDIR source=../config.sh
+. "$BACKUP_HERE/../config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib.sh
+. "$BACKUP_HERE/../lib.sh"
+for backup_key in "${!backup_environment[@]}"; do
+  printf -v "$backup_key" '%s' "${backup_environment[$backup_key]}"
+done
+unset backup_environment backup_key
+
+require_backup_config() {
+  local key
+  for key in "${BACKUP_KEYS[@]}"; do
+    [[ -v $key && -n ${!key} ]] ||
+      fail "$key is not set; copy the lines that start with BACKUP_ from config.env.example to $WALLE_CONFIG_FILE and fill them in"
+    export "${key?}"
+  done
+  [[ "$BACKUP_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "BACKUP_DIR '$BACKUP_DIR' is no absolute path"
+  for key in BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY BACKUP_KEEP_MONTHLY BACKUP_SECOND_PORT; do
+    [[ "${!key}" =~ ^[1-9][0-9]{0,4}$ ]] || fail "$key '${!key}' is no number of 1 or more"
+  done
+  [[ "$BACKUP_SECOND" = none || "$BACKUP_SECOND" =~ ^[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
+    fail "BACKUP_SECOND '$BACKUP_SECOND' is neither none nor <user>@<server>"
+  [[ "$BACKUP_NEWS" =~ ^(matrix|telegram|none)$ ]] || fail "BACKUP_NEWS '$BACKUP_NEWS' is not matrix, telegram or none"
+}
+
+on_pi() {
+  ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.command \
+    -a "systemd-run --quiet --wait --pipe --collect -p UMask=0077 -p Nice=10 /usr/bin/python3 -I /usr/local/lib/walle-backup.pyz $*"
+}

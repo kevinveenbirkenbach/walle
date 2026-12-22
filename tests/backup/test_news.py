@@ -1,0 +1,133 @@
+import dataclasses
+import datetime
+import json
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest import mock
+
+from scripts.backup.pi.walle_backup import news
+from scripts.backup.pi.walle_backup.config import Config
+from scripts.backup.pi.walle_backup.run import Failure
+
+NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.timezone.utc)
+CONFIG = Config("box", "project", "/nowhere", "/data", "postgres", 7, 4, 6, "copies@server", 22, "matrix", "http://127.0.0.1:1", "!r:x")
+
+
+def ago(**span: float) -> str:
+    return (NOW - datetime.timedelta(**span)).isoformat()
+
+
+def healthy() -> dict:
+    return {
+        "installed": ago(days=300),
+        "newest": ago(hours=12),
+        "second": {"reached": ago(hours=12), "newest": ago(hours=12), "damaged": [], "why": ""},
+        "trial": {"ok": True, "passed": ago(days=20), "why": ""},
+    }
+
+
+class ProblemsTest(unittest.TestCase):
+    def names(self, state, free=0.5, config=CONFIG):
+        return set(news.problems(config, state, free, NOW))
+
+    def test_a_healthy_backup_is_silent(self):
+        self.assertEqual(self.names(healthy()), set())
+
+    def test_each_limit_is_told_only_when_it_is_passed(self):
+        cases = {
+            "copy": ({"newest": ago(hours=35)}, {"newest": ago(hours=37)}),
+            "second": ({"second": {"reached": ago(hours=71)}}, {"second": {"reached": ago(hours=73), "why": "x"}}),
+            "trial": ({"trial": {"ok": True, "passed": ago(days=39)}}, {"trial": {"ok": True, "passed": ago(days=41)}}),
+        }
+        for name, (fine, late) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.names(healthy() | fine), set())
+                self.assertEqual(self.names(healthy() | late), {name})
+
+    def test_a_failed_test_a_full_disk_and_damage_there_are_told(self):
+        self.assertEqual(self.names(healthy() | {"trial": {"ok": False, "why": "x", "passed": ago(days=1)}}), {"trial"})
+        self.assertEqual(self.names(healthy(), free=0.09), {"disk"})
+        damaged = {"second": {"reached": ago(hours=1), "damaged": ["data/ab"]}}
+        self.assertEqual(self.names(healthy() | damaged), {"second-damaged"})
+
+    def test_a_backup_that_never_ran_is_told_after_the_same_time(self):
+        self.assertEqual(self.names({"installed": ago(hours=35)}), set())
+        self.assertEqual(self.names({"installed": ago(days=50)}), {"copy", "second", "trial"})
+
+    def test_no_second_place_means_no_word_about_it(self):
+        alone = dataclasses.replace(CONFIG, second="none")
+        self.assertEqual(self.names({"installed": ago(days=50)}, config=alone), {"copy", "trial"})
+
+
+class Taker(BaseHTTPRequestHandler):
+    status = 200
+
+    def _take(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.taken.append((self.path, self.headers.get("Authorization"), body))
+        self.send_response(self.server.status)
+        self.end_headers()
+
+    do_PUT = do_POST = _take
+
+    def log_message(self, *args):
+        return
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.server = HTTPServer(("127.0.0.1", 0), Taker)
+        self.server.taken, self.server.status = [], 200
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        (Path(home.name) / "news_token").write_text("invented-token\n", encoding="utf-8")
+        address = f"http://127.0.0.1:{self.server.server_port}"
+        self.config = dataclasses.replace(CONFIG, folder=home.name, news_server=address)
+        self.state = healthy() | {"newest": ago(hours=50), "night": {"why": "no room"}}
+        for target in (
+            mock.patch.object(news, "HOME", Path(home.name)),
+            mock.patch.object(news, "TELEGRAM", address),
+            mock.patch.object(news, "free_share", return_value=0.5),
+            mock.patch.object(news, "note", side_effect=self.state.update),
+        ):
+            target.start()
+            self.addCleanup(target.stop)
+
+    def test_a_lasting_problem_is_told_once_and_again_after_it_was_gone(self):
+        for _ in range(3):
+            news.report(self.config, self.state, NOW)
+        self.assertEqual(len(self.server.taken), 1)
+        self.state["newest"] = ago(hours=1)
+        news.report(self.config, self.state, NOW)
+        self.state["newest"] = ago(hours=50)
+        news.report(self.config, self.state, NOW)
+        self.assertEqual(len(self.server.taken), 2)
+
+    def test_the_night_stays_quiet_and_the_morning_tells(self):
+        news.report(self.config, self.state, NOW.replace(hour=3))
+        self.assertEqual(self.server.taken, [])
+        news.report(self.config, self.state, NOW.replace(hour=8))
+        self.assertEqual(len(self.server.taken), 1)
+
+    def test_a_refused_message_is_tried_again_and_shows_no_token(self):
+        self.server.status = 500
+        with self.assertRaises(Failure) as caught:
+            news.report(self.config, self.state, NOW)
+        self.assertNotIn("invented-token", str(caught.exception))
+        self.server.status = 200
+        news.report(self.config, self.state, NOW)
+        self.assertEqual(len(self.server.taken), 2)
+
+    def test_both_messengers_get_the_text_at_their_own_address(self):
+        news.tell(self.config, "hello")
+        news.tell(dataclasses.replace(self.config, news="telegram", news_to="42"), "hello")
+        (path, authorization, body), (other_path, _, other) = self.server.taken
+        self.assertTrue(path.startswith("/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/"))
+        self.assertEqual((authorization, body["body"]), ("Bearer invented-token", "hello"))
+        self.assertEqual((other_path, other), ("/botinvented-token/sendMessage", {"chat_id": "42", "text": "hello"}))

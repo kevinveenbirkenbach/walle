@@ -108,6 +108,7 @@ def tell(config: Config, text: str) -> None:
         with urllib.request.urlopen(request(config, text, token.read_text(encoding="utf-8").strip()), timeout=WAIT):
             return
     except urllib.error.HTTPError as error:
+        error.close()
         raise Failure(f"{config.news} refused the message with status {error.code}") from None
     except (OSError, ValueError) as error:
         raise Failure(f"{config.news} was not reached: {type(error).__name__}") from None
