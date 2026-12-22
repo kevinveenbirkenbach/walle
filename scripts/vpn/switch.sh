@@ -17,5 +17,6 @@ case "${1:-}" in
   *) fail "usage: switch.sh on|off" ;;
 esac
 require_pi_vars
+[ "$value" = false ] || require_core_on_pi
 vpn_inventory switch --pi="$VPN_PI_VARS" --instance="$INSTANCE_HOST" --value="$value" || exit 1
 tell "" "Nothing has changed on the Pi yet. Make it real with:" "" "  make deploy-pi" "" "$effect"

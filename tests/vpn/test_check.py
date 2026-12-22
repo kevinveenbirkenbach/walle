@@ -2,9 +2,8 @@ import re
 import unittest
 
 from tests.vpn import samples, terminal
-from tests.vpn.workspace import ROOT, WorkspaceTest
+from tests.vpn.workspace import WorkspaceTest
 
-BIN = ROOT / "tests" / "vpn" / "bin"
 START = "[yes/no]: "
 GOOD = {
     "look": "VPN-CHECK|1|yes|\nVPN-CHECK|2|yes|\n",
@@ -18,16 +17,10 @@ GOOD = {
 class CheckTest(WorkspaceTest):
     def setUp(self):
         super().setUp()
-        self.pi = self.space.root / "pi"
-        self.pi.mkdir()
+        self.pi = self.space.pi
         for name, text in GOOD.items():
             (self.pi / name).write_text(text, encoding="utf-8")
-        self.environment = {
-            **self.space.environment(),
-            "ANSIBLE_BIN": str(BIN / "ansible.py"),
-            "FAKE_PI": str(self.pi),
-        }
-        self.environment["PATH"] = f"{BIN}:{self.environment['PATH']}"
+        self.environment = self.space.environment()
         self.run_script("setup.sh", [(START, "no"), (START, "no")], self.file())
 
     def file(self):

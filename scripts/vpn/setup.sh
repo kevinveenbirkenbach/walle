@@ -21,6 +21,7 @@ command -v shred >/dev/null || fail "shred is not installed; install the package
 settings=(--access="$VPN_ACCESS" --pi="$VPN_PI_VARS" --instance="$INSTANCE_HOST" --host="$PI_HOST"
   --inventory="$INVENTORY_FILE" --core-services="$INFINITO_DIR/roles/svc-virt-incus/meta/services.yml")
 vpn_inventory ready "${settings[@]}" || exit 1
+require_core_on_pi
 file="${1:-}"
 [ -n "$file" ] || fail "FILE is missing; run make setup-vpn FILE=<path of the file you downloaded>"
 case "$file" in

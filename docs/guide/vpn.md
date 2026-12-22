@@ -24,6 +24,7 @@ make setup-vpn
 | --- | --- |
 | `FAIL: FILE is missing; ...` | Good. Everything is ready, only the file is missing. Go on. |
 | `FAIL: this version of core would keep walle offline with a VPN ...` | Stop here and buy nothing. Core needs a [small change](../requirements/011-vpn.md#what-core-still-needs) first. When it has it, update core and start again at step 1. |
+| `FAIL: the firewall on the Pi would keep walle offline with a VPN ...` | Buy nothing. Your computer has the changed core, the Pi has not. Do step 1 again. |
 | another `FAIL` | Do what the sentence says and run the command again. |
 
 ### 3. Buy the test days

@@ -32,6 +32,19 @@ require_core_passage() {
   fi
 }
 
+require_core_on_pi() {
+  local table
+  require_trusted_pi
+  tell "Asking the Pi whether core's firewall is ready for a VPN ..."
+  table="$(ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.raw \
+    -a "nft list table inet infinito_svc_virt_incus" 2>&1)" || {
+    grep -aE 'FAIL|ERROR|UNREACHABLE' <<<"$table" | head -n 3 >&2
+    fail "the Pi did not show core's firewall, so nobody knows whether walle would stay offline with a VPN; do not buy a VPN yet, run make deploy-pi and then this command again"
+  }
+  "$PYTHON_BIN" "$WALLE_ROOT/scripts/vpn/core_rules.py" <<<"$table" ||
+    fail "the firewall on the Pi would keep walle offline with a VPN, core's change is not deployed there yet; do not buy a VPN yet, run make deploy-pi and then this command again"
+}
+
 # Param: $1 - a question; returns 0 for yes and 1 for no
 confirm() {
   local reply

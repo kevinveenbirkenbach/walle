@@ -9,9 +9,8 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.vpn.workspace import ROOT
+from tests.vpn.workspace import BIN, ROOT
 
-BIN = ROOT / "tests" / "vpn" / "bin"
 FLAT = b"""print('{"address": "192.0.2.1", "servers": ["192.0.2.9"]}')"""
 TRIED = [[1, "9.9.9.9", 0], [6, "1.1.1.1", 443], [17, "192.168.244.1", 53]]
 QUIET = {"out": [], "broken": [], "tried": TRIED}

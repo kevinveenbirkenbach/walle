@@ -11,7 +11,21 @@ from typing import Any
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+BIN = ROOT / "tests" / "vpn" / "bin"
 BLOCKED = 'iifname "x" oifname != "{{ INCUS_INSTANCE_UPLINK }}" drop\n'
+RULES = """\
+table inet infinito_svc_virt_incus {
+	chain forward {
+		type filter hook forward priority mangle; policy accept;
+		iifname "wsbr*" oifname "agentbr0" drop
+		iifname "instbr0" oifname != { "eth0", "wg-provider" } drop
+		oifname "instbr0" iifname != { "eth0", "wg-provider" } drop
+		iifname "instbr0" oifname "wg-provider" accept
+		iifname "instbr0" ip daddr { 10.0.0.0/8, 192.168.0.0/16 } drop
+		iifname "instbr0" ip6 daddr { fc00::/7, fe80::/10 } drop
+	}
+}
+"""
 PI_VARS = """\
 # the Pi
 ansible_host: "192.0.2.10"
@@ -65,6 +79,9 @@ class Workspace:
         self.servers = self.live / "servers.yml"
         self.access = root / "access.yml"
         self.vault_log = root / "vault.log"
+        self.pi = root / "pi"
+        self.pi.mkdir()
+        (self.pi / "rules").write_text(RULES, encoding="utf-8")
         shutil.copytree(
             ROOT / "scripts",
             root / "scripts",
@@ -101,11 +118,13 @@ class Workspace:
         """
         return {
             "HOME": str(self.root),
-            "PATH": os.environ["PATH"],
+            "PATH": f"{BIN}:{os.environ['PATH']}",
             "XDG_RUNTIME_DIR": str(self.root),
             "INFINITO_DIR": str(self.core),
             "PYTHON_BIN": sys.executable,
-            "ANSIBLE_VAULT_BIN": str(ROOT / "tests" / "vpn" / "bin" / "vault.sh"),
+            "ANSIBLE_BIN": str(BIN / "ansible.py"),
+            "ANSIBLE_VAULT_BIN": str(BIN / "vault.sh"),
+            "FAKE_PI": str(self.pi),
             "FAKE_VAULT_LOG": str(self.vault_log),
         }
 

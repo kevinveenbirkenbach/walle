@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Param: FAKE_PI - folder: "calls" collects the phases, "<phase>" holds the lines the Pi answers, "<phase>.wait" how many seconds it needs first
-# Param: $@ - an ansible ad-hoc call; the argument after -a names the script and its phase
+# Param: FAKE_PI - folder: "rules" holds the firewall table of the Pi, no such file makes the question fail, "calls" collects the phases, "<phase>" holds the lines the Pi answers, "<phase>.wait" how many seconds it needs first
+# Param: $@ - an ansible ad-hoc call; the argument after -a names the script and its phase, or the command that lists the firewall
 import os
 import signal
 import sys
@@ -16,6 +16,9 @@ def interrupted(_number, _frame):
 
 signal.signal(signal.SIGINT, interrupted)
 pi = Path(os.environ["FAKE_PI"])
+if "ansible.builtin.raw" in sys.argv:
+    print("walle | CHANGED | rc=0 >>\n" + (pi / "rules").read_text())
+    sys.exit()
 phase = sys.argv[sys.argv.index("-a") + 1].split()[1]
 with (pi / "calls").open("a") as calls:
     calls.write(f"{phase}\n")

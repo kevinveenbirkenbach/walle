@@ -2,7 +2,7 @@ import unittest
 from functools import partial
 
 from tests.vpn import samples, terminal
-from tests.vpn.workspace import BLOCKED, WorkspaceTest
+from tests.vpn.workspace import BLOCKED, RULES, WorkspaceTest
 
 MISSING, DESTROY = "[yes/no]: ", "[yes/no]: "
 
@@ -93,6 +93,41 @@ class SetupTest(WorkspaceTest):
         self.space.rules.write_text(BLOCKED, encoding="utf-8")
         self.unchanged(lambda: self.setup([], self.file))
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+
+    def undeployed(self):
+        lines = RULES.splitlines(keepends=True)
+        walls = [number for number, line in enumerate(lines) if "!=" in line]
+        accept = next(line for line in lines if "accept\n" in line)
+        without = RULES.replace(accept, "")
+        old = '{ "eth0", "wg-provider" }', '"eth0"'
+        for wall in walls:
+            yield "".join(
+                line.replace(*old) if number == wall else line
+                for number, line in enumerate(lines)
+            )
+        yield without.replace(*old)
+        yield without
+        yield without.replace("\t}\n", accept + "\t}\n")
+        yield "".join(line for line in lines if "instbr0" not in line)
+        yield ""
+
+    def test_core_that_is_not_on_the_pi_yet_is_refused(self):
+        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
+        self.assertEqual(self.switch("off")[0], 0)
+        self.save(self.file.read_text(encoding="utf-8"))
+        rules = self.space.pi / "rules"
+        for text in self.undeployed():
+            with self.subTest(text=text):
+                rules.write_text(text, encoding="utf-8")
+                self.unchanged(lambda: self.setup([], self.file))
+                self.unchanged(lambda: self.switch("on"))
+                self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+        rules.unlink()
+        self.unchanged(lambda: self.setup([], self.file))
+        self.unchanged(lambda: self.switch("on"))
+        self.assertEqual(self.switch("off")[0], 0)
+        rules.write_text(RULES, encoding="utf-8")
+        self.assertEqual(self.switch("on")[0], 0)
 
     def test_file_with_two_servers_is_refused(self):
         text = self.file.read_text(encoding="utf-8")

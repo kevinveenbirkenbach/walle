@@ -8,7 +8,7 @@ Before you start: an active plan and a fresh file, see [docs/guide/vpn.md](../..
 | --- | --- | --- |
 | 1 | `make deploy-pi` | last line ends with `OK: <PI_HOST> deployed, log ...` |
 | 2 | in the box: `curl -4s https://api.ipify.org \| sha256sum` | a checksum; note it |
-| 3 | `make setup-vpn` | `FAIL: FILE is missing; ...`. A sentence about core instead means: stop, core is not ready. |
+| 3 | `make setup-vpn` | `FAIL: FILE is missing; ...`. A sentence about core or the firewall instead means: stop, core's change is missing in the checkout or on the Pi. |
 | 4 | `make setup-vpn FILE=<path>`, answer `no`, then `yes` | `OK` in steps 1, 3 and 4, no key on the screen, the file is gone |
 | 5 | `make check-inventory` | `OK: ... matches access.yml` for the Pi |
 | 6 | `make deploy-pi` | last line ends with `OK: <PI_HOST> deployed, log ...` |
