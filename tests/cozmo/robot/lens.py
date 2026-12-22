@@ -43,7 +43,7 @@ def _corners(world: World, width: float, height: float) -> list[np.ndarray] | No
     c, s = math.cos(world.heading), math.sin(world.heading)
     ahead, left = dx * c + dy * s, dy * c - dx * s
     facing = wrap(world.charger.angle - world.heading)
-    if ahead * math.cos(facing) + left * math.sin(facing) >= 0:
+    if world.charger_hidden or ahead * math.cos(facing) + left * math.sin(facing) >= 0:
         return None
     right = np.array([-math.sin(facing), math.cos(facing), 0.0])
     middle = np.array([ahead, left, MARKER_HEIGHT])

@@ -23,6 +23,7 @@ ASLEEP = "Cozmo sleeps. It wakes up when somebody puts it on its charger."
 LOW = "The battery of Cozmo is low, so it only drives to its charger."
 WHOLE = re.compile(r"[+-]?[0-9]{1,6}")
 STILL_SECONDS = 1.0
+STOPPING_SECONDS = 0.15
 SOUND_SPARE = 5.0
 
 
@@ -106,9 +107,10 @@ class Orders:
         if robot is None:
             return Answer(True, "Cozmo sleeps, so nothing moves.")
         robot.cancel_anim()
-        deadline = time.monotonic() + STILL_SECONDS
-        while time.monotonic() < deadline:
-            if not robot.silent and not robot.rolling and not self._running:
+        begin = time.monotonic()
+        while time.monotonic() < begin + STILL_SECONDS:
+            reported = robot.last_report > begin + STOPPING_SECONDS
+            if reported and not robot.rolling and not self._running:
                 return Answer(True, "Cozmo stands still.")
             time.sleep(0.02)
         if robot.silent:

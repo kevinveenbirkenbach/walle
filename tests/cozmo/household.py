@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "agent" / "cozmo"))
 
 try:
-    import pycozmo  # noqa: F401
+    from pycozmo import charger_handling
 except ModuleNotFoundError as missing:
     raise unittest.SkipTest(
         f"{missing.name} is not installed; see docs/developer/cozmo.md for the pinned install"
@@ -30,6 +30,7 @@ except ModuleNotFoundError as missing:
 from walle_cozmo import __main__ as command_line
 from walle_cozmo import service, settings
 from walle_cozmo.answers import Answer
+from walle_cozmo.body.robot import Robot
 
 from .robot.cozmo import SimulatedCozmo
 from .robot.world import Charger, World
@@ -37,7 +38,6 @@ from .robot.world import Charger, World
 KEY = "key-of-the-test-gateway"
 TABLE = (900.0, 700.0)
 CHARGER = Charger(100.0, 350.0, 0.0)
-OPEN_HOURS = ("00:00", "00:01")
 WAIT = 15.0
 
 
@@ -91,6 +91,8 @@ class _Voice(http.server.BaseHTTPRequestHandler):
 
 class Household(unittest.TestCase):
     awake = True
+    quiet = False
+    charger = CHARGER
 
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -102,7 +104,7 @@ class Household(unittest.TestCase):
         self.gateway = Gateway(tone(24000, 0.6, 1))
         self.addCleanup(self.gateway.server_close)
         self.addCleanup(self.gateway.shutdown)
-        self.world = World(TABLE, CHARGER)
+        self.world = World(TABLE, self.charger)
         self.world.sit_on_charger()
         self.cozmo = SimulatedCozmo(self.world)
         self.addCleanup(self.cozmo.close)
@@ -114,12 +116,16 @@ class Household(unittest.TestCase):
             logger.propagate = False
             logger.addHandler(handler)
             self.addCleanup(logger.removeHandler, handler)
-        for name, seconds in (("WAKE_SECONDS", 2.0), ("SLEEP_SECONDS", 0.1)):
-            change = mock.patch.object(service, name, seconds)
-            change.start()
-            self.addCleanup(change.stop)
+        self.change(service, "WAKE_SECONDS", 2.0)
+        self.change(service, "SLEEP_SECONDS", 0.1)
+        self.change(charger_handling, "SETTLE_TIME", 0.15)
         self.path = self.folder / "orders.sock"
-        self.start_service(loud_now())
+        self.start_service(quiet_now() if self.quiet else loud_now())
+
+    def change(self, module: object, name: str, value: object) -> None:
+        patch = mock.patch.object(module, name, value)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def set_state(self, state: str) -> None:
         text = json.dumps({"state": state, "since": "2026-12-22T12:00:00Z", "by": "test"})
@@ -176,6 +182,21 @@ class Household(unittest.TestCase):
 
     def order_in_background(self, command: str, argument: str) -> Background:
         return Background(str(self.path), command, argument)
+
+    def put(self, x: float, y: float, degrees: float) -> None:
+        self.cozmo.lift()
+        self.wait_for(lambda: self.robot.lifted)
+        self.cozmo.put_down(x, y, degrees)
+        self.wait_for(lambda: not self.robot.lifted and self.robot.pose.origin_id > 1)
+
+    @property
+    def robot(self) -> Robot:
+        return self.service.orders.robot
+
+    def roll(self, command: str, argument: str) -> Background:
+        order = self.order_in_background(command, argument)
+        self.wait_for(lambda: self.world.rolling)
+        return order
 
     def leave_charger(self) -> None:
         code, sentence, _ = self.order("drive", "300")

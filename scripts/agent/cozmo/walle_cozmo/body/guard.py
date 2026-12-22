@@ -35,8 +35,9 @@ HARMLESS = frozenset(
     }
 )
 RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED})
-ROUNDING_MM = 1.0
-ROUNDING_RADIANS = 0.1
+SLACK_MM = 10.0
+SLACK_RADIANS = 0.2
+SLACK = 1.1
 
 
 class Guard:
@@ -162,7 +163,8 @@ class Guard:
         """
         with self._lock:
             self.check()
-            self._left_mm, self._left_radians = most_mm + ROUNDING_MM, most_radians + ROUNDING_RADIANS
+            self._left_mm = most_mm * SLACK + SLACK_MM
+            self._left_radians = most_radians * SLACK + SLACK_RADIANS
             self.wheels = True
         try:
             yield
@@ -222,7 +224,7 @@ class Guard:
         with self._lock:
             longest = limits.DOCK_MM if self._docking and speed < 0 else limits.STEP_MM
             self._left_mm -= length
-            self._allow(length <= longest + ROUNDING_MM and self._left_mm >= 0)
+            self._allow(length <= longest + SLACK_MM and self._left_mm >= 0)
             self._path(
                 wire.AppendPathSegLine(
                     from_x=start[0],
@@ -248,7 +250,7 @@ class Guard:
         """
         with self._lock:
             self._left_radians -= abs(angle)
-            self._allow(abs(angle) <= limits.STEP_RADIANS + ROUNDING_RADIANS and self._left_radians >= 0)
+            self._allow(abs(angle) <= limits.STEP_RADIANS + SLACK_RADIANS and self._left_radians >= 0)
             self._path(
                 wire.AppendPathSegPointTurn(
                     x=place[0],

@@ -11,7 +11,6 @@ STOPPING = 500.0
 DOCKED = 10.0
 AXIS = 15.5
 LIP = (65.0, 90.0)
-SEEN_FROM_CHARGER = 20.0
 
 
 def wrap(angle: float) -> float:
@@ -48,6 +47,7 @@ class World:
     size: tuple[float, float]
     charger: Charger
     firmware_stops_at_edge: bool = True
+    charger_hidden: bool = False
     x: float = 0.0
     y: float = 0.0
     heading: float = 0.0

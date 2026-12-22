@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 
 from pycozmo import charger_handling as dock
@@ -19,12 +20,37 @@ MOVE_RADIANS = math.radians(90.0)
 SPOT_MM = 40.0
 
 
+class Leash:
+    def __init__(self, guard: Guard, house: House) -> None:
+        self._guard = guard
+        self._house = house
+
+    def is_set(self) -> bool:
+        return self._guard.halted.is_set() or bool(self._house.camera_refusal())
+
+    def wait(self, seconds: float) -> bool:
+        """Args:
+            seconds: how long to pause.
+
+        Returns:
+            True as soon as the search for the charger has to end.
+        """
+        deadline = time.monotonic() + seconds
+        while not self.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            self._guard.halted.wait(min(left, 0.1))
+        return True
+
+
 class Home:
     def __init__(self, robot: Robot, guard: Guard, house: House) -> None:
         self._robot = robot
         self._guard = guard
         self._house = house
         self._start = robot.pose
+        self._leash = Leash(guard, house)
 
     def go(self) -> str:
         """Returns:
@@ -36,9 +62,7 @@ class Home:
         """
         if self._robot.on_charger:
             return "Cozmo already sits on its charger."
-        refusal = self._house.camera_refusal()
-        if refusal:
-            self._wait_in_front(refusal)
+        self._see()
         self._robot.set_lift_height(body.MIN_LIFT_HEIGHT.mm)
         for attempt in range(1, limits.HOME_TRIES + 1):
             if self._try(self._attempt):
@@ -55,6 +79,7 @@ class Home:
             with self._guard.without_cliff_stop():
                 self._guard.recover()
                 self._retreat()
+            self._see()
             return False
 
     def _retreat(self) -> None:
@@ -63,16 +88,14 @@ class Home:
             self._robot.motion.back(distance)
 
     def _attempt(self) -> bool:
-        robot, halted = self._robot, self._guard.halted
-        if robot.charger.pose is None and not dock.find_charger(robot, halted):
-            self._see()
+        robot, leash = self._robot, self._leash
+        if robot.charger.pose is None and not dock.find_charger(robot, leash):
             return False
-        if not dock.go_to_predock(robot, halted):
-            self._see()
+        if not dock.go_to_predock(robot, leash):
             robot.charger.forget()
             return False
         with self._guard.docking():
-            docked = dock.back_onto_charger(robot, halted)
+            docked = dock.back_onto_charger(robot, self._guard.halted)
         if docked:
             robot.charger.aim += dock.AIM_LEARNING * robot.charger.last_lateral
             return True

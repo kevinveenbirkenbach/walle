@@ -13,6 +13,7 @@ class Cable:
         self._back = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._back.bind(("127.0.0.1", 0))
         self._caller: tuple[str, int] | None = None
+        self.knocks = 0
         self._quit = threading.Event()
         self.plugged = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -35,6 +36,7 @@ class Cable:
                 if ready is self._front:
                     self._caller = sender
                 if not self.plugged.is_set():
+                    self.knocks += ready is self._front
                     continue
                 if ready is self._front:
                     self._back.sendto(data, self._robot)

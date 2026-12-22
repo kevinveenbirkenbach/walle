@@ -1,0 +1,98 @@
+import contextlib
+import io
+import os
+import sys
+from collections.abc import Iterator
+from unittest import mock
+
+from PIL import Image
+
+from .household import Household
+
+from walle_cozmo import __main__ as command_line
+from walle_cozmo.body import eye
+
+WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT
+
+
+class Disk:
+    def __init__(self) -> None:
+        self.written: list[str] = []
+        self.watching = False
+        sys.addaudithook(self._see)
+
+    def _see(self, event: str, details: tuple) -> None:
+        if self.watching and event == "open" and isinstance(details[2], int) and details[2] & WRITING:
+            self.written.append(str(details[0]))
+
+    @contextlib.contextmanager
+    def watched(self) -> Iterator[list[str]]:
+        self.written.clear()
+        self.watching = True
+        try:
+            yield self.written
+        finally:
+            self.watching = False
+
+
+DISK = Disk()
+
+
+class TestLook(Household):
+    def test_it_hands_over_one_picture_and_keeps_none(self) -> None:
+        with DISK.watched() as written:
+            code, _, data = self.order("look")
+        self.assertEqual(code, 0)
+        picture = Image.open(io.BytesIO(data))
+        self.assertEqual((picture.format, picture.size), ("JPEG", (320, 240)))
+        self.assertEqual(written, [])
+        self.assertLess(len(self.log.getvalue()), 200)
+        self.assertIsNone(self.robot._latest_image)
+        self.wait_for(lambda: not self.cozmo.streaming)
+
+    def test_the_disk_watch_sees_a_written_file(self) -> None:
+        with DISK.watched() as written:
+            self.set_state("idle")
+        self.assertEqual(len(written), 1)
+
+    def test_it_writes_no_picture_into_a_terminal(self) -> None:
+        with mock.patch.object(sys, "stdout", mock.Mock(isatty=lambda: True)) as terminal:
+            self.assertEqual(command_line.main(["look"], str(self.path)), 1)
+        terminal.buffer.write.assert_not_called()
+        self.assertEqual(self.cozmo.pictures, 0)
+
+
+class TestPrivacy(Household):
+    def refuses(self) -> None:
+        code, _, data = self.order("look")
+        self.assertEqual((code, data), (1, b""))
+        self.assertEqual(self.cozmo.pictures, 0)
+        self.assertFalse(self.robot.guard.camera_on)
+
+    def test_look_refuses_while_the_camera_has_to_stay_off(self) -> None:
+        for state in ("guest", "muted", "unheard-of"):
+            with self.subTest(state=state):
+                self.set_state(state)
+                self.refuses()
+        self.set_state("idle")
+        for prepare in (self.mute_file.touch, self.break_state, self.state_file.unlink):
+            with self.subTest(prepare=prepare):
+                self.set_state("idle")
+                prepare()
+                self.refuses()
+                self.mute_file.unlink(missing_ok=True)
+
+    def break_state(self) -> None:
+        self.state_file.write_text("{", encoding="utf-8")
+
+    def test_a_running_stream_ends_when_guests_come(self) -> None:
+        self.change(eye, "SETTLE_PICTURES", 10_000)
+        for close in (lambda: self.set_state("guest"), self.mute_file.touch):
+            with self.subTest(close=close):
+                self.set_state("speaking")
+                order = self.order_in_background("look", "")
+                self.wait_for(lambda: self.cozmo.streaming)
+                close()
+                self.assertLess(self.wait_for(lambda: not self.cozmo.streaming), 0.5)
+                answer = order.result()
+                self.assertEqual((answer.ok, answer.picture), (False, b""))

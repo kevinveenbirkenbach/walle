@@ -8,6 +8,7 @@ from collections import Counter
 
 from pycozmo import protocol_encoder as wire
 from pycozmo.conn import Connection
+from pycozmo.event import EvtPacketReceived
 from pycozmo.robot import RobotStatusFlag as Flag
 
 from . import lens
@@ -86,15 +87,9 @@ class SimulatedCozmo:
             wire.DisplayImage: self._on_screen,
         }
         self._waiting: list[wire.Packet] = []
+        self._conn.add_handler(EvtPacketReceived, lambda packet: self.received.update([type(packet).__name__]))
         for kind, handler in handlers.items():
-            self._conn.add_handler(kind, self._counted(handler))
-
-    def _counted(self, handler: object) -> object:
-        def handle(_: Connection, packet: wire.Packet) -> None:
-            self.received[type(packet).__name__] += 1
-            handler(packet)
-
-        return handle
+            self._conn.add_handler(kind, lambda _, packet, handler=handler: handler(packet))
 
     def _on_connect(self, _: wire.Packet) -> None:
         self._enabled, self._reporting, self.streaming = 0, False, False

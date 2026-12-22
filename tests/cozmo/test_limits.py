@@ -1,0 +1,161 @@
+import time
+
+from .household import Household
+
+from walle_cozmo import house
+from walle_cozmo.answers import Halted
+from walle_cozmo.body import limits, motion
+
+SOON = 0.2
+
+
+class TestStopping(Household):
+    def setUp(self) -> None:
+        super().setUp()
+        self.world.firmware_stops_at_edge = False
+        self.put(450.0, 200.0, 0.0)
+
+    def seconds_until_still(self) -> float:
+        return self.wait_for(lambda: not self.world.rolling)
+
+    def test_an_edge_ends_the_motion(self) -> None:
+        order = self.roll("drive", "500")
+        self.wait_for(lambda: self.world.edge)
+        self.assertLess(self.seconds_until_still(), SOON)
+        self.assertFalse(order.result().ok)
+        self.assertFalse(self.world.fell)
+        self.assertEqual(self.order("drive", "50")[0], 1)
+        self.assertEqual(self.order("turn", "90")[0], 1)
+        self.assertEqual(self.order("drive", "-60")[0], 0)
+        self.assertEqual(self.order("turn", "90")[0], 0)
+        self.assertFalse(self.world.fell)
+
+    def test_lifting_it_ends_the_motion(self) -> None:
+        order = self.roll("drive", "400")
+        time.sleep(0.3)
+        self.cozmo.lift()
+        self.assertLess(self.seconds_until_still(), SOON)
+        self.assertFalse(order.result().ok)
+        self.assertEqual(self.order("drive", "50")[0], 1)
+        self.assertFalse(self.world.rolling)
+
+    def test_tipping_over_ends_the_motion(self) -> None:
+        order = self.roll("turn", "180")
+        self.world.tipped = True
+        self.assertLess(self.seconds_until_still(), SOON)
+        self.assertFalse(order.result().ok)
+        self.assertEqual(self.order("turn", "90")[0], 1)
+
+    def test_stop_ends_the_motion_and_the_order(self) -> None:
+        for command, argument in (("drive", "300"), ("turn", "-180"), ("go-home", "")):
+            with self.subTest(command=command):
+                order = self.roll(command, argument)
+                begin = time.perf_counter()
+                stop = self.order_in_background("stop", "")
+                self.wait_for(lambda: not self.world.rolling)
+                self.assertLess(time.perf_counter() - begin, SOON)
+                self.assertTrue(stop.result().ok)
+                self.assertFalse(order.result().ok)
+                self.assertFalse(self.world.rolling)
+
+    def test_a_cut_connection_ends_the_motion_and_the_robot_is_found_again(self) -> None:
+        order = self.roll("drive", "500")
+        self.cozmo.cut()
+        self.assertLess(self.seconds_until_still(), 2.0)
+        self.assertLess(self.world.travelled, limits.STEP_MM + 5)
+        self.assertFalse(order.result().ok)
+        self.wait_for(lambda: self.robot is None)
+        self.assertEqual(self.order("status")[0], 1)
+        self.cozmo.wake()
+        self.wait_for(lambda: self.robot is not None)
+        self.assertEqual(self.order("status")[0], 0)
+
+    def test_blocked_wheels_end_the_order(self) -> None:
+        self.change(motion, "SPARE_SECONDS", 0.2)
+        self.world.held = True
+        self.assertEqual(self.order("drive", "50")[0], 1)
+        self.wait_for(lambda: not self.world.rolling)
+
+
+class TestCaps(Household):
+    def test_speed_and_distance(self) -> None:
+        for order in (("drive", "501"), ("drive", "-501"), ("turn", "181"), ("turn", "-181")):
+            with self.subTest(order=order):
+                self.assertEqual(self.order(*order)[0], 1)
+        self.assertEqual(self.world.travelled, 0.0)
+        self.assertEqual(self.order("drive", "500")[0], 0)
+        self.assertLessEqual(self.world.travelled, 505.0)
+        self.assertLessEqual(self.world.fastest, limits.MAX_SPEED)
+        turned = self.world.turned
+        self.assertEqual(self.order("turn", "-180")[0], 0)
+        self.assertAlmostEqual(self.world.turned - turned, 3.14, delta=0.15)
+
+    def test_it_backs_up_over_known_ground_only(self) -> None:
+        self.assertEqual(self.order("drive", "-50")[0], 1)
+        self.assertEqual(self.order("turn", "90")[0], 1)
+        self.assertEqual(self.order("drive", "50")[0], 1)
+        self.leave_charger()
+        self.assertEqual(self.order("drive", "-101")[0], 1)
+        self.assertEqual(self.order("drive", "-60")[0], 0)
+        self.assertEqual(self.order("drive", "-60")[0], 1)
+        self.assertEqual(self.order("drive", "50")[0], 0)
+        self.assertEqual(self.order("turn", "90")[0], 0)
+        self.assertEqual(self.order("drive", "-30")[0], 1)
+
+    def test_the_guard_refuses_what_is_over_a_limit(self) -> None:
+        guard = self.robot.guard
+        with self.assertRaises(Halted), guard.driving(500.0, 0.0):
+            guard.line((0.0, 0.0), (300.0, 0.0), 60.0, 1)
+        guard.begin()
+        with guard.driving(500.0, 0.0):
+            guard.line((0.0, 0.0), (60.0, 0.0), 200.0, 2)
+            self.wait_for(lambda: self.world.rolling)
+            self.wait_for(lambda: not self.world.rolling)
+        self.assertLessEqual(self.world.fastest, limits.MAX_SPEED)
+
+
+class TestNarrowTable(Household):
+    def test_it_does_not_leave_the_charger_over_an_edge(self) -> None:
+        self.world.size = (200.0, 700.0)
+        self.assertEqual(self.order("drive", "200")[0], 1)
+        self.assertFalse(self.world.fell)
+
+
+class TestQuietHours(Household):
+    quiet = True
+
+    def test_no_sound_and_no_driving(self) -> None:
+        self.put(450.0, 350.0, 0.0)
+        for order in (("say", "Good night"), ("drive", "100"), ("turn", "90"), ("go-home",)):
+            with self.subTest(order=order):
+                self.assertEqual(self.order(*order)[0], 1)
+        self.assertEqual(self.order("face", "sleepy")[0], 0)
+        self.assertEqual(self.gateway.asked, [])
+        self.assertEqual(bytes(self.cozmo.sound), b"")
+        self.assertEqual(self.world.travelled + self.world.turned, 0.0)
+
+
+class TestQuietHoursBegin(Household):
+    def test_a_running_order_ends(self) -> None:
+        order = self.roll("drive", "500")
+        self.change(house.House, "quiet", lambda _: True)
+        self.assertFalse(order.result().ok)
+        self.assertLess(self.world.travelled, 200.0)
+        self.assertFalse(self.world.rolling)
+
+
+class TestLowBattery(Household):
+    def test_it_goes_home_and_stop_still_wins(self) -> None:
+        self.change(limits, "BATTERY_WINDOW", 1.0)
+        self.change(limits, "BATTERY_READINGS", 3)
+        self.change(limits, "BATTERY_PAUSE", 0.05)
+        self.leave_charger()
+        self.cozmo.voltage = 3.6
+        self.wait_for(lambda: self.world.rolling)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertEqual(self.order("drive", "50")[0], 1)
+        self.assertFalse(self.world.rolling)
+        self.assertEqual(self.order("face", "sad")[0], 0)
+        self.change(limits, "HOME_PAUSE", 0.0)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.wait_for(lambda: self.world.on_charger, 40.0)

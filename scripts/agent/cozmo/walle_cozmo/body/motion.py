@@ -104,19 +104,14 @@ class Motion:
             Halted: the wheels were stopped on the way, or an edge is where the ground should be.
         """
         heading = self._heading()
-        gone = 0.0
+        x, y = self._place()
         with self._guard.without_cliff_stop():
-            for step in limits.LIP_MM:
-                x, y = self._place()
-                self._line((x + step * math.cos(heading), y + step * math.sin(heading)), limits.MAX_SPEED)
-                gone += step
-                if not self._robot.edge:
-                    break
+            self._line((x + limits.LIP_MM * math.cos(heading), y + limits.LIP_MM * math.sin(heading)), limits.MAX_SPEED)
         self.known_behind = 0.0
         if self._robot.edge:
             self._guard.halt(Reason.EDGE)
         self._guard.check()
-        return gone
+        return limits.LIP_MM
 
     def turn(self, angle: float) -> None:
         """Args:
