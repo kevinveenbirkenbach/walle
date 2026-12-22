@@ -4,8 +4,8 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from scripts.screen import projector, reach
 from tests.screen import bench
@@ -80,7 +80,7 @@ class Cec(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
         self.log = self.folder / "calls"
-        self.enterContext(mock.patch.dict(os.environ, {"PATH": f"{self.folder}:/usr/bin:/bin"}))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"PATH": f"{self.folder}:/usr/bin:/bin"}))
 
     def test_standby_and_wake_go_to_the_television_address(self) -> None:
         tool(self.folder, "cec-ctl", f'echo "$@" >> {self.log}')
@@ -105,7 +105,7 @@ class Cec(unittest.TestCase):
         self.assertFalse(projector.cec("/dev/cec7", "standby"))
 
     def test_missing_tool_is_no_answer(self) -> None:
-        with mock.patch.dict(os.environ, {"PATH": str(self.folder)}):
+        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.folder)}):
             self.assertFalse(projector.cec("/dev/cec7", "standby"))
 
 
