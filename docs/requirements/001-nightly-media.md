@@ -29,8 +29,9 @@ Every decision here was a proposal. The owner confirmed all of them on 2026-12-2
 17. **No server address in the skills** (confirmed): the address of the PeerTube server holds a family name, so it lives in a file on the data volume, next to the name list.
 18. **The call to the outside model carries only the prompt** (confirmed): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
 19. **A public link stops the night, a share with a person does not** (confirmed): the owner may read the diary through a share.
-20. **The manifest holds the day, the title, sizes and sha256** (confirmed): the length and the address of the video go into the list of all nights, `README.md` in the target folder. Rejected: model and voice in the manifest, because both are fixed.
+20. **The manifest holds the day, the title, sizes and sha256** (confirmed): the length and the address of the video go into the list of all nights, `README.md` in the target folder. The text model that was asked stands there too. Rejected: the voice in the manifest, because it is fixed.
 21. **Word and second ranges as in pull requests 15 and 16** (confirmed): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
+22. **Order of the text models** (confirmed): Astra, then Fable, then Opus, then the rest. The next one is asked when one does not answer. This replaces the rule of the order that no other model may write the text. The voice still has no replacement.
 
 ## Approach
 
@@ -40,9 +41,9 @@ flowchart TD
         P1{"🔒 start: day over, names there, no open run?"} -- "✅ yes" --> P2{"☁️ Night already in the cloud?"}
     end
     subgraph T["✍️ 1 · Text"]
-        T1{"🧾 prompt: nothing private in it?"} -- "✅ yes" --> T2["🤖 One call to the text model"]
+        T1{"🧾 prompt: nothing private in it?"} -- "✅ yes" --> T2{"🤖 Astra, Fable, Opus, then the rest: one answers?"}
         T1 -- "✏️ no, first time" --> T1
-        T2 --> T3{"🔍 text: all rules kept?"}
+        T2 -- "✅ yes" --> T3{"🔍 text: all rules kept?"}
         T3 -- "🔁 no, first time" --> T1
     end
     subgraph M["🎬 2 · Sound and video"]
@@ -60,6 +61,7 @@ flowchart TD
     P2 -- "🛑 yes, complete" --> X1["🧹 Clear the run folder, nothing to do"]
     P1 -- "❌ no" --> X2["📣 One clear message to the owner"]
     T1 -- "❌ no, second time" --> X2
+    T2 -- "❌ no, none" --> X2
     T3 -- "✅ yes" --> M1
     T3 -- "❌ no, second time" --> X2
     M2 -- "🔁 wrong length, first time" --> T1
@@ -103,8 +105,9 @@ flowchart TD
 
 ### Live night
 
-- [ ] The text model has no replacement in LiteLLM. By default it has several (`LITELLM_CHAIN`), so this comes before the first night.
-- [ ] The text model answers with plain text that begins with the title, and no other model answers in its place.
+- [ ] LiteLLM knows the names of the three text models, has a key for each and keeps the same order.
+- [ ] Each text model answers with plain text that begins with the title.
+- [ ] When a text model does not answer, the next one writes the text of the same night.
 - [ ] A cron job may run every command of the skills, and its message reaches the owner over Matrix.
 - [ ] The configured voice reads each piece to its last word and within its range of seconds.
 - [ ] ffmpeg in the container of walle draws the title with a readable font.

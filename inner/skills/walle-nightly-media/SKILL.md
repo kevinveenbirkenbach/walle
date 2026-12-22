@@ -14,7 +14,8 @@ The three nightly skills are yours alone and stay in your own repository.
 ## Rules
 
 - When a step fails, stop. Do not repair the result by hand, do not lower a limit, do not skip the step.
-- Use only the text model and the voice named below. When one of them does not answer, the night fails.
+- Use only the voice configured for you. When it does not answer, the night fails.
+- Ask the text models in the order of the step "Text", never in another one.
 - Every video is private. Never public, unlisted or internal.
 - Never overwrite an earlier night, neither in the cloud nor on PeerTube.
 - Never write a name into a prompt, a title, a report or a log. When a step finds a listed name, it tells you the line, not the name. Keep it that way.
@@ -27,8 +28,9 @@ The three nightly skills are yours alone and stay in your own repository.
 2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line and nothing else in that line. Give first name, last name, nickname and account name a line each, and every spelling too. The list never leaves the box.
 3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`.
 4. Create both `TARGET` folders in your Nextcloud, with the folders above them, and an empty `README.md` in each.
-5. Ask the owner to give the text model below no replacement in LiteLLM. By default LiteLLM falls back to other models, and the command does not show it. Add no cron job before the owner says that this is done.
-6. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
+5. Ask each text model from the step "Text" once for one harmless sentence, with the command from there. Tell the owner which name fails: LiteLLM does not know it, or it has no key for it.
+6. Ask the owner to give LiteLLM the same order for these models. It has its own list of replacements, so otherwise a free or local model may answer before you can ask the next one.
+7. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
 
 ## Values
 
@@ -70,13 +72,22 @@ Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look fo
    ```
 
    Here you may write the line it tells you anew, without the private part, and check again. After the second refusal the night fails.
-3. Make one call to the text model:
+3. Ask the text models in this order, until one answers:
+
+   | Turn | `MODEL` |
+   | --- | --- |
+   | 1 | `openai/gpt-6.3-astra` |
+   | 2 | `anthropic/claude-fable-5.2` |
+   | 3 | `anthropic/claude-opus-5.6` |
+   | 4 | the model configured for you in Hermes, with the replacements of LiteLLM behind it |
 
    ```bash
-   cd "$RUN/scratch" && hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m anthropic/claude-fable-5.2 > "$RUN/scratch/draft.txt"
+   cd "$RUN/scratch" && hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m "$MODEL" > "$RUN/scratch/draft.txt"
    ```
 
-   Change nothing in this command. The folder keeps the Git history of a project out of the call, `--ignore-rules` keeps your charter and your memory at home, and `-t todo` keeps files, terminal and web away from it. A model pinned in the cron job is not enough, so it is named here.
+   A model did not answer when the command ends with another code than 0 or the draft is empty. Then ask the next one with the same prompt; this is not a second text. When none of them answers, the night fails.
+
+   Change nothing else in this command. The folder keeps the Git history of a project out of the call, `--ignore-rules` keeps your charter and your memory at home, and `-t todo` keeps files, terminal and web away from it. A model pinned in the cron job is not enough, so it is named here.
 4. Check the draft:
 
    ```bash
@@ -85,7 +96,7 @@ Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look fo
 
 5. Read the draft against the piece's own rules.
 
-When the check or the reading fails, add the reason to the prompt, check the prompt and make one second call. There is only one second text per night, whatever the reason. After that the night fails.
+When the check or the reading fails, add the reason to the prompt, check the prompt and ask for one second text, again in the order above. There is only one second text per night, whatever the reason. After that the night fails.
 
 The answer of the check names two paths: the transcript to speak and the sound file to make.
 
@@ -136,14 +147,14 @@ When the video is ever anything but private, set it to private at once, or delet
 ## 7. Finish
 
 1. Upload the manifest into the same Nextcloud folder, in the same way, and read it back. It comes last: a night without a manifest is not complete.
-2. Add one line to `$TARGET/README.md`: day, title, length, folder and the address of the private video. Keep all other lines, and send `If-Match` with the version you read.
+2. Add one line to `$TARGET/README.md`: day, title, length, folder, the address of the private video and the text model you asked last. Keep all other lines, and send `If-Match` with the version you read.
 3. Clear the run folder. The program does it, because a cron job may not run `rm -r`:
 
    ```bash
    python3 "$SKILL/scripts/nightly.py" clear --run "$RUN"
    ```
 
-4. Report at most one line to the owner over Matrix: day, title and folder.
+4. Report at most one line to the owner over Matrix: day, title, folder and the text model you asked last. LiteLLM may have put another one in its place, so do not claim more than that.
 
 ## When the night fails
 
