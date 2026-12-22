@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "vpn"))
+
+import on_pi
+
+
+class FakeWatch:
+    def __init__(self, *_marks: str):
+        self.seen: set[str] = set()
+        self.lost = False
+
+    def __enter__(self) -> FakeWatch:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        packets = json.loads(Path(os.environ["FAKE_PI"], "packets").read_text())
+        self.seen, self.lost = set(packets["seen"]), packets["lost"]
+
+
+on_pi.INTERFACES = Path(os.environ["FAKE_PI"], "net")
+on_pi.Watch = FakeWatch
+sys.exit(on_pi.main(sys.argv[1:]))

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "web" holds the status code of the web page
+set -uo pipefail
+cat "$FAKE_PI/web"

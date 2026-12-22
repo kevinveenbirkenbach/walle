@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Param: $1 - seconds; the pause between two logins shrinks so that the tests stay short
+set -uo pipefail
+[ "$1" != 1 ] || set -- 0.05
+exec /bin/sleep "$1"

@@ -102,7 +102,7 @@ class Workspace:
             "XDG_RUNTIME_DIR": str(self.root),
             "INFINITO_DIR": str(self.core),
             "PYTHON_BIN": sys.executable,
-            "ANSIBLE_VAULT_BIN": str(ROOT / "tests" / "vpn" / "fake_vault.sh"),
+            "ANSIBLE_VAULT_BIN": str(ROOT / "tests" / "vpn" / "bin" / "fake_vault.sh"),
             "FAKE_VAULT_LOG": str(self.vault_log),
         }
 

@@ -14,40 +14,43 @@ stopping=false
 
 # Param: $1 - phase of on_pi.py; its lines go into answer and reason
 phase() {
-  local output key value why
-  output="$(ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
-    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program" 2>&1)" ||
-    grep -aE 'FAIL|ERROR|UNREACHABLE' <<<"$output" | head -n 3 >&2
+  local key value why
+  # bash 5.2 loses a Ctrl+C that arrives while it parses a command substitution, so none may stand here.
+  ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
+    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program" >"$work/output" 2>&1 ||
+    grep -aE 'FAIL|ERROR|UNREACHABLE' "$work/output" | head -n 3 >&2
+  grep -aoE 'VPN-CHECK\|[a-z0-9]+\|(yes|no)\|[^"\|]*' "$work/output" >"$work/lines"
   while IFS='|' read -r _ key value why; do
     answer[$key]="$value"
     reason[$key]="$why"
-  done < <(grep -aoE 'VPN-CHECK\|[a-z0-9]+\|(yes|no)\|[^"\\|]*' <<<"$output")
+  done <"$work/lines"
 }
 
 start_tunnel() {
   tell "" "Starting the tunnel again ..."
+  stopping=false
   answer[tunnel]=no
   phase restore
   if [ "${answer[tunnel]}" = yes ]; then
     tell "OK: the tunnel runs again"
   else
-    tell "FAIL: the Pi did not confirm that the tunnel runs again; it starts it by itself within a minute." \
-      "Until then walle is offline, not open. Run make vpn-check again to be sure."
+    tell "FAIL: the Pi did not confirm that the tunnel runs again. It tries once more by itself within a minute." \
+      "If walle stays offline after that, run make deploy-pi."
   fi
 }
 
 finish() {
   trap '' INT TERM HUP
   [ -z "${watcher:-}" ] || kill "$watcher" 2>/dev/null
-  [ -z "${samples:-}" ] || rm -f -- "$samples"
   if [ "$stopping" = true ]; then
     start_tunnel
   fi
+  rm -rf -- "$work"
 }
 
 watch_pi() {
   while :; do
-    if ssh_pi -o ControlPath=none true 2>/dev/null; then printf 'up\n'; else printf 'down\n'; fi >>"$samples"
+    if ssh_pi -o ControlPath=none true 2>/dev/null; then printf 'up\n'; else printf 'down\n'; fi >>"$work/logins"
     sleep 1
   done
 }
@@ -76,8 +79,8 @@ judge_home() {
 
 judge_ssh() {
   local up down
-  up="$(count_matches '^up$' "$samples")"
-  down="$(count_matches '^down$' "$samples")"
+  up="$(count_matches '^up$' "$work/logins")"
+  down="$(count_matches '^down$' "$work/logins")"
   answer[5]=no
   reason[5]="$down of $((up + down)) logins failed"
   if [ "$down" -eq 0 ] && [ "$up" -ge 3 ]; then
@@ -116,16 +119,16 @@ case "$position" in
 esac
 [[ "$bridge" =~ ^[A-Za-z0-9._-]{1,15}$ ]] || fail "$VPN_PI_VARS names no usable bridge for the tunnel"
 require_trusted_pi
+program="$(base64 -w0 "$WALLE_ROOT/scripts/vpn/in_box.py")" || fail "base64 is not installed; install the package coreutils"
+work="$(mktemp -d)" || fail "no temporary folder could be made"
+trap finish EXIT
 
-tell "This check takes about two minutes." \
+tell "This check takes one to three minutes." \
   "It stops the tunnel for real, so walle is offline for about 20 seconds, at most 60." \
   "The Pi starts the tunnel again by itself, even if you press Ctrl+C or close this window."
 confirm "Start now?" || fail "nothing was checked"
 
-trap finish EXIT
 trap 'exit 130' INT TERM HUP
-program="$(base64 -w0 "$WALLE_ROOT/scripts/vpn/in_box.py")" || fail "base64 is not installed; install the package coreutils"
-samples="$(mktemp)" || fail "no temporary file could be made"
 watch_pi &
 watcher=$!
 
@@ -137,8 +140,8 @@ fi
 tell "2/3 Stopping the tunnel and trying to get out ..."
 stopping=true
 phase stop
-[ "${answer[tunnel]:-no}" != yes ] || stopping=false
-tell "3/3 Tunnel started again, asking his web page and his chat ..."
+if [ "${answer[tunnel]:-no}" = yes ]; then stopping=false; else start_tunnel; fi
+tell "3/3 Asking his web page and his chat, up to two minutes ..."
 phase chat
 judge_home
 judge_ssh

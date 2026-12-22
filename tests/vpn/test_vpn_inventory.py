@@ -26,7 +26,7 @@ class InventoryTest(unittest.TestCase):
         vault = self.space.root / "vault.sh"
         vault.write_text(
             f"#!/bin/sh\nFAKE_VAULT_LOG='{self.space.vault_log}' "
-            f'exec "{ROOT}/tests/vpn/fake_vault.sh" "$@"\n'
+            f'exec "{ROOT}/tests/vpn/bin/fake_vault.sh" "$@"\n'
         )
         vault.chmod(0o755)
         values = {

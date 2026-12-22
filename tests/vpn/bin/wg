@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "handshake" holds the age of the last handshake in seconds
+set -uo pipefail
+printf 'key\t%s\n' "$(($(date +%s) - $(cat "$FAKE_PI/handshake")))"

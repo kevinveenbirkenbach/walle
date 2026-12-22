@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "net" stands for the network interfaces, "armed" for the timer, "broken" keeps the tunnel down
+set -uo pipefail
+printf '%s %s\n' "$1" "$2" >>"$FAKE_PI/calls"
+case "$1 $2" in
+  "cat "*) [ ! -e "$FAKE_PI/missing" ] ;;
+  "start "*) [ ! -e "$FAKE_PI/broken" ] && mkdir -p "$FAKE_PI/net/wg-provider" ;;
+  "stop walle-vpn-check.timer") rm -f "$FAKE_PI/armed" ;;
+  "stop "*) rm -rf "$FAKE_PI/net/wg-provider" ;;
+esac

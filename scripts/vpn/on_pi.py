@@ -26,6 +26,7 @@ TIMER = "walle-vpn-check"
 STOP_LIMIT = 60
 HANDSHAKE_LIMIT = 180
 CHAT_LIMIT = 120
+INTERFACES = Path("/sys/class/net")
 AGENT = ("docker", "exec", "-i", "hermes")
 
 
@@ -75,7 +76,7 @@ class Box:
         """Returns:
         The bridge and its members, where a packet has not left the box yet.
         """
-        members = Path("/sys/class/net", self.bridge, "brif")
+        members = INTERFACES / self.bridge / "brif"
         return {self.bridge, *(entry.name for entry in members.iterdir())}
 
 
@@ -126,7 +127,7 @@ class Watch:
 
 
 def tunnel_exists() -> bool:
-    return Path("/sys/class/net", TUNNEL).exists()
+    return (INTERFACES / TUNNEL).exists()
 
 
 def handshake_fresh() -> bool:
