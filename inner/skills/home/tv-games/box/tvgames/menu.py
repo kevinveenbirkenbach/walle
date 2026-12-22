@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import os
+import re
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
+
+from tvgames import platforms, settings
+
+STARTER = "/usr/bin/python3 -m tvgames.game"
+LINE = re.compile(r'^<(bool|int|float|string) name="([^"]+)" value="[^"]*" ?/>$')
+
+
+class MenuError(Exception):
+    pass
+
+
+def _system(platform: platforms.Platform) -> str:
+    endings = " ".join(f".{ending} .{ending.upper()}" for ending in platform.files)
+    folder = escape(platform.folder)
+    return (
+        "  <system>\n"
+        f"    <name>{folder}</name>\n"
+        f"    <fullname>{escape(platform.name)}</fullname>\n"
+        f"    <path>%ROMPATH%/{folder}</path>\n"
+        f"    <extension>{escape(endings)}</extension>\n"
+        f'    <command label="RetroArch">{STARTER} {folder} %ROM%</command>\n'
+        f"    <platform>{folder}</platform>\n"
+        f"    <theme>{folder}</theme>\n"
+        "  </system>\n"
+    )
+
+
+def systems(chosen: Mapping[str, platforms.Platform]) -> str:
+    """Args:
+        chosen: the platforms the menu shows.
+
+    Returns:
+        The menu's platform list, which replaces its built-in one.
+    """
+    body = "".join(_system(platform) for platform in chosen.values())
+    return f'<?xml version="1.0"?>\n<loadExclusive/>\n<systemList>\n{body}</systemList>\n'
+
+
+def merged(current: str, wanted: Mapping[str, tuple[str, str]]) -> str:
+    """Args:
+        current: the menu's settings file, empty on the first start.
+        wanted: kind and value by the name of the setting.
+
+    Returns:
+        The same file with the wanted settings; every other setting stays as the household set it.
+    """
+    kept = [
+        line
+        for line in current.splitlines()
+        if (match := LINE.match(line.strip())) and match.group(2) not in wanted
+    ]
+    own = [f"<{kind} name={quoteattr(name)} value={quoteattr(value)} />" for name, (kind, value) in wanted.items()]
+    return "\n".join(['<?xml version="1.0"?>', *kept, *own]) + "\n"
+
+
+def prepare(home: Path, environment: Mapping[str, str]) -> int:
+    """Args:
+        home: the home folder of the menu.
+        environment: the process environment with the settings.
+
+    Returns:
+        How many games the menu will show.
+
+    Raises:
+        MenuError: there is no game to show.
+    """
+    roms = settings.folder(environment, "GAMES_ROMS_DIR")
+    pictures = settings.folder(environment, "GAMES_PICTURES_DIR")
+    settings.folder(environment, "GAMES_SAVES_DIR")
+    chosen = platforms.load(platforms.FILE, settings.choice(environment, "GAMES_NON_FREE"))
+    count = len(platforms.games(roms, chosen))
+    if not count:
+        raise MenuError(f"no game in {roms}; put your own games into {roms}/<platform>/, platforms are {', '.join(chosen)}")
+    wanted = {
+        "ROMDirectory": ("string", str(roms)),
+        "MediaDirectory": ("string", str(pictures)),
+        "UIMode": ("string", "kiosk"),
+        "ApplicationUpdaterFrequency": ("string", "never"),
+    }
+    lists, own = home / "ES-DE" / "custom_systems", home / "ES-DE" / "settings"
+    lists.mkdir(parents=True, exist_ok=True)
+    own.mkdir(parents=True, exist_ok=True)
+    (lists / "es_systems.xml").write_text(systems(chosen), encoding="utf-8")
+    target = own / "es_settings.xml"
+    current = target.read_text(encoding="utf-8") if target.exists() else ""
+    target.write_text(merged(current, wanted), encoding="utf-8")
+    return count
+
+
+def main() -> int:
+    """Returns:
+        0 when the menu can start, 1 when a folder, a setting or every game is missing.
+    """
+    try:
+        count = prepare(Path(settings.text(os.environ, "HOME")), os.environ)
+    except (MenuError, platforms.PlatformError, settings.SettingsError, OSError) as error:
+        sys.stderr.write(f"FAIL: {error}\n")
+        return 1
+    sys.stdout.write(f"{count} game(s) on the menu\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

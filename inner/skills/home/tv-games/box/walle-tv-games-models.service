@@ -1,0 +1,10 @@
+[Unit]
+Description=walle games: keep the models of the local AI out of the memory while the menu is on
+BindsTo=walle-tv-games.service
+After=walle-tv-games.service
+
+[Service]
+EnvironmentFile=/etc/walle/games.env
+Environment=PYTHONPATH=/usr/local/lib/walle-tv-games
+ExecStart=/usr/bin/python3 -m tvgames.models
+TimeoutStopSec=600

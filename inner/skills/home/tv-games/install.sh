@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# Param: $1 - settings file, a filled copy of box/games.env.example; it is kept as /etc/walle/games.env
+
+changes=0
+
+fail() {
+  printf 'FAIL: %s\n' "$*" >&2
+  exit 1
+}
+
+changed() {
+  changes=$((changes + 1))
+  printf 'changed: %s\n' "$1"
+}
+
+place() {
+  local mode="$1" from="$2" to="$3"
+  [ -f "$from" ] || fail "$from is missing; take the whole folder tv-games from the repository"
+  if [ -f "$to" ] && cmp -s "$from" "$to" && [ "$(stat -c %a "$to")" = "$mode" ]; then
+    return 0
+  fi
+  install -D -m "$mode" "$from" "$to" || fail "cannot write $to"
+  changed "$to"
+}
+
+folder() {
+  local mode="$1" owner="$2" path="$3"
+  [ ! -d "$path" ] || return 0
+  [ -d "$(dirname "$path")" ] || fail "the folder $(dirname "$path") is missing; is its disk plugged in?"
+  install -d -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$path" || fail "cannot create $path"
+  changed "$path"
+}
+
+pinned() {
+  awk -F '\t' -v name="$1" -v field="$2" '$1 == name { print $field }' "$box/downloads.tsv"
+}
+
+check_machine() {
+  [ "$(id -u)" -eq 0 ] || fail "run this as root inside the box: sudo bash install.sh $settings"
+  [ "$(dpkg --print-architecture)" = arm64 ] || fail "the pinned downloads are for arm64, this machine is $(dpkg --print-architecture)"
+  grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || fail "the pinned packages are for Debian 13 (trixie), this is another system"
+}
+
+read_settings() {
+  local name
+  # shellcheck source=/dev/null
+  . "$settings" || fail "$settings is no settings file"
+  for name in GAMES_ROMS_DIR GAMES_SAVES_DIR GAMES_PICTURES_DIR GAMES_NON_FREE GAMES_OLLAMA_CONTAINER GAMES_SOUND_DEVICE \
+    GAMES_PAD_GRACE_SECONDS GAMES_CONNECTOR GAMES_BACKENDS GAMES_SEAT; do
+    [ -n "${!name:-}" ] || fail "$name is not set in $settings"
+  done
+  for name in GAMES_ROMS_DIR GAMES_SAVES_DIR GAMES_PICTURES_DIR; do
+    case "${!name}" in /*) ;; *) fail "$name is '${!name}'; write the whole path, starting with /" ;; esac
+  done
+  case "$GAMES_NON_FREE" in yes | no) ;; *) fail "GAMES_NON_FREE is '$GAMES_NON_FREE'; write yes or no" ;; esac
+}
+
+set_non_free_source() {
+  local list=/etc/apt/sources.list.d/walle-tv-games.sources
+  if [ "$GAMES_NON_FREE" = yes ]; then
+    place 644 "$box/non-free.sources" "$list"
+  elif [ -e "$list" ]; then
+    rm -f "$list" || fail "cannot remove $list"
+    changed "$list removed"
+  fi
+}
+
+install_packages() {
+  local name version offered missing=()
+  for name in cage retroarch retroarch-assets libretro-core-info procps python3 $(python3 "$box/tvgames/platforms.py" packages no) \
+    $(python3 "$box/tvgames/platforms.py" non-free-packages "$GAMES_NON_FREE"); do
+    [ "$(dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null)" = installed ] || missing+=("$name")
+  done
+  [ "${#missing[@]}" -gt 0 ] || return 0
+  apt-get update || fail "apt-get update failed; read its output above"
+  for name in "${missing[@]}"; do
+    version="$(pinned "$name" 2)"
+    [ -n "$version" ] || continue
+    offered="$(apt-cache show --no-all-versions "$name" | awk '/^Version:/ { v = $2 } /^SHA256:/ { print v, $2; exit }')"
+    [ "$offered" = "$version $(pinned "$name" 3)" ] \
+      || fail "$name: Debian offers '$offered', tested was '$version $(pinned "$name" 3)'; test the new one and update box/downloads.tsv"
+  done
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}" || fail "apt-get install failed; read its output above"
+  changed "packages: ${missing[*]}"
+}
+
+install_menu() {
+  local version sha url target work
+  version="$(pinned es-de 2)" sha="$(pinned es-de 3)" url="$(pinned es-de 4)"
+  target="/opt/walle-tv-games/es-de-$version"
+  if [ ! -d "$target" ]; then
+    command -v curl >/dev/null || fail "curl is missing; install it with apt-get install curl"
+    install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
+    work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
+    trap 'rm -rf "$work"' EXIT
+    curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url"
+    printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
+    chmod 755 "$work/menu.AppImage" || fail "cannot make $work/menu.AppImage executable"
+    (cd "$work" && ./menu.AppImage --appimage-extract >/dev/null) || fail "cannot unpack $work/menu.AppImage"
+    chmod -R u=rwX,go=rX "$work/squashfs-root" || fail "cannot open $work/squashfs-root for reading"
+    mv "$work/squashfs-root" "$target" || fail "cannot create $target"
+    changed "$target"
+  fi
+  if [ "$(readlink /opt/walle-tv-games/es-de)" != "$target" ]; then
+    ln -sfn "$target" /opt/walle-tv-games/es-de || fail "cannot link /opt/walle-tv-games/es-de"
+    changed /opt/walle-tv-games/es-de
+  fi
+}
+
+create_account() {
+  local account=walle-games home=/var/lib/walle-tv-games
+  if ! id "$account" >/dev/null 2>&1; then
+    useradd --system --user-group --groups video,render,audio,input --home-dir "$home" --shell /usr/sbin/nologin "$account" \
+      || fail "cannot create the user $account"
+    changed "user $account"
+  fi
+  folder 750 "$account:$account" "$home"
+}
+
+create_folders() {
+  local platform
+  folder 755 root:root "$GAMES_ROMS_DIR"
+  folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR"
+  folder 2775 walle-games:walle-games "$GAMES_PICTURES_DIR"
+  for platform in $(python3 "$box/tvgames/platforms.py" folders "$GAMES_NON_FREE"); do
+    folder 755 root:root "$GAMES_ROMS_DIR/$platform"
+    folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR/$platform"
+  done
+  runuser -u walle-games -- test -r "$GAMES_ROMS_DIR" || fail "the user walle-games cannot read $GAMES_ROMS_DIR"
+  runuser -u walle-games -- test -w "$GAMES_SAVES_DIR" || fail "the user walle-games cannot write $GAMES_SAVES_DIR; allow it with chgrp walle-games and chmod g+w"
+}
+
+install_files() {
+  local file target=/usr/local/lib/walle-tv-games before="$changes"
+  [ "$(realpath "$settings")" = /etc/walle/games.env ] || place 644 "$settings" /etc/walle/games.env
+  for file in menu.sh session.sh retroarch.cfg platforms.json; do
+    place 644 "$box/$file" "$target/$file"
+  done
+  for file in "$box"/tvgames/*.py; do
+    place 644 "$file" "$target/tvgames/$(basename "$file")"
+  done
+  place 644 "$box/walle-tv-games.service" /etc/systemd/system/walle-tv-games.service
+  place 644 "$box/walle-tv-games-models.service" /etc/systemd/system/walle-tv-games-models.service
+  if [ "$changes" -ne "$before" ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || fail "systemctl daemon-reload failed"
+  fi
+}
+
+settings="${1:?pass the settings file, a filled copy of box/games.env.example}"
+[ -f "$settings" ] || fail "the settings file $settings is missing; copy box/games.env.example there and fill it in"
+box="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/box" || fail "cannot find the folder of ${BASH_SOURCE[0]}"
+check_machine
+read_settings
+set_non_free_source
+install_packages
+install_menu
+create_account
+create_folders
+install_files
+printf 'OK: %s change(s) in %s seconds; start the menu with: walle-screen run walle-tv-games.service\n' "$changes" "$SECONDS"

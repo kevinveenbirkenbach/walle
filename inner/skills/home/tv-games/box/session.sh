@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# Param: HOME - home folder of the menu, from the unit
+
+export MESA_GL_VERSION_OVERRIDE=3.3
+menu=/opt/walle-tv-games/es-de/AppRun
+quick_seconds=30
+quick_ends=3
+quick=0
+
+[ -x "$menu" ] || { printf 'FAIL: the menu %s is missing; run install.sh again\n' "$menu" >&2; exit 1; }
+
+while true; do
+  began=$SECONDS
+  "$menu" --home "$HOME" --no-update-check --no-splash
+  code=$?
+  [ "$code" -ne 0 ] || exit 0
+  if [ $((SECONDS - began)) -lt "$quick_seconds" ]; then
+    quick=$((quick + 1))
+  else
+    quick=1
+  fi
+  printf 'the menu ended with code %s, start it again\n' "$code" >&2
+  if [ "$quick" -ge "$quick_ends" ]; then
+    printf 'FAIL: the menu ended %s times within %s seconds each\n' "$quick" "$quick_seconds" >&2
+    exit 1
+  fi
+  sleep 1
+done
