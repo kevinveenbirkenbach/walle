@@ -71,8 +71,10 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 💾 A copy of walle every night | [Copies of walle](docs/guide/backup.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
+| 🧯 The Pi is broken or gone | [The Pi is broken](docs/guide/pi-is-broken.md) |
 
 ## 👩‍💻 For developers
 
@@ -84,6 +86,7 @@ The guide walks you through every step, one command at a time.
 | Inventories and vault | [Inventories](docs/developer/inventories.md) |
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
+| How the copies are made, tested and brought back | [Backup](docs/developer/backup.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |

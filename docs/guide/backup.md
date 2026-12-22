@@ -26,7 +26,7 @@ How much room do the copies need? On the data disk about as much as walle uses o
    ```
 
    It asks you to type the key from your paper, so that you know it is right.
-3. Do you want a message when something is wrong? Set `BACKUP_NEWS` to `matrix` or `telegram` and `BACKUP_NEWS_TO` to the id of the room or chat. walle's account for that messenger must be set up already.
+3. Do you want a message when something is wrong? Set `BACKUP_NEWS` to `matrix` or `telegram` and `BACKUP_NEWS_TO` to the id of the room or chat. walle's account for that messenger must be set up already, because the message comes from it.
 4. Do you have a server in another place? Write `<user>@<server>` into `BACKUP_SECOND`. The user is a new one, only for the copies. Use an address that your computer already knows from a login.
 5. Install it on the Pi:
 
@@ -88,7 +88,7 @@ Do not trust anything he says or saves now.
 1. Stop him on the Pi: `sudo incus stop <INSTANCE_HOST> --project home-<INSTANCE_HOST> --force`.
 2. Look at the list of deletions: `sudo cat /var/lib/walle-backup/withdrawn.csv`. Each line is a consent and the day it was taken back. Take out lines nobody in the house knows about, there and in `withdrawn.csv` in the folder of the copies.
 3. Bring back a day before it happened: `make backup-restore DATE=<day> SAVE=no`.
-4. Change every password and token he used, then run `make deploy`.
+4. Change every password and token he used: [Revoking credentials](revoking.md).
 
 ## What a message means
 

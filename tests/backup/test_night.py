@@ -24,8 +24,11 @@ class NightTest(Bench):
         self.swap(night, "changed", lambda _files: next(self.wrong))
         self.mend = self.swap(night, "mend", mock.Mock())
 
-    def night(self, kind=repo.NIGHT, again=True):
-        return night.attempt(self.config, kind, again)
+    def night(self):
+        return night.attempt(self.config, repo.NIGHT, again=True)
+
+    def later(self):
+        return night.attempt(self.config, repo.NIGHT, again=False)
 
     def good(self):
         return [copy.good for copy in self.repo.copies()]
@@ -36,7 +39,7 @@ class NightTest(Bench):
 
     def test_one_evening_makes_one_copy_by_itself_and_one_more_when_asked(self):
         self.night()
-        self.night(again=False)
+        self.later()
         self.assertEqual(len(self.repo.calls), 1)
         self.night()
         self.assertEqual((len(self.repo.calls), self.good()), (2, [True]))
@@ -98,7 +101,7 @@ class NightTest(Bench):
         with mock.patch.object(night, "call", return_value="no\n"), self.assertRaises(Failure):
             self.night()
         with mock.patch.object(night, "call", return_value="yes\n"):
-            self.night(again=False)
+            self.later()
         self.assertEqual(len(self.repo.calls), 2)
         self.assertLessEqual(self.repo.copies()[-1].time, ago())
 
