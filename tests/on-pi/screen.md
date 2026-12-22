@@ -1,12 +1,12 @@
 # Screen on the real Pi
 
-Run these steps inside walle's box as root, in a checkout of this repository, with the projector plugged in and switched on. Fill in `/etc/walle/screen.env` after step 2 as [the guide](../../docs/guide/screen.md) says. No step writes the shared state of the house: step 3 shows the states from a private file and puts the settings back.
+Run these steps inside walle's box as root, in a checkout of this repository, with the projector plugged in and switched on. Fill in `/etc/walle/screen.env` after step 2 as [the guide](../../docs/guide/screen.md) says. No step writes the shared state of the house or the settings file: step 3 shows the states from a private file and tells the kiosk about it through a unit setting that a reboot forgets. Run step 3 only while the face is on and no guests are there.
 
 | # | Command | What must come out |
 | --- | --- | --- |
 | 1 | `cat /sys/class/drm/card*-HDMI-A-*/status; ls /dev/dri /dev/cec*` | one line `connected`; at least one `card` and one `renderD` entry; `/dev/cec0` or `/dev/cec1`. When no cec device is there, note it: then `off` only blackens the picture |
 | 2 | `make screen-install SCREEN_USERS=none`, fill in the settings, `systemctl restart walle-screen; sleep 10; walle-screen; systemctl is-active walle-screen-kiosk` | `OK: the screen is installed`, then `face` and `active`; the projector shows the yellow face. When it stays dark, note `journalctl -u walle-screen-kiosk -n 30` for the developers |
-| 3 | `make screen-states` | the seven names one after the other, each with its picture for five seconds; stand four metres away and name each one without reading the words; the words are readable too. Afterwards `grep STATE_FILE /etc/walle/screen.env` names the shared file again, as before the step |
+| 3 | `make screen-states` | the seven names one after the other, each with its picture for five seconds; stand four metres away and name each one without reading the words; the words are readable too. Afterwards `ls /run/systemd/system/walle-screen-kiosk.service.d 2>&1` says that there is no such folder |
 | 4 | `nsenter -t "$(systemctl show -p MainPID --value walle-screen-kiosk)" -m ls /dev /dev/snd; find /usr/local/lib/walle-screen ! -type l \( -name __pycache__ -o -perm /022 \) \| wc -l; id -nG walle-screen` | `dri` and `snd` are there, but no `video0` and no `gpiochip`; in `snd` no name that ends in `c`; `0`; only `walle-screen` |
 | 5 | `. /etc/walle/screen.env; for p in health events; do python3 -c 'import sys, urllib.request; print(urllib.request.urlopen(sys.argv[1], timeout=3).status)' "http://127.0.0.1:$SCREEN_PORT/$p" 2>&1 \| tail -1; done` | `200`, then a line that ends with `403: Forbidden`: only the kiosk itself may read what the screen shows |
 | 6 | `walle-screen say "Dinner is ready."; walle-screen show cinema; echo $?` | a yellow card for twelve seconds; an error that names `face, films, games, photos, off`; `2` |
