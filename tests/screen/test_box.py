@@ -80,3 +80,43 @@ class Bytecode(Installed):
     def test_the_starts_really_load_the_package(self) -> None:
         self.start([sys.executable, "-P", "-m", "scripts.screen.cli"], {"PYTHONPATH": str(self.tree)})
         self.assertNotEqual(self.caches(), [])
+
+
+class Installer(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.tools = Path(scratch.name)
+        self.log = self.tools / "calls.log"
+        record = f'printf "%s\\n" "$(basename "$0") $*" >> {shlex.quote(str(self.log))}'
+        for name in ("apt-get", "groupadd", "useradd", "usermod", "install", "find", "chown", "chmod", "systemctl"):
+            self.tool(name, record)
+        self.tool("getent", "exit 2")
+        self.tool("id", '[ "$1" = -u ] && echo 0 && exit 0\n[ "$1" = walle-voice ] && exit 0\nexit 1')
+
+    def tool(self, name: str, body: str) -> None:
+        path = self.tools / name
+        path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def calls(self, members: str) -> list[list[str]]:
+        environment = {"PATH": f"{self.tools}:{os.environ['PATH']}"}
+        done = subprocess.run(["bash", str(BOX / "install.sh"), members], env=environment, capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return [line.split() for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_kiosk_account_gets_no_group_that_opens_a_device(self) -> None:
+        created = [call for call in self.calls("none") if call[0] == "useradd"]
+        self.assertEqual(len(created), 1)
+        words = set(",".join(created[0]).split(","))
+        self.assertEqual(words & {"video", "render", "audio", "input", "gpio", "plugdev"}, set())
+
+    def test_named_users_join_the_group_that_may_switch(self) -> None:
+        joined = [call for call in self.calls("walle-voice") if call[0] == "usermod"]
+        self.assertEqual([(call[-2], call[-1]) for call in joined], [("walle-screen", "walle-voice")])
+
+    def test_old_bytecode_is_removed_and_the_code_closed_to_other_users(self) -> None:
+        calls = self.calls("none")
+        swept = [call for call in calls if call[0] == "find" and "__pycache__" in call]
+        closed = [call for call in calls if call[0] in ("chown", "chmod") and "/usr/local/lib/walle-screen" in call]
+        self.assertEqual((len(swept), len(closed)), (1, 2))

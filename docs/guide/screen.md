@@ -87,7 +87,7 @@ Put `.jpg`, `.png` or `.webp` files directly into the photo folder. Each one sho
 | What you see | What to do |
 | --- | --- |
 | `walle-screen` prints `unplugged` | plug the projector in and switch it on; `cat /sys/class/drm/card*-HDMI-A-*/status` must print `connected` once |
-| the projector stays dark although it is plugged in | `journalctl -u walle-screen-kiosk -n 30`; when the browser complains about its sandbox, set `SCREEN_BROWSER_FLAGS=--no-sandbox` and restart |
+| the projector stays dark although it is plugged in | run `journalctl -u walle-screen-kiosk -n 30` and give the lines to the developers. Leave the browser's sandbox on: it keeps a broken web page away from the rest of the box |
 | "The films do not answer." | the film server is down or its address is wrong; the face stays until it answers again |
 | a card "That program may not take the screen." | the unit was added to `SCREEN_RUN_UNITS` after the last start; run `sudo systemctl restart walle-screen` |
 | "the user walle-screen can read no picture" | make the photo folder and its pictures readable for that user |

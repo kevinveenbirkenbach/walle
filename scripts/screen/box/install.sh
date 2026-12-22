@@ -27,7 +27,7 @@ apt-get install -y --no-install-recommends cage chromium v4l-utils grim fonts-de
 
 getent group "$account" >/dev/null || groupadd --system "$account" || fail "cannot create the group $account"
 id "$account" >/dev/null 2>&1 \
-  || useradd --system --gid "$account" --groups video,render,audio --home-dir "$home" --shell /usr/sbin/nologin "$account" \
+  || useradd --system --gid "$account" --home-dir "$home" --shell /usr/sbin/nologin "$account" \
   || fail "cannot create the user $account"
 for name in "${names[@]}"; do
   usermod -aG "$account" "$name" || fail "cannot add $name to the group $account"

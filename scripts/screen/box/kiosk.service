@@ -5,6 +5,11 @@ Description=walle screen kiosk: cage with one full-screen browser
 User=walle-screen
 Group=walle-screen
 SupplementaryGroups=video render audio
+PrivateDevices=yes
+DeviceAllow=char-drm rw
+DeviceAllow=char-alsa rw
+BindPaths=/dev/dri
+BindPaths=-/dev/snd/controlC0 -/dev/snd/pcmC0D0p -/dev/snd/controlC1 -/dev/snd/pcmC1D0p -/dev/snd/timer
 EnvironmentFile=/etc/walle/screen.env
 Environment=WALLE_SCREEN_CONFIG=/etc/walle/screen.env
 Environment=PYTHONPATH=/usr/local/lib/walle-screen
