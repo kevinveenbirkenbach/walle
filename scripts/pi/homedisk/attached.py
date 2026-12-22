@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from .host import RefusedError, run
+from .host import RefusedError, printable, run
 
 COLUMNS = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS"
 SYSTEM_FOLDERS = ("/", "/boot", "/efi", "/etc", "/home", "/usr", "/var", "[SWAP]")
@@ -86,6 +86,19 @@ def is_system(disk):
 
 def serial_of(disk):
     return (disk["serial"] or "").strip()
+
+
+def model_of(disk):
+    """
+    Args:
+        disk: a disk of lsblk.
+
+    Returns:
+        What the disk calls itself, safe to print.
+    """
+    if disk["model"] is None:
+        return "unknown model"
+    return printable(disk["model"].strip())
 
 
 def is_claimed(path):

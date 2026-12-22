@@ -52,10 +52,10 @@ class MediaCopyTest(unittest.TestCase):
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
 
-    def start(self, source, kind, speed=UNLIMITED):
+    def start(self, source, kind, speed):
         return self.run_as(["bash", str(self.script), str(source), kind], speed)
 
-    def run_as(self, command, speed=UNLIMITED):
+    def run_as(self, command, speed):
         return subprocess.Popen(
             command,
             env={**self.environment, "RSYNC_KBPS": str(speed)},
@@ -65,7 +65,7 @@ class MediaCopyTest(unittest.TestCase):
         )
 
     def copy(self, source, kind="films"):
-        process = self.start(source, kind)
+        process = self.start(source, kind, UNLIMITED)
         output = process.communicate()[0].decode()
         return process.returncode, output
 
@@ -80,7 +80,7 @@ class MediaCopyTest(unittest.TestCase):
         self.assertTrue((self.films / "big film.mkv").stat().st_mode & 0o004)
 
     def test_a_stopped_copy_goes_on_and_ends_with_the_same_checksums(self):
-        process = self.start(self.source, "films", speed=2000)
+        process = self.start(self.source, "films", 2000)
         deadline = time.monotonic() + 30
         while not any(self.films.glob(".big film.mkv.*")):
             self.assertLess(time.monotonic(), deadline, "the copy never started")
@@ -166,7 +166,7 @@ class MediaCopyTest(unittest.TestCase):
                 (project / name).mkdir()
                 (project / name / f"{len(name)}.mkv").write_bytes(b"film")
                 command = ["make", "-C", str(project), "media-copy", "KIND=films"]
-                process = self.run_as([*command, f"FROM={name}"])
+                process = self.run_as([*command, f"FROM={name}"], UNLIMITED)
                 output = process.communicate()[0].decode()
                 self.assertEqual(process.returncode, 0, output)
                 self.assertTrue((self.films / f"{len(name)}.mkv").is_file())

@@ -102,7 +102,7 @@ def show_disk(disk):
         disk: a disk of lsblk.
     """
     serial = printable(attached.serial_of(disk)) or "none"
-    model = printable((disk["model"] or "unknown model").strip())
+    model = attached.model_of(disk)
     print()
     say(0, f"{disk['path']}: {human(int(disk['size']))}, {model}, serial {serial}")
     say(1, f"health: {health.report(disk['path'])}")

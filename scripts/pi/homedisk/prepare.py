@@ -14,8 +14,8 @@ FIRST_SCREEN = "\x1b[?1049l"
 
 
 def show_loss(disk):
-    model = printable(disk["model"] or "unknown model")
-    print(f"{disk['path']}, {human(int(disk['size']))}, {model}")
+    size = human(int(disk["size"]))
+    print(f"{disk['path']}, {size}, {attached.model_of(disk)}")
     print("Everything on it will be lost:")
     for volume in attached.volumes(disk):
         kind = volume["fstype"] or "nothing recognisable"
