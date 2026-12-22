@@ -2,7 +2,7 @@
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=config.sh
 . "$(dirname "${BASH_SOURCE[0]}")/config.sh"
-# shellcheck source-path=SCRIPTDIR source=../setup/wizard.sh
+# shellcheck source=/dev/null
 . "$BACKUP_HERE/../setup/wizard.sh"
 
 normal() {
@@ -27,6 +27,7 @@ else
   [ "$(normal "$again")" = "$key" ] || fail "that is another key; nothing was saved, run make backup-key again"
 fi
 [[ "$key" =~ ^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$ ]] || fail "this is no key: it has 8 groups of 4 signs, only A to Z and 2 to 7"
+# shellcheck disable=SC2034
 WIZARD_SECRET="$key"
 block="$(vault_secret BACKUP_KEY)" || exit 1
 [ -z "$(tail -c1 "$target")" ] || echo >>"$target"

@@ -12,9 +12,9 @@ for backup_key in "${BACKUP_SETTINGS[@]}"; do
     backup_environment[$backup_key]="${!backup_key}"
   fi
 done
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$BACKUP_HERE/../config.sh"
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$BACKUP_HERE/../lib.sh"
 for backup_key in "${!backup_environment[@]}"; do
   printf -v "$backup_key" '%s' "${backup_environment[$backup_key]}"
