@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 # shellcheck source-path=SCRIPTDIR source=stage.sh
 . "$(dirname "${BASH_SOURCE[0]}")/stage.sh"

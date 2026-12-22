@@ -33,22 +33,22 @@ class Why(Rig):
 
     def live(self, minutes):
         """Args:
-        minutes: how long he runs well.
+            minutes: how long he runs well.
         """
         for _ in range(minutes):
             self.minute(50)
 
     def note_log(self, *said):
         """Args:
-        said: (transport, text) pairs that end the system log of the first start.
+            said: (transport, text) pairs that end the system log of the first start.
         """
         lines = [line(self.now, transport, text) for transport, text in said]
         self.write(f"journal/{FIRST}", "\n".join(lines))
 
     def report(self, name, number):
         """Args:
-        name: property of the device tree.
-        number: what the chip reports about the last reset.
+            name: property of the device tree.
+            number: what the chip reports about the last reset.
         """
         path = self.root / CHOSEN / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -56,7 +56,7 @@ class Why(Rig):
 
     def explain(self):
         """Returns:
-        The cause and the sentences.
+            The cause and the sentences.
         """
         self.place()
         boot, up = sensors.boot(self.root)
@@ -69,7 +69,7 @@ class Why(Rig):
 
     def come_back(self):
         """Returns:
-        The cause after three silent hours and a new start.
+            The cause after three silent hours and a new start.
         """
         self.pass_time(3 * HOURS)
         self.start_again(SECOND)

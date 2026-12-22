@@ -10,18 +10,18 @@ KEEP = 7 * 86400
 class Topics:
     def __init__(self, store, message, now):
         """Args:
-        store: the open value file.
-        message: the table [message] of the config.
-        now: Unix time.
+            store: the open value file.
+            message: the table [message] of the config.
+            now: Unix time.
         """
         self.store = store
         self.message = message
         self.now = now
-        self.known = {
-            name: entry
-            for name, entry in (store.get("topics") or {}).items()
-            if entry["told"] or entry["text"] or now - (entry["last"] or 0) < KEEP
-        }
+        kept = store.get("topics")
+        self.known = {} if kept is None else kept
+        for topic, entry in list(self.known.items()):
+            if not entry["told"] and not entry["text"] and self.ages(topic) >= KEEP:
+                del self.known[topic]
 
     def ages(self, topic):
         """Args:
@@ -37,9 +37,9 @@ class Topics:
 
     def tell(self, topic, active, text):
         """Args:
-        topic: what the message is about; one topic is told at most once per quiet time.
-        active: True while the thing holds.
-        text: what the owner reads.
+            topic: what the message is about; one topic is told at most once per quiet time.
+            active: True while the thing holds.
+            text: what the owner reads.
         """
         entry = self.known.setdefault(
             topic, {"told": False, "last": None, "text": None}
@@ -54,7 +54,7 @@ class Topics:
 
     def cover(self, topic):
         """Args:
-        topic: a smaller trouble that a bigger one already tells about.
+            topic: a smaller trouble that a bigger one already tells about.
         """
         entry = self.known.setdefault(
             topic, {"told": False, "last": None, "text": None}
@@ -64,7 +64,7 @@ class Topics:
 
     def drop(self, topic):
         """Args:
-        topic: a message that is wrong by now if it was not sent yet.
+            topic: a message that is wrong by now if it was not sent yet.
         """
         if topic in self.known:
             self.known[topic]["text"] = None
@@ -72,7 +72,7 @@ class Topics:
 
     def forget(self, topic):
         """Args:
-        topic: a thing that is new when it happens again, even within the quiet time.
+            topic: a thing that is new when it happens again, even within the quiet time.
         """
         self.known.pop(topic, None)
         self.save()
@@ -82,7 +82,7 @@ class Topics:
 
     def waiting(self):
         """Returns:
-        Topics whose message was not sent yet, oldest first.
+            Topics whose message was not sent yet, oldest first.
         """
         names = [name for name, entry in self.known.items() if entry["text"]]
         return sorted(names, key=lambda name: self.known[name]["at"])

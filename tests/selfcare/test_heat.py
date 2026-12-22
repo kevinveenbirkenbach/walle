@@ -26,7 +26,7 @@ class WarmDay(Rig):
 
     def has_state(self):
         """Returns:
-        True once a state was ever shown in the box.
+            True once a state was ever shown in the box.
         """
         return (self.root / "run/walle/state.json").exists()
 
@@ -141,7 +141,7 @@ class Killed(Rig):
 
     def wait_for(self, name):
         """Args:
-        name: file the stand-in writes once it hangs.
+            name: file the stand-in writes once it hangs.
         """
         end = time.monotonic() + 20
         while not (self.root / name).exists():

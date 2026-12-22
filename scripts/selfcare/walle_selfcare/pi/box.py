@@ -28,8 +28,8 @@ def health(status):
 class Box:
     def __init__(self, instance, project):
         """Args:
-        instance: Incus instance walle lives in.
-        project: Incus project of that instance.
+            instance: Incus instance walle lives in.
+            project: Incus project of that instance.
         """
         self.start = ["incus", "exec", instance, "--project", project, "--"]
 
@@ -45,7 +45,7 @@ class Box:
 
     def containers(self):
         """Returns:
-        Name, state and health of each container, names checked.
+            Name, state and health of each container, names checked.
         """
         found = []
         lines = self.inside(["docker", "ps", "-a", "--format", LIST], SOON).splitlines()
@@ -114,9 +114,9 @@ class Box:
 
     def tell(self, hot, since, values):
         """Args:
-        hot: True to show the state hot, False to take it back.
-        since: UTC time.
-        values: what walle may know about his computer.
+            hot: True to show the state hot, False to take it back.
+            since: UTC time.
+            values: what walle may know about his computer.
         """
         script = (Path(__file__).parent / "tell.sh").read_text(encoding="utf-8")
         command = ["bash", "-s", "--", "hot" if hot else "cool", since]

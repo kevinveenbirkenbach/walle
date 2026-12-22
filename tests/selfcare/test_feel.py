@@ -30,7 +30,7 @@ class Feel(Rig):
 
     def path(self):
         """Returns:
-        The file the watcher wrote.
+            The file the watcher wrote.
         """
         return str(self.root / "run/walle/selfcare.json")
 

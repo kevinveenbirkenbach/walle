@@ -41,7 +41,7 @@ def broken(error):
 class Store:
     def __init__(self, path):
         """Args:
-        path: the value file; a damaged one is set aside once and a new one begins.
+            path: the value file; a damaged one is set aside once and a new one begins.
         """
         self.path = path
         try:
@@ -54,7 +54,7 @@ class Store:
 
     def open(self):
         """Returns:
-        A connection that syncs every statement to the disk.
+            A connection that syncs every statement to the disk.
         """
         base = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         base.row_factory = sqlite3.Row
@@ -77,7 +77,7 @@ class Store:
 
     def add(self, row):
         """Args:
-        row: one value per name in COLUMNS; a second row of one run replaces the first.
+            row: one value per name in COLUMNS; a second row of one run replaces the first.
         """
         marks = ", ".join("?" for _ in COLUMNS)
         with self.base:
@@ -90,7 +90,7 @@ class Store:
 
     def rows(self):
         """Returns:
-        Every kept row as a dict, in the order they were written.
+            Every kept row as a dict, in the order they were written.
         """
         return [
             dict(row) for row in self.base.execute("SELECT * FROM vals ORDER BY rowid")
@@ -98,7 +98,7 @@ class Store:
 
     def last(self):
         """Returns:
-        The newest row as a dict, or None.
+            The newest row as a dict, or None.
         """
         row = self.base.execute(
             "SELECT * FROM vals ORDER BY rowid DESC LIMIT 1"
@@ -119,8 +119,8 @@ class Store:
 
     def put(self, name, value):
         """Args:
-        name: name of the state.
-        value: anything JSON can hold; an unchanged value is not written again.
+            name: name of the state.
+            value: anything JSON can hold; an unchanged value is not written again.
         """
         text = json.dumps(value, sort_keys=True)
         self.base.execute(
@@ -131,9 +131,9 @@ class Store:
 
     def add_boot(self, boot, now, resets):
         """Args:
-        boot: id of this start.
-        now: Unix time.
-        resets: reset reports of the chip as (rsts, power_reset), each may be None.
+            boot: id of this start.
+            now: Unix time.
+            resets: reset reports of the chip as (rsts, power_reset), each may be None.
         """
         self.base.execute(
             "INSERT OR IGNORE INTO boots VALUES (?, ?, ?, ?)", [boot, now, *resets]
@@ -152,10 +152,10 @@ class Store:
 
     def add_goodbye(self, boot, now, kind, cause):
         """Args:
-        boot: id of the start that ends.
-        now: Unix time.
-        kind: off or restart.
-        cause: heat or planned.
+            boot: id of the start that ends.
+            now: Unix time.
+            kind: off or restart.
+            cause: heat or planned.
         """
         self.base.execute(
             "INSERT OR REPLACE INTO goodbyes VALUES (?, ?, ?, ?)",

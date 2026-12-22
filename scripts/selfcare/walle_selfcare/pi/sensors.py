@@ -48,7 +48,7 @@ def fan(root):
 
 def throttled():
     """Returns:
-    The bits of vcgencmd get_throttled, or None.
+        The bits of vcgencmd get_throttled, or None.
     """
     try:
         answer = run(["vcgencmd", "get_throttled"], 5, "")
@@ -93,7 +93,8 @@ def disk_used(root, paths):
             continue
         used = info.f_blocks - info.f_bfree
         if used + info.f_bavail:
-            worst = max(worst or 0, 100 * used / (used + info.f_bavail))
+            percent = 100 * used / (used + info.f_bavail)
+            worst = percent if worst is None else max(worst, percent)
     return None if worst is None else round(worst, 1)
 
 
@@ -105,7 +106,8 @@ def disk_errors(root, pools):
     Returns:
         Sum of the errors ext4 and btrfs counted themselves.
     """
-    total = sum(number(path) or 0 for path in root.glob(EXT4_ERRORS))
+    counts = [number(path) for path in root.glob(EXT4_ERRORS)]
+    total = sum(count for count in counts if count is not None)
     for pool in pools:
         try:
             answer = run(["btrfs", "device", "stats", pool], 10, "")

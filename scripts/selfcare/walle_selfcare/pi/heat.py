@@ -4,7 +4,7 @@ NAMES = ("cool", "warm", "hot", "too hot")
 
 def begin():
     """Returns:
-    The state of a computer that just started.
+        The state of a computer that just started.
     """
     return {"step": COOL, "over": None}
 

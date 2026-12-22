@@ -157,16 +157,40 @@ def signs(lines):
     Returns:
         What the end of the log proves: heat, orderly, crash, volts.
     """
-    end = lines[-1][0] if lines else 0
-    late = [line for line in lines if end - line[0] <= END]
-    kernel = [text for _, sender, text in late if sender == "kernel"]
-    volts = [found for text in kernel if (found := VOLTS.search(text))]
+    late = [line for line in lines if lines[-1][0] - line[0] <= END]
+    kernel = "\n".join(text for _, sender, text in late if sender == "kernel")
+    volts = [found.group(1) is not None for found in VOLTS.finditer(kernel)]
     return {
-        "heat": any(TOO_HOT.search(text) for text in kernel),
+        "heat": TOO_HOT.search(kernel) is not None,
         "orderly": any(ORDERLY.search(text) for _, _, text in late),
-        "crash": any(CRASHED.search(text) for text in kernel),
-        "volts": bool(volts and volts[-1].group(1)),
+        "crash": CRASHED.search(kernel) is not None,
+        "volts": volts[-1:] == [True],
     }
+
+
+def bit(report, name, mask):
+    """Args:
+        report: reset report of a start, or None.
+        name: rsts or power_reset.
+        mask: the bit that counts.
+
+    Returns:
+        True when the chip set it; a report that is missing proves nothing.
+    """
+    return bool(report and report[name] is not None and report[name] & mask)
+
+
+def farewell(goodbye, row):
+    """Args:
+        goodbye: his goodbye of that start, or None.
+        row: the last values of it.
+
+    Returns:
+        Its cause when it followed those values at once, else None.
+    """
+    if goodbye and 0 <= goodbye["at"] - row["at"] < NEAR:
+        return goodbye["cause"]
+    return None
 
 
 def judge(silence, goodbye, lines, start):
@@ -184,31 +208,37 @@ def judge(silence, goodbye, lines, start):
         return NETWORK, LOST[row["net"]]
     if silence["after"] == row["boot"]:
         return UNKNOWN, "My computer ran on, only my watcher wrote nothing"
-    seen = signs(lines)
-    chip = (start and start["rsts"]) or 0
-    power = (start and start["power_reset"]) or 0
-    near = goodbye and 0 <= goodbye["at"] - row["at"] < NEAR
-    said = goodbye["cause"] if near else None
-    low = seen["volts"] or (row["throttled"] or 0) & NOW_LOW
-    proofs = (
-        (said == "heat", HEAT, "I wrote it down before I switched myself off"),
-        (seen["heat"], HEAT, "The system log ends with the heat alarm of the chip"),
-        (said, PLANNED, "I wrote down an orderly goodbye"),
-        (seen["orderly"], PLANNED, "The system log ends with an orderly shutdown"),
-        (power & OVER_HEAT, HEAT, "My power chip reports a reset because of heat"),
-        (power & LOW_POWER, VOLTAGE, "My power chip reports a reset for low voltage"),
-        (seen["crash"], CRASH, "The system log ends with a crash"),
-        (not lines, UNKNOWN, "The system log says nothing about that time"),
-        (low, VOLTAGE, "The voltage was too low when the system log broke off"),
-        (power & WATCHDOG, CRASH, "A guard had to reset my computer because it hung"),
-        (
-            chip & POWER_ON,
-            POWER,
-            "The log breaks off without a goodbye before a cold start",
+    seen, said = signs(lines), farewell(goodbye, row)
+    proofs = {
+        "I wrote it down before I switched myself off": (HEAT, said == "heat"),
+        "The system log ends with the heat alarm of the chip": (HEAT, seen["heat"]),
+        "I wrote down an orderly goodbye": (PLANNED, said is not None),
+        "The system log ends with an orderly shutdown": (PLANNED, seen["orderly"]),
+        "My power chip reports a reset because of heat": (
+            HEAT,
+            bit(start, "power_reset", OVER_HEAT),
         ),
-        (True, UNKNOWN, "The system log breaks off and nothing tells the reason"),
-    )
-    return next((cause, proof) for holds, cause, proof in proofs if holds)
+        "My power chip reports a reset for low voltage": (
+            VOLTAGE,
+            bit(start, "power_reset", LOW_POWER),
+        ),
+        "The system log ends with a crash": (CRASH, seen["crash"]),
+        "The system log says nothing about that time": (UNKNOWN, not lines),
+        "The voltage was too low when the system log broke off": (
+            VOLTAGE,
+            seen["volts"] or bit(row, "throttled", NOW_LOW),
+        ),
+        "A guard had to reset my computer because it hung": (
+            CRASH,
+            bit(start, "power_reset", WATCHDOG),
+        ),
+        "The log breaks off without a goodbye before a cold start": (
+            POWER,
+            bit(start, "rsts", POWER_ON),
+        ),
+        "The system log breaks off and nothing tells the reason": (UNKNOWN, True),
+    }
+    return next((cause, proof) for proof, (cause, holds) in proofs.items() if holds)
 
 
 CAUSES = {

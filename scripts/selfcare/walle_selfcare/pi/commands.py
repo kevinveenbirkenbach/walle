@@ -17,6 +17,44 @@ ENDS = {
 TOOLS = ("incus", "vcgencmd", "curl", "ping", "systemctl", "journalctl")
 
 
+def row_of(store, boot):
+    """Args:
+        store: the open value file.
+        boot: id of the present start.
+
+    Returns:
+        The last values of this start, or None.
+    """
+    row = store.last()
+    return row if row and row["boot"] == boot else None
+
+
+def alive(row, boot):
+    """Args:
+        row: result of row_of.
+        boot: id of the present start.
+
+    Returns:
+        The sign of life for the second machine.
+    """
+    if row is None:
+        return {"kind": "alive", "boot": boot, "step": "unknown", "net": "unknown"}
+    net = "unknown" if row["net"] is None else row["net"]
+    return {"kind": "alive", "boot": boot, "step": heat.NAMES[row["step"]], "net": net}
+
+
+def lost_signs(store, boot):
+    """Args:
+        store: the open value file.
+        boot: id of the present start.
+
+    Returns:
+        How many signs of this start in a row did not reach the second machine.
+    """
+    known = store.get("sign")
+    return known["lost"] if known and known["boot"] == boot else 0
+
+
 def sign(place, config, store, now):
     """Args:
         place: holds etc and root of this Pi.
@@ -28,9 +66,7 @@ def sign(place, config, store, now):
         True when the second machine took the sign, or when there is none.
     """
     boot, up = sensors.boot(place.root)
-    row = store.last()
-    if row and row["boot"] != boot:
-        row = None
+    row = row_of(store, boot)
     topics = Topics(store, config["message"], now)
     stands = up - (row["up"] if row else 0) > LATE
     topics.tell("watcher", stands, words.WATCHER)
@@ -38,22 +74,15 @@ def sign(place, config, store, now):
         topics.deliver(secret(place.etc / "token"), config["network"]["ways"])
     if not config["sign"]["target"]:
         return True
-    message = {
-        "kind": "alive",
-        "boot": boot,
-        "step": heat.NAMES[row["step"]] if row else "unknown",
-        "net": (row["net"] if row else None) or "unknown",
-    }
-    known = store.get("sign")
-    lost = known["lost"] if known and known["boot"] == boot else 0
-    took = network.send_sign(place.etc, config, message)
+    lost = lost_signs(store, boot)
+    took = network.send_sign(place.etc, config, alive(row, boot))
     store.put("sign", {"boot": boot, "lost": 0 if took else lost + 1})
     return took
 
 
 def ending():
     """Returns:
-    off or restart while the system goes down, else None.
+        off or restart while the system goes down, else None.
     """
     jobs = run(["systemctl", "list-jobs", "--plain", "--no-legend"], SOON, "")
     for line in jobs.splitlines():
@@ -67,10 +96,10 @@ def ending():
 
 def goodbye(place, config, store, now):
     """Args:
-    place: holds etc and root of this Pi.
-    config: checked config of the Pi.
-    store: the open value file.
-    now: Unix time.
+        place: holds etc and root of this Pi.
+        config: checked config of the Pi.
+        store: the open value file.
+        now: Unix time.
     """
     kind = ending()
     if kind is None:
@@ -94,7 +123,9 @@ def release(place, store):
         True when nothing he paused is left paused.
     """
     box = Box(place.instance, place.project)
-    ours = store.get("paused") or []
+    ours = store.get("paused")
+    if ours is None:
+        return True
     asleep = [c["name"] for c in box.containers() if c["state"] == "paused"]
     left = [
         name

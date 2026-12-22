@@ -38,9 +38,9 @@ address="$(getent ahostsv4 "${login#*@}" | awk 'NR == 1 { print $1 }')"
 printf 'TARGET=%s\nPORT=%s\n' "${login%@*}@$address" "$port" >"$LOCKED/target.env" || fail "could not write $LOCKED/target.env"
 awk -v host="$address" -v port="$port" '{ $1 = (port == 22 ? host : "[" host "]:" port); print }' "$ETC/known_hosts" >"$LOCKED/known_hosts" || fail "could not write $LOCKED/known_hosts"
 
-install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" &&
-  install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" &&
-  install -m 0755 "$BOOT/stop.sh" "$TOOLS/scripts/init-bottom/walle-locked" || undo "could not install the boot scripts"
+install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" || undo "could not install the boot hook"
+install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" || undo "could not install the boot script"
+install -m 0755 "$BOOT/stop.sh" "$TOOLS/scripts/init-bottom/walle-locked" || undo "could not install the boot script"
 update-initramfs -u -k all || undo "the start image could not be built"
 mapfile -t images < <(find /boot -maxdepth 2 -type f \( -name 'initrd.img-*' -o -name 'initramfs*' \) -newer "$LOCKED/target.env")
 [ "${#images[@]}" -gt 0 ] || undo "no new start image found under /boot"

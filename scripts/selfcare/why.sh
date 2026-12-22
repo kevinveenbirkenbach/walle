@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 ask="python3 -m walle_selfcare why --root / --instance $INSTANCE_HOST --project $INCUS_PROJECT --etc /etc/walle-selfcare --var /var/lib/walle-selfcare"

@@ -76,7 +76,7 @@ class SignError(Exception):
 class Memory:
     def __init__(self, path):
         """Args:
-        path: file with the last signs; a lock beside it keeps two writers apart.
+            path: file with the last signs; a lock beside it keeps two writers apart.
         """
         self.path = path
 
@@ -128,9 +128,9 @@ def read_sign(text):
 
 def hear(state, sign, now):
     """Args:
-    state: the memory, changed in place.
-    sign: result of read_sign, or None for a sign from the boot stage.
-    now: Unix time.
+        state: the memory, changed in place.
+        sign: result of read_sign, or None for a sign from the boot stage.
+        now: Unix time.
     """
     if sign is None:
         state.update(locked=now, speaks=True)

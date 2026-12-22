@@ -1,4 +1,10 @@
-from walle_selfcare.pi.heat import HOT, WARM
+from walle_selfcare.pi.heat import HOT, TOO_HOT, WARM
+
+WOULD = {
+    WARM: "I am hot: {} degrees. I would take a rest now",
+    HOT: "I am very hot: {} degrees. I would pause my heavy containers now",
+    TOO_HOT: "I am too hot: {} degrees. I would switch myself off now",
+}
 
 BRING_BACK = (
     "To bring me back: let me cool down, press the button on my computer,"
@@ -38,12 +44,9 @@ def heat(step, degrees, acts, resting):
         The message of that step.
     """
     if not acts:
-        would = {
-            WARM: "I am hot: {} degrees. I would take a rest now",
-            HOT: "I am very hot: {} degrees. I would pause my heavy containers now",
-        }.get(step, "I am too hot: {} degrees. I would switch myself off now")
         return (
-            f"{would.format(degrees)}, but I only warn for now. Next step: give me air."
+            f"{WOULD[step].format(degrees)}, but I only warn for now."
+            " Next step: give me air."
         )
     if step == WARM:
         return (

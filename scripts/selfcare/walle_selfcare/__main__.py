@@ -18,7 +18,7 @@ HELLO = "Hello, I watch over walle from now on. This is only a test message."
 
 def arguments():
     """Returns:
-    The parsed command line; every argument is required.
+        The parsed command line; every argument is required.
     """
     parser = argparse.ArgumentParser(prog="walle_selfcare")
     tasks = parser.add_subparsers(dest="task", required=True)
@@ -101,7 +101,7 @@ def on_lookout(place, now):
 
 def main():
     """Returns:
-    Exit status: 0 for success, 1 for a failure that was named on standard error.
+        Exit status: 0 for success, 1 for a failure that was named on standard error.
     """
     place = arguments()
     now = int(time.time())

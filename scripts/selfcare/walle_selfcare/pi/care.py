@@ -25,6 +25,27 @@ def well(record, up, minutes):
     return up - record["well"] >= minutes * 60
 
 
+def follow(record, container, up, minutes):
+    """Args:
+        record: tries so far, or None for a container that never was ill.
+        container: name, state and health as Docker tells them.
+        up: seconds since the start.
+        minutes: how long it must stay healthy until its tries are forgotten.
+
+    Returns:
+        The record as it is now, or None when there is nothing to remember.
+    """
+    if sick(container, record is not None and record["tries"] > 0):
+        if record is None:
+            return {"tries": 0, "next": up, "well": None}
+        return record | {"well": None}
+    if record is None:
+        return None
+    if container["state"] != "running" or container["health"] == "starting":
+        return record
+    return None if well(record, up, minutes) else record
+
+
 def plan(records, containers, up, config):
     """Args:
         records: container name to its tries, as returned by the last call.
@@ -35,28 +56,17 @@ def plan(records, containers, up, config):
     Returns:
         The new records, the one container to restart now or None, and the names given up on.
     """
-    waits = config["waits"]
-    kept, due, lost = {}, None, []
+    kept, due, lost = {}, [], []
     for container in containers:
         name = container["name"]
-        record = dict(records[name]) if name in records else None
-        if sick(container, bool(record and record["tries"])):
-            record = record or {"tries": 0, "next": up, "well": None}
-            record["well"] = None
-            if up >= record["next"] and record["tries"] >= len(waits):
-                lost.append(name)
-            elif up >= record["next"] and due is None:
-                due = name
-        elif (
-            record
-            and container["state"] == "running"
-            and container["health"] != "starting"
-        ):
-            if well(record, up, config["well_minutes"]):
-                record = None
-        if record:
-            kept[name] = record
-    return kept, due, lost
+        known = dict(records[name]) if name in records else None
+        record = follow(known, container, up, config["well_minutes"])
+        if record is None:
+            continue
+        kept[name] = record
+        if up >= record["next"] and sick(container, record["tries"] > 0):
+            (due if record["tries"] < len(config["waits"]) else lost).append(name)
+    return kept, due[0] if due else None, lost
 
 
 def count(record, up, config):

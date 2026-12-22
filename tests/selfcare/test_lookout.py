@@ -19,7 +19,7 @@ class Lookout(Rig):
 
     def hear(self, **sign):
         """Args:
-        sign: fields of the sign; none for a sign from the boot stage.
+            sign: fields of the sign; none for a sign from the boot stage.
         """
         checked = lookout.read_sign(json.dumps(sign)) if sign else None
         with self.memory as state:
@@ -27,7 +27,7 @@ class Lookout(Rig):
 
     def alive(self, boot):
         """Args:
-        boot: id of the start that lives.
+            boot: id of the start that lives.
         """
         self.hear(kind="alive", boot=boot, step="cool", net="ok")
 
@@ -105,7 +105,7 @@ class Silence(Lookout):
 class Cases(Lookout):
     def told(self):
         """Returns:
-        The one message about a silence of twenty minutes.
+            The one message about a silence of twenty minutes.
         """
         ((_, text),) = self.watch(20)
         return text

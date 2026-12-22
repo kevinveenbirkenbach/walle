@@ -14,7 +14,7 @@ class CommandError(Exception):
 
 def end(process):
     """Args:
-    process: the started command, whose whole process group is killed.
+        process: the started command, whose whole process group is killed.
     """
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
@@ -22,8 +22,8 @@ def end(process):
 
 def feed(process, text):
     """Args:
-    process: the started command.
-    text: what it reads on standard input.
+        process: the started command.
+        text: what it reads on standard input.
     """
     with contextlib.suppress(BrokenPipeError):
         process.stdin.write(text.encode())
@@ -72,6 +72,6 @@ def run(command, seconds, text):
 
 def note(text):
     """Args:
-    text: one line for the system log.
+        text: one line for the system log.
     """
     print(text, file=sys.stderr, flush=True)

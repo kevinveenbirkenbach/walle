@@ -99,7 +99,7 @@ class Rig(unittest.TestCase):
 
     def enter(self, values):
         """Args:
-        values: environment of the stand-in commands.
+            values: environment of the stand-in commands.
         """
         change = patch.dict(os.environ, values)
         change.start()
@@ -111,8 +111,8 @@ class Rig(unittest.TestCase):
 
     def write(self, name, text):
         """Args:
-        name: path below the stand-in machine.
-        text: new content.
+            name: path below the stand-in machine.
+            text: new content.
         """
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,13 +129,13 @@ class Rig(unittest.TestCase):
 
     def set_temperature(self, degrees):
         """Args:
-        degrees: what the stand-in sensor shows from now on.
+            degrees: what the stand-in sensor shows from now on.
         """
         self.write("sys/class/thermal/thermal_zone0/temp", f"{round(degrees * 1000)}\n")
 
     def place(self):
         """Returns:
-        The arguments the program gets for this machine.
+            The arguments the program gets for this machine.
         """
         self.write("proc/uptime", f"{self.up}.00 1.00\n")
         self.write("etc/pi.toml", toml(self.config))
@@ -149,7 +149,7 @@ class Rig(unittest.TestCase):
 
     def store(self):
         """Returns:
-        The value file, closed again at the end of the test.
+            The value file, closed again at the end of the test.
         """
         store = Store(self.root / "var" / "values.db")
         self.addCleanup(store.close)
@@ -175,7 +175,7 @@ class Rig(unittest.TestCase):
 
     def sign(self):
         """Returns:
-        True when the second machine took the sign of life.
+            True when the second machine took the sign of life.
         """
         place = self.place()
         table = config.load(place.etc / "pi.toml", config.PI)
@@ -187,14 +187,14 @@ class Rig(unittest.TestCase):
 
     def pass_time(self, seconds):
         """Args:
-        seconds: how far clock and uptime go on.
+            seconds: how far clock and uptime go on.
         """
         self.now += seconds
         self.up += seconds
 
     def start_again(self, boot):
         """Args:
-        boot: id of the new start.
+            boot: id of the new start.
         """
         self.write("proc/sys/kernel/random/boot_id", f"{boot}\n")
         self.up = 60
@@ -231,7 +231,7 @@ class Rig(unittest.TestCase):
 
     def messages(self):
         """Returns:
-        Texts of all messages the owner got.
+            Texts of all messages the owner got.
         """
         lines = self.read("messages").splitlines()
         return [json.loads(json.loads(line))["body"] for line in lines]
@@ -257,6 +257,6 @@ class Rig(unittest.TestCase):
 
     def shown(self):
         """Returns:
-        The state other services of the box see.
+            The state other services of the box see.
         """
         return json.loads(self.read("run/walle/state.json"))

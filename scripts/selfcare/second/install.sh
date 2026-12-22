@@ -25,7 +25,8 @@ install -d -m 0700 -o "$NAME" -g "$NAME" "$HOME_DIR/state" || fail "could not cr
 install -d -m 0750 -g "$NAME" "$ETC" || fail "could not create $ETC"
 
 rm -rf "$LIB/walle_selfcare"
-cp -R "$HERE/walle_selfcare" "$LIB/" && chmod -R u=rwX,go=rX "$LIB" || fail "could not copy the program to $LIB"
+cp -R "$HERE/walle_selfcare" "$LIB/" || fail "could not copy the program to $LIB"
+chmod -R u=rwX,go=rX "$LIB" || fail "could not open $LIB for reading"
 python3 -m compileall -q "$LIB" || fail "the program does not fit the Python of this machine"
 install -m 0640 -g "$NAME" "$HERE/lookout.toml" "$ETC/lookout.toml" || fail "could not copy lookout.toml"
 if [ -s "$HERE/token" ]; then
@@ -48,6 +49,7 @@ runuser -u "$NAME" -- python3 -m walle_selfcare greet --etc "$ETC" --var "$HOME_
 for unit in judge.service judge.timer; do
   install -m 0644 "$HERE/units/$unit" "/etc/systemd/system/walle-$unit" || fail "could not install $unit"
 done
-systemctl daemon-reload && systemctl enable --now walle-judge.timer || fail "the timer does not start"
+systemctl daemon-reload || fail "systemd does not take the units"
+systemctl enable --now walle-judge.timer || fail "the timer does not start"
 rm -rf "$HERE"
 echo "OK: this machine looks every minute whether walle fell silent"

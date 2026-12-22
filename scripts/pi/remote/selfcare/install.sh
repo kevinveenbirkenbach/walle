@@ -35,7 +35,8 @@ fi
 echo "== install the program"
 rm -rf "$LIB"
 install -d -m 0755 "$LIB" || fail "could not create $LIB"
-cp -R "$NEW/walle_selfcare" "$NEW/boot" "$LIB/" && chmod -R u=rwX,go=rX "$LIB" || fail "could not copy the program to $LIB"
+cp -R "$NEW/walle_selfcare" "$NEW/boot" "$LIB/" || fail "could not copy the program to $LIB"
+chmod -R u=rwX,go=rX "$LIB" || fail "could not open $LIB for reading"
 python3 -m compileall -q "$LIB" || fail "the program does not fit the Python of the Pi"
 install -m 0600 "$NEW/pi.toml" "$ETC/pi.toml" || fail "could not copy pi.toml"
 if [ -s "$NEW/token" ]; then
@@ -55,7 +56,8 @@ fi
 echo "== keep the system log over a restart, make why reads it"
 install -d -m 0755 /etc/systemd/journald.conf.d /var/log/journal || fail "could not create /var/log/journal"
 printf '[Journal]\nStorage=persistent\nSystemMaxUse=500M\n' >/etc/systemd/journald.conf.d/90-walle-selfcare.conf || fail "could not write the journal setting"
-systemctl restart systemd-journald && journalctl --flush || fail "the system log does not start again"
+systemctl restart systemd-journald || fail "the system log does not start again"
+journalctl --flush || fail "the system log does not reach the disk"
 
 echo "== check every sensor, tool and name, and send one test message"
 selfcare check || fail "the check above names what is missing"
@@ -65,7 +67,7 @@ for unit in "${UNITS[@]}"; do
   install -m 0644 "$NEW/units/$unit" "/etc/systemd/system/walle-$unit" || fail "could not install $unit"
 done
 systemctl daemon-reload || fail "systemd does not take the units"
-systemctl enable walle-goodbye.service walle-watch.timer && systemctl start walle-goodbye.service walle-watch.timer || fail "the timers do not start"
+systemctl enable --now walle-goodbye.service walle-watch.timer || fail "the timers do not start"
 systemctl start walle-watch.service || fail "the first run failed; read journalctl -u walle-watch.service"
 if [ -s "$ETC/known_hosts" ]; then
   systemctl enable --now walle-sign.timer || fail "the sign of life does not start"

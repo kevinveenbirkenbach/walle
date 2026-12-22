@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import json
 import sys
 from datetime import UTC, datetime
@@ -53,6 +54,16 @@ def told(value, text):
     return UNKNOWN if value is None else text.format(value)
 
 
+def listed(names):
+    """Args:
+        names: names of services.
+
+    Returns:
+        The names in one line, or none.
+    """
+    return ", ".join(names) if names else "none"
+
+
 def lines(values):
     """Args:
         values: result of load.
@@ -61,6 +72,7 @@ def lines(values):
         One line per feeling.
     """
     voltage = {None: UNKNOWN, True: "too low", False: "fine"}[values["low_voltage"]]
+    network = NETWORK[values["network"]] if values["network"] else UNKNOWN
     return [
         f"temperature: {told(values['temperature'], '{} degrees')} ({values['step']})",
         f"fan: {told(values['fan'], '{} turns per minute')}",
@@ -68,15 +80,15 @@ def lines(values):
         f"free memory: {told(values['memory_free'], '{} percent')}",
         f"disk: {told(values['disk_used'], '{} percent full')}",
         f"disk errors: {told(values['disk_errors'], '{}')}",
-        f"ill services: {', '.join(values['ill']) or 'none'}",
-        f"resting services: {', '.join(values['resting']) or 'none'}",
-        f"network: {NETWORK.get(values['network'], UNKNOWN)}",
+        f"ill services: {listed(values['ill'])}",
+        f"resting services: {listed(values['resting'])}",
+        f"network: {network}",
     ]
 
 
 def main():
     """Returns:
-    Exit status: 0 for fresh values, 1 for a failure that was named, 2 for a wrong call.
+        Exit status: 0 for fresh values, 1 for a failure that was named, 2 for a wrong call.
     """
     if len(sys.argv) != 2:
         print("usage: feel.py <path of selfcare.json>", file=sys.stderr)

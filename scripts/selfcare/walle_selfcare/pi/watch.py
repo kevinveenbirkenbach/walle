@@ -4,6 +4,7 @@ import time
 from walle_selfcare.config import secret
 from walle_selfcare.pi import care, heat, network, sensors, words
 from walle_selfcare.pi.box import RESTART, SOON, Box
+from walle_selfcare.pi.commands import lost_signs
 from walle_selfcare.pi.topics import Topics
 from walle_selfcare.shell import CommandError, note, run
 
@@ -14,10 +15,10 @@ POWER_OFF = ["systemctl", "poweroff", "--check-inhibitors=no"]
 class Watch:
     def __init__(self, place, config, store, now):
         """Args:
-        place: holds etc, root, instance and project of this Pi.
-        config: checked config of the Pi.
-        store: the open value file.
-        now: Unix time of this run.
+            place: holds etc, root, instance and project of this Pi.
+            config: checked config of the Pi.
+            store: the open value file.
+            now: Unix time of this run.
         """
         self.config = config
         self.store = store
@@ -71,15 +72,11 @@ class Watch:
         self.keep()
 
     def keep(self):
-        known = self.containers or []
-        ill = sum(1 for container in known if container["health"] == "unhealthy")
-        running = sum(1 for container in known if container["state"] == "running")
         row = {"at": self.now, "boot": self.boot, "up": self.up, "step": self.step}
-        row |= self.values | {"net": self.net}
-        row |= {
-            "running": None if self.containers is None else running,
-            "ill": None if self.containers is None else ill,
-        }
+        row |= self.values | {"net": self.net, "running": None, "ill": None}
+        if self.containers is not None:
+            row["running"] = len(self.names("running"))
+            row["ill"] = len(self.ill())
         self.store.add(row)
 
     def look(self):
@@ -90,7 +87,7 @@ class Watch:
 
     def backup_runs(self):
         """Returns:
-        True while a backup runs or nobody can tell; asked once per run.
+            True while a backup runs or nobody can tell; asked once per run.
         """
         if self.backup is None:
             self.backup = self.box.backup_runs(self.config["backup"], self.containers)
@@ -104,6 +101,12 @@ class Watch:
             Names of the containers in that state.
         """
         return [item["name"] for item in self.containers if item["state"] == state]
+
+    def ill(self):
+        """Returns:
+            Names of the containers whose health check fails.
+        """
+        return [c["name"] for c in self.containers if c["health"] == "unhealthy"]
 
     def rest(self):
         rests = self.config["containers"]["pause"]
@@ -127,8 +130,8 @@ class Watch:
 
     def pause(self, ours, names):
         """Args:
-        ours: containers he paused himself; written down before each pause.
-        names: containers to pause now.
+            ours: containers he paused himself; written down before each pause.
+            names: containers to pause now.
         """
         for name in names:
             if name not in ours:
@@ -138,7 +141,7 @@ class Watch:
 
     def wake(self, ours):
         """Args:
-        ours: containers he paused himself; each is forgotten only once it runs again.
+            ours: containers he paused himself; each is forgotten only once it runs again.
         """
         asleep = self.names("paused")
         for name in list(ours):
@@ -180,8 +183,7 @@ class Watch:
 
     def listen(self):
         table = self.config["network"]
-        sign = self.store.get("sign")
-        lost = sign["lost"] if sign and sign["boot"] == self.boot else 0
+        lost = lost_signs(self.store, self.boot)
         server = self.config["message"]["server"]
         self.net = network.verdict(self.root, table["peers"], lost, server)
         gone = self.net in (network.ROUTER, network.HOME, network.OUTSIDE)
@@ -200,11 +202,15 @@ class Watch:
         low = free is not None and free < memory["low_percent"]
         full = values["disk_used"] is not None
         full = full and values["disk_used"] >= self.config["disk"]["full_percent"]
-        bits = values["throttled"] or 0
+        bits = values["throttled"]
         tell = self.topics.tell
         tell("temperature", degrees is None, words.NUMB)
         tell("fan", self.lasts("fan", still, fan["minutes"]), words.fan(degrees))
-        tell("voltage", bool(bits & sensors.LOW_VOLTAGE), words.VOLTAGE)
+        tell(
+            "voltage",
+            bits is not None and bits & sensors.LOW_VOLTAGE > 0,
+            words.VOLTAGE,
+        )
         tell("memory", self.lasts("memory", low, memory["minutes"]), words.memory(free))
         tell("disk full", full, words.disk(values["disk_used"]))
         tell("disk ill", bool(values["disk_errors"]), words.DISK_ILL)
@@ -221,9 +227,10 @@ class Watch:
 
     def rested(self):
         """Returns:
-        Containers that rest now because of him.
+            Containers that rest now because of him.
         """
-        return self.store.get("paused") or []
+        ours = self.store.get("paused")
+        return [] if ours is None else ours
 
     def speak(self):
         table = self.config["network"]
@@ -252,7 +259,6 @@ class Watch:
         since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.now))
         bits = self.values["throttled"]
         low = None if bits is None else bool(bits & sensors.LOW_VOLTAGE_NOW)
-        known = self.containers or []
         values = {
             key: value for key, value in self.values.items() if key != "throttled"
         }
@@ -260,7 +266,7 @@ class Watch:
             "at": since,
             "step": heat.NAMES[self.step],
             "low_voltage": low,
-            "ill": [item["name"] for item in known if item["health"] == "unhealthy"],
+            "ill": [] if self.containers is None else self.ill(),
             "resting": self.rested(),
             "network": self.net,
             "acts": self.act,
