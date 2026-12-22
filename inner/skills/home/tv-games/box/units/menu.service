@@ -18,11 +18,12 @@ ProtectSystem=full
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 PrivateDevices=yes
+DeviceAllow=char-input
+DeviceAllow=char-drm
+DeviceAllow=char-alsa
 BindPaths=/dev/input -/dev/dri -/dev/snd/timer
 BindPaths=-/dev/snd/controlC0 -/dev/snd/pcmC0D0p -/dev/snd/controlC1 -/dev/snd/pcmC1D0p
 ExecStart=/bin/bash /usr/local/lib/walle-tv-games/menu.sh
 ExecStop=/bin/bash /usr/local/lib/walle-tv-games/stop.sh menu
-# Exception: SDL's inotify watch sees a new gamepad before Incus has made it readable; without inotify SDL looks every three seconds.
-SystemCallFilter=~inotify_init1:ENOSYS
 KillMode=mixed
 TimeoutStopSec=30

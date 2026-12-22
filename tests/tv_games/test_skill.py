@@ -28,7 +28,7 @@ class SkillTest(unittest.TestCase):
         unit = (BOX / "units/menu.service").read_text(encoding="utf-8")
         given = {path.removeprefix("-") for line in re.findall(r"^BindPaths=(.*)$", unit, re.MULTILINE) for path in line.split()}
         self.assertEqual(given, sound | {"/dev/dri", "/dev/input"})
-        self.assertIn("PrivateDevices=yes", unit.splitlines())
+        self.assertLessEqual({"PrivateDevices=yes", "DeviceAllow=char-input", "DeviceAllow=char-drm", "DeviceAllow=char-alsa"}, set(unit.splitlines()))
 
 
 if __name__ == "__main__":
