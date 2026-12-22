@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "vpn"))
 
@@ -48,12 +49,16 @@ class InventoryTest(unittest.TestCase):
             status = vpn_inventory.main([command, *argv])
         return status, out.getvalue() + err.getvalue()
 
-    def refused(self, **options):
-        before = self.space.pi_vars.read_text()
-        self.assertEqual(self.call("store", **options)[0], 1)
-        self.assertEqual(self.space.pi_vars.read_text(), before)
+    def refused(self, *commands, **options):
+        files = (self.space.pi_vars, self.space.servers)
+        before = [path.read_bytes() for path in files]
+        for command in commands or ("store", "ready"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call(command, **options)[0], 1)
+                self.assertEqual([path.read_bytes() for path in files], before)
 
     def access(self, old, new):
+        self.assertIn(old, DEVICE)
         self.space.access.write_text(DEVICE.replace(old, new), encoding="utf-8")
 
     def pi_vars(self, old, new):
@@ -77,11 +82,83 @@ class InventoryTest(unittest.TestCase):
                     self.assertEqual(role["networks"]["meshes"], ["home"])
 
     def test_layout_on_one_line_is_refused_and_kept(self):
+        for layout in (
+            "  svc-net-wireguard: {networks: {hub: x}, secrets: {}}\n",
+            "  svc-net-wireguard: {networks: {hub: x}}\n",
+            "  svc-net-wireguard: &role\n    networks: {}\n  copy:\n    <<: *role\n",
+        ):
+            self.pi_vars("applications:\n", "applications:\n" + layout)
+            self.refused()
+
+    def test_damaged_values_are_refused(self):
+        for old, new in (
+            ("- {cidr: 192.0.2.20/32", "- films  # {cidr: 192.0.2.20/32"),
+            ("proto: tcp", "proto: TCP"),
+            ("port: 8096", 'port: "53"'),
+            ("port: 8096", "port: 99999"),
+            ("port: 8096", "port: true"),
+            ("lan_egress:", "lan_egress: 5  #"),
+        ):
+            with self.subTest(new=new):
+                self.space.access.write_text(DEVICE.replace(old, new).split("5  #")[0])
+                if "5  #" in new:
+                    self.access(old + "\n    - ", old + " 5\n# ")
+                self.refused("store", "ready", "devices")
+        self.space.access.write_text(DEVICE)
+        for old, new in (
+            (
+                "        instances:\n",
+                "        instance_network: foo\n        instances:\n",
+            ),
+            ("# the Pi", "day: 2024-13-45"),
+            ("# the Pi", "same: 1\nsame: 2"),
+        ):
+            with self.subTest(new=new):
+                self.pi_vars(old, new)
+                self.refused()
+        self.space.pi_vars.write_bytes(PI_VARS.encode() + b"note: \xff\n")
+        self.refused("store", "ready", "devices", "state")
+
+    def test_tunnel_without_a_bridge_or_values_is_no_tunnel(self):
+        self.call("store")
+        whole = self.space.pi_vars.read_text()
+        self.space.pi_vars.write_text(
+            whole.replace("- name: instbr0\n", "- other: x\n")
+        )
+        self.refused("state")
         self.pi_vars(
             "applications:\n",
-            "applications:\n  svc-net-wireguard: {networks: {hub: x}, secrets: {}}\n",
+            "applications:\n  svc-net-wireguard: {networks: {provider: foo}}\n",
         )
-        self.refused()
+        self.assertEqual(self.call("state"), (0, "missing\n"))
+
+    def test_folder_that_cannot_be_written_is_a_clear_refusal(self):
+        with mock.patch.object(
+            vpn_inventory.inventory_put.tempfile,
+            "mkstemp",
+            side_effect=PermissionError(13, "Permission denied", "host_vars"),
+        ):
+            self.refused("store")
+
+    def test_a_linked_inventory_stays_a_link(self):
+        real = self.space.root / "elsewhere.yml"
+        self.space.pi_vars.rename(real)
+        self.space.pi_vars.symlink_to(real)
+        self.assertEqual(self.call("store")[0], 0)
+        self.assertTrue(self.space.pi_vars.is_symlink())
+        self.assertIn("svc-net-wireguard", real.read_text())
+
+    def test_line_ends_and_comments_stay(self):
+        self.space.pi_vars.write_bytes(PI_VARS.replace("\n", "\r\n").encode())
+        self.assertEqual(self.call("store")[0], 0)
+        lines = self.space.pi_vars.read_bytes().splitlines(keepends=True)
+        self.assertEqual([line for line in lines if not line.endswith(b"\r\n")], [])
+        text = self.space.pi_vars.read_bytes()
+        noted = text.replace(b"enabled: true", b"enabled: true  # mine\r\n   # deeper")
+        self.space.pi_vars.write_bytes(noted)
+        self.assertEqual(self.call("switch", value="false")[0], 0)
+        wanted = noted.replace(b"enabled: true", b"enabled: false")
+        self.assertEqual(self.space.pi_vars.read_bytes(), wanted)
 
     def test_wide_or_name_server_egress_is_refused(self):
         self.access("192.0.2.20/32", "192.0.2.0/24")
@@ -113,7 +190,7 @@ class InventoryTest(unittest.TestCase):
         )
 
     def test_failed_encryption_writes_nothing(self):
-        self.refused(vault_password_file="", vault_bin="/bin/false")
+        self.refused("store", vault_password_file="", vault_bin="/bin/false")
 
     def test_missing_inventory_files_are_refused(self):
         self.refused(access=self.space.root / "none.yml")
@@ -126,6 +203,12 @@ class InventoryTest(unittest.TestCase):
             "lan_egress: [{cidr: 192.0.2.20/32, proto: tcp, port: 8096}]",
         )
         self.assertNotEqual(self.call("devices")[1], before)
+
+    def test_ready_writes_nothing(self):
+        before = self.space.pi_vars.read_bytes(), self.space.servers.read_bytes()
+        self.assertEqual(self.call("ready"), (0, ""))
+        after = self.space.pi_vars.read_bytes(), self.space.servers.read_bytes()
+        self.assertEqual(after, before)
 
     def test_state_follows_the_switch(self):
         self.assertEqual(self.call("state")[1].strip(), "missing")

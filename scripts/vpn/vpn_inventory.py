@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import io
 import ipaddress
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -23,9 +24,11 @@ PROVIDER = (*ROLE, "networks", "provider")
 CREDENTIALS = (*ROLE, "secrets", "credentials")
 INCUS = ("applications", "svc-virt-incus", "services", "incus")
 GROUP = ("all", "children", "svc-net-wireguard", "hosts")
+KEYS = ("provider_private_key", "provider_preshared_key")
 DNS_PORT = 53
 
 KeyPath = tuple[str, ...]
+Changes = list[tuple[KeyPath, str]]
 
 
 class TaggedLoader(yaml.SafeLoader):
@@ -50,7 +53,7 @@ def _load(path: Path) -> Any:
         return _parsed(path.read_text(encoding="utf-8")) or {}
     except FileNotFoundError:
         raise Refusal(f"{path} is missing") from None
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError, TypeError):
         raise Refusal(f"{path} is no valid YAML") from None
 
 
@@ -73,30 +76,70 @@ def _without(node: Any, path: KeyPath) -> Any:
     return rest
 
 
+def _entries(source: Path, path: KeyPath) -> list[dict[str, Any]]:
+    found = _dig(_load(source), path) or []
+    if not isinstance(found, list) or any(not isinstance(e, dict) for e in found):
+        raise Refusal(f"{source}: {'.'.join(path)} is no list of entries; correct it")
+    return found
+
+
+def _placed(text: str, path: KeyPath, block: str) -> str:
+    """Args:
+        text: the inventory file.
+        path: the key.
+        block: its YAML block, key included.
+
+    Returns:
+        The text with the block in place; one value replacing another leaves
+        the rest of its line alone.
+    """
+    data = YAML().load(text)
+    old, new = _dig(data, path), _parsed(block)[path[-1]]
+    if isinstance(old, bool) and isinstance(new, bool):
+        lines = text.splitlines(keepends=True)
+        at = _dig(data, path[:-1]).lc.key(path[-1])[0]
+        value = block.partition(":")[2].strip()
+        lines[at] = re.sub(r"(:\s*)[^\s#]+", rf"\g<1>{value}", lines[at], count=1)
+        return "".join(lines)
+    return inventory_put.put(text, _nested(path, block), path)
+
+
 def _nested(path: KeyPath, block: str) -> str:
     lines = [f"{'  ' * depth}{part}:\n" for depth, part in enumerate(path[:-1])]
     pad = "  " * (len(path) - 1)
     return "".join(lines) + "".join(pad + line for line in block.splitlines(True))
 
 
-def write(target: Path, changes: list[tuple[KeyPath, str]]) -> None:
+def changed(target: Path, changes: Changes) -> str:
     """Args:
         target: the inventory file.
         changes: key path and the YAML block, key included, that goes there.
 
+    Returns:
+        The text of the file with the blocks in place and all else as it was.
+
     Raises:
         Refusal: the file could not take the blocks without touching anything else.
     """
-    before = target.read_text(encoding="utf-8")
+    with target.open(encoding="utf-8", newline="") as handle:
+        raw = handle.read()
+    before = raw.replace("\r\n", "\n")
     after, placed = before, True
     old = new = None
     try:
         for path, block in changes:
-            after = inventory_put.put(after, _nested(path, block), path)
+            after = _placed(after, path, block)
         old, new = _parsed(before), _parsed(after)
         for path, block in changes:
             placed = placed and {path[-1]: _dig(new, path)} == _parsed(block)
-    except (LayoutError, yaml.YAMLError):
+    except (
+        LayoutError,
+        yaml.YAMLError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ):
         placed = False
     for path, _block in changes:
         old, new = _without(old, path), _without(new, path)
@@ -104,7 +147,13 @@ def write(target: Path, changes: list[tuple[KeyPath, str]]) -> None:
         raise Refusal(
             f"{target} has a layout the VPN values do not fit into; nothing was written"
         )
-    inventory_put.replace_file(target, after)
+    return after if raw == before else after.replace("\n", "\r\n")
+
+
+def write(changes: dict[Path, Changes]) -> None:
+    texts = {target: changed(target, blocks) for target, blocks in changes.items()}
+    for target, text in texts.items():
+        inventory_put.replace_file(target, text)
 
 
 def lan_egress(access: Path) -> list[dict[str, Any]]:
@@ -115,25 +164,28 @@ def lan_egress(access: Path) -> list[dict[str, Any]]:
         network.lan_egress, each entry with the single address it opens.
 
     Raises:
-        Refusal: an entry opens more than one device or the DNS port.
+        Refusal: an entry opens more than one device, the DNS port, or nothing
+            core knows.
     """
     found = []
-    for entry in _dig(_load(access), ("network", "lan_egress")) or []:
+    for entry in _entries(access, ("network", "lan_egress")):
+        port = entry.get("port")
         try:
             network = ipaddress.IPv4Network(str(entry["cidr"]))
-            complete = {"proto", "port", "reason"} <= set(entry)
-        except (KeyError, TypeError, ValueError):
+            complete = "reason" in entry and entry["proto"] in ("tcp", "udp")
+        except (KeyError, ValueError):
             complete = False
-        if not complete:
+        if not complete or type(port) is not int or not 0 < port < 65536:
             raise Refusal(
-                f"{access} holds a lan_egress entry that lacks a cidr, proto, port or reason"
+                f"{access} holds a lan_egress entry without a usable cidr, proto (tcp or udp), "
+                "port (a number without quotes) or reason; correct it"
             )
         if network.prefixlen != 32:
             raise Refusal(
                 f"{access} opens {network} in lan_egress; the tunnel takes single devices, "
                 "so write one entry with /32 per device"
             )
-        if entry["port"] == DNS_PORT:
+        if port == DNS_PORT:
             raise Refusal(
                 f"{access} opens port {DNS_PORT} in lan_egress; behind the tunnel every "
                 "name lookup goes to the VPN provider, so remove that entry"
@@ -156,12 +208,12 @@ def bridge(pi_vars: Any, core_services: Path, instance: str) -> dict[str, str]:
     """
     defaults = _dig(_load(core_services), ("incus", "instance_network")) or {}
     own = _dig(pi_vars, (*INCUS, "instance_network")) or {}
-    network = {**defaults, **own}
     address = _dig(pi_vars, (*INCUS, "instances", instance, "ipv4"))
     try:
+        network = {**defaults, **own}
         subnet = ipaddress.IPv4Interface(str(network["ipv4"])).network
         inside = ipaddress.IPv4Address(str(address)) in subnet
-    except (KeyError, ValueError):
+    except (KeyError, TypeError, ValueError):
         inside = False
     if not inside:
         raise Refusal(
@@ -207,6 +259,10 @@ def provider_block(
     return out.getvalue()
 
 
+def _empty(name: str) -> str:
+    return f'{name}: ""\n'
+
+
 def vaulted(name: str, secret: str, vault: list[str]) -> str:
     """Args:
         name: the key in the inventory.
@@ -220,7 +276,7 @@ def vaulted(name: str, secret: str, vault: list[str]) -> str:
         Refusal: ansible-vault did not encrypt the value.
     """
     if not secret:
-        return f'{name}: ""\n'
+        return _empty(name)
     binary, password_file = vault
     command = [binary, "encrypt_string", "--vault-password-file", password_file]
     done = subprocess.run(
@@ -257,8 +313,7 @@ def inspect(args: argparse.Namespace) -> list[str]:
 
 
 def devices(args: argparse.Namespace) -> list[str]:
-    pi_vars = _load(args.pi)
-    listed = _dig(pi_vars, (*INCUS, "instances", args.instance, "lan_egress")) or []
+    listed = _entries(args.pi, (*INCUS, "instances", args.instance, "lan_egress"))
     known = {(e.get("cidr"), e.get("proto"), e.get("port")) for e in listed}
     lines = []
     for entry in lan_egress(args.access):
@@ -270,34 +325,51 @@ def devices(args: argparse.Namespace) -> list[str]:
     return lines
 
 
+def _membership(inventory: Path, host: str) -> dict[Path, Changes]:
+    member = (*GROUP, host)
+    if _dig(_load(inventory), member) is not None:
+        return {}
+    return {inventory: [(member, f"{host}: {{}}\n")]}
+
+
+def ready(args: argparse.Namespace) -> list[str]:
+    bridge(_load(args.pi), args.core_services, args.instance)
+    lan_egress(args.access)
+    trial = [(PROVIDER, "provider: {}\n")]
+    trial += [((*CREDENTIALS, name), _empty(name)) for name in KEYS]
+    for target, blocks in {
+        args.pi: trial,
+        **_membership(args.inventory, args.host),
+    }.items():
+        changed(target, blocks)
+    return []
+
+
 def store(args: argparse.Namespace) -> list[str]:
     profile = _profile(args.file)
     scope = bridge(_load(args.pi), args.core_services, args.instance)
-    block = provider_block(profile, scope, lan_egress(args.access))
     vault = [args.vault_bin, args.vault_password_file]
-    secrets = {
-        "provider_private_key": profile.private_key,
-        "provider_preshared_key": profile.preshared_key,
-    }
-    changes = [(PROVIDER, block)] + [
-        ((*CREDENTIALS, name), vaulted(name, secret, vault))
-        for name, secret in secrets.items()
-    ]
-    member = _dig(_load(args.inventory), (*GROUP, args.host))
-    if member is None:
-        write(args.inventory, [((*GROUP, args.host), f"{args.host}: {{}}\n")])
-    write(args.pi, changes)
+    blocks = [(PROVIDER, provider_block(profile, scope, lan_egress(args.access)))]
+    for name in KEYS:
+        secret = getattr(profile, name.removeprefix("provider_"))
+        blocks.append(((*CREDENTIALS, name), vaulted(name, secret, vault)))
+    write({args.pi: blocks, **_membership(args.inventory, args.host)})
     return [
         f"OK: {args.pi} holds the tunnel to {profile.host} around {scope['name']}, "
-        "both keys encrypted, and the VPN is switched on"
+        "every key encrypted, and the VPN is switched on"
     ]
 
 
 def state(args: argparse.Namespace) -> list[str]:
-    provider = _dig(_load(args.pi), PROVIDER) or {}
-    bridges = _dig(provider, ("scope", "bridges")) or []
-    position = {True: "on", False: "off"}.get(provider.get("enabled"))
-    return [f"{position} {bridges[0]['name']}" if position and bridges else "missing"]
+    enabled = _dig(_load(args.pi), (*PROVIDER, "enabled"))
+    if not isinstance(enabled, bool):
+        return ["missing"]
+    bridges = _entries(args.pi, (*PROVIDER, "scope", "bridges"))
+    if not bridges or "name" not in bridges[0]:
+        raise Refusal(
+            f"{args.pi} names no bridge for the tunnel; run make setup-vpn again"
+        )
+    return [f"{'on' if enabled else 'off'} {bridges[0]['name']}"]
 
 
 def switch(args: argparse.Namespace) -> list[str]:
@@ -306,17 +378,18 @@ def switch(args: argparse.Namespace) -> list[str]:
         raise Refusal(
             "no VPN is set up yet; run make setup-vpn FILE=<path of the downloaded file>"
         )
-    write(args.pi, [((*PROVIDER, "enabled"), f"enabled: {args.value}\n")])
+    write({args.pi: [((*PROVIDER, "enabled"), f"enabled: {args.value}\n")]})
     return [f"OK: {'.'.join((*PROVIDER, 'enabled'))} is {args.value} in {args.pi}"]
 
 
+SETTINGS = ["access", "pi", "instance", "host", "inventory", "core_services"]
 COMMANDS: dict[str, tuple[Callable[[argparse.Namespace], list[str]], list[str]]] = {
     "inspect": (inspect, ["file"]),
+    "ready": (ready, SETTINGS),
     "devices": (devices, ["access", "pi", "instance"]),
     "store": (
         store,
-        ["file", "access", "pi", "instance", "host", "inventory"]
-        + ["core_services", "vault_bin", "vault_password_file"],
+        [*SETTINGS, "file", "vault_bin", "vault_password_file"],
     ),
     "state": (state, ["pi"]),
     "switch": (switch, ["pi", "value"]),
@@ -344,6 +417,9 @@ def main(argv: list[str]) -> int:
             print(line)
     except Refusal as exc:
         sys.stderr.write(f"FAIL: {exc}\n")
+        return 1
+    except OSError as exc:
+        sys.stderr.write(f"FAIL: {exc.filename}: {exc.strerror}; nothing was written\n")
         return 1
     return 0
 

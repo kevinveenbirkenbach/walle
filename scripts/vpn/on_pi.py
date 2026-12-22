@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import ipaddress
 import json
 import secrets
 import signal
@@ -26,7 +28,19 @@ TIMER = "walle-vpn-check"
 STOP_LIMIT = 60
 HANDSHAKE_LIMIT = 180
 CHAT_LIMIT = 120
+CHAT_PAUSE = 3
 INTERFACES = Path("/sys/class/net")
+CONFIG = Path(f"/etc/wireguard/{TUNNEL}.conf")
+ANSWER_LIMIT = 65536
+WAYS_OUT = (
+    "a web page",
+    "a connection",
+    "a connection over IPv6",
+    "a name lookup",
+    "a UDP packet",
+    "a ping",
+)
+CHAT_APPS = ("matrix", "telegram")
 AGENT = ("docker", "exec", "-i", "hermes")
 
 
@@ -41,14 +55,25 @@ def answer(command: list[str], program: bytes, limit: float) -> Any:
         limit: seconds.
 
     Returns:
-        What the task answered, or None when it did not run through.
+        What the task answered, or None when it did not run through, took too
+        long or said too much.
     """
+    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE}
     try:
-        done = subprocess.run(
-            command, input=program, capture_output=True, timeout=limit, check=False
-        )
-        return json.loads(done.stdout) if done.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+        with subprocess.Popen(command, stderr=subprocess.DEVNULL, **pipes) as child:
+            clock = threading.Timer(limit, child.kill)
+            clock.start()
+            try:
+                child.stdin.write(program)
+                child.stdin.close()
+                text = child.stdout.read(ANSWER_LIMIT + 1)
+                if len(text) > ANSWER_LIMIT or child.wait():
+                    return None
+                return json.loads(text)
+            finally:
+                child.kill()
+                clock.cancel()
+    except (OSError, RecursionError, ValueError):
         return None
 
 
@@ -82,7 +107,9 @@ class Box:
 
 
 def say(line: str, good: bool, detail: str) -> None:
-    print(f"VPN-CHECK|{line}|{'yes' if good else 'no'}|{detail}", flush=True)
+    # Exception: after a cut connection nobody reads this any more, and the tunnel still has to start again.
+    with contextlib.suppress(BrokenPipeError):
+        print(f"VPN-CHECK|{line}|{'yes' if good else 'no'}|{detail}", flush=True)
 
 
 def run(*command: str) -> bool:
@@ -142,24 +169,45 @@ def handshake_fresh() -> bool:
     return len(shown) == 2 and time.time() - int(shown[1]) < HANDSHAKE_LIMIT
 
 
+def address_in(said: Any) -> ipaddress.IPv4Address | None:
+    try:
+        return ipaddress.IPv4Address(said["address"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def why_not_hidden(home: Any, seen: Any) -> str:
+    """Args:
+        home: what the Pi learned about its own address.
+        seen: what the box says about its address; it may lie.
+
+    Returns:
+        Why the flat may still be visible, or an empty text.
+    """
+    here, there = address_in(home), address_in(seen)
+    said = seen if isinstance(seen, dict) else {}
+    reasons = (
+        (here is None, "the Pi could not ask the internet for its own address"),
+        (not said, "the box did not answer"),
+        (
+            said.get("ipv6") is not False,
+            "the box reaches the internet over IPv6, past the tunnel",
+        ),
+        (here == there, "the box shows the address of your flat"),
+        (not tunnel_exists(), "the tunnel is not running"),
+        (
+            not handshake_fresh(),
+            "the provider does not answer; is the plan still paid?",
+        ),
+        (there is None, "the tunnel is up, but the box gets nothing through it"),
+    )
+    return next((why for wrong, why in reasons if wrong), "")
+
+
 def look_at_address(box: Box) -> None:
     home = answer(["python3", "-", "address"], box.program, 60)
-    seen = box.ask("address", limit=60)
-    if not home or not home["address"]:
-        say("1", False, "the Pi could not ask the internet for its own address")
-    elif seen is None:
-        say("1", False, "the box did not answer")
-    elif seen["ipv6"]:
-        say("1", False, "the box reaches the internet over IPv6, past the tunnel")
-    elif seen["address"]:
-        same = seen["address"] == home["address"]
-        say("1", not same, "the box shows the address of your flat" if same else "")
-    elif not tunnel_exists():
-        say("1", False, "the tunnel is not running")
-    elif handshake_fresh():
-        say("1", False, "the tunnel is up, but the box gets nothing through it")
-    else:
-        say("1", False, "the provider does not answer; is the plan still paid?")
+    why = why_not_hidden(home, box.ask("address", limit=60))
+    say("1", not why, why)
 
 
 def look_at_lookups(box: Box) -> None:
@@ -176,12 +224,17 @@ def look_at_lookups(box: Box) -> None:
     elif TUNNEL not in watch.seen:
         say("2", False, "no lookup went into the tunnel")
     else:
-        say("2", answered, "" if answered else "the lookup got no answer")
+        good = answered is True
+        say("2", good, "" if good else "the lookup got no answer")
 
 
-def restore() -> None:
+def restore(last: bool) -> None:
+    """Args:
+    last: no other run of this script can stop the tunnel after this one;
+        only then the timer may go.
+    """
     started = run("systemctl", "start", UNIT) and tunnel_exists()
-    if started:
+    if started and last:
         run("systemctl", "stop", f"{TIMER}.timer")
     say("tunnel", started, "" if started else "the tunnel did not start again")
 
@@ -201,25 +254,41 @@ def arm() -> bool:
 
 
 def raise_interrupted(_number: int, _frame: object) -> None:
+    on_signals(signal.SIG_IGN)
     raise Interrupted
 
 
 def on_signals(action: Any) -> None:
-    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGPIPE):
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, action)
+
+
+def tried(found: Any) -> tuple[list[str], bool]:
+    """Args:
+        found: what the box says about its ways out; it may lie.
+
+    Returns:
+        The ways that led out, and whether every way was tried.
+    """
+    said = found if isinstance(found, dict) else {}
+    out = said.get("out")
+    known = isinstance(out, list) and all(way in WAYS_OUT for way in out)
+    ways = [way for way in WAYS_OUT if isinstance(out, list) and way in out]
+    return ways, known and said.get("broken") == []
 
 
 def try_to_escape(box: Box) -> None:
     mark = secrets.token_hex(12)
     with Watch(mark) as watch:
-        found = box.ask("escape", mark, limit=30)
-    ways = set(found["out"]) if found else set()
+        ways, complete = tried(box.ask("escape", mark, limit=30))
     if watch.seen - box.interfaces():
-        ways.add("a packet past the bridge")
+        ways.append("a packet past the bridge")
     if ways:
-        say("3", False, f"this got out: {', '.join(sorted(ways))}")
-    elif found is None or found["broken"]:
+        say("3", False, f"this got out: {', '.join(ways)}")
+    elif not complete:
         say("3", False, "the box could not try every way out")
+    elif not watch.seen:
+        say("3", False, "the Pi did not see the box try")
     elif tunnel_exists():
         say("3", False, "the tunnel came back too early; run the check again")
     elif watch.lost:
@@ -243,24 +312,24 @@ def stop_and_try(box: Box) -> None:
         pass
     finally:
         on_signals(signal.SIG_IGN)
-        restore()
+        restore(last=True)
 
 
 def wait_for_chat(box: Box) -> None:
-    end = time.time() + CHAT_LIMIT
+    end = time.monotonic() + CHAT_LIMIT
     detail = "the agent does not run"
-    while time.time() < end:
+    while time.monotonic() < end:
         apps = box.ask("chat", limit=40, enter=AGENT)
         if apps == {}:
-            detail = "no chat app is set up"
-            break
-        if apps and all(apps.values()):
-            say("chat", True, "")
+            say("chat", True, "no chat app is set up, so this is his web page only")
             return
-        if apps:
-            away = sorted(name for name, connected in apps.items() if not connected)
+        if isinstance(apps, dict) and set(apps) <= set(CHAT_APPS):
+            away = [name for name in CHAT_APPS if apps.get(name, True) is not True]
+            if not away:
+                say("chat", True, "")
+                return
             detail = f"not connected: {', '.join(away)}"
-        time.sleep(3)
+        time.sleep(CHAT_PAUSE)
     say("chat", False, detail)
 
 
@@ -275,8 +344,8 @@ def main(argv: list[str]) -> int:
     box = Box(instance, project, bridge, base64.b64decode(program))
     if phase == "restore":
         on_signals(signal.SIG_IGN)
-        restore()
-    elif not run("systemctl", "cat", UNIT):
+        restore(last=False)
+    elif not CONFIG.exists():
         say("installed", False, "")
     elif phase == "look":
         look_at_address(box)

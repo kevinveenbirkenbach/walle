@@ -1,4 +1,5 @@
 import argparse
+import ipaddress
 import sys
 
 from inventory_values import (
@@ -34,7 +35,6 @@ KNOWN_INSTANCE_KEYS = {
     "snapshot_certificate",
 }
 KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy"}
-TUNNEL_PATH = ("applications", "svc-net-wireguard", "networks", "provider")
 
 
 class Report:
@@ -128,21 +128,39 @@ def check_pi(report, access, data, source, instance_host):
     check_devices(report, where, devices, access)
     check_reach(report, where, instance, access)
     check_shared_ipv4(report, source, dig(data, path[:-1], source), instance_host)
-    check_tunnel(report, source, data, access)
+    check_tunnel(report, source, data, access, instance.get("ipv4"))
 
 
-def check_tunnel(report, source, data, access):
+TUNNEL_PATH = ("applications", "svc-net-wireguard", "networks", "provider")
+
+
+def around_box(provider, ipv4):
+    scope = provider.get("scope") or {}
+    try:
+        box = ipaddress.IPv4Address(str(ipv4))
+        return any(
+            box in ipaddress.IPv4Network(str(bridge["subnet"]))
+            for bridge in scope.get("bridges") or []
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
+def check_tunnel(report, source, data, access, ipv4):
     provider = data
     for key in TUNNEL_PATH:
         provider = provider.get(key) if isinstance(provider, dict) else None
     if not isinstance(provider, dict) or not ansible_bool(provider.get("enabled")):
         return
     where = f"{source}: {'.'.join(TUNNEL_PATH)}"
-    for name in ("forwards", "lan_ports"):
+    for name in ("forwards", "lan_ports", "mesh"):
         if provider.get(name):
             report.block(f"{where}.{name} opens the box; access.yml grants none")
+    if not around_box(provider, ipv4):
+        report.block(f"{where}.scope does not hold the box, so it bypasses the tunnel")
+    names = {"cidr": "address", "proto": "protocol", "port": "port"}
     granted = [
-        {"cidr": rule["address"], "proto": rule["protocol"], "port": rule["port"]}
+        {name: rule.get(key) for name, key in names.items()}
         for rule in provider.get("lan_egress") or []
     ]
     allowed = [

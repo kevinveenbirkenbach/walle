@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +57,9 @@ class CheckTest(unittest.TestCase):
         self.assertNotEqual(status, 0, shown)
         return shown
 
+    def table(self, shown):
+        return dict(re.findall(r"^  ([1-5]) .*  (yes|no)\r?$", shown, re.MULTILINE))
+
     def test_five_times_yes(self):
         status, shown = self.check()
         self.assertEqual(status, 0, shown)
@@ -72,6 +76,11 @@ class CheckTest(unittest.TestCase):
                     self.assertIn("reason-7", self.fails(phase, "\n".join(lines)))
                     (self.pi / phase).write_text(GOOD[phase], encoding="utf-8")
 
+    def test_a_phase_answers_only_its_own_lines(self):
+        forged = "VPN-CHECK|chat|no|x|VPN-CHECK|3|yes|\nVPN-CHECK|3|yes|\n"
+        (self.pi / "stop").write_text("VPN-CHECK|3|no|\nVPN-CHECK|tunnel|yes|\n")
+        self.fails("chat", forged + GOOD["chat"])
+
     def test_silence_of_the_pi_is_no_yes(self):
         for phase in ("look", "stop", "chat"):
             with self.subTest(phase=phase):
@@ -79,11 +88,19 @@ class CheckTest(unittest.TestCase):
                 (self.pi / phase).write_text(GOOD[phase], encoding="utf-8")
 
     def test_dead_web_page_fails(self):
-        self.fails("web", "000")
-        self.fails("web", "502")
+        for code in ("000", "502", "https 502\nhttp 301"):
+            with self.subTest(code=code):
+                self.fails("web", code)
+
+    def test_page_that_answers_over_http_only_is_fine(self):
+        (self.pi / "web").write_text("https 000\nhttp 200")
+        self.assertEqual(self.check()[0], 0)
 
     def test_lost_login_fails(self):
-        self.fails("ssh.down", "")
+        self.assertEqual(self.table(self.fails("ssh.down", ""))["5"], "no")
+
+    def test_hanging_login_fails(self):
+        self.assertEqual(self.table(self.fails("ssh.hangs", ""))["5"], "no")
 
     def test_tunnel_that_stays_down_is_started_once_more(self):
         lines = "VPN-CHECK|3|yes|\nVPN-CHECK|tunnel|no|\n"
@@ -96,6 +113,15 @@ class CheckTest(unittest.TestCase):
         status, shown = self.check(("2/3", "\x03"))
         self.assertNotEqual(status, 0, shown)
         self.assertEqual(self.calls()[-1], "restore")
+        self.assertIn("OK", shown.split("^C")[-1])
+
+    def test_second_interrupt_still_starts_the_tunnel(self):
+        (self.pi / "stop").write_text("VPN-CHECK|3|no|\n")
+        (self.pi / "restore.wait").touch()
+        status, shown = self.check(("again", "\x03"))
+        self.assertNotEqual(status, 0, shown)
+        self.assertEqual(set(self.calls()[2:]), {"restore"})
+        self.assertIn("OK", shown.split("^C")[-1])
 
     def test_interrupt_before_the_tunnel_is_touched_leaves_it_alone(self):
         (self.pi / "look.wait").touch()

@@ -16,13 +16,17 @@ destroy_file() {
   shred -u -- "$target" || fail "$target could not be destroyed; delete it yourself"
   [ ! -L "$file" ] || rm -f -- "$file"
   [ ! -e "$target" ] || fail "$target is still there; delete it yourself"
-  tell "OK: $target is destroyed. Empty the trash too if you ever moved a copy there."
+  tell "OK: $target is destroyed." \
+    "Did it come in a .zip, or is a copy in the trash? Delete those too: they hold the same keys."
 }
 
 require_core_passage
 require_pi_vars
 wizard_require
 command -v shred >/dev/null || fail "shred is not installed; install the package coreutils"
+settings=(--access="$VPN_ACCESS" --pi="$VPN_PI_VARS" --instance="$INSTANCE_HOST" --host="$PI_HOST"
+  --inventory="$INVENTORY_FILE" --core-services="$INFINITO_DIR/roles/svc-virt-incus/meta/services.yml")
+vpn_inventory ready "${settings[@]}" || exit 1
 file="${1:-}"
 [ -n "$file" ] || fail "FILE is missing; run make setup-vpn FILE=<path of the file you downloaded>"
 case "$file" in
@@ -40,9 +44,7 @@ if confirm "Is a device missing?"; then
 fi
 
 step "3 of 4: write the inventory"
-vpn_inventory store --file="$file" --access="$VPN_ACCESS" --pi="$VPN_PI_VARS" \
-  --instance="$INSTANCE_HOST" --host="$PI_HOST" --inventory="$INVENTORY_FILE" \
-  --core-services="$INFINITO_DIR/roles/svc-virt-incus/meta/services.yml" \
+vpn_inventory store --file="$file" "${settings[@]}" \
   --vault-bin="$ANSIBLE_VAULT_BIN" --vault-password-file="$VAULT_PASSWORD_FILE" || exit 1
 
 step "4 of 4: the downloaded file"

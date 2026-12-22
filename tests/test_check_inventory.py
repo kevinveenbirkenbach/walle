@@ -178,7 +178,10 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertIn("instances.shadow shares the box ipv4", out)
 
     def tunnel(self, **changes):
-        provider = {"enabled": True, "forwards": [], "lan_ports": [], "lan_egress": []}
+        provider = {
+            "enabled": True,
+            "scope": {"bridges": [{"name": "br0", "subnet": "192.0.2.16/28"}]},
+        }
         roles = self.pi["applications"]
         roles["svc-net-wireguard"] = {"networks": {"provider": {**provider, **changes}}}
         return self.run_check()
@@ -198,6 +201,9 @@ class CheckInventoryTest(unittest.TestCase):
             {"lan_egress": [device]},
             {"forwards": [{"port": 1}]},
             {"lan_ports": [{"port": 1, "protocol": "tcp"}]},
+            {"mesh": [{"name": "home"}]},
+            {"scope": {}},
+            {"scope": {"bridges": [{"name": "br0", "subnet": "198.51.100.0/24"}]}},
         ):
             with self.subTest(change=change):
                 self.assertEqual(self.tunnel(**change)[0], 1)

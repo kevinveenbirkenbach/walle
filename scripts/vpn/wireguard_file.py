@@ -9,7 +9,10 @@ from dataclasses import dataclass, field
 SIZE_LIMIT = 64 * 1024
 KEY = re.compile(r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=")
 HEADER = re.compile(r"\[\s*(\w+)\s*\]")
-HOST_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+HOST_NAME = re.compile(
+    r"(?=.{1,253}\Z)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*"
+)
 EVERYTHING = [ipaddress.ip_network("0.0.0.0/0")]
 NOT_WIREGUARD = (
     "is not a WireGuard file; download the WireGuard configuration of one server, "
@@ -206,7 +209,7 @@ def parse(text: str) -> Profile:
         raise Refusal("names no DNS server with an IPv4 address; download it again")
     host, port = _endpoint(peer)
     return Profile(
-        address=str(addresses[0]),
+        address=f"{addresses[0].ip}/32",
         dns=dns,
         public_key=public_key,
         host=host,

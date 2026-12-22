@@ -151,11 +151,12 @@ def _check(text: str, fragment: str) -> list[str]:
 
 def replace_file(target: Path, text: str) -> None:
     """Args:
-        target: the file to replace; it keeps its mode.
+        target: the file to replace; it keeps its mode, and a link stays a link.
         text: its new content.
     """
+    target = target.resolve()
     handle, temp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
+    with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
         out.write(text)
     os.chmod(temp, target.stat().st_mode & 0o777)
     os.replace(temp, target)

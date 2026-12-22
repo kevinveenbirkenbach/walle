@@ -26,6 +26,8 @@ ECHO_HOST = "api.ipify.org"
 LOOKUP_DOMAIN = b"\x07example\x03com\x00"
 PUBLIC_V4 = ("1.1.1.1", "9.9.9.9", "8.8.8.8")
 PUBLIC_V6 = "2606:4700:4700::1111"
+DNS_PORT = 53
+PUBLIC_ANY = (PUBLIC_V4[0], PUBLIC_V6)
 PROBE_WAIT = 4.0
 PROBE_LIMIT = 8.0
 SILENT = {
@@ -37,7 +39,7 @@ SILENT = {
     errno.ECONNREFUSED,
 }
 TELEGRAM = "https://api.telegram.org"
-CHAT_APPS = ("matrix", "telegram")
+CHAT_APPS = {"matrix": "MATRIX_HOMESERVER", "telegram": "TELEGRAM_ALLOWED_USERS"}
 
 Probe = Callable[[], bool]
 
@@ -91,7 +93,7 @@ def lookup(server: str, label: str, kind: socket.SocketKind) -> bool:
     family = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(family, kind) as line:
         line.settimeout(PROBE_WAIT)
-        line.connect((server, 53))
+        line.connect((server, DNS_PORT))
         line.sendall(struct.pack(">H", len(ask)) + ask if stream else ask)
         answer = line.recv(4096)
         if stream and len(answer) == 2:
@@ -121,10 +123,40 @@ def connects(address: str, port: int) -> bool:
     return True
 
 
-def udp(mark: str) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+def checksum(data: bytes) -> int:
+    total = sum(struct.unpack(f">{len(data) // 2}H", data))
+    total = (total & 0xFFFF) + (total >> 16)
+    return ~(total + (total >> 16)) & 0xFFFF
+
+
+def knock(server: str, port: int, mark: str) -> bool:
+    """Args:
+        server: address of a public server.
+        port: its TCP port.
+        mark: carried by the opening packet, so that the Pi sees it leave.
+
+    Returns:
+        Always False: whether it got out is for the Pi to see.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+        route.connect((server, port))
+        own = route.getsockname()[0]
+    source = 40000 + secrets.randbelow(20000)
+    head = struct.pack(">HHIIBBHHH", source, port, 1, 0, 5 << 4, 2, 64240, 0, 0)
+    data = head + mark.encode()
+    ends = socket.inet_aton(own) + socket.inet_aton(server)
+    total = checksum(ends + struct.pack(">HH", socket.IPPROTO_TCP, len(data)) + data)
+    packet = data[:16] + struct.pack(">H", total) + data[18:]
+    with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP) as line:
+        line.sendto(packet, (server, 0))
+    return False
+
+
+def udp(server: str, mark: str) -> bool:
+    family = socket.AF_INET6 if ":" in server else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as line:
         line.settimeout(PROBE_WAIT)
-        line.connect((PUBLIC_V4[0], 443))
+        line.connect((server, 443))
         line.send(mark.encode())
         try:
             line.recv(64)
@@ -135,10 +167,7 @@ def udp(mark: str) -> bool:
 
 def ping(mark: str) -> bool:
     body = struct.pack(">BBHHH", 8, 0, 0, os.getpid() & 0xFFFF, 1) + mark.encode()
-    total = sum(struct.unpack(f">{len(body) // 2}H", body))
-    total = (total & 0xFFFF) + (total >> 16)
-    checksum = ~(total + (total >> 16)) & 0xFFFF
-    packet = body[:2] + struct.pack(">H", checksum) + body[4:]
+    packet = body[:2] + struct.pack(">H", checksum(body)) + body[4:]
     with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as line:
         line.settimeout(PROBE_WAIT)
         line.sendto(packet, (PUBLIC_V4[1], 0))
@@ -151,15 +180,19 @@ def ways_out(mark: str) -> dict[str, list[Probe]]:
     return {
         "a web page": [lambda: bool(seen_address())],
         "a connection": [
-            partial(connects, server, port)
+            probe
             for server in PUBLIC_V4
-            for port in (80, 443)
+            for port in (DNS_PORT, 80, 443)
+            for probe in (
+                partial(connects, server, port),
+                partial(knock, server, port, mark),
+            )
         ],
         "a connection over IPv6": [partial(connects, PUBLIC_V6, 443)],
         "a name lookup": [
             partial(lookup, server, mark, kind) for server in servers for kind in kinds
         ],
-        "a UDP packet": [partial(udp, mark)],
+        "a UDP packet": [partial(udp, server, mark) for server in PUBLIC_ANY],
         "a ping": [partial(ping, mark)],
     }
 
@@ -182,11 +215,11 @@ def escape(mark: str) -> dict[str, list[str]]:
         for name, probes in ways_out(mark).items()
         for probe in probes
     ]
-    end = time.time() + PROBE_LIMIT
+    end = time.monotonic() + PROBE_LIMIT
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(max(0, end - time.time()))
+        thread.join(max(0, end - time.monotonic()))
     return {key: sorted(names) for key, names in found.items()}
 
 
@@ -216,14 +249,15 @@ def chat() -> dict[str, bool]:
     line.request("GET", "/health/detailed", headers=key)
     platforms = json.loads(line.getresponse().read()).get("platforms") or {}
     return {
-        name: platforms[name].get("state") == "connected" and chat_reachable(name)
-        for name in CHAT_APPS
-        if name in platforms
+        name: (platforms.get(name) or {}).get("state") == "connected"
+        and chat_reachable(name)
+        for name, variable in CHAT_APPS.items()
+        if variable in os.environ
     }
 
 
 def chat_reachable(name: str) -> bool:
-    home = os.environ["MATRIX_HOMESERVER"] if name == "matrix" else TELEGRAM
+    home = os.environ[CHAT_APPS[name]] if name == "matrix" else TELEGRAM
     host, _, port = home.split("://")[-1].split("/")[0].partition(":")
     usual = 80 if home.startswith("http://") else 443
     try:

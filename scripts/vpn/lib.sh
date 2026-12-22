@@ -17,7 +17,7 @@ require_pi_vars() {
 }
 
 require_core_passage() {
-  [ -f "$VPN_CORE_TUNNEL" ] || fail "the core checkout in $INFINITO_DIR has no VPN tunnel yet; update it to the branch README step 1 names"
+  [ -f "$VPN_CORE_TUNNEL" ] || fail "the core checkout in $INFINITO_DIR has no VPN tunnel yet; update that checkout"
   [ -f "$VPN_CORE_RULES" ] || fail "$VPN_CORE_RULES is missing; update the core checkout in $INFINITO_DIR"
   # Exception: a bridge rule of core that knows only the uplink drops every packet into the tunnel and leaves the box offline for good.
   if grep -qF 'oifname != "{{ INCUS_INSTANCE_UPLINK }}" drop' "$VPN_CORE_RULES"; then

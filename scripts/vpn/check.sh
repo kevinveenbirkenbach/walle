@@ -10,27 +10,29 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 declare -A answer reason
+declare -A keys=([look]='installed|1|2' [stop]='installed|3|tunnel' [chat]='installed|chat' [restore]='tunnel')
 stopping=false
 
-# Param: $1 - phase of on_pi.py; its lines go into answer and reason
+# Param: $1 - phase of on_pi.py; the lines that belong to it go into answer and reason
 phase() {
   local key value why
   # Exception: bash 5.2 loses a Ctrl+C that arrives while it parses a command substitution, so none may stand here.
-  ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
-    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program" >"$work/output" 2>&1 ||
+  # Exception: ansible_pi can end the shell it runs in, so it needs one of its own.
+  (ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
+    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program") >"$work/output" 2>&1 ||
     grep -aE 'FAIL|ERROR|UNREACHABLE' "$work/output" | head -n 3 >&2
-  grep -aoE 'VPN-CHECK\|[a-z0-9]+\|(yes|no)\|[^"\|]*' "$work/output" >"$work/lines"
+  grep -aE "^ +\"VPN-CHECK\\|(${keys[$1]})\\|(yes|no)\\|[^\"\\\\|]*\",?\$" "$work/output" >"$work/lines"
   while IFS='|' read -r _ key value why; do
     answer[$key]="$value"
-    reason[$key]="$why"
+    reason[$key]="${why%%\"*}"
   done <"$work/lines"
 }
 
 start_tunnel() {
   tell "" "Starting the tunnel again ..."
-  stopping=false
   answer[tunnel]=no
   phase restore
+  stopping=false
   if [ "${answer[tunnel]}" = yes ]; then
     tell "OK: the tunnel runs again"
   else
@@ -49,8 +51,14 @@ finish() {
 }
 
 watch_pi() {
-  while :; do
-    if ssh_pi -o ControlPath=none true 2>/dev/null; then printf 'up\n'; else printf 'down\n'; fi >>"$work/logins"
+  export PI_TARGET SYSTEM_KNOWN_HOSTS
+  export -f ssh_pi
+  while [ ! -e "$work/enough" ]; do
+    if timeout 10 bash -c 'ssh_pi -o ControlPath=none true' 2>/dev/null; then
+      printf 'up\n'
+    else
+      printf 'down\n'
+    fi >>"$work/logins"
     sleep 1
   done
 }
@@ -61,8 +69,8 @@ web_page() {
     code="$(curl -sS --insecure --noproxy '*' --max-time 20 -o /dev/null -w '%{http_code}' \
       --resolve "$HERMES_FQDN:80:$PI_ADDRESS" --resolve "$HERMES_FQDN:443:$PI_ADDRESS" \
       "$scheme://$HERMES_FQDN/" 2>/dev/null)"
-    case "$code" in
-      2?? | 3?? | 401 | 403) return 0 ;;
+    case "$scheme $code" in
+      *" "2?? | *" "401 | *" "403 | "https "3??) return 0 ;;
     esac
   done
   return 1
@@ -79,12 +87,14 @@ judge_home() {
 
 judge_ssh() {
   local up down
+  touch "$work/enough"
+  wait "$watcher"
   up="$(count_matches '^up$' "$work/logins")"
   down="$(count_matches '^down$' "$work/logins")"
-  answer[5]=no
-  reason[5]="$down of $((up + down)) logins failed"
-  if [ "$down" -eq 0 ] && [ "$up" -ge 3 ]; then
-    answer[5]=yes
+  answer[5]=yes
+  if [ "$down" -gt 0 ] || [ "$up" -lt 3 ]; then
+    answer[5]=no
+    reason[5]="$down of $((up + down)) logins failed"
   fi
 }
 
@@ -103,6 +113,8 @@ print_table() {
     if [ "${answer[$line]:-no}" != yes ]; then
       all=false
       printf '     why: %s\n' "${reason[$line]:-the Pi did not answer}"
+    elif [ -n "${reason[$line]:-}" ]; then
+      printf '     note: %s\n' "${reason[$line]}"
     fi
   done
   tell ""
@@ -111,7 +123,8 @@ print_table() {
 
 require_pi_vars
 command -v curl >/dev/null || fail "curl is not installed; install it with your package manager"
-read -r position bridge < <(vpn_inventory state --pi="$VPN_PI_VARS")
+state="$(vpn_inventory state --pi="$VPN_PI_VARS")" || exit 1
+read -r position bridge <<<"$state"
 case "$position" in
   on) ;;
   off) fail "the VPN is switched off in the inventory; run make vpn-on and make deploy-pi first" ;;

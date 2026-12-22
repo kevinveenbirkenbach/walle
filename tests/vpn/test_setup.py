@@ -114,6 +114,12 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(self.file.exists())
         self.assertFalse(link.is_symlink())
 
+    def test_what_would_fail_later_is_said_before_the_file_is_asked_for(self):
+        self.space.access.write_text("network: {lan_egress: [films]}\n")
+        for file in ("", self.file):
+            self.unchanged(lambda file=file: self.setup([], file))
+            self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+
     def test_no_file_named(self):
         command = ["bash", "scripts/vpn/setup.sh"]
         self.unchanged(
