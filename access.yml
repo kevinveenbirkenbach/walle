@@ -58,6 +58,11 @@ network:
   lan_egress: []
 
 storage:
+  shared_directory:
+    source: /srv/homedisk/shared
+    path: /srv/shared
+    readonly: true
+    reason: films, music, games and photos for the film page, the games and the photo frame; the backup folder next to it stays outside, because the agent is root in the box
   volumes: []
 
 rights:

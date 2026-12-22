@@ -3,10 +3,23 @@ import getpass
 import attached
 import enclosure
 import health
-from contents import LUKS, LVM, frozen, lvm_opened, mounted, opened, summary
+from contents import (
+    LUKS,
+    LVM,
+    frozen,
+    has_open_journal,
+    lvm_opened,
+    mounted,
+    opened,
+    summary,
+)
 from host import RefusedError, human, printable
 
 TRIES = 3
+JOURNAL = (
+    "Its journal was not replayed, so the newest files may be missing here. "
+    "Do not take it for empty."
+)
 
 
 def say(depth, text):
@@ -38,6 +51,8 @@ def show_plain(volume, depth):
         with mounted(volume) as folder:
             for line in summary(folder):
                 say(depth, line)
+        if has_open_journal(volume):
+            say(depth, JOURNAL)
     except RefusedError as error:
         say(depth, f"not opened: {error}")
 
@@ -110,6 +125,6 @@ def look():
         print(line)
     for disk in found:
         show_disk(disk)
-    serials = [attached.serial_of(disk) for disk in everything]
+    serials = list(filter(None, map(attached.serial_of, everything)))
     if len(set(serials)) < len(serials):
         print("\nTwo disks report the same serial; prepare and adopt will refuse it.")

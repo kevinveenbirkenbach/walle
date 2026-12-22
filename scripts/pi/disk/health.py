@@ -30,7 +30,7 @@ def describe(answer):
         return "unknown, the disk answers no health question"
     parts = ["good" if answer["smart_status"]["passed"] else "FAILING, copy it now"]
     if "power_on_time" in answer:
-        parts.append(f"{answer['power_on_time']['hours']} hours in use")
+        parts.append(f"{answer['power_on_time']['hours']} h in use")
     for row in answer.get("ata_smart_attributes", {}).get("table", []):
         if row["id"] in COUNTERS:
             parts.append(f"{row['raw']['value']} {COUNTERS[row['id']]}")

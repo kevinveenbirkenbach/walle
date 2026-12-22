@@ -8,6 +8,7 @@ from host import RefusedError, attempt, human, printable, run
 LUKS = "crypto_LUKS"
 LVM = "LVM2_member"
 WRONG_PASSPHRASE = 2
+EXT_RECOVER = 0x4
 GUARDS = "ro,nosuid,nodev,noexec,noatime"
 FILE_SYSTEMS = {
     "ext2": ("ext2", ""),
@@ -117,6 +118,28 @@ def mounted(volume):
             run(["umount", folder])
 
 
+def has_open_journal(volume):
+    """
+    Args:
+        volume: a device of lsblk with a file system.
+
+    Returns:
+        True when changes may wait in its journal, which is never replayed.
+        XFS keeps no mark that tells, so it always counts.
+    """
+    if volume["fstype"] in ("ext3", "ext4"):
+        return bool(number_at(volume["path"], 1024 + 0x60, 4) & EXT_RECOVER)
+    if volume["fstype"] == "btrfs":
+        return number_at(volume["path"], 65536 + 0x60, 8) != 0
+    return volume["fstype"] == "xfs"
+
+
+def number_at(path, offset, width):
+    with open(path, "rb") as device:
+        device.seek(offset)
+        return int.from_bytes(device.read(width), "little")
+
+
 def folder_size(path):
     """
     Args:
@@ -147,4 +170,4 @@ def summary(folder):
     folders = [entry for entry in entries if entry.is_dir(follow_symlinks=False)]
     for entry in folders:
         yield f"{folder_size(entry.path):>10}  {printable(entry.name)}/"
-    yield f"{len(entries) - len(folders)} files outside of any folder"
+    yield f"files outside of any folder: {len(entries) - len(folders)}"

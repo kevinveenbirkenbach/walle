@@ -83,9 +83,7 @@ def human(size):
     Returns:
         The size in the decimal units printed on a disk's box.
     """
-    value = float(size)
-    for unit in ("B", "kB", "MB", "GB"):
-        if value < 1000:
-            return f"{value:.0f} {unit}"
-        value /= 1000
-    return f"{value:.1f} TB"
+    for unit, digits, step in (("kB", 0, 1e3), ("MB", 0, 1e6), ("GB", 1, 1e9)):
+        if size < step * 1000:
+            return f"{size / step:.{digits}f} {unit}"
+    return f"{size / 1e12:.1f} TB"

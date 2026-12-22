@@ -1,0 +1,108 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from . import disks
+
+import enclosure
+import health
+from host import human, printable
+
+TB = 1000**4
+
+
+class CaseTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.block = self.root / "block"
+
+    def plug_in(self, name, model, vendor=True):
+        """
+        Args:
+            name: kernel name of the disk.
+            model: model the disk or its case reports.
+            vendor: False for a disk that hangs on no USB device.
+        """
+        usb = self.root / "devices" / "usb2" / "2-1"
+        target = usb / "2-1:1.0" / "host6" / f"6:0:0:{name}"
+        target.mkdir(parents=True)
+        (target / "model").write_text(f"{model}\n")
+        if vendor:
+            (usb / "idVendor").write_text("174c\n")
+        (self.block / name).mkdir(parents=True)
+        (self.block / name / "device").symlink_to(target)
+
+    def test_two_disks_of_one_case_are_found_as_one_case(self):
+        self.plug_in("sda", "ASM1352R-PM")
+        self.plug_in("sdb", "ASM1352R-PM")
+        first = enclosure.case_of("sda", self.block)
+        self.assertEqual(first, enclosure.case_of("sdb", self.block))
+        self.assertEqual(first[1], "ASM1352R-PM")
+
+    def test_other_disks_sit_in_no_case(self):
+        self.plug_in("sda", "Portable SSD")
+        self.assertIsNone(enclosure.case_of("sda", self.block))
+
+    def test_the_mode_follows_from_what_the_bays_answer(self):
+        cases = (
+            ([TB, TB], [], enclosure.SEPARATE),
+            ([2 * TB], [TB, TB], enclosure.JOINED),
+            ([1.5 * TB], [TB, TB / 2], enclosure.JOINED),
+            ([TB], [TB, TB], enclosure.MIRROR),
+            ([TB / 2], [TB, TB / 2], enclosure.MIRROR),
+            ([TB], [TB], enclosure.SINGLE),
+            ([TB], [], enclosure.UNKNOWN),
+        )
+        for shown, bays, expected in cases:
+            with self.subTest(shown=shown, bays=bays):
+                self.assertEqual(enclosure.mode(shown, bays), expected)
+
+    def test_a_joined_case_is_asked_for_both_bays(self):
+        disk = disks.device("sda", size=2 * TB)
+        answer = {"user_capacity": {"bytes": TB}}
+        with (
+            mock.patch.object(enclosure, "case_of", lambda _name: ("usb", "case")),
+            mock.patch.object(enclosure, "smart", lambda *_arguments: answer),
+        ):
+            (line,) = enclosure.report([disk])
+        self.assertIn(enclosure.JOINED, line)
+
+
+class HealthTest(unittest.TestCase):
+    def test_a_silent_disk_is_not_called_good(self):
+        self.assertNotIn("good", health.describe({}))
+
+    def test_a_failing_disk_is_not_called_good(self):
+        self.assertNotIn("good", health.describe({"smart_status": {"passed": False}}))
+
+    def test_broken_sectors_are_counted(self):
+        rows = [
+            {"id": 5, "raw": {"value": 71}},
+            {"id": 9, "raw": {"value": 99999}},
+            {"id": 197, "raw": {"value": 83}},
+        ]
+        answer = {
+            "smart_status": {"passed": True},
+            "power_on_time": {"hours": 4711},
+            "ata_smart_attributes": {"table": rows},
+        }
+        phrase = health.describe(answer)
+        for number in ("4711", "71", "83"):
+            self.assertIn(number, phrase)
+        self.assertNotIn("99999", phrase)
+
+
+class TextTest(unittest.TestCase):
+    def test_a_name_cannot_steer_the_terminal(self):
+        name = printable("a\x1b[2Jb\nc\udcffd ä")
+        self.assertTrue(name.isprintable())
+        self.assertTrue(name.endswith("d ä"))
+
+    def test_sizes_read_like_the_label_of_a_disk(self):
+        for size, text in ((TB, "1.0 TB"), (931 * 10**9, "931.0 GB"), (0, "0 kB")):
+            self.assertEqual(human(size), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

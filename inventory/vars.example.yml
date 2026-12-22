@@ -7,6 +7,7 @@
 # Param: INCUS_STORAGE_POOL_DRIVER           btrfs (loop-backed on ext4), zfs or lvm; dir is refused; default btrfs
 # Param: INCUS_STORAGE_POOL_SIZE             size of the pool; MIN_FREE_GB in config.env must cover it; default 100GiB
 # Param: INCUS_API_ENABLED                   Incus HTTPS API listener; the scripts use the unix socket over SSH instead; default false
+# Param: HOME_DISK                           hand the shared folder of the home disk to the instance; needs make disk-prepare or make disk-adopt before make deploy-pi; default false
 # Param: INSTANCE_IPV4                       static address on the instance bridge 192.168.244.0/24; default 192.168.244.10
 # Param: INSTANCE_RUNTIME_HOST_EXCLUDES      paths the runtime health scan of the instance skips; default []
 # Param: INSTANCE_RUNTIME_CRITICAL_SEVERITY  how the instance's runtime scan treats CRITICAL findings; default warn
@@ -16,6 +17,7 @@
 # Param: HERMES_MODEL                        LiteLLM alias Hermes chats with; empty takes the platform chat model; default anthropic/claude-sonnet-5-5
 # Param: HERMES_WEBUI                        Hermes web dashboard on the vhost root; default true
 # Param: HERMES_KATA                         Kata runtime for Hermes; an unprivileged container has no KVM, so gVisor is used; default false
+# Param: JELLYFIN_MEM_LIMIT                  memory limit of the film page, used once INSTANCE_APPS in config.env lists web-app-jellyfin; it only sends files, so little is enough; default 1g
 # Param: OLLAMA_CPUS                         CPU limit of the local model server; default "2.0"
 # Param: OLLAMA_MEM_RESERVATION              memory reservation of the local model server; default 2g
 # Param: OLLAMA_MEM_LIMIT                    memory limit of the local model server; default 4g
@@ -35,6 +37,7 @@ INCUS_STORAGE_POOL_NAME: walle
 INCUS_STORAGE_POOL_DRIVER: btrfs
 INCUS_STORAGE_POOL_SIZE: 100GiB
 INCUS_API_ENABLED: false
+HOME_DISK: false
 INSTANCE_IPV4: 192.168.244.10
 INSTANCE_RUNTIME_HOST_EXCLUDES: []
 INSTANCE_RUNTIME_CRITICAL_SEVERITY: warn
@@ -44,6 +47,7 @@ API_OPENROUTER: false
 HERMES_MODEL: anthropic/claude-sonnet-5-5
 HERMES_WEBUI: true
 HERMES_KATA: false
+JELLYFIN_MEM_LIMIT: 1g
 OLLAMA_CPUS: "2.0"
 OLLAMA_MEM_RESERVATION: 2g
 OLLAMA_MEM_LIMIT: 4g

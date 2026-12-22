@@ -20,6 +20,7 @@ __all__ = ["PLACEHOLDER", "main"]
 TERMINAL_RANK = {"sandbox": 0, "user": 1, "root": 2}
 TERMINAL_ROLE_DEFAULTS = {"mode": "sandbox"}
 SNAPSHOT_ROLE_DEFAULTS = {"required": True}
+SHARED_ROLE_DEFAULTS = {"readonly": False}
 KNOWN_INSTANCE_KEYS = {
     "type",
     "image",
@@ -214,8 +215,12 @@ def check_reach(report, where, instance, access):
         access["network"]["lan_egress"],
         "lan_egress",
     )
-    if instance.get("shared_directory") is not None:
-        report.block(f"{where}.shared_directory is set; access.yml grants none")
+    compare_shared(
+        report,
+        f"{where}.shared_directory",
+        instance.get("shared_directory"),
+        access["storage"].get("shared_directory"),
+    )
     compare_rules(
         report,
         f"{where}.volumes",
@@ -223,6 +228,27 @@ def check_reach(report, where, instance, access):
         access["storage"]["volumes"],
         "volume",
     )
+
+
+def compare_shared(report, where, granted, allowed):
+    if granted is None:
+        if allowed is not None:
+            report.warn(f"{where} from access.yml is missing")
+        return
+    if allowed is None:
+        report.block(f"{where} is set; access.yml grants none")
+        return
+    if not isinstance(granted, dict):
+        report.block(f"{where} is no mapping, so it cannot be compared")
+        return
+    for key in ("source", "path"):
+        if granted.get(key) != allowed[key]:
+            report.block(f"{where}.{key} differs from access.yml")
+    readonly = policy(allowed["readonly"], "storage.shared_directory.readonly")
+    if readonly and not ansible_bool({**SHARED_ROLE_DEFAULTS, **granted}["readonly"]):
+        report.block(f"{where} is writable, access.yml says readonly")
+    elif not readonly and ansible_bool({**SHARED_ROLE_DEFAULTS, **granted}["readonly"]):
+        report.warn(f"{where} is readonly, access.yml allows writing")
 
 
 def check_instance(report, access, data, source):
