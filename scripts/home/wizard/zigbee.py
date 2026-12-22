@@ -193,6 +193,13 @@ def freshest(saved: str, listed: list[dict[str, Any]], now: datetime) -> str:
     return json.dumps(best)
 
 
+def _settled_in(hub: Hub) -> bool:
+    try:
+        return all(step["done"] for step in hub.rest("GET", "/api/onboarding", None))
+    except HubError:
+        return True
+
+
 def _listed(hub: Hub) -> list[dict[str, Any]]:
     try:
         return hub.ask("zha/network/backups/list")
@@ -217,6 +224,9 @@ def restore(hub: Hub, port: str, saved: str) -> None:
         # A dead stick that Home Assistant still counts as alive breaks the options flow; the reload makes it notice.
         hub.rest("POST", f"{entries.ENTRIES}/{entry}/reload", None)
         walk.run(OPTIONS, hub.rest("POST", OPTIONS, {"handler": entry}))
+    elif not _settled_in(hub):
+        # Before its first setup is finished, Home Assistant forms a new network and never asks for the saved one.
+        raise HubError("finish the first setup of Home Assistant in the browser first")
     else:
         walk.run(entries.FLOW, entries.begin(hub, ZHA))
     _wait(hub)

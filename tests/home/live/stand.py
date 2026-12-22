@@ -131,6 +131,10 @@ class Stand(unittest.TestCase):
         first = {"client_id": "http://127.0.0.1:8123/", "language": "en"}
         hub.rest("POST", "/api/onboarding/users", owner | first)
         hub.login(OWNER, PASSWORD)
+        for step in ("core_config", "analytics"):
+            hub.rest("POST", f"/api/onboarding/{step}", {})
+        place = {"client_id": first["client_id"], "redirect_uri": first["client_id"]}
+        hub.rest("POST", "/api/onboarding/integration", place)
         return hub
 
     @classmethod

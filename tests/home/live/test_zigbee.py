@@ -69,6 +69,16 @@ class ZigbeeTest(RadioStand):
             until("the return of the lamp", 60, self.answering)
             self.switch_lamp("on")
             self.lamp_is(True)
+        (self.config / "stick-d").unlink()
+        with self.subTest("a Home Assistant without Zigbee gets the network back"):
+            entry = entries.of(self.hub, "zha")[0]["entry_id"]
+            self.hub.rest("DELETE", f"{entries.ENTRIES}/{entry}", None)
+            zigbee.begin(self.hub, "/config/stick-e", saved)
+            self.assertTrue(zigbee.same(zigbee.save(self.hub), saved))
+            self.by_hand()
+            until("the return of the lamp", 60, self.answering)
+            self.switch_lamp("off")
+            self.lamp_is(False)
 
     def by_hand(self) -> None:
         (self.config / "by-hand").write_text(LAMP)

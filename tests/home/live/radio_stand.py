@@ -17,7 +17,7 @@ class RadioStand(Stand):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        for name in "abcd":
+        for name in "abcde":
             stick = {"ieee": f"00:12:4b:00:00:00:00:0{name}", "network": None}
             (cls.config / f"stick-{name}").write_text(json.dumps(stick))
         air = {
