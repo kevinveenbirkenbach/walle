@@ -5,6 +5,7 @@ import datetime
 import json
 import pkgutil
 import shutil
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -16,11 +17,14 @@ from .run import Failure, call
 NAME = "walle-second"
 MEMORY = 1 << 30
 SPARE = 512 << 20
-INIT = "/sbin/init systemd.unit=basic.target"
+BASE = "basic.target"
+INIT = f"/sbin/init systemd.unit={BASE}"
+WAKING = 120
 WALLS = {
     "features.images": "true",
     "features.profiles": "true",
     "restricted": "true",
+    "restricted.snapshots": "allow",
     "restricted.devices.nic": "block",
     "restricted.containers.nesting": "allow",
     "restricted.containers.lowlevel": "allow",
@@ -133,9 +137,17 @@ def second_box(config: Config, copy: Copy) -> Iterator[Box]:
 def wake(box: Box) -> None:
     """Args:
         box: the second box; only its base system starts, no service of walle.
+
+    Raises:
+        Failure: when the copy holds no system that starts.
     """
     box.incus("start", box.name)
-    box.run("systemctl", "is-system-running", "--wait")
+    for _ in range(WAKING):
+        with contextlib.suppress(Failure):
+            box.run("systemctl", "is-active", "--quiet", BASE)
+            return
+        time.sleep(1)
+    raise Failure(f"the base system of the copy did not start within {WAKING} seconds")
 
 
 def examine(config: Config, box: Box) -> list[tuple[str, bool, str]]:

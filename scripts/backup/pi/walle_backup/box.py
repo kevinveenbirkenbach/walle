@@ -19,7 +19,7 @@ class Box:
         self.project = project
 
     def incus(self, *args: str, stdin: bytes | None = None, timeout: float | None = None) -> str:
-        return call(["incus", "--project", self.project, *args], stdin=stdin, timeout=timeout)
+        return call(["incus", *args], stdin=stdin, env={"INCUS_PROJECT": self.project}, timeout=timeout)
 
     def query(self, tail: str = "") -> dict:
         path = f"/1.0/instances/{self.name}{tail}?project={self.project}"

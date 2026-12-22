@@ -23,6 +23,10 @@ TEXT = (".md", ".txt", ".json", ".jsonl", ".yaml", ".yml", ".csv", ".log")
 ENTRY = "\n§\n"
 GONE = "[deleted]"
 CHATS = ("messages", "responses", "conversations")
+WHO = ("user_id", "chat_id", "session_key", "display_name", "origin_json")
+CACHES = ("audio_cache", "image_cache", "video_cache", "cache/audio", "cache/images", "cache/vision", "cache/videos")
+FRAGILE = (".yaml", ".yml")
+SHORT = 3
 BUSY = 60
 
 
@@ -96,6 +100,55 @@ def is_database(path: Path) -> bool:
         return source.read(len(SQLITE)) == SQLITE
 
 
+def names(value: object, words: re.Pattern) -> bool:
+    """Args:
+        value: a value of a database or a JSON file.
+        words: the names and contacts of the person.
+
+    Returns:
+        Whether it names the person; a number counts from five digits on, as account numbers have.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return False
+    text = str(value)
+    return (isinstance(value, str) or len(text) >= 5) and words.search(text) is not None
+
+
+def without(value: object, words: re.Pattern) -> object:
+    """Args:
+        value: a value read from JSON.
+        words: the names and contacts of the person.
+
+    Returns:
+        The value; a sentence that names the person is gone as a whole, an identifier loses only the name.
+    """
+    if isinstance(value, dict):
+        return {words.sub(GONE, key): without(item, words) for key, item in value.items()}
+    if isinstance(value, list):
+        return [without(item, words) for item in value]
+    return stripped(str(value), words) if names(value, words) else value
+
+
+def stripped(text: str, words: re.Pattern) -> str:
+    """Args:
+        text: a text that names the person.
+        words: the names and contacts of the person.
+
+    Returns:
+        The text without the entries, lines or sentences that name them.
+    """
+    if text.lstrip()[:1] in ("{", "["):
+        try:
+            return json.dumps(without(json.loads(text), words), ensure_ascii=False)
+        except ValueError:
+            pass
+    if ENTRY in text:
+        text = ENTRY.join(entry for entry in text.split(ENTRY) if not words.search(entry))
+    if "\n" in text:
+        return "".join(line for line in text.splitlines(keepends=True) if not words.search(line))
+    return GONE if len(text.split()) > SHORT else words.sub(GONE, text)
+
+
 def clean_text(path: Path, words: re.Pattern) -> None:
     try:
         text = path.read_text(encoding="utf-8")
@@ -105,43 +158,71 @@ def clean_text(path: Path, words: re.Pattern) -> None:
         return
     if path.parent.name == "memories":
         text = ENTRY.join(entry for entry in text.split(ENTRY) if not words.search(entry))
-    else:
+    elif path.suffix in FRAGILE or path.name == ".env":
         text = words.sub(GONE, text)
+    else:
+        text = stripped(text, words)
     write_same_owner(path, text)
 
 
 def plain_tables(db: sqlite3.Connection) -> list[str]:
     kinds = db.execute("PRAGMA table_list").fetchall()
-    return [name for schema, name, kind, *_ in kinds if schema == "main" and kind == "table" and not name.startswith("sqlite_")]
+    return [name for schema, name, kind, *_ in kinds if schema == "main" and kind == "table" and name[:7] != "sqlite_"]
+
+
+def columns_of(db: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in db.execute(f"PRAGMA table_info({quoted(table)})")}
+
+
+def quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def clean_own_chats(db: sqlite3.Connection) -> None:
+    """Args:
+        db: a database; when it is the chat database, every message of a chat between the person and walle goes.
+    """
+    if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(db, "messages"):
+        return
+    hit = " OR ".join(f"has_word({column})" for column in WHO)
+    db.execute(f"DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE chat_type = 'dm' AND ({hit}))")
 
 
 def clean_table(db: sqlite3.Connection, table: str) -> None:
-    name = '"' + table.replace('"', '""') + '"'
-    columns = ['"' + row[1].replace('"', '""') + '"' for row in db.execute(f"PRAGMA table_info({name})")]
-    hit = " OR ".join(f"has_word({column})" for column in columns)
+    columns = [quoted(column) for column in sorted(columns_of(db, table))]
     if table in CHATS:
-        db.execute(f"DELETE FROM {name} WHERE {hit}")
+        db.execute(f"DELETE FROM {quoted(table)} WHERE {' OR '.join(f'has_word({column})' for column in columns)}")
         return
     for column in columns:
-        db.execute(f"UPDATE {name} SET {column} = without_word({column}) WHERE has_word({column})")
+        change = f"SET {column} = without_word({column}) WHERE has_word({column})"
+        db.execute(f"UPDATE OR REPLACE {quoted(table)} {change}")
 
 
 def clean_database(path: Path, words: re.Pattern) -> None:
     db = sqlite3.connect(path, timeout=BUSY, isolation_level=None)
     try:
-        db.create_function("has_word", 1, lambda value: isinstance(value, str) and words.search(value) is not None)
-        db.create_function("without_word", 1, lambda value: words.sub(GONE, value))
+        db.create_function("has_word", 1, lambda value: names(value, words))
+        db.create_function("without_word", 1, lambda value: stripped(str(value), words))
         db.execute("PRAGMA secure_delete = ON")
         db.execute("BEGIN IMMEDIATE")
+        clean_own_chats(db)
         for table in plain_tables(db):
             clean_table(db, table)
         db.execute("COMMIT")
         search = db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'").fetchall()
         for (name,) in search:
-            db.execute(f"INSERT INTO \"{name}\"(\"{name}\") VALUES ('optimize')")
+            db.execute(f"INSERT INTO {quoted(name)}({quoted(name)}) VALUES ('optimize')")
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally:
         db.close()
+
+
+def clean_caches(data: Path) -> None:
+    for name in CACHES:
+        folder = data / name
+        if folder.is_dir() and not folder.is_symlink():
+            for path in folder.iterdir():
+                shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
 
 
 def forget(data: Path, consent: str) -> bool:
@@ -164,8 +245,9 @@ def forget(data: Path, consent: str) -> bool:
                     continue
                 if is_database(path):
                     clean_database(path, words)
-                elif path.suffix in TEXT and path.name != LIST:
+                elif (path.suffix in TEXT or path.name == ".env") and path.name != LIST:
                     clean_text(path, words)
+    clean_caches(data)
     shutil.rmtree(folder)
     return True
 

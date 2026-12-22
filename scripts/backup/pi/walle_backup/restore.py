@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import withdrawn
 from .box import PLAIN, Box
-from .config import Config, note, read_state
+from .config import Config, note
 from .night import attempt
 from .repo import SAFETY, Copy, Repo
 from .run import Failure, call
@@ -30,10 +30,9 @@ def plan(config: Config, day: str) -> str:
     Returns:
         What a restore would replace, one fact per line.
     """
-    copies = Repo(config.folder).copies()
-    copy = pick(copies, day)
+    copy = pick(Repo(config.folder).copies(), day)
+    listed = withdrawn.collect(config)
     people = len(withdrawn.known(withdrawn.KEPT, Path(config.folder) / withdrawn.NAME))
-    listed = read_state().get("deletions", {}).get("why", "it was never read")
     return "\n".join(
         [
             f"date: {copy.day}",
