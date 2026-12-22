@@ -60,6 +60,24 @@ def listing(config: Config) -> str:
     return "\n".join(["DATE              STATE  KIND", *rows])
 
 
+def recover(config: Config) -> None:
+    """Args:
+        config: the settings.
+
+    Raises:
+        Failure: when a restore was cut off and the state before cannot be brought back; the news tell it.
+    """
+    try:
+        cut = restore.undo(config)
+    except Failure as error:
+        note({"stuck": error.short})
+        raise
+    if cut:
+        note({"cut": datetime.datetime.now().astimezone().isoformat()})
+    if read_state()["stuck"]:
+        note({"stuck": ""})
+
+
 def watch(config: Config) -> str:
     """Args:
         config: the settings.
@@ -72,8 +90,7 @@ def watch(config: Config) -> str:
     late = ""
     try:
         with single():
-            if restore.undo(config):
-                note({"cut": now.isoformat()})
+            recover(config)
             if read_state()["second"]["why"]:
                 second.send(config)
     except Failure as error:
@@ -129,6 +146,7 @@ def run(config: Config, args: argparse.Namespace) -> str:
     if args.step in looks:
         return looks[args.step]()
     with single():
+        recover(config)
         return works[args.step]()
 
 

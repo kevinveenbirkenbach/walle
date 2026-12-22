@@ -29,6 +29,9 @@ class Box:
         listed = call(["incus", "query", f"/1.0/instances?project={self.project}"], timeout=QUICK)
         return f"/1.0/instances/{self.name}" in {path.split("?")[0] for path in json.loads(listed)}
 
+    def setting(self, name: str) -> str:
+        return self.incus("config", "get", self.name, name, timeout=QUICK).strip()
+
     def running(self) -> bool:
         return self.query()["status"] == "Running"
 

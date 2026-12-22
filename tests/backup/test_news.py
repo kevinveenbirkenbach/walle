@@ -77,6 +77,7 @@ class ProblemsTest(unittest.TestCase):
             self.names(healthy() | {"second": there(hours=1) | {"damaged": ["data/ab"]}}), {"second-damaged"}
         )
         self.assertEqual(self.names(healthy() | {"cut": ago(hours=1)}), {"cut"})
+        self.assertEqual(self.names(healthy() | {"stuck": "x"}), {"stuck"})
 
     def test_a_backup_that_never_ran_is_told_after_the_same_time(self):
         self.assertEqual(self.names(FIRST | {"installed": ago(hours=35)}), set())

@@ -19,6 +19,7 @@ FIRST = {
     "trial": {"at": "", "passed": "", "ok": True, "why": ""},
     "deletions": {"why": ""},
     "cut": "",
+    "stuck": "",
     "told": [],
 }
 

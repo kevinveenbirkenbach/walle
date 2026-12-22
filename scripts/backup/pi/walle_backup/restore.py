@@ -17,7 +17,10 @@ START = "boot.autostart"
 FRESH = "rootfs.new"
 OLD = "rootfs.old"
 MARK = "user.walle-backup.restore"
+HALTED = "halted"
+REPLACING = "replacing"
 RUNNING = "running"
+STOPPED = "stopped"
 PATIENCE = 120
 
 
@@ -97,18 +100,16 @@ def undo(config: Config) -> bool:
         Whether a restore had been cut off or had failed, so that the state before it is back.
     """
     own = Box(config.box, config.project)
-    noted = own.query()["config"]
-    before = noted[MARK] if MARK in noted else ""
-    saved = BEFORE in own.snapshots()
-    if before and saved:
+    mark = own.setting(MARK)
+    if mark.startswith(REPLACING):
         halt(own)
         own.incus("snapshot", "restore", own.name, BEFORE)
-    if before == RUNNING and not own.running():
+    if mark.endswith(RUNNING) and not own.running():
         own.incus("start", own.name)
-    if before:
+    if mark:
         own.incus("config", "unset", own.name, MARK)
     own.drop_snapshot(BEFORE)
-    return bool(before)
+    return bool(mark)
 
 
 def replace(config: Config, second: Box) -> None:
@@ -117,24 +118,29 @@ def replace(config: Config, second: Box) -> None:
         second: the second box, stopped, with the snapshot of the state to bring back.
 
     Raises:
-        Failure: when a step failed; the state before is back then.
+        Failure: when a step failed. It says whether the state before is back.
     """
     own = Box(config.box, config.project)
     owners = second.owners()
-    own.incus("config", "set", own.name, f"{MARK}={RUNNING if own.running() else 'stopped'}")
+    before = RUNNING if own.running() else STOPPED
+    own.incus("config", "set", own.name, f"{MARK}={HALTED} {before}")
     try:
         halt(own)
         attempt(config, SAFETY, again=True)
         own.incus("snapshot", "create", own.name, BEFORE)
-        noted = own.query()["config"]
-        started = noted[START] if START in noted else ""
-        own.incus("config", "set", own.name, f"{START}=false")
+        started = own.setting(START)
+        own.incus("config", "set", own.name, f"{START}=false", f"{MARK}={REPLACING} {before}")
         swap(own, second.saved(CLEAN), owners)
         own.incus("start", own.name)
         own.run("true", timeout=QUICK)
         own.incus("config", "set", own.name, f"{START}={started}", f"{MARK}=")
     except (Failure, OSError) as error:
-        undo(config)
+        try:
+            undo(config)
+        except Failure as stuck:
+            raise Failure(
+                f"the restore failed: {error}; the state before is not back yet, the hourly look tries again: {stuck}"
+            ) from error
         raise Failure(f"the restore failed and {own.name} is back as it was before: {error}") from error
     own.drop_snapshot(BEFORE)
 
@@ -154,7 +160,6 @@ def restore(config: Config, day: str, typed: str) -> str:
     copy = pick(Repo(config.folder).copies(), day)
     if typed != copy.day:
         raise Failure(f"the date {typed} is not {copy.day}, so nothing was replaced")
-    undo(config)
     warning = withdrawn.collect(config)
     with second_box(config, copy) as second:
         checked = prepare(config, copy, second)

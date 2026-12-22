@@ -39,7 +39,7 @@ The first copy of a month is sent in full. Later ones send only what changed.
 
 `make backup-test` and `make backup-restore` build an Incus container `walle-second` in a project of the same name. The project blocks every network card. The container starts only the base system (`systemd.unit=basic.target`), then `inside.py` turns off every restart policy, starts Docker and starts the database alone. walle, his messengers and his timers never start. The box gets at most 1 GiB of memory and is removed at the end, also after an error. What a killed run left is removed by the next one.
 
-A restore uses the same box: deletions first, then a snapshot of the clean state, then the checks. Only after that walle is stopped, saved and replaced. The Incus snapshot `walle-before-restore` and the key `user.walle-backup.restore` mark a restore at work. When the hourly look finds them without a running restore, it brings the state before back.
+A restore uses the same box: deletions first, then a snapshot of the clean state, then the checks. Only after that walle is stopped, saved and replaced. The key `user.walle-backup.restore` on the box marks a restore at work: `halted` until the Incus snapshot `walle-before-restore` is complete, then `replacing`. When a later run finds the key, it starts walle again, and after `replacing` it brings the snapshot back first. The hourly look does that at the latest, and three minutes after a start of the Pi.
 
 ## Deletions
 

@@ -4,6 +4,7 @@ Description=Hourly look at the copies of walle
 [Timer]
 Unit=walle-backup@watch.service
 OnCalendar=*-*-* *:17
+OnBootSec=3min
 Persistent=true
 
 [Install]

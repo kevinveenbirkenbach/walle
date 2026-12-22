@@ -13,4 +13,4 @@ on_pi plan "$DATE" || fail "nothing was replaced"
 read -r -p "Type the date again to replace all of this (anything else stops): " typed </dev/tty
 [ "$typed" = "${DATE%T*}" ] || fail "'$typed' is not ${DATE%T*}; nothing was replaced"
 say "bringing back the copy of $DATE; walle keeps running while the copy is checked, then he is away for some minutes"
-on_pi restore "$DATE" "$typed" || fail "walle is as he was before; the lines above say why"
+on_pi restore "$DATE" "$typed" || fail "the copy was not brought back; the lines above say why and how walle is now"

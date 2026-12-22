@@ -63,6 +63,8 @@ def problems(config: Config, state: dict, free: float, now: datetime.datetime) -
         found["disk"] = f"The data disk is nearly full, {free:.0%} are free"
     if state["cut"] and age(state["cut"], now) < CUT_AGE:
         found["cut"] = "A restore was cut off; walle is back as he was before it"
+    if state["stuck"]:
+        found["stuck"] = f"A restore was cut off and walle is not back yet. {state['stuck']}"
     return found
 
 
