@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>walle</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="face.css">
+<link rel="stylesheet" href="signs.css">
+<script src="life.js" defer></script>
+<script src="photos.js" defer></script>
+<script src="screen.js" defer></script>
+</head>
+<body data-show="face" data-state="idle">
+<main class="stage">
+  <svg class="face" viewBox="0 0 1600 900" role="img" aria-label="walle's face">
+    <g class="waves waves-left">
+      <path class="wave wave-1" d="M 262 268 A 150 150 0 0 0 262 452"/>
+      <path class="wave wave-2" d="M 206 224 A 215 215 0 0 0 206 496"/>
+      <path class="wave wave-3" d="M 150 180 A 280 280 0 0 0 150 540"/>
+    </g>
+    <g class="waves waves-right">
+      <path class="wave wave-1" d="M 1338 268 A 150 150 0 0 1 1338 452"/>
+      <path class="wave wave-2" d="M 1394 224 A 215 215 0 0 1 1394 496"/>
+      <path class="wave wave-3" d="M 1450 180 A 280 280 0 0 1 1450 540"/>
+    </g>
+    <g class="thought">
+      <circle class="bubble bubble-1" cx="1262" cy="196" r="22"/>
+      <circle class="bubble bubble-2" cx="1330" cy="138" r="32"/>
+      <circle class="bubble bubble-3" cx="1422" cy="82" r="46"/>
+    </g>
+    <g class="head">
+      <circle class="ear" cx="392" cy="360" r="96"/>
+      <circle class="ear" cx="1208" cy="360" r="96"/>
+      <circle class="ear-ring" cx="392" cy="360" r="62"/>
+      <circle class="ear-ring" cx="1208" cy="360" r="62"/>
+      <rect class="shell" x="400" y="40" width="800" height="640" rx="190"/>
+      <rect class="display" x="468" y="108" width="664" height="504" rx="128"/>
+    </g>
+    <g class="cheeks">
+      <ellipse cx="566" cy="452" rx="54" ry="32"/>
+      <ellipse cx="1034" cy="452" rx="54" ry="32"/>
+    </g>
+    <g class="gaze">
+      <g class="eye eye-open">
+        <ellipse class="pupil" cx="668" cy="338" rx="58" ry="68"/>
+        <circle class="glint" cx="690" cy="312" r="17"/>
+      </g>
+      <g class="eye eye-open">
+        <ellipse class="pupil" cx="932" cy="338" rx="58" ry="68"/>
+        <circle class="glint" cx="954" cy="312" r="17"/>
+      </g>
+      <g class="eye-rest">
+        <path d="M 616 346 H 720"/>
+        <path d="M 880 346 H 984"/>
+      </g>
+      <g class="eye-glad">
+        <path d="M 614 362 Q 668 292 722 362"/>
+        <path d="M 878 362 Q 932 292 986 362"/>
+      </g>
+      <g class="eye-tight">
+        <path d="M 622 296 L 714 340 L 622 384"/>
+        <path d="M 978 296 L 886 340 L 978 384"/>
+      </g>
+    </g>
+    <g class="mouths">
+      <path class="mouth mouth-smile" d="M 736 446 Q 800 512 864 446"/>
+      <path class="mouth mouth-flat" d="M 768 470 H 856"/>
+      <g class="mouth-open">
+        <ellipse class="mouth-hole" cx="800" cy="474" rx="60" ry="44"/>
+      </g>
+      <path class="mouth mouth-wavy" d="M 724 478 Q 743 452 762 478 T 800 478 T 838 478 T 876 478"/>
+    </g>
+    <g class="sweat">
+      <path d="M 536 196 C 536 196 508 238 508 258 A 28 28 0 0 0 564 258 C 564 238 536 196 536 196 Z"/>
+      <path d="M 1076 262 C 1076 262 1056 292 1056 306 A 20 20 0 0 0 1096 306 C 1096 292 1076 262 1076 262 Z"/>
+    </g>
+    <g class="badge badge-muted">
+      <circle class="badge-disc" cx="1150" cy="128" r="112"/>
+      <rect class="icon-fill" x="1122" y="58" width="56" height="92" rx="28"/>
+      <path class="icon-line" d="M 1098 118 V 126 A 52 52 0 0 0 1202 126 V 118 M 1150 178 V 204 M 1118 204 H 1182"/>
+      <path class="slash-back" d="M 1082 60 L 1218 196"/>
+      <path class="slash" d="M 1082 60 L 1218 196"/>
+    </g>
+    <g class="badge badge-hot">
+      <circle class="badge-disc" cx="1150" cy="128" r="112"/>
+      <path class="icon-line" d="M 1130 76 A 20 20 0 0 1 1170 76 V 138 A 40 40 0 1 1 1130 138 Z"/>
+      <circle class="icon-fill" cx="1150" cy="170" r="24"/>
+      <path class="icon-line" d="M 1150 170 V 88"/>
+    </g>
+  </svg>
+
+  <p class="label label-listening">I am listening</p>
+  <p class="label label-thinking">I am thinking</p>
+  <p class="label label-speaking">I am speaking</p>
+  <p class="label label-muted">I am muted. I do not listen.</p>
+  <p class="label label-hot">I am too hot. I am cooling down.</p>
+
+  <section class="guest-sign" aria-label="Guest mode">
+    <div class="guest-icons">
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <rect class="icon-line" x="34" y="72" width="172" height="118" rx="22"/>
+        <path class="icon-line" d="M 86 72 L 100 46 H 140 L 154 72"/>
+        <circle class="icon-line" cx="120" cy="131" r="34"/>
+        <path class="slash-back" d="M 30 30 L 210 210"/>
+        <path class="slash" d="M 30 30 L 210 210"/>
+      </svg>
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <rect class="icon-fill" x="88" y="26" width="64" height="112" rx="32"/>
+        <path class="icon-line" d="M 60 104 V 112 A 60 60 0 0 0 180 112 V 104 M 120 172 V 208 M 82 208 H 158"/>
+        <path class="slash-back" d="M 30 30 L 210 210"/>
+        <path class="slash" d="M 30 30 L 210 210"/>
+      </svg>
+    </div>
+    <p class="guest-title">Guest mode</p>
+    <p class="guest-text">Camera and microphone are off</p>
+  </section>
+
+  <div class="photos">
+    <img class="photo" id="photo-a" alt="">
+    <img class="photo" id="photo-b" alt="">
+    <p class="photo-date" id="photo-date"></p>
+    <p class="photo-none">There are no pictures in the folder.</p>
+  </div>
+
+  <aside class="card" id="card" hidden>
+    <svg class="card-icon" viewBox="0 0 240 240" aria-hidden="true">
+      <path class="alarm-shape alarm-fire" d="M 120 18 C 132 62 178 86 178 142 A 58 58 0 0 1 62 142 C 62 116 76 100 88 84 C 92 104 102 112 110 112 C 104 84 108 46 120 18 Z"/>
+      <path class="alarm-shape alarm-water" d="M 120 20 C 120 20 56 108 56 150 A 64 64 0 0 0 184 150 C 184 108 120 20 120 20 Z"/>
+      <path class="alarm-shape alarm-smoke" d="M 70 190 A 44 44 0 0 1 58 104 A 54 54 0 0 1 150 70 A 46 46 0 0 1 206 122 A 36 36 0 0 1 182 190 Z"/>
+    </svg>
+    <div class="card-words">
+      <p class="card-title card-title-fire">Fire alarm</p>
+      <p class="card-title card-title-water">Water alarm</p>
+      <p class="card-title card-title-smoke">Smoke alarm</p>
+      <p class="card-text" id="card-text"></p>
+    </div>
+  </aside>
+</main>
+</body>
+</html>
