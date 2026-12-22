@@ -14,4 +14,4 @@ if ssh_pi true; then
   exit 0
 fi
 
-fail "$PI_ADDRESS does not present a key trusted in $SYSTEM_KNOWN_HOSTS. If it still runs the initramfs, run make unlock first. Otherwise compare the key at the Pi's console (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) as README step 3 describes; never accept a changed key without that check."
+fail "$PI_ADDRESS does not present a key trusted in $SYSTEM_KNOWN_HOSTS. If it still runs the initramfs, run make unlock first. Otherwise compare the key at the Pi's console (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) as step 3 of docs/guide/setup.md describes; never accept a changed key without that check."
