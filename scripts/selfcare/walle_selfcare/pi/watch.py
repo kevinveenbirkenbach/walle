@@ -204,7 +204,8 @@ class Watch:
         self.net = network.verdict(self.root, table["peers"], lost, server)
         gone = self.net in (network.ROUTER, network.HOME, network.OUTSIDE)
         long = self.lasts("router", gone, table["minutes"])
-        self.topics.tell("router", long, words.ROUTER)
+        text = words.HOME if self.net == network.HOME else words.ROUTER
+        self.topics.tell("router", long, text)
         if not gone:
             self.topics.drop("router")
         self.topics.tell("second machine", self.net == network.SECOND, words.SECOND)
@@ -220,7 +221,8 @@ class Watch:
         full = full and values["disk_used"] >= self.config["disk"]["full_percent"]
         bits = values["throttled"]
         tell = self.topics.tell
-        tell("temperature", degrees is None, words.NUMB)
+        blind = self.config["heat"]["too_hot_minutes"]
+        tell("temperature", self.lasts("sensor", degrees is None, blind), words.NUMB)
         tell("fan", self.lasts("fan", still, fan["minutes"]), words.fan(degrees))
         tell(
             "voltage",
@@ -264,7 +266,7 @@ class Watch:
         if "router" not in self.topics.waiting():
             return
         fresh = said is not None and 0 <= self.now - said < quiet
-        if not fresh and self.box.say(table["say"], words.ROUTER):
+        if not fresh and self.box.say(table["say"], self.topics.text("router")):
             self.store.put("said", self.now)
 
     def shut_down(self):

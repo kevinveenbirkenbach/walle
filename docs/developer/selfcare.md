@@ -28,7 +28,9 @@ All of it is one Python package without foreign libraries, `scripts/selfcare/wal
 
 ## Rules that keep it safe
 
-- **The box is not trusted.** The watcher reads container names from it and checks each against a pattern. No text from the box reaches a shell, a message or a file name on the Pi.
+- **The box is not trusted.** The watcher reads container names from it and checks each against a pattern. No text from the box reaches a shell or a file name on the Pi. Names of ill containers do reach a message: at most five, cut to 40 characters, without dots, and at most one such message per hour.
+- **The box gets a time budget.** All commands into it together get one minute per run and 20 seconds before a shutdown. So a box that hangs delays neither a message nor the shutdown. What a command complains is cut to one line of 200 characters before it reaches the system log.
+- **Heat protection needs no disk.** When `values.db` takes no values, the run starts again with a spare file in `/run/walle-selfcare`, which lies in memory. It takes over all states, so nothing is told twice and nothing stays paused. The first run with a working disk brings the states back and deletes the spare file. A damaged file is set aside as `values.broken`.
 - **Write first, then act.** Before a container is paused, its name goes into the value file. Every run compares that list with what Docker says, so a run that was killed is finished by the next one. After a lost value file, paused containers of the `pause` list count as his.
 - **Pause is a list of permission.** Only containers on `pause` are ever paused. A name on both `pause` and `never` is an error.
 - **Backups win.** While a service that matches `[backup] units`, on the Pi or in the box, or a container that matches `[backup] containers` runs, nothing is paused or restarted, and what rests is woken. An unanswered question counts as "a backup runs". Only the shutdown does not wait: at 84 degrees it is the smaller harm, and systemd stops the backup in order.
@@ -45,7 +47,7 @@ Every minute the watcher writes two files into `/run/walle`, each replaced by re
 {"state": "idle|listening|thinking|speaking|muted|guest|hot", "since": "2026-01-31T12:00:00Z", "by": "selfcare"}
 ```
 
-- `muted` and `guest` win: the watcher leaves them alone and shows `hot` in the minute after they end.
+- `muted` and `guest` win, and `listening`, `thinking` and `speaking` stay visible: the watcher writes `hot` only over `idle` or a missing file, and shows it in the minute after they end.
 - It takes back only a `hot` it wrote itself, and leaves `idle` behind.
 - There is no lock. A service that writes `muted` within the same few milliseconds can lose, so whoever sets `muted` reads the file again after writing.
 
@@ -84,15 +86,18 @@ The second machine asks in this order and stops at the first yes:
 
 1. A sign from the start image within the last eleven minutes: he waits for the passphrase.
 2. A goodbye: too hot, switched off or restarted on purpose.
-3. His last sign already said that the router was gone: network.
-4. No router name in the config: it says that it cannot tell.
-5. The router does not answer three pings: network.
-6. The router answers and the start image never spoke before: passphrase, power or a hang.
-7. The router answers and the start image did speak before: power or a hang.
+3. No router name in the config: it says that it cannot tell.
+4. The router does not answer three pings: network.
+5. The router answers and the start image never spoke before: passphrase, power, a hang or his own cable.
+6. The router answers and the start image did speak before: power, a hang or his own cable.
+
+What his last sign said about heat and router is added as a fact, not as a proof. A sign with the key of the start image while he runs is a trial and does not count as "spoke before".
+
+The memory is written before a message goes out, so a full disk on the second machine cannot send the same message every minute. It then takes no signs either, and the Pi tells you that. A message that is tried again keeps its number, so Matrix shows it once. Telegram knows no such number: when its answer is lost, the message can come twice.
 
 ## How make why finds the cause
 
-It takes the last silence longer than `[why] silent_minutes` and asks in this order. The first proof wins.
+It takes the last silence longer than `[why] silent_minutes`. Of several within ten minutes the last one with a new start counts, because a router often needs longer than he does after a power cut. Then it asks in this order. The first proof wins.
 
 1. The values went on but the router, the home or the way out was gone: he never was off.
 2. The values stopped and went on in the same start: only the watcher stood still, unknown.
@@ -104,10 +109,10 @@ It takes the last silence longer than `[why] silent_minutes` and asks in this or
 8. The log of that start is empty: unknown.
 9. The voltage was too low in the last value or the last word of the log: voltage.
 10. The power chip reports a watchdog reset: crash.
-11. The log breaks off and the chip reports a cold start: power cut or a pulled plug.
+11. The log breaks off and the chip reports a cold start: power cut, a pulled plug or a button held for long.
 12. Anything else: unknown.
 
-Only the kernel, systemd itself and `systemd-logind` count as witnesses in the log, so no program can fake a crash. Setup makes the log persistent, because Raspberry Pi OS may keep it in memory only.
+Only the kernel, systemd itself and `systemd-logind` count as witnesses in the log. Kernel lines can carry names a program chose, so each pattern must match the start of the line and be longer than such a name. So no program can fake a crash. Setup makes the log persistent, because Raspberry Pi OS may keep it in memory only.
 
 ## Facts about the Pi 5
 
@@ -117,6 +122,7 @@ Checked in the [official documentation](https://github.com/raspberrypi/documenta
 - A Pi that was shut down stays off until its button is pressed or its power is plugged in again.
 - The official fan starts at 50 degrees and runs at full speed from 75. The firmware shows the fan only when it turned at the start, so a missing fan counts as one that stands still.
 - `vcgencmd get_throttled`: bit 0 is low voltage now, bit 16 low voltage since the start.
+- The lamp is green while he runs, red when he is switched off but has power, and dark without power.
 - The official supply gives 5.1 V and 5 A, 27 W. Low voltage is reported below 4.63 V.
 
 Not checked on real hardware: that the reset report `/proc/device-tree/chosen/bootloader/rsts` sets bit 12 after a cold start on a Pi 5. The meaning comes from the kernel sources of older models. Without the bit, `make why` answers unknown instead of power cut. Step 9 of [the test on the Pi](../../tests/on-pi/selfcare.md) checks it.

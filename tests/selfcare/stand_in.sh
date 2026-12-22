@@ -23,6 +23,7 @@ put() {
 }
 
 docker_does() {
+  [ ! -e "$STAND/broken/docker-$1" ] || exit 1
   case "$1" in
     ps) list ;;
     pause) put "$2" $'paused\tUp 2 hours (Paused)' ;;
@@ -67,7 +68,11 @@ case "$ME" in
     way=default
     [[ " $* " != *" --interface "* ]] || way="${*: -1}"
     [ ! -e "$STAND/closed/$way" ] || exit 7
-    [[ " $* " == *" --head "* ]] || sed -n 's/^data = //p' >>"$STAND/messages"
+    [[ " $* " != *" --head "* ]] || exit 0
+    sent="$(cat)"
+    sed -n 's/^data = //p' <<<"$sent" >>"$STAND/messages"
+    sed -n 's/^url = //p' <<<"$sent" >>"$STAND/urls"
+    [ ! -e "$STAND/late/$way" ] || exit 28
     ;;
   ping) [ ! -e "$STAND/gone/${*: -1}" ] ;;
   ssh) cat >>"$STAND/signs" && printf '\n' >>"$STAND/signs" ;;

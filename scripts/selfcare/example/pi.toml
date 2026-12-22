@@ -11,6 +11,7 @@ hot_off = 73
 # Param: too_hot_on - degrees at which he switches himself off after too_hot_minutes; a Pi 5 slows down from 80 on its own
 too_hot_on = 84
 too_hot_off = 80
+# Param: too_hot_minutes - also the time after which a temperature sensor without a value is told
 too_hot_minutes = 2
 
 [fan]
@@ -51,13 +52,13 @@ units = ["svc-bkp-*", "walle-backup@*"]
 containers = ["*backup*"]
 
 [network]
-# Param: peers - addresses of other devices at home that are always on; [] checks only the router
+# Param: peers - addresses of two or more other devices at home that are always on; when none of them answers, the home network does not carry him; [] checks only the router
 peers = []
-# Param: ways - network ways for messages in this order: default, then interfaces such as wlan0
+# Param: ways - network ways for messages in this order: default, then interfaces that reach the internet without this router, such as a mobile stick usb0
 ways = ["default"]
 # Param: minutes - so long must the router be gone before he says so
 minutes = 5
-# Param: say - program in the box that speaks its last argument when no network way works; [] for none
+# Param: say - program in the box that says or shows its last argument when no network way works, such as ["/usr/local/bin/walle-screen", "say"]; [] for none
 say = []
 
 [sign]

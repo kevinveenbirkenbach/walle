@@ -1,3 +1,4 @@
+import json
 import time
 
 from walle_selfcare.pi import heat
@@ -65,6 +66,26 @@ class WarmDay(Rig):
                 self.minute(85)
         self.assertEqual(len(self.calls(POWER_OFF)), 2)
         self.assertEqual(len([t for t in self.messages() if "button" in t]), 1)
+
+    def test_warm_alone_puts_the_local_models_away(self):
+        self.minute(71)
+        self.assertEqual(self.read("models"), "")
+        self.assertEqual(self.container("ollama"), "running")
+
+    def test_tells_only_what_he_really_paused(self):
+        self.write("broken/docker-pause", "")
+        (told,) = self.minute(79)
+        self.assertNotIn("ollama", told)
+        self.assertEqual(self.felt()["resting"], [])
+        (self.root / "broken/docker-pause").unlink()
+        self.minute(79)
+        self.assertEqual(self.felt()["resting"], ["ollama"])
+
+    def felt(self):
+        """Returns:
+            What the skill in the box can read.
+        """
+        return json.loads(self.read("run/walle/selfcare.json"))
 
 
 class Jumping(Rig):
@@ -183,9 +204,11 @@ class NoSensor(Rig):
     def test_a_dead_sensor_keeps_the_step_and_is_told(self):
         self.minute(79)
         self.write("sys/class/thermal/thermal_zone0/temp", "")
-        self.pass_time(60)
-        self.assertEqual(len(self.messages()), 1)
         self.assertEqual(self.finish("watch")[0], 0)
+        self.assertEqual(len(self.messages()), 1)
+        for _ in range(3):
+            self.pass_time(60)
+            self.finish("watch")
         self.assertEqual(self.container("ollama"), "paused")
         self.assertEqual(self.store().last()["step"], heat.HOT)
         self.assertIsNone(self.store().last()["temperature"])

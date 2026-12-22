@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+from unittest.mock import patch
 
 from walle_selfcare import lookout
 
@@ -85,12 +86,32 @@ class Silence(Lookout):
         (self.root / "closed/default").unlink()
         self.assertEqual(len(self.watch(60)), 1)
 
+    def test_a_server_that_answers_too_late_gets_the_same_number_again(self):
+        self.alive(FIRST)
+        self.write("late/default", "")
+        self.watch(40)
+        (self.root / "late/default").unlink()
+        self.watch(10)
+        numbers = self.read("urls").splitlines()
+        self.assertGreater(len(numbers), 2)
+        self.assertEqual(len(set(numbers)), 1)
+
+    def test_a_disk_without_room_sends_nothing_again_and_again(self):
+        self.alive(FIRST)
+        self.watch(14)
+        with patch.object(lookout.os, "fsync", side_effect=OSError):
+            for _ in range(5):
+                self.pass_time(60)
+                with self.assertRaises(OSError):
+                    self.watch(1)
+        self.assertEqual(self.messages(), [])
+
     def test_a_different_silence_in_the_same_hour_is_told(self):
         self.alive(FIRST)
         self.assertEqual(len(self.watch(20)), 1)
         self.alive(FIRST)
         self.watch(5)
-        self.hear(kind="restart", boot=FIRST, cause="planned")
+        self.hear(kind="restart", boot=FIRST, cause="planned", told="no")
         self.assertEqual(len(self.watch(20)), 1)
 
     def test_the_same_silence_in_the_same_hour_waits(self):
@@ -133,10 +154,24 @@ class Cases(Lookout):
         self.write(f"gone/{HOME}", "")
         self.assertIn(lookout.TEXTS["network"], self.told())
 
-    def test_he_already_said_that_the_router_is_gone(self):
-        self.table["router"] = ""
-        self.hear(kind="alive", boot=FIRST, step="cool", net="router")
-        self.assertIn(lookout.TEXTS["network"], self.told())
+    def test_his_last_word_is_passed_on_and_proves_nothing(self):
+        self.hear(kind="alive", boot=FIRST, step="too hot", net="home")
+        text = self.told()
+        self.assertIn(lookout.TEXTS["dark"], text)
+        self.assertIn(lookout.FELT["too hot"], text)
+        self.assertIn(lookout.FELT["home"], text)
+
+    def test_a_trial_of_the_boot_key_while_he_runs_proves_nothing(self):
+        self.alive(FIRST)
+        self.hear()
+        self.watch(5)
+        self.alive(FIRST)
+        self.assertIn(lookout.TEXTS["dark"], self.told())
+
+    def test_a_shutdown_he_told_himself_is_repeated_only_after_an_hour(self):
+        self.alive(FIRST)
+        self.hear(kind="off", boot=FIRST, cause="heat", told="yes")
+        self.assertEqual([minute for minute, _ in self.watch(120)], [60])
 
     def test_without_a_router_name_it_does_not_guess(self):
         self.table["router"] = ""
@@ -155,7 +190,7 @@ class Cases(Lookout):
                 self.pass_time(7200)
                 self.watch(1)
                 self.alive(FIRST)
-                self.hear(kind=kind, boot=FIRST, cause=cause)
+                self.hear(kind=kind, boot=FIRST, cause=cause, told="no")
                 self.alive(FIRST)
                 self.assertIn(lookout.TEXTS[case], self.told())
                 self.pass_time(7200)
@@ -218,6 +253,22 @@ class Listener(Lookout):
             with self.subTest(bad[:40]):
                 self.assertNotEqual(self.listen("alive", bad), 0)
         self.assertFalse(os.path.exists(self.root / "var" / "signs.json"))
+
+    def test_does_not_wait_forever_for_a_caller_who_says_nothing(self):
+        code = "import sys, walle_selfcare.__main__ as m; m.HEAR_SECONDS = 1; sys.exit(m.main())"
+        words = [
+            sys.executable,
+            "-c",
+            code,
+            "hear",
+            "alive",
+            "--etc",
+            "/",
+            "--var",
+            "/",
+        ]
+        with subprocess.Popen(words, cwd=PROGRAM, stdin=subprocess.PIPE) as listener:
+            self.assertNotEqual(listener.wait(timeout=20), 0)
 
     def test_a_damaged_memory_begins_anew(self):
         self.write("var/signs.json", '{"alive": ')

@@ -16,12 +16,13 @@ As the owner of walle, I want him to look after his own computer and somebody el
 6. **Three steps**: warm from 70 degrees, hot from 78, too hot from 84 for two minutes. They end below 65, 73 and 80. The gap keeps a value that jumps around a limit from causing ten actions.
 7. **Shutdown last**: a Pi 5 that was switched off stays off until somebody presses its button, and after every start a human types the disk passphrase. The message of step 3 names both.
 8. **Smart home and backups**: a container on the `never` list cannot stand on the `pause` list; the program refuses such a config. While a backup runs, he pauses and restarts nothing, and he wakes what he had paused. When he cannot tell whether a backup runs, he behaves as if one does.
-9. **Messages**: the Pi writes to the owner directly, over Matrix or Telegram, with the account walle already has. The second machine writes only when the Pi is silent. Rejected: sending everything through the second machine, because then a dead second machine also silences the heat warning.
-10. **Same thing, same hour**: a message has a topic. A topic is told once when it starts, again only after it was over, and never twice within one hour. Two silences with different causes are two things. A shutdown is told every time, because after a new start it is a new one.
+9. **Messages**: the Pi writes to the owner directly, over Matrix or Telegram, with an account of its own. His box knows the token of walle's account, so an alarm must not depend on it. The second machine writes only when the Pi is silent. Rejected: sending everything through the second machine, because then a dead second machine also silences the heat warning.
+10. **Same thing, same hour**: a message has a topic. A topic is told once when it starts, again only after it was over, and never twice within one hour. Two silences with different causes are two things. A shutdown is told every time, because after a new start it is a new one. When the Pi told it, the second machine repeats it only after an hour. All ill containers are one topic: the box chooses their names, so it could otherwise write as often as it wants.
 11. **Sign of life**: every five minutes the Pi opens an SSH connection to the second machine, with a key that may do nothing but leave a sign. No port is opened at home. A small script on the second machine keeps the last sign and writes after 15 silent minutes. Rejected: prometheus and checkmk of core, see [the comparison](../developer/selfcare.md#who-notices-prometheus-checkmk-or-a-small-script).
-12. **Three cases**: the second machine only names a case it has a proof for. A sign from the boot stage proves that he waits for the passphrase. A home router that answers while he does not proves that it is him and not the network. Then he has no power or hangs, or, as long as the sign from the boot stage is not set up, he may wait for the passphrase: the message says so and starts with `make unlock`. A router that is silent as well proves that the home network is gone. Without a proof it says so and tells how to find out.
+12. **Three cases**: the second machine only names a case it has a proof for. A sign from the boot stage proves that he waits for the passphrase. A home router that answers while he does not proves that it is him and not the network. Then he has no power, he hangs, or his own cable or Wi-Fi is gone, and the colour of his lamp tells which. As long as the sign from the boot stage never came, he may also wait for the passphrase: the message says so and starts with `make unlock`. A router that is silent as well proves that the home network is gone. Without a proof it says so and tells how to find out.
 13. **Sign from the boot stage**: optional, with a make target of its own, because it changes the start of an encrypted machine. Its key lies on the unencrypted part of the disk, so it may only say "I wait for the passphrase".
-14. **Why**: `make why` names a cause only with a proof from the values, the system log or the reset report of the chip. In every other case it answers "unknown". It counts in uptime, because a Pi without a clock battery starts with an old time.
+14. **Protection first**: a full or broken disk must not switch off the heat protection. When the value file takes nothing, the watcher goes on with a spare file in memory and says so. A box that answers slowly gets one minute per run and twenty seconds before a shutdown.
+15. **Why**: `make why` names a cause only with a proof from the values, the system log or the reset report of the chip. In every other case it answers "unknown". It counts in uptime, because a Pi without a clock battery starts with an old time.
 
 ## Approach
 
@@ -43,7 +44,7 @@ flowchart TD
     subgraph L["👀 On the second machine, every minute"]
         G{"⏱️ Silent for 15 minutes?"}
         G -- "sign from the boot stage" --> A1["🔑 He waits for the passphrase:<br>make unlock"]
-        G -- "router answers" --> A2["🔌 He has no power or hangs:<br>look at his lamp"]
+        G -- "router answers" --> A2["🔌 No power, he hangs or his cable is loose:<br>look at the colour of his lamp"]
         G -- "router is silent too" --> A3["📡 The home network is gone:<br>restart the router"]
     end
     D -- "💓 sign of life every 5 minutes,<br>outgoing only" --> G

@@ -1,11 +1,14 @@
 import json
 import time
+from uuid import uuid4
 
+from walle_selfcare.pi.words import HOME as NOBODY_HOME
 from walle_selfcare.pi.words import ROUTER as ROUTER_GONE
 
 from .rig import HEALTHY, ILL, ROUTER, Rig
 
 RESTARTS = "box docker restart homeassistant"
+STARTING = "running\tUp 1 second (health: starting)"
 FAN = "sys/devices/platform/cooling_fan/hwmon/hwmon3/fan1_input"
 
 
@@ -53,6 +56,68 @@ class IllContainer(Rig):
         self.write("after-restart", "exited\tExited (1) 1 second ago")
         told = [text for _ in range(90) for text in self.minute(50)]
         self.assertEqual(len(told), 1)
+
+    def test_a_container_that_falls_over_again_and_again_is_told_once(self):
+        loop = ("restarting\tRestarting (1) 2 seconds ago", STARTING)
+        self.write("after-restart", loop[0])
+        self.config["containers"]["waits"] = [1, 2, 3]
+        told = []
+        for minute in range(75):
+            told += self.minute(50)
+            if self.calls(RESTARTS):
+                self.write("containers/homeassistant", loop[minute % 2])
+        self.assertEqual(len(self.calls(RESTARTS)), 3)
+        self.assertEqual(len(told), 1)
+
+    def test_a_container_stopped_after_it_ran_again_stays_stopped(self):
+        for back in (HEALTHY, ILL):
+            with self.subTest(back):
+                self.write("after-restart", back)
+                self.write("containers/homeassistant", ILL)
+                self.pass_time(4 * 3600)
+                self.start_again(uuid4().hex)
+                self.minute(50)
+                self.minute(50)
+                before = len(self.calls(RESTARTS))
+                self.write(
+                    "containers/homeassistant", "exited\tExited (0) 1 second ago"
+                )
+                for _ in range(20):
+                    self.minute(50)
+                self.assertEqual(len(self.calls(RESTARTS)), before)
+
+    def test_tries_he_only_imagined_do_not_count_once_he_acts(self):
+        self.config["act"] = False
+        self.config["containers"]["waits"] = [1, 2, 3]
+        for _ in range(10):
+            self.minute(50)
+        self.assertEqual(self.calls(RESTARTS), [])
+        self.config["act"] = True
+        self.pass_time(3600)
+        told = [text for _ in range(10) for text in self.minute(50)]
+        self.assertEqual(len(self.calls(RESTARTS)), 3)
+        self.assertEqual(len(told), 1)
+
+    def test_a_second_ill_container_is_told_an_hour_later(self):
+        self.config["containers"]["waits"] = [1, 2, 3]
+        told = [text for _ in range(10) for text in self.minute(50)]
+        self.write("containers/ollama", ILL)
+        told += [text for _ in range(65) for text in self.minute(50)]
+        self.assertEqual(len(told), 2)
+        self.assertNotIn("ollama", told[0])
+        self.assertIn("ollama", told[1])
+
+    def test_names_the_box_makes_up_bring_no_flood_and_no_link(self):
+        self.config["act"] = False
+        self.config["containers"]["waits"] = [1]
+        told = []
+        for minute in range(65):
+            self.write(f"containers/call-{minute}.evil.example.org", ILL)
+            old = self.root / f"containers/call-{minute - 5}.evil.example.org"
+            old.unlink(missing_ok=True)
+            told += self.minute(50)
+        self.assertLessEqual(len(told), 2)
+        self.assertNotRegex("".join(told), r"evil\.example")
 
     def test_a_container_somebody_stopped_is_left_alone(self):
         self.write("containers/homeassistant", "exited\tExited (0) 2 hours ago")
@@ -152,7 +217,7 @@ class Router(Rig):
         self.assertEqual(self.store().last()["net"], "ok")
         self.write("gone/192.0.2.8", "")
         told = [text for _ in range(10) for text in self.minute(50)]
-        self.assertEqual(told, [ROUTER_GONE])
+        self.assertEqual(told, [NOBODY_HOME])
         self.assertEqual(self.store().last()["net"], "home")
 
 
@@ -194,6 +259,12 @@ class SignOfLife(Rig):
 class SharedState(Rig):
     def test_muted_and_guest_win_over_hot(self):
         for state in ("muted", "guest"):
+            self.write("run/walle/state.json", json.dumps({"state": state}))
+            self.minute(75)
+            self.assertEqual(self.shown()["state"], state)
+
+    def test_what_he_does_with_people_stays_visible_while_he_is_hot(self):
+        for state in ("listening", "thinking", "speaking"):
             self.write("run/walle/state.json", json.dumps({"state": state}))
             self.minute(75)
             self.assertEqual(self.shown()["state"], state)
@@ -241,12 +312,30 @@ class Goodbye(Rig):
         self.write("jobs", "7 poweroff.target start waiting\n")
         self.assertEqual(self.finish("goodbye")[0], 0)
         self.assertEqual(self.store().goodbye("a" * 32)["cause"], "heat")
+        self.assertEqual(json.loads(self.read("signs"))["told"], "yes")
+
+    def test_a_farewell_the_owner_never_got_is_no_farewell(self):
+        self.now = int(time.time())
+        self.write("closed/default", "")
+        for _ in range(3):
+            self.minute(85)
+        self.write("jobs", "7 poweroff.target start waiting\n")
+        self.finish("goodbye")
+        self.assertEqual(json.loads(self.read("signs"))["told"], "no")
 
 
 class Release(Rig):
     def test_wakes_everything_he_paused(self):
         self.minute(79)
         self.assertEqual(self.finish("release")[0], 0)
+        self.assertEqual(self.container("ollama"), "running")
+
+    def test_wakes_even_with_broken_settings(self):
+        self.minute(79)
+        with self.start_program("release") as program:
+            self.write("etc/pi.toml", "act = True")
+            program.communicate(timeout=60)
+        self.assertEqual(program.returncode, 0)
         self.assertEqual(self.container("ollama"), "running")
 
     def test_says_no_when_something_stays_paused(self):

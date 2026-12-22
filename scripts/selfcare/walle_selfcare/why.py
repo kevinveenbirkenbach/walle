@@ -276,7 +276,7 @@ CAUSES = {
 NEXT = {
     HEAT: "Next step: give me air and clean my fan",
     VOLTAGE: "Next step: give me the official 27 W USB-C power supply of the Raspberry Pi 5",
-    POWER: "Next step: look at my plug and at the fuse",
+    POWER: "Next step: look at my plug and at the fuse; if you held my button because I hung, run make diagnose-reboot",
     CRASH: "Next step: run make diagnose-reboot and keep what it prints",
     PLANNED: "Next step: nothing, but type the passphrase sooner after a restart",
     NETWORK: "Next step: restart the router when it happens again",

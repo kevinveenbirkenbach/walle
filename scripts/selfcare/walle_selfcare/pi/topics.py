@@ -85,6 +85,15 @@ class Topics:
     def save(self):
         self.store.put("topics", self.known)
 
+    def text(self, topic):
+        """Args:
+            topic: a message that was not sent yet.
+
+        Returns:
+            What the owner would read.
+        """
+        return self.known[topic]["text"]
+
     def waiting(self):
         """Returns:
             Topics whose message was not sent yet, oldest first.

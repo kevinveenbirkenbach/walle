@@ -18,7 +18,7 @@ Each step ends only when he is clearly cooler: 65, 73 and 80 degrees. He also te
 ## What you need
 
 - `make unlock` already works.
-- The access token of a chat account that may write to you, in Matrix or Telegram. walle's own bot account is fine.
+- A chat account of its own for these messages, in Matrix or Telegram, and its access token. Do not take walle's own account: his box knows its token, and when that token ends, for example because you revoke it, both machines fall silent at the same moment. Give the account a room of its own with only you in it.
 - A second machine that is always on and not in the same home, for example a small server. It needs Debian 12 or newer, or another Linux with systemd and Python 3.11, and you need to reach it with SSH and `sudo`.
 
 ## 1. Fill in the settings
@@ -36,7 +36,9 @@ Open both files and change the lines of your home:
 | `[sign] target` | `walle-lookout@` and the name of your second machine |
 | `[containers] pause` | containers that may rest when he is hot |
 | `[containers] never` | your smart home and everything that must never rest |
-| `[network] peers` | addresses of one or two devices at home that are always on |
+| `[network] peers` | addresses of two or more devices at home that are always on, or `[]` |
+| `[network] ways` | `"default"`, and after it a way to the internet that does not use your router, such as a mobile stick. Without one he cannot send "I am fine, the router is not"; the second machine still tells you |
+| `[network] say` | when he has the screen: `["/usr/local/bin/walle-screen", "say"]`, so that the message at least shows on the wall |
 | `router` in `lookout.toml` | the public name of your router, only if it answers a ping from outside |
 
 The files stay on your computer. `inventory/live` is never committed.
@@ -53,13 +55,15 @@ make setup-lookout LOOKOUT=user@second-machine
 
 Each command asks for the token once and does not show it. You get one test message from each machine. Connect to the second machine once by hand before, so that your computer knows it.
 
+`make setup-selfcare` checks everything first. When something is wrong, it names it and the old watcher goes on as before.
+
 ## 3. Let him say that he waits for the passphrase (optional)
 
 ```bash
 make setup-lockedsign
 ```
 
-From then on he tells the second machine at every start, before the disk is open, that he waits for you. This changes how he starts, so do it when you are at home. When a check fails, the command takes everything back. Run it again when the address of the second machine changes.
+From then on he tells the second machine at every start, before the disk is open, that he waits for you. This changes how he starts, so do it when you are at home. The command first leaves one sign as a trial. When a check fails, it takes everything back. Run it again when the address of the second machine changes.
 
 ## 4. After two weeks, let him act
 
@@ -67,14 +71,20 @@ At first he only warns. When his messages make sense to you, set `act = true` in
 
 ## When he is silent
 
-After 15 minutes without a sign of life you get one message, and one more when he is back.
+After 15 minutes without a sign of life you get one message, and one more when he is back. When he told you himself that he switches off because of heat, the second machine repeats it only after an hour.
 
 | The message says | What to do |
 | --- | --- |
 | he waits for his disk passphrase | `make unlock` |
-| he has no power or hangs | look at the lamp on his computer, then at plug and power supply |
-| the home network is gone | restart the router |
+| he has no power, hangs, or lost his cable or Wi-Fi | look at the lamp on his computer |
+| the router does not answer either | restart the router |
 | it cannot tell | `make unlock` first, then look at the lamp |
+
+| The lamp is | What it means | What to do |
+| --- | --- | --- |
+| dark | no power | check plug and power supply |
+| red | he is switched off | press his button, then `make unlock` |
+| green | he is on | check his network cable or Wi-Fi and restart the router. Only then press his button once, and hold it only when he does not react |
 
 Afterwards ask him why:
 
@@ -86,16 +96,18 @@ He answers in five plain sentences: heat, voltage, a power cut, a crash, a plann
 
 ## Turn it off again
 
-On the Pi, as root:
-
-```bash
-systemctl disable --now walle-watch.timer walle-sign.timer walle-goodbye.service
-```
-
-On the second machine:
+First on the second machine, or it tells you that he fell silent:
 
 ```bash
 sudo systemctl disable --now walle-judge.timer
 ```
 
-Run `make setup-selfcare` to turn it on again. When he paused something just before, that command also wakes it.
+Then on the Pi, as root. The last line wakes the containers he paused:
+
+```bash
+systemctl disable --now walle-watch.timer walle-sign.timer walle-goodbye.service
+cd /usr/local/lib/walle-selfcare && . /etc/walle-selfcare/box.env
+python3 -m walle_selfcare release --root / --instance "$INSTANCE" --project "$PROJECT" --etc /etc/walle-selfcare --var /var/lib/walle-selfcare
+```
+
+To turn both on again, run both commands of step 2. `make setup-selfcare` alone leaves the second machine off.

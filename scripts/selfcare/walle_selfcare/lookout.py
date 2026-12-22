@@ -39,8 +39,8 @@ BUTTON = f"Press the button on his computer. {UNLOCK}"
 LAMP = (
     "Dark: check plug and power supply. Red: he is off, press his button and run make"
     " unlock. Green: he is on, so check his network cable or Wi-Fi and restart the router."
-    " Only if that does not help, hold his button for ten seconds, press it again and run"
-    " make unlock."
+    " Only if that does not help, press his button once and wait for red; if he stays green,"
+    " hold it for ten seconds. Then press it again and run make unlock."
 )
 TEXTS = {
     "locked": (

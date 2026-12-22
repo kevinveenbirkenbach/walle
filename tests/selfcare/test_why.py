@@ -9,6 +9,7 @@ from .rig import FIRST, ROUTER, SECOND, Rig
 
 HOURS = 3600
 CHOSEN = "proc/device-tree/chosen"
+HOT_ALARM = "thermal thermal_zone0: cpu-thermal: critical temperature reached"
 
 
 def line(at, transport, text):
@@ -90,8 +91,24 @@ class Causes(Why):
 
     def test_heat_that_the_chip_ended(self):
         self.live(3)
-        self.note_log(("kernel", "thermal: critical temperature reached (110 C)"))
+        self.note_log(("kernel", HOT_ALARM))
         self.assertEqual(self.come_back(), why.HEAT)
+
+    def test_heat_and_a_guard_from_the_power_chip(self):
+        for mask, cause in ((0x4, why.HEAT), (0x10, why.CRASH)):
+            with self.subTest(cause):
+                self.setUp()
+                self.live(3)
+                self.note_log(("syslog", "Started something."))
+                self.report("power/power_reset", mask)
+                self.assertEqual(self.come_back(), cause)
+
+    def test_voltage_from_the_last_values(self):
+        self.live(2)
+        self.write("throttled", "0x50005\n")
+        self.live(1)
+        self.note_log(("syslog", "Started something."))
+        self.assertEqual(self.come_back(), why.VOLTAGE)
 
     def test_voltage_from_the_log(self):
         self.live(3)
@@ -123,7 +140,13 @@ class Causes(Why):
         self.report("bootloader/rsts", 0x1000)
         self.assertEqual(self.come_back(), why.CRASH)
 
-    def test_planned_restart_with_and_without_his_goodbye(self):
+    def test_a_planned_restart_from_his_goodbye(self):
+        self.live(3)
+        store = self.store()
+        store.add_goodbye(FIRST, self.now, "restart", "planned")
+        self.assertEqual(self.come_back(), why.PLANNED)
+
+    def test_a_planned_restart_from_the_log(self):
         self.live(3)
         self.note_log(("syslog", "The system will reboot now!"))
         self.assertEqual(self.come_back(), why.PLANNED)
@@ -136,12 +159,44 @@ class Causes(Why):
         self.live(3)
         self.assertEqual(self.explain()[0], why.NETWORK)
 
-    def test_a_plug_pulled_to_cure_the_network(self):
+    def test_an_outage_right_after_a_network_gap_is_no_network_gap(self):
         self.live(3)
         self.write(f"gone/{ROUTER}", "")
-        self.live(30)
+        self.live(15)
         (self.root / "gone" / ROUTER).unlink()
-        self.assertEqual(self.come_back(), why.NETWORK)
+        self.live(6)
+        self.note_log(("kernel", "Kernel panic - not syncing: Fatal exception"))
+        self.assertEqual(self.come_back(), why.CRASH)
+
+    def test_a_router_that_needs_longer_after_a_power_cut_is_not_the_cause(self):
+        self.live(3)
+        self.note_log(("syslog", "Started something."))
+        self.report("bootloader/rsts", 0x1000)
+        self.write(f"gone/{ROUTER}", "")
+        self.assertEqual(self.come_back(), why.POWER)
+        self.live(15)
+        (self.root / "gone" / ROUTER).unlink()
+        self.live(3)
+        self.assertEqual(self.explain()[0], why.POWER)
+
+    def test_a_network_that_comes_and_goes_is_one_silence(self):
+        self.live(3)
+        for _ in range(2):
+            self.write(f"gone/{ROUTER}", "")
+            self.live(12)
+            (self.root / "gone" / ROUTER).unlink()
+            self.live(4)
+        cause, sentences = self.explain()
+        self.assertEqual(cause, why.NETWORK)
+        self.assertRegex(sentences[0], r"\b2[67] minutes")
+
+    def test_the_proof_of_the_chip_counts_before_the_first_run(self):
+        self.live(3)
+        self.note_log(("syslog", "Started something."))
+        self.report("bootloader/rsts", 0x1000)
+        self.pass_time(3 * HOURS)
+        self.start_again(SECOND)
+        self.assertEqual(self.explain()[0], why.POWER)
 
 
 class NoGuess(Why):
@@ -160,6 +215,19 @@ class NoGuess(Why):
         new = line(self.now, "syslog", "Started something.")
         self.write(f"journal/{FIRST}", f"{old}\n{new}")
         self.assertEqual(self.come_back(), why.UNKNOWN)
+
+    def test_names_a_program_chose_are_no_proof(self):
+        for text in (
+            "Memory cgroup out of memory: Killed process 7 (Kernel panic - ) total-vm:9kB",
+            f"oom-kill:constraint=CONSTRAINT_MEMCG,task_memcg=/{HOT_ALARM},task=x,pid=7",
+            "Internal error:[7]: segfault at 0 ip 0 sp 0 error 4",
+            "[      7]     0     7     9     9    9    0    0 hwmon hwmon1: U",
+        ):
+            with self.subTest(text):
+                self.setUp()
+                self.live(3)
+                self.note_log(("kernel", text))
+                self.assertEqual(self.come_back(), why.UNKNOWN)
 
     def test_a_crash_claimed_by_a_program_is_no_crash(self):
         self.live(3)

@@ -48,6 +48,7 @@ FILES = {
     "jobs": "",
     "calls": "",
     "messages": "",
+    "urls": "",
     "signs": "",
     "etc/token": "made-up\n",
     "etc/sign_key": "made-up\n",
@@ -83,7 +84,7 @@ class Rig(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        for name in ("bin", "var", "run", "broken", "hang", "closed", "gone"):
+        for name in ("bin", "var", "run", "broken", "hang", "closed", "gone", "late"):
             (self.root / name).mkdir()
         for name in COMMANDS:
             (self.root / "bin" / name).symlink_to(HERE / "stand_in.sh")

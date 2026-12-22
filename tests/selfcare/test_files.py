@@ -65,7 +65,8 @@ class Config(Rig):
             ("containers", "pause", ["--all"]),
             ("containers", "waits", [15, 5]),
             ("containers", "waits", []),
-            ("network", "peers", ["-f"]),
+            ("network", "peers", ["-f", "192.0.2.7"]),
+            ("network", "peers", ["192.0.2.7"]),
             ("network", "ways", []),
             ("sign", "target", "-oProxyCommand=x@y"),
             ("message", "server", "http://matrix.example.org"),
@@ -119,9 +120,9 @@ class ValueFile(Rig):
 
     def test_a_damaged_file_is_set_aside(self):
         self.write("var/values.db", "damaged " * 1000)
-        store = self.store()
-        store.add(self.row(self.now))
-        self.assertEqual(len(store.rows()), 1)
+        self.minute(50)
+        self.minute(50)
+        self.assertEqual(len(self.store().rows()), 2)
         self.assertTrue((self.root / "var" / "values.broken").exists())
 
 
