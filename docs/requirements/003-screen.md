@@ -1,0 +1,85 @@
+# 003 - Screen
+
+A projector hangs on walle's computer, but it shows nothing. After this work it shows a friendly face that looks up when he listens and moves its mouth when he speaks. One sentence to him switches the picture to films, games, photos or off, and nobody needs a keyboard.
+
+## User Story
+
+As a person in walle's home, I want his projector to show his face and to switch to films, games, photos or off when I ask him, so that I see from across the room what he does and never need a keyboard or a remote.
+
+## Decisions (proposal 2026-12-22, open until the owner confirms them)
+
+1. **Compositor**: `cage`, a Wayland kiosk that shows one window full-screen and nothing else. Its seat library runs with the `noop` backend, which opens `/dev/dri` without a virtual terminal, without logind and without an input device. This is proved here with the headless backend and stays to be proved with the real projector, see [the on-pi test](../../tests/on-pi/screen.md). Rejected: `labwc` and `sway`, because they bring window rules and a config of their own that one window does not need. `seatd` with `SEATD_VTBOUND=0` stays a fallback, one setting away.
+2. **Three parts**: a director that runs as root and owns the projector, a kiosk that runs as the user `walle-screen` and holds the page server and the browser, and the command `walle-screen`. Rejected: one program for all, because then the browser would run as root.
+3. **Plug**: the director reads the connector's `status` file every second. A container gets no kernel event for a plug, so there is nothing to wait for.
+4. **One control file**: `/run/walle-screen/control.json` says what is on. It is replaced by rename under a lock. Root and the group `walle-screen` may write it. The command only writes this file. Rejected: a socket service, because it adds a protocol and gains nothing.
+5. **Shared state**: the screen only reads `/run/walle/state.json`. A missing or broken file, a wrong shape or an unknown state means `idle`.
+6. **Films and games**: the browser is started again on the address from the settings. Rejected: a frame inside the face page, because Jellyfin forbids it, and a remote control port of the browser, because it would be an open door. An address answers when a web server replies within five seconds with a status below 500. It is asked at the switch and every 20 seconds after it; three misses in a row bring the face back with a card.
+7. **Reach of the browser**: the browser can look up only the host it is meant to show. For the face that is the box itself, so no call of the page or of the browser leaves the box. For films and games it is the host of the address and the hosts in `SCREEN_HOSTS`.
+8. **Native program**: `walle-screen run <unit>` takes only units listed in `SCREEN_RUN_UNITS`. The kiosk stops fully, so the program gets the projector alone. The face comes back when the unit is no longer active, whether it ended, crashed or never started.
+9. **Black after ten minutes**: news is a new state, a new `since` or a command. After 600 seconds without news the face goes black; the projector stays on, so the next news shows at once. Photos never go black. Films, games and a native program are left alone, because a film has no news for two hours. The signs for `muted` and `guest` go black as well; the lamp on his body stays the lasting sign. This last point is open.
+10. **Off**: `off` shows black and sends HDMI-CEC standby; leaving `off` sends wake. A projector without HDMI-CEC only gets the black picture. The box does not have `/dev/cec0` yet. Passing it is a new access and the owner's decision, so `access.yml` is unchanged.
+11. **Cards**: `say` shows at most 120 characters for 12 seconds over the face or the photos. Over a film, a game or a native program it is refused. Only `--alarm smoke`, `--alarm water` and `--alarm fire` take the screen: the film ends and a full-screen warning stays for 120 seconds. The sender repeats it while the alarm lasts.
+12. **Face**: an own drawing after [docs/look](../look/README.md): yellow display, black eyes, small smile, round ears. It has no binocular eyes, no neck and no box body, so it cannot be taken for the film robot. Every state has its own shape and its own words, so colour and sound are never the only sign.
+13. **Photos**: one folder, pictures directly in it, oldest first. A picture is always shown whole, with black bars where needed, so no head is cut off. The date comes from the picture itself and else from the file.
+14. **One layout**: the page is a 16:9 stage measured in hundredths of its height. 1280x720 and 1920x1080 show the same picture. The smallest text is 4.5 units, which is 48 pixels at 1080 lines. The words are English for now.
+15. **Cost**: the idle face runs no animation; it blinks and glances by timers. So the page costs almost nothing while nothing happens.
+16. **Sign-in**: Jellyfin is signed in once by a human with Quick Connect. The browser profile keeps it. walle never types a password on the projector.
+
+## Approach
+
+```mermaid
+flowchart TD
+    subgraph C["🗣️ One sentence"]
+        A["🧍 A person asks walle"] --> B["⌨️ walle-screen show, say or run"]
+        B --> K{"🔎 Allowed and reachable?"}
+        K -- "no" --> E["❌ Error that names the next step,<br>the face says why"]
+        K -- "yes" --> F["📝 control.json, replaced by rename"]
+    end
+    subgraph D["🎬 Director, as root, every second"]
+        P{"🔌 Projector plugged in?"}
+        P -- "no" --> Q["😴 Stop the kiosk and wait"]
+        P -- "yes" --> R{"🕹️ Native program asked?"}
+        R -- "yes" --> N["🎮 Stop the kiosk,<br>start the unit"]
+        N -- "ended or crashed" --> S
+        R -- "no" --> S["🖥️ Keep the kiosk running"]
+        S --> O{"🌙 off?"}
+        O -- "yes" --> T["📴 HDMI-CEC standby"]
+    end
+    subgraph G["🙂 Kiosk, as walle-screen"]
+        H["📄 Page server on the box only"] --> I["🌐 One full-screen browser in cage"]
+        J["👂 state.json, read only"] --> H
+        I -- "killed or film gone" --> L["↩️ Back to the face<br>within five seconds"]
+        L --> I
+        H --> M{"⏱️ Ten minutes without news?"}
+        M -- "yes, and the face is on" --> U["⬛ Black"]
+    end
+    F --> P
+    F --> H
+    S --> H
+```
+
+## Acceptance Criteria
+
+- [ ] With a projector plugged in, `walle-screen` prints `face` and the projector shows the face; with none it prints `unplugged` and no kiosk process runs.
+- [ ] `walle-screen show face`, `films`, `games`, `photos` and `off` each switch the picture and are printed by `walle-screen` afterwards.
+- [ ] `walle-screen show cinema` ends with an error that names the five choices and changes nothing.
+- [ ] `walle-screen show films` with a dead address ends with an error, and the face shows a card that says so; no browser error page appears.
+- [ ] `walle-screen say "<text>"` shows the text over the face and over the photos for 12 seconds.
+- [ ] `walle-screen say "<text>"` is refused while a film, a game or a native program is on; with `--alarm smoke`, `water` or `fire` the warning takes the screen.
+- [ ] `walle-screen run <unit>` starts a listed unit with the kiosk stopped, refuses any other unit, and the face is back after the unit ends or crashes.
+- [ ] Killing the browser brings the face back within five seconds.
+- [ ] With the network cut, face, photos, cards and off still work, and films and games are refused with a card.
+- [ ] After ten minutes without news the face is black; photos are not; a new state or a command lights it again within a second.
+- [ ] `off` sends HDMI-CEC standby once and leaving `off` sends wake once.
+- [ ] Each of the seven states has its own shape and its own words, readable at 1280x720 and 1920x1080.
+- [ ] No text on the page is smaller than 48 pixels at 1080 lines, and each text has a contrast of at least 7:1 to its ground.
+- [ ] With `prefers-reduced-motion` nothing on the page moves.
+- [ ] The page files name no outside address, and the face browser looks up no host but the box.
+- [ ] The page costs at most 15 percent of one Pi 5 core in every state.
+- [ ] A missing settings file or key ends every program with an error that names it.
+
+### Tests
+
+- **Unit** (`make screen-test`): the command with every picture, unknown words, dead addresses, cards, alarms and the unit list; the state reader with missing, broken and wrong files; the return to the face after a killed browser, a film that stops answering, and a native program that ends, crashes or never starts; the black rule with a clock; the page server, its folder limits and the page's own links; settings, photo dates, the control file under parallel writers, HDMI-CEC with a stand-in tool and the kiosk script with a stand-in compositor.
+- **Integration** (on a developer machine): the real kiosk in `cage` with the headless backend and a real browser. Screenshots of every state, a card, the alarms, the photos and the dead film page at both sizes, a recording of four states in a row, the kill test, the test with the network cut and the cost of the page, see [the developer page](../developer/screen.md#what-was-measured).
+- **E2E** (on the Pi): the ten steps of [tests/on-pi/screen.md](../../tests/on-pi/screen.md) with the real projector.
