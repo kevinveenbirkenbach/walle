@@ -51,7 +51,7 @@ class Speech:
 class Agent:
     url: str
     header_file: str
-    conversation: str
+    tools: tuple[str, ...]
     timeout_seconds: float
 
 

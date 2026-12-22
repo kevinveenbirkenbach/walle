@@ -106,6 +106,8 @@ class Light(threading.Thread):
     def _open(self) -> bool:
         try:
             return any(cards.recording(card, self.asound) for card in cards.numbers(self.microphone, self.asound))
+        except cards.Unknown:
+            return True
         except cards.Missing:
             return False
 

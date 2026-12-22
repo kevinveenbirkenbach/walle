@@ -7,6 +7,8 @@ import os
 import re
 import stat
 import tempfile
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,7 +23,9 @@ MOST_BYTES = 4096
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 LIBC = ctypes.CDLL(None, use_errno=True)
 HERE = -100
-EXCHANGE = 2
+NOBODY_THERE, EXCHANGE = 1, 2
+NOBODY, PERSON, OTHER = "", "person", "other"
+SETTLED_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -63,10 +67,27 @@ def _make(path: Path) -> None:
         pass
 
 
-def _swap(one: Path, other: Path) -> None:
-    if LIBC.renameat2(HERE, os.fsencode(one), HERE, os.fsencode(other), EXCHANGE):
+def _move(one: Path, other: Path, how: int) -> None:
+    if LIBC.renameat2(HERE, os.fsencode(one), HERE, os.fsencode(other), how):
         number = ctypes.get_errno()
         raise OSError(number, os.strerror(number), str(other))
+
+
+def _put_back(aside: Path, path: Path) -> None:
+    try:
+        _move(aside, path, NOBODY_THERE)
+    except FileExistsError:
+        aside.unlink()
+
+
+def _there(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
 
 
 def _sign(path: Path) -> Sign:
@@ -94,6 +115,7 @@ class Board:
             clock: answers the time in UTC.
         """
         self.path = run_dir / "state.json"
+        self.aside = run_dir / ".state.json.aside"
         self.clock = clock
 
     def read(self) -> Sign:
@@ -118,60 +140,108 @@ class Board:
         """Raises:
             OSError: a state file that tells nothing cannot be removed.
         """
-        if self.read().state == UNREADABLE:
-            self.path.unlink(missing_ok=True)
+        if self.read().state != UNREADABLE:
+            return
+        self.recover()
+        os.rename(self.path, self.aside)
+        if _sign(self.aside).state != UNREADABLE:
+            _put_back(self.aside, self.path)
+        else:
+            self.aside.unlink()
 
-    def put(self, state: str) -> None:
+    def recover(self) -> None:
+        """Raises:
+            OSError: a guest sign that a crash left next to the state file cannot be put back.
+        """
+        if not _there(self.aside):
+            return
+        if _sign(self.aside).state not in (GUEST, UNREADABLE) or self.read().by not in (BY, ""):
+            self.aside.unlink()
+        elif _there(self.path):
+            self._give_back(self.path.lstat().st_ino)
+        else:
+            _put_back(self.aside, self.path)
+
+    def _give_back(self, placed: int) -> None:
+        while self.aside.lstat().st_ino != placed:
+            back = self.aside.lstat().st_ino
+            _move(self.aside, self.path, EXCHANGE)
+            if self.aside.lstat().st_ino == placed:
+                break
+            placed = back
+        self.aside.unlink()
+
+    def put(self, state: str, again: bool) -> bool:
         """Args:
             state: the new state; guest of another service stays, a file nobody can read too, and hot stays while he is only idle.
+            again: True writes it with a new time although it is shown already.
+
+        Returns:
+            True when it was written.
 
         Raises:
             OSError: the folder cannot be written.
         """
+        self.recover()
         shown = self.read()
-        if shown.state in (state, GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE):
-            return
+        if shown.state in (GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE) or (shown.state == state and not again):
+            return False
         fresh = _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode())
         try:
             os.link(fresh, self.path)
         except FileExistsError:
-            # Exception: another service may write guest at any moment. A swap hands out what was there last, so that sign is never lost.
-            _swap(fresh, self.path)
-            if _sign(fresh).state in (GUEST, UNREADABLE):
-                _swap(fresh, self.path)
+            self._exchange(fresh)
         finally:
             fresh.unlink(missing_ok=True)
+        return True
+
+    def _exchange(self, fresh: Path) -> None:
+        # Exception: another service may write guest at any moment. A swap hands out what was there last, under a name that recover finds after a crash.
+        os.rename(fresh, self.aside)
+        placed = self.aside.lstat().st_ino
+        _move(self.aside, self.path, EXCHANGE)
+        if _sign(self.aside).state in (GUEST, UNREADABLE):
+            self._give_back(placed)
+        else:
+            self.aside.unlink()
 
 
 class Mute:
     def __init__(self, board: Board, keep_dir: Path) -> None:
         """Args:
             board: the state file; the mute file every topic obeys lies next to it, and a restart empties that folder.
-            keep_dir: folder of the copy that survives a restart.
+            keep_dir: folder of the copy that survives a restart; it holds only what a person wished.
         """
         self.board = board
         self.file = board.path.with_name("mute")
+        self.leaving = board.path.with_name(".mute.leaving")
         self.kept = keep_dir / "mute"
         self.fault = ""
+        self.wish = False
+        self.seen = NOBODY
+        self.settling = (0, 0.0)
+        self.lock = threading.RLock()
 
     def on(self) -> bool:
         """Returns:
             True while nobody may record; also when nobody can tell.
         """
-        try:
-            self.file.lstat()
-        except FileNotFoundError:
-            return False
-        except OSError:
+        # Exception: open moves the file away before it looks whose it is, and may move it back. So the first name counts twice.
+        if self.wish or any(_there(path) for path in (self.file, self.leaving, self.file)):
             return True
-        return True
+        return self.seen != PERSON and _there(self.kept)
 
-    def close(self) -> None:
-        """Raises:
-            OSError: the mute file cannot be written.
+    def close(self) -> bool:
+        """Returns:
+            True when every service can see it; else fault says why, and this process stays deaf until it worked.
         """
-        _make(self.file)
-        self.follow()
+        with self.lock:
+            self.wish = True
+            self.fault = self._trouble(self._keep)
+            lost = self._trouble(lambda: _make(self.file))
+            self.fault = lost if lost else self.fault
+            self.wish = bool(lost)
+            return not lost
 
     def open(self) -> bool:
         """Returns:
@@ -180,54 +250,95 @@ class Mute:
         Raises:
             OSError: a file cannot be removed.
         """
-        if self.board.guest() or not self._of_a_person():
-            return False
-        self.kept.unlink(missing_ok=True)
-        self.file.unlink(missing_ok=True)
-        return True
+        with self.lock:
+            if self.board.guest() or not self._judge() or self._owner() == OTHER:
+                return False
+            self.kept.unlink(missing_ok=True)
+            self.wish = False
+            return self._remove()
+
+    def _remove(self) -> bool:
+        try:
+            os.rename(self.file, self.leaving)
+        except FileNotFoundError:
+            return True
+        return self._judge()
+
+    def _judge(self) -> bool:
+        if not _there(self.leaving):
+            return True
+        if _of_a_person(self.leaving):
+            self.leaving.unlink()
+            return True
+        _put_back(self.leaving, self.file)
+        return False
 
     def toggle(self) -> bool:
         """Returns:
-            False when guest mode or another service keeps him deaf.
+            False when guest mode or another service keeps him deaf; then he stays deaf after it too, until somebody opens him.
 
         Raises:
-            OSError: a file cannot be written.
+            OSError: a file cannot be removed.
         """
-        if self.on():
-            return self.open()
-        self.close()
-        return True
+        with self.lock:
+            foreign = self.board.guest() or self._owner() == OTHER
+            if self.on() and not foreign:
+                return self.open()
+            self.close()
+            return not foreign
 
     def restore(self) -> None:
-        """Raises:
-            OSError: the mute file cannot be written.
-        """
-        if os.path.lexists(self.kept):
-            _make(self.file)
+        if _there(self.kept):
+            self.close()
 
     def follow(self) -> None:
+        with self.lock:
+            owner, before = self._owner(), self.seen
+            self.seen = owner
+            if self.wish or (owner == NOBODY and before != PERSON and _there(self.kept)):
+                self.close()
+            elif owner == NOBODY:
+                self.fault = self._trouble(lambda: self.kept.unlink(missing_ok=True))
+            elif owner == PERSON and self._settled() and not _there(self.kept):
+                self.fault = self._trouble(self._keep)
+
+    def _settled(self) -> bool:
+        # Exception: a service may make the file first and write its name a moment later. Until then the file looks like that of a person.
+        number = self.file.lstat().st_ino if _there(self.file) else 0
+        if number != self.settling[0]:
+            self.settling = (number, time.monotonic())
+        return time.monotonic() - self.settling[1] >= SETTLED_SECONDS
+
+    def _trouble(self, attempt: Callable[[], None]) -> str:
         try:
-            if not self.on():
-                self.kept.unlink(missing_ok=True)
-            elif self._of_a_person() and not os.path.lexists(self.kept):
-                self._keep()
-            self.fault = ""
+            attempt()
         except OSError as error:
-            self.fault = f"mute will not survive a restart, because {self.kept} cannot be changed: {error.strerror}"
+            what = "mute will not survive a restart" if str(error.filename).startswith(str(self.kept.parent)) else "no other service knows that he is muted"
+            return f"{what}, because {error.filename} cannot be changed: {error.strerror}"
+        return ""
 
     def _keep(self) -> None:
+        if _there(self.kept):
+            return
         _make(self.kept)
         try:
             for path in (self.kept, self.kept.parent):
                 _settle(path)
-        except OSError:
+        except OSError as error:
             self.kept.unlink()
-            raise
+            raise OSError(error.errno, error.strerror, str(self.kept)) from error
 
-    def _of_a_person(self) -> bool:
-        try:
-            return not _read(self.file).strip()
-        except FileNotFoundError:
-            return True
-        except OSError:
-            return False
+    def _owner(self) -> str:
+        for path in (self.file, self.leaving):
+            if _there(path):
+                return PERSON if _of_a_person(path) else OTHER
+        return NOBODY
+
+
+def _of_a_person(path: Path) -> bool:
+    try:
+        return not _read(path).strip()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False

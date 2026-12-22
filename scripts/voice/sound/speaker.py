@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from array import array
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from threading import Event
 
@@ -45,15 +45,18 @@ def _even(pieces: Iterable[bytes]) -> Iterable[bytes]:
     yield rest[: len(rest) - len(rest) % 2]
 
 
-def _pour(player: subprocess.Popen[bytes], pieces: Iterable[bytes], stop: Event) -> None:
+def _pour(player: subprocess.Popen[bytes], pieces: Iterable[bytes], volume: Callable[[], float], stop: Event) -> bool:
     assert player.stdin is not None
     for piece in pieces:
-        if stop.is_set():
-            return
-        player.stdin.write(piece)
+        loud = volume()
+        if stop.is_set() or not loud:
+            return bool(loud)
+        player.stdin.write(softer(piece, loud))
     player.stdin.close()
     while player.poll() is None and not stop.wait(0.05):
-        pass
+        if not volume():
+            return False
+    return True
 
 
 class Speaker:
@@ -65,12 +68,15 @@ class Speaker:
         self.name = name
         self.asound = asound
 
-    def play(self, rate: int, pieces: Iterable[bytes], volume: float, stop: Event) -> None:
+    def play(self, rate: int, pieces: Iterable[bytes], volume: Callable[[], float], stop: Event) -> bool:
         """Args:
             rate: samples per second.
             pieces: mono samples of 16 bits, as they become ready.
-            volume: between 0 and 1.
+            volume: answers how loud he may be right now, between 0 and 1; 0 ends the sound.
             stop: set by another thread to end the sound at once.
+
+        Returns:
+            False when he had to be silent before the end.
 
         Raises:
             Missing: the sound card is not plugged in.
@@ -80,8 +86,9 @@ class Speaker:
         command = ["aplay", "-q", "-D", f"plughw:{card},0", "-t", "raw", "-f", "S16_LE", "-r", str(rate), "-c", "1"]
         player = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert player.stdin is not None and player.stderr is not None
+        silent = False
         try:
-            _pour(player, (softer(piece, volume) for piece in _even(pieces)), stop)
+            silent = not _pour(player, _even(pieces), volume, stop)
         except BrokenPipeError:
             player.wait(CLOSING_SECONDS)
         finally:
@@ -89,7 +96,8 @@ class Speaker:
                 player.kill()
             player.wait()
             player.stdin.close()
-            words = b"" if stop.is_set() else player.stderr.read()
+            words = b"" if silent or stop.is_set() else player.stderr.read()
             player.stderr.close()
-        if player.returncode and not stop.is_set():
+        if player.returncode and not silent and not stop.is_set():
             raise SpeakerError(f"the speaker {self.name} failed ({words.decode(errors='replace').splitlines()[:1]})")
+        return not silent

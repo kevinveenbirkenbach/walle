@@ -167,7 +167,7 @@ def _attempts(config: settings.Config, tools: Tools) -> list[Callable[[], object
         partial(cards.number, config.sound.microphone, cards.ASOUND),
         partial(cards.number, config.sound.speaker, cards.ASOUND),
         *(partial(tools.gateway.stays_here, model) for model in models),
-        partial(tools.brain.client.json, "/models", None),
+        tools.brain.may_only,
     ]
 
 

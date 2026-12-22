@@ -235,23 +235,37 @@ class Brain:
         Raises:
             ServiceError: the header file is missing.
         """
+        self.agent = agent
         self.client = Client(agent.url, agent.header_file, agent.timeout_seconds)
 
-    def ask(self, text: str, instructions: str, conversation: str) -> str:
+    def may_only(self) -> None:
+        """Raises:
+            ServiceError: he does not answer, or he may use a tool that agent.tools does not name.
+        """
+        try:
+            found = {str(tool) for row in self.client.json("/toolsets", None)["data"] if row["enabled"] for tool in row["tools"]}
+        except (KeyError, TypeError) as error:
+            raise ServiceError(f"{self.agent.url} does not say which tools he may use, so no question from the room goes there") from error
+        more = sorted(found - set(self.agent.tools))
+        if more:
+            raise ServiceError(f"{self.agent.url} may use {', '.join(more)}, which agent.tools does not name, so no question from the room goes there")
+
+    def ask(self, text: str, instructions: str) -> str:
         """Args:
-            text: the question.
+            text: the question; he knows nothing of the questions before it.
             instructions: how to answer in the room.
-            conversation: name under which he keeps the thread.
 
         Returns:
             His answer.
 
         Raises:
-            ServiceError: he does not answer.
+            ServiceError: he does not answer, or he may do more than the room may ask for.
         """
-        wanted = {"model": "hermes-agent", "input": text, "conversation": conversation, "instructions": instructions}
-        data = self.client.json("/responses", wanted)
+        self.may_only()
+        data = self.client.json("/responses", {"model": "hermes-agent", "input": text, "store": False, "instructions": instructions})
         try:
+            if data["status"] != "completed":
+                raise ServiceError("walle could not finish his answer")
             messages = [item for item in data["output"] if item["type"] == "message"]
             answer = "\n".join(part["text"] for item in messages for part in item["content"] if "text" in part).strip()
         except (KeyError, TypeError) as error:

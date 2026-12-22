@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from threading import Event
 
@@ -69,12 +69,15 @@ class Mouth:
         self.gateway = gateway
         self.speaker = speaker
 
-    def say(self, text: str, voice: Voice, volume: float, stop: Event) -> None:
+    def say(self, text: str, voice: Voice, volume: Callable[[], float], stop: Event) -> bool:
         """Args:
             text: words without markup.
             voice: who speaks.
-            volume: between 0 and 1.
+            volume: answers how loud he may be right now, between 0 and 1; 0 ends the sound.
             stop: set by another thread to be silent at once.
+
+        Returns:
+            False when he had to be silent before the end.
 
         Raises:
             ServiceError: nobody could turn the words into sound.
@@ -85,9 +88,8 @@ class Mouth:
             model = Path(voice.model)
             pieces = _piper(model, text)
             try:
-                self.speaker.play(_rate(model), pieces, volume, stop)
+                return self.speaker.play(_rate(model), pieces, volume, stop)
             finally:
                 pieces.close()
-        else:
-            rate, sound = self.gateway.speak(text, voice.model)
-            self.speaker.play(rate, [sound], volume, stop)
+        rate, sound = self.gateway.speak(text, voice.model)
+        return self.speaker.play(rate, [sound], volume, stop)
