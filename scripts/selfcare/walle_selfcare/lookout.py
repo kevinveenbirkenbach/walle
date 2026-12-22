@@ -246,23 +246,55 @@ def judge(state, config, now):
     since = silent_since(state)
     if since is None:
         return None
-    told = state["told"]
-    if told and state["alive"] and state["alive"]["at"] > told["at"]:
-        same = state["alive"]["boot"] == told["boot"]
-        way = (
-            "He never was off, but his signs did not arrive."
-            if same
-            else "Run make why to see what happened."
-        )
-        change = {"told": None, "last": state["last"] | {told["case"]: told["at"]}}
-        return f"walle is back. {way}", f"walle-back-{told['at']}", change
-    left = state["goodbye"]
-    minutes = config["silent_minutes"]
-    if left and left["told"] == "yes":
-        minutes = config["message"]["quiet_minutes"]
-    if now - max(since, state["awake"]) < minutes * 60:
+    if state["told"] and state["alive"] and state["alive"]["at"] > state["told"]["at"]:
+        return came_back(state)
+    if now - max(since, state["awake"]) < patience(state, config):
         return None
     return fell_silent(state, config, now, since)
+
+
+def came_back(state):
+    """Args:
+        state: the memory after a silence that was told.
+
+    Returns:
+        The message that he is back, in the form of judge.
+    """
+    told = state["told"]
+    way = "Run make why to see what happened."
+    if state["alive"]["boot"] == told["boot"]:
+        way = "He never was off, but his signs did not arrive."
+    change = {"told": None, "last": state["last"] | {told["case"]: told["at"]}}
+    return f"walle is back. {way}", f"walle-back-{told['at']}", change
+
+
+def patience(state, config):
+    """Args:
+        state: the memory.
+        config: checked config of the second machine.
+
+    Returns:
+        Seconds of silence before a message; more when he already told his goodbye himself.
+    """
+    left = state["goodbye"]
+    if left and left["told"] == "yes":
+        return config["message"]["quiet_minutes"] * 60
+    return config["silent_minutes"] * 60
+
+
+def last_word(state, since):
+    """Args:
+        state: the memory.
+        since: Unix time of the last sign.
+
+    Returns:
+        One sentence with its time and what he felt then.
+    """
+    clock = time.strftime("%H:%M", time.localtime(since))
+    facts, alive = [f"His last sign came at {clock}"], state["alive"]
+    if alive and not state["goodbye"]:
+        facts += [FELT[alive[key]] for key in ("step", "net") if alive[key] in FELT]
+    return f"{', '.join(facts)}."
 
 
 def fell_silent(state, config, now, since):
@@ -285,16 +317,9 @@ def fell_silent(state, config, now, since):
     quiet = config["message"]["quiet_minutes"] * 60
     if not told and last is not None and 0 <= now - last < quiet:
         return None
-    alive = state["alive"]
-    clock = time.strftime("%H:%M", time.localtime(since))
-    facts = [f"His last sign came at {clock}"]
-    if alive and not state["goodbye"]:
-        facts += [FELT[alive[key]] for key in ("step", "net") if alive[key] in FELT]
-    change = {
-        "told": {"case": name, "at": now, "boot": alive["boot"] if alive else None}
-    }
-    number = f"walle-{name}-{since}"
-    return f"{TEXTS[name]} {', '.join(facts)}.", number, change
+    boot = state["alive"]["boot"] if state["alive"] else None
+    change = {"told": {"case": name, "at": now, "boot": boot}}
+    return f"{TEXTS[name]} {last_word(state, since)}", f"walle-{name}-{since}", change
 
 
 def watch(memory, config, token, now):

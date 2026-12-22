@@ -12,7 +12,7 @@ SECONDS_TO_SEND=30
 . "$DIR/target.env"
 export HOME="$DIR"
 
-# With a host key it does not know, dbclient asks without end and keeps one core busy, so it gets a time limit
+# Exception: with a host key it does not know, dbclient asks without end and keeps one core busy, so it gets a time limit
 leave_sign() {
   dbclient -T -I 30 -i "$DIR/key" -p "$PORT" "$TARGET" locked &
   client=$!

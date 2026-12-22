@@ -32,7 +32,7 @@ ORDERLY = re.compile(
     r"|The system will (reboot|power off|halt)|System is (rebooting|powering down)"
     r"|reboot: (Restarting|Power down)|Sending SIGTERM to remaining processes"
 )
-# Kernel lines also carry names a program chose itself, so each pattern holds more of the line start than the 15 characters of such a name
+# Exception: kernel lines also carry names a program chose, so each pattern is longer than the 15 characters of such a name
 TOO_HOT = re.compile(
     r"thermal \S+: (\S+: )?critical temperature reached", re.IGNORECASE
 )
@@ -182,11 +182,11 @@ def signs(lines):
     """
     late = [line for line in lines if lines[-1][0] - line[0] <= END]
     kernel = [text for _, sender, text in late if sender == "kernel"]
-    volts = [found.group(3) for text in kernel if (found := VOLTS.match(text))]
+    volts = [found.group(3) for found in map(VOLTS.match, kernel) if found]
     return {
-        "heat": any(TOO_HOT.match(text) for text in kernel),
+        "heat": any(map(TOO_HOT.match, kernel)),
         "orderly": any(ORDERLY.match(text) for _, _, text in late),
-        "crash": any(CRASHED.match(text) for text in kernel),
+        "crash": any(map(CRASHED.match, kernel)),
         "volts": bool(volts and volts[-1]),
     }
 
