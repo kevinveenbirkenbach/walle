@@ -225,6 +225,23 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertIn("WARN:", out)
         self.assertNotIn("BLOCK:", out)
 
+    def test_vault_value_never_printed(self):
+        vaulted_allowlist = f"""
+ROBOT_DEVICE_ALLOWLIST:
+  - /dev/gpiochip0
+  - /dev/video0
+  - !vault |
+    $ANSIBLE_VAULT;1.1;AES256
+    {SECRET}
+"""
+        del self.instance["ROBOT_DEVICE_ALLOWLIST"]
+        self.instance_extra = VAULT_BLOCK + vaulted_allowlist
+        code, out, err = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn(check_inventory.PLACEHOLDER, out)
+        self.assertNotIn(SECRET, out + err)
+        self.assertNotIn("ANSIBLE_VAULT", out + err)
+
     def share(self, in_access, **granted):
         shared = {"source": "/srv/disk/shared", "path": "/srv/shared"}
         rule = {"readonly": in_access, "reason": "films"}
@@ -272,23 +289,6 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 0)
         self.assertNotIn("shared_directory", out)
-
-    def test_vault_value_never_printed(self):
-        vaulted_allowlist = f"""
-ROBOT_DEVICE_ALLOWLIST:
-  - /dev/gpiochip0
-  - /dev/video0
-  - !vault |
-    $ANSIBLE_VAULT;1.1;AES256
-    {SECRET}
-"""
-        del self.instance["ROBOT_DEVICE_ALLOWLIST"]
-        self.instance_extra = VAULT_BLOCK + vaulted_allowlist
-        code, out, err = self.run_check()
-        self.assertEqual(code, 1)
-        self.assertIn(check_inventory.PLACEHOLDER, out)
-        self.assertNotIn(SECRET, out + err)
-        self.assertNotIn("ANSIBLE_VAULT", out + err)
 
 
 if __name__ == "__main__":
