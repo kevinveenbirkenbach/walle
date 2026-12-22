@@ -223,7 +223,7 @@ def main(argv: list[str]) -> int:
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("add")
     steps.add_parser("withdraw").add_argument("consent")
-    steps.add_parser("apply").add_argument("list", type=Path)
+    steps.add_parser("apply").add_argument("list")
     args = parser.parse_args(argv)
     try:
         if not args.data.is_dir():
@@ -234,7 +234,8 @@ def main(argv: list[str]) -> int:
             withdraw(args.data, args.consent)
             print(f"gone: the person who consented at {args.consent}")
         else:
-            print(f"gone: {apply(args.data, args.list.read_text(encoding='utf-8'))}")
+            text = sys.stdin.read() if args.list == "-" else Path(args.list).read_text(encoding="utf-8")
+            print(f"gone: {apply(args.data, text)}")
     except (Refused, OSError, sqlite3.Error) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

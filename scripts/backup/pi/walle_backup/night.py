@@ -63,7 +63,7 @@ def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.dateti
 def need_space(folder: Path, box_bytes: int, first: bool) -> None:
     """Args:
         folder: the folder of the copies.
-        box_bytes: what the box uses on its disk.
+        box_bytes: the most the box can hold, which is all its pool holds.
         first: whether no copy exists yet, so nothing is shared.
 
     Raises:
@@ -96,7 +96,7 @@ def tidy(repo: Repo, state: dict) -> None:
         repo: the copies on this machine.
         state: what the last run noted.
     """
-    repo.restic("unlock")
+    repo.restic("unlock", "--remove-all")
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
     if unfinished or not state.get("night", {}).get("ok", True):
         repo.delete(unfinished)
@@ -161,7 +161,7 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
         copies = repo.copies()
         if copies and copies[-1].time > now:
             raise Failure(f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from {copies[-1].name} exists")
-        need_space(folder, Box(config.box, config.project).used(), not copies)
+        need_space(folder, shutil.disk_usage(Box(config.box, config.project).disk()).used, not copies)
         fresh = make(config, repo, kind)
         if changed(stored(folder) - read) or not repo.whole(fresh):
             raise Failure("the data disk gave back other bytes than were written")
@@ -171,27 +171,56 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
         repo.delete([copy.id for copy in expired(repo.copies(), keep, now)])
 
 
-def attempt(config: Config, kind: str) -> None:
+def newest(repo: Repo) -> dict[str, str]:
+    """Args:
+        repo: the copies on this machine.
+
+    Returns:
+        The time of the newest good copy, or nothing when the copies cannot be listed.
+    """
+    try:
+        good = [copy for copy in repo.copies() if copy.good]
+    except Failure:
+        return {}
+    return {"newest": good[-1].time.isoformat() if good else ""}
+
+
+def fresh_enough(repo: Repo, now: datetime.datetime) -> bool:
+    good = [copy for copy in repo.copies() if copy.good and copy.kind == NIGHT]
+    return bool(good) and now - good[-1].time < TONIGHT
+
+
+def attempt(config: Config, kind: str, again: bool = True) -> str:
     """Args:
         config: the settings.
         kind: night or before-restore.
+        again: whether to copy even when tonight's copy is there.
+
+    Returns:
+        A sentence with the result.
 
     Raises:
         Failure: when no good copy came out; the reason is noted for the news.
     """
     now = datetime.datetime.now().astimezone()
     repo = Repo(config.folder)
-    stored(Path(config.folder))
-    tidy(repo, read_state())
+    before = read_state()
     note({"night": {"at": now.isoformat(), "ok": False, "why": "the run was cut off"}})
+    said = "OK: the copy is made, read back and marked good"
     try:
-        save(config, kind, now)
+        stored(Path(config.folder))
+        tidy(repo, before)
+        if again or not fresh_enough(repo, now):
+            save(config, kind, now)
+        else:
+            said = "OK: tonight's copy is there already"
     except Failure as error:
-        note({"night": {"at": now.isoformat(), "ok": False, "why": str(error)}})
+        note({"night": {"at": now.isoformat(), "ok": False, "why": str(error)}, **newest(repo)})
         with contextlib.suppress(Failure):
             tidy(repo, read_state())
         raise
-    note({"night": {"at": now.isoformat(), "ok": True, "why": ""}, "newest": now.isoformat()})
+    note({"night": {"at": now.isoformat(), "ok": True, "why": ""}, **newest(repo)})
+    return said
 
 
 def night(config: Config, again: bool) -> str:
@@ -201,15 +230,17 @@ def night(config: Config, again: bool) -> str:
 
     Returns:
         A sentence with the result.
+
+    Raises:
+        Failure: when one of the two places did not get its copy.
     """
-    newest = [copy for copy in Repo(config.folder).copies() if copy.good and copy.kind == NIGHT][-1:]
-    if newest and not again and datetime.datetime.now().astimezone() - newest[0].time < TONIGHT:
-        return f"OK: the copy of {newest[0].name} is there already"
-    with contextlib.suppress(Failure):
-        withdrawn.collect(config)
-    attempt(config, NIGHT)
-    second.send(config)
-    return "OK: the copy is made, read back and marked good"
+    withdrawn.collect(config)
+    said = attempt(config, NIGHT, again)
+    try:
+        second.send(config)
+    except Failure as error:
+        raise Failure(f"{said}, but it did not reach the second place: {error}") from error
+    return said
 
 
-__all__ = ["SAFETY", "attempt", "expired", "need_space", "night"]
+__all__ = ["RESERVE", "SAFETY", "attempt", "expired", "need_space", "night"]

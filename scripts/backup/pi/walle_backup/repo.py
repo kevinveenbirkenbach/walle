@@ -21,6 +21,7 @@ NIGHT = "night"
 SAFETY = "before-restore"
 LIST = "withdrawn"
 OWNERS = "owners="
+WHOLE = "no snapshots would be modified"
 HASH = re.compile(r"^[0-9a-f]{64}$")
 CHECKED = ("data", "index", "keys", "snapshots")
 
@@ -123,7 +124,7 @@ class Repo:
         Returns:
             Whether every piece the copy needs is still there.
         """
-        return "no snapshots were modified" in self.restic("repair", "snapshots", "--dry-run", copy_id)
+        return WHOLE in self.restic("repair", "snapshots", "--dry-run", copy_id)
 
 
 def _hash_of(path: Path) -> str:

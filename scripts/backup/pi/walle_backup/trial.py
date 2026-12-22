@@ -123,7 +123,7 @@ def second_box(config: Config, copy: Copy) -> Iterator[Box]:
     pool = own.pool()
     repo = Repo(config.folder)
     size = json.loads(repo.restic("stats", "--no-lock", "--json", "--mode", "restore-size", copy.id))["total_size"]
-    need_room(own.root().parent, size)
+    need_room(own.disk(), size)
     try:
         yield build(repo, copy, pool, own.query()["expanded_config"])
     finally:

@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import pkgutil
 import re
 from pathlib import Path
 
 from .box import Box
-from .config import STATE, Config, write_atomic
+from .config import STATE, Config, note, write_atomic
 from .run import Failure
 
 NAME = "withdrawn.csv"
 KEPT = STATE.parent / NAME
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
 MOST = 1 << 20
+LONG = 1800
 
 
 def parse(text: str) -> dict[str, str]:
@@ -67,16 +69,37 @@ def keep(entries: dict[str, str], folder: Path, kept: Path = KEPT) -> bool:
     return whole != before
 
 
-def collect(config: Config) -> bool:
+def collect(config: Config) -> str:
     """Args:
         config: the settings.
 
     Returns:
-        Whether walle's own list held an entry the Pi did not know yet.
+        Why walle's own list could not be read, empty when it could. The Pi then knows every entry of it.
     """
     box = Box(config.box, config.project)
-    if not box.running():
-        return False
     path = f"{config.agent_data}/people/{NAME}"
-    text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST))
-    return keep(parse(text), Path(config.folder))
+    why = ""
+    try:
+        if not box.running():
+            return f"{config.box} is not running"
+        text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST))
+        keep(parse(text), Path(config.folder))
+    except Failure as error:
+        why = str(error)
+    note({"deletions": {"why": why}})
+    return why
+
+
+def apply(config: Config, box: Box) -> str:
+    """Args:
+        config: the settings.
+        box: a running box filled from an old copy, before any service of walle starts in it.
+
+    Returns:
+        How many people of the list were in the copy and are gone now.
+    """
+    script = pkgutil.get_data(__package__, "forget.py").decode()
+    entries = write(known(KEPT, Path(config.folder) / NAME)).encode()
+    return box.run(
+        "python3", "-I", "-c", script, "--data", config.agent_data, "apply", "-", stdin=entries, timeout=LONG
+    ).strip()

@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly copy of walle, with a second try
+
+[Timer]
+Unit=walle-backup@night.service
+OnCalendar=*-*-* 22:00
+OnCalendar=*-*-* 02:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

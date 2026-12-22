@@ -19,7 +19,7 @@ class Box:
         self.project = project
 
     def incus(self, *args: str, stdin: bytes | None = None, timeout: float | None = None) -> str:
-        return call(["incus", *args, "--project", self.project], stdin=stdin, timeout=timeout)
+        return call(["incus", "--project", self.project, *args], stdin=stdin, timeout=timeout)
 
     def query(self, tail: str = "") -> dict:
         path = f"/1.0/instances/{self.name}{tail}?project={self.project}"
@@ -37,9 +37,12 @@ class Box:
             The storage pool of the box.
 
         Raises:
-            Failure: when the pool is no btrfs pool.
+            Failure: when the box is a virtual machine or the pool is no btrfs pool.
         """
-        name = self.query()["expanded_devices"]["root"]["pool"]
+        state = self.query()
+        if state["type"] != "container":
+            raise Failure(f"{self.name} is a {state['type']}; the copies can only read a container")
+        name = state["expanded_devices"]["root"]["pool"]
         driver = json.loads(call(["incus", "query", f"/1.0/storage-pools/{name}"], timeout=QUICK))["driver"]
         if driver != "btrfs":
             raise Failure(f"the storage pool {name} uses {driver}; the copies need btrfs")
@@ -52,17 +55,11 @@ class Box:
     def root(self) -> Path:
         return self._place("containers") / "rootfs"
 
-    def used(self) -> int:
-        """Returns:
-            The bytes the box uses on its disk.
+    def saved(self, snapshot: str) -> Path:
+        return self._place("containers-snapshots") / snapshot / "rootfs"
 
-        Raises:
-            Failure: when Incus does not know them.
-        """
-        usage = ((self.query("/state").get("disk") or {}).get("root") or {}).get("usage")
-        if not usage:
-            raise Failure(f"Incus does not say how much space {self.name} uses")
-        return int(usage)
+    def disk(self) -> Path:
+        return POOLS / self.pool()
 
     def snapshots(self) -> list[str]:
         paths = json.loads(call(["incus", "query", f"/1.0/instances/{self.name}/snapshots?project={self.project}"]))
@@ -81,7 +78,7 @@ class Box:
         self.incus("snapshot", "create", self.name, FROZEN)
         try:
             owners = self.query()["config"].get("volatile.last_state.idmap", PLAIN)
-            yield self._place("containers-snapshots") / FROZEN / "rootfs", owners
+            yield self.saved(FROZEN), owners
         finally:
             self.drop_snapshot(FROZEN)
 

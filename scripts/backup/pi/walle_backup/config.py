@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import fcntl
 import json
 import os
 import tempfile
@@ -80,8 +81,11 @@ def note(changes: dict, path: Path = STATE) -> dict:
     Returns:
         The whole state after the change.
     """
-    state = {**read_state(path), **changes}
-    write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with (path.parent / ".lock").open("w", encoding="ascii") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = {**read_state(path), **changes}
+        write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
     return state
 
 
