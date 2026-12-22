@@ -8,12 +8,12 @@ def load_tests(
 ) -> unittest.TestSuite:
     """
     Args:
-        loader: loads the two live tests.
+        loader: loads the live tests.
         _found: unused; the folder flat holds code for Home Assistant, not tests.
         _pattern: unused.
 
     Returns:
         The live tests.
     """
-    names = [f"{__name__}.test_flat", f"{__name__}.test_zigbee"]
+    names = [f"{__name__}.test_{name}" for name in ("flat", "wizard", "zigbee")]
     return loader.loadTestsFromNames(names)

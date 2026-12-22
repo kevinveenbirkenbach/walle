@@ -178,6 +178,7 @@ class Pairing:
 
     def _try(self, entity_id: str) -> bool:
         while True:
+            self._terminal.tell("Look at it: I switch it there and back now.")
             state = self._hub.rest("GET", f"/api/states/{entity_id}", None)["state"]
             other = "off" if state == "on" else "on"
             try:

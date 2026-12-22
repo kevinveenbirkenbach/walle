@@ -5,52 +5,19 @@ import time
 from scripts.home.wizard import entries, zigbee
 from scripts.home.wizard.book import Book
 from scripts.home.wizard.pairing import Pairing
-from scripts.home.wizard.terminal import Terminal
 
-from .stand import HERE, ROOT, Stand, until
-
-LIBRARY = "/usr/local/lib/python3.14/site-packages"
-DRIVER = f"{LIBRARY}/zigpy_znp/zigbee/application.py"
-LAMP, PLUG, SMOKE = (f"02:00:00:00:00:00:00:0{number}" for number in (1, 2, 3))
-KINDS = {LAMP: "lamp", PLUG: "plug", SMOKE: "smoke"}
-QUIET = {"from": "22:00", "to": "07:00"}
+from ..owner import Owner
+from .radio_stand import KINDS, LAMP, PLUG, SMOKE, RadioStand
+from .stand import until
 
 
-class Owner:
-    def __init__(self, answers: list[str]) -> None:
-        self.lines: list[str] = []
-        self._answers = answers
-
-    def read(self, question: str) -> str:
-        answer = self._answers.pop(0)
-        self.lines.append(f"{question}{answer}")
-        return answer
-
-    def terminal(self) -> Terminal:
-        return Terminal(self.read, self.read, self.lines.append)
-
-
-class Zigbee(Stand):
-    components = (ROOT / "scripts" / "home" / "walle_home",)
-    mounts = ("-v", f"{HERE}/radio.py:{DRIVER}:ro")
-
+class ZigbeeTest(RadioStand):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        for name in "abcd":
-            stick = {"ieee": f"00:12:4b:00:00:00:00:0{name}", "network": None}
-            (cls.config / f"stick-{name}").write_text(json.dumps(stick))
-        air = {
-            ieee: {"kind": kind, "nwk": 0, "network": None, "on": False}
-            for ieee, kind in KINDS.items()
-        }
-        (cls.config / "air.json").write_text(json.dumps(air))
-        cls.home = cls.start_home()
-        cls.hub = cls.sign_in(cls.home)
         cls.book = Book(cls.folder / "policy.yml")
-        cls.book.begin(QUIET)
+        cls.book.begin({"from": "22:00", "to": "07:00"})
         cls.hub.save("policy.yml", cls.book.text)
-        entries.ensure(cls.hub)
         zigbee.form(cls.hub, "/config/stick-a")
 
     def lamp_is(self, state: bool) -> None:
@@ -58,8 +25,8 @@ class Zigbee(Stand):
         self.assertEqual(air[LAMP]["on"], state)
 
     def pair(self, ieee: str, answers: list[str]) -> str:
-        owner = Owner(["yes", *answers, "no"])
-        pressing = threading.Timer(2, (self.config / "pressed").write_text, [ieee])
+        owner = Owner("yes", *answers, "no")
+        pressing = threading.Timer(2, self.press, [ieee])
         pressing.start()
         Pairing(owner.terminal(), self.hub, self.book).run()
         pressing.join()
