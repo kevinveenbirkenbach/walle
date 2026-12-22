@@ -11,10 +11,14 @@ The story, the decisions and the acceptance criteria are in [requirement 007](..
 | policy, secrets, saved network | `inventory/live/home/` on the control host | the only place where rules change |
 
 - walle's token is no Home Assistant token. Every Home Assistant token, even one of an account without any group, lists all devices over the websocket. So `door.py` opens a port of its own (8092), compares the SHA-256 of the token and hands the request to Home Assistant's own MCP server. Login, webhooks and the websocket are not on that port.
-- A device on `never` and a device that does not exist get the same answer.
+- The door holds at most 8 connections and answers 2 requests per second, 60 at once. More gets 429 or is cut off, so walle cannot keep Home Assistant from ringing.
+- A device on `never` and a device that does not exist get the same answer. Groups, templates and other helpers are never shown, because they could switch a device on `never`. When the entities of a device change, its line in the policy still holds, or the device is `never` until the owner looks at it.
 - The floor in `things.py` and `policy.py` cannot be raised by the policy file: locks, alarm panels, thermostats, water heaters and everything whose name or plugged-in device sounds hot.
-- The question for a device on ask is written by Home Assistant. Its code stands only in the chat; walle gets another number, with which he can ask how it went.
+- The question for a device on ask is written by Home Assistant. A yes counts only as a Matrix reply to the event of exactly this question. walle gets a number, with which he can ask how it went. After a no and after a question without an answer the device rests for 10 minutes.
+- walle reads the same room. So a device on `never` is not named there; the message sends the resident to Home Assistant.
+- What could not be sent waits in the outbox and survives a restart. Questions lose their place after 5 minutes, alarms do not.
 - `guard.py` does not need the policy, the chat or the MCP server. A broken policy closes the door for walle and leaves smoke, gas and water running with the names from Home Assistant.
+- Addresses in the home network that Home Assistant may reach stand in `inventory/live/home/lan.yml`, not in `access.yml`, because they say something about the flat. `make deploy-home` puts them into `lan_egress` of the box.
 
 ## Memory
 
@@ -61,7 +65,7 @@ Do not add it earlier: today core ignores `bind` and would open the port on the 
 
 ## What the deploy adds to core's Home Assistant
 
-Core's role has no setting for a device or a second port. `scripts/home/remote/install.sh` writes `compose.override.yml` next to core's file, which core's compose wrapper reads: the devices of the box, the USB serial classes 188 and 166, and port 8092 on the loopback.
+Core's role has no setting for a device or a second port. `scripts/home/remote/install.sh` writes `compose.override.yml` next to core's file, which core's compose wrapper reads: the devices of the box without its terminals and its Incus socket, the USB serial classes 188 and 166, and port 8092 on the loopback.
 
 Traps, all found by running it:
 
@@ -69,9 +73,13 @@ Traps, all found by running it:
 - There is no udev in the box. `walle-zigbee.path` watches `/dev` and points `/dev/zigbee` to the stick with the right serial number.
 - `incus exec ... | grep -q` hangs, because Incus does not notice that grep left.
 - ZHA answers with an error when a dead stick still counts as alive. The restore reloads it first.
+- Before its first setup is finished, Home Assistant forms a new Zigbee network without asking for the saved one. The wizard stops then.
+- A stick with a saved network must count on from the old one, or the devices drop its messages. The saved copy gets 20 000 for every day since it was made.
+- An access token of Home Assistant ends after 30 minutes, and pairing takes longer. `bridge.py` renews it.
 
 ## Tests
 
 - `python -m unittest discover -s tests -t .` runs without Docker. The pairing events in `tests/home/recorded/` come from a real Home Assistant with an emulated radio. The USB names are the ones Home Assistant ships in its manifests; they were not read from a stick.
-- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 8 minutes.
+- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 9 minutes.
+- `tests/home/live/inside.py` runs within that image and moves the clock, so ten minutes of quiet or a day of silence take no time.
 - [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md) is the test on the real Pi.

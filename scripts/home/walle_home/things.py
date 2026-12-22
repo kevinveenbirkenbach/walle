@@ -48,7 +48,7 @@ class Thing:
 
 
 def _device_key(device: device_registry.DeviceEntry) -> str:
-    return _joined(sorted(device.identifiers)[0])
+    return _joined(min(device.identifiers))
 
 
 def _joined(identifier: tuple[str, ...]) -> str:

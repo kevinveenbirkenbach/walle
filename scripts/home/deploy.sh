@@ -99,4 +99,5 @@ run_deploy "$HOME_HOST" "$HOME_LOG"
 install_component
 give_files
 say_reach
+say "Home Assistant: https://home.$DOMAIN_PRIMARY:8443; a computer knows it with the line '$PI_ADDRESS home.$DOMAIN_PRIMARY' in /etc/hosts"
 say "OK: $HOME_HOST runs; next: make setup-home"

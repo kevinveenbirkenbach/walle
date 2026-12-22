@@ -248,6 +248,24 @@ class StagesTest(unittest.TestCase):
             self.assertRaises(stages.Stop, work._chat)
         self.assertIsNone(self.book.open().chat)
 
+    def test_a_chat_that_does_not_work_is_asked_again(self):
+        self.book.begin(QUIET)
+        talk = {"homeserver": "https://8.8.8.8", "room": "!a:a", "agent": "@w:a"}
+        talk |= {"residents": ["@r:a"]}
+        self.book.talk(talk)
+        hub = mock.Mock(ask=mock.Mock(side_effect=[HubError("refused"), None]))
+        work = self.work(hub, "yes", "yes")
+        settle = mock.Mock(return_value=(talk | {"room": "!b:a"}, "new"))
+        with (
+            mock.patch.object(stages.chat, "settle", settle),
+            mock.patch.object(stages.time, "sleep"),
+            mock.patch.object(work, "_secrets") as secrets,
+        ):
+            work._greet()
+        secrets.matrix.assert_called_once_with("new")
+        self.assertEqual(self.book.open().chat.room, "!b:a")
+        self.assertEqual(self.owner.left, [])
+
     def test_a_home_without_lamps_can_switch_on_its_sockets(self):
         self.book.begin(QUIET)
         hub = Playback()

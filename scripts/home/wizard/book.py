@@ -199,6 +199,10 @@ class Secrets:
             self._safe.write(self._path, json.dumps(fresh))
         return self._read()["walle"]
 
+    @property
+    def talks(self) -> bool:
+        return self._path.exists() and self._read()["matrix"] is not None
+
     def matrix(self, token: str | None) -> None:
         self.token()
         self._safe.write(self._path, json.dumps(self._read() | {"matrix": token}))

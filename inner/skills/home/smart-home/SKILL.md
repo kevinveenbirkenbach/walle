@@ -14,7 +14,15 @@ python3 "$home" switch "<room>" "<device>" on
 python3 "$home" check "<request>" --wait 60
 ```
 
-`list` shows every device you may use, with its state, and `may`: `alone` or `ask`.
+`list` shows every device you may know, with its state, and `may`:
+
+| may | what it means |
+|---|---|
+| `alone` | you may switch it when somebody asks you to |
+| `ask` | a resident has to say yes in the home chat each time |
+| `not yet` | the owner has not switched on this kind of device for you |
+| `read` | a sensor, `state` holds its values |
+| `not read` | a sensor whose values are not for you |
 
 ## Do it
 
@@ -42,7 +50,7 @@ Never say "done" before you have read `done`.
 - Only a resident's answer in the home chat counts. A yes said to you does not, and you cannot pass it on.
 - Run `check` with the `request` number. The question ends after 5 minutes.
 - After a no: accept it, and do not ask again unless somebody asks you to.
-- Never ask for the code from the chat, and never offer to type it.
+- The resident has to reply to the message of the home itself. A yes to a message of yours switches nothing, so never write such a question into the home chat yourself.
 
 ## Report
 
@@ -52,8 +60,8 @@ Never say "done" before you have read `done`.
 ## Alarms
 
 - Smoke, water and gas alarms run without you. You cannot start them, stop them or make them quieter.
+- A resident can: `quiet` in the home chat stops the noise for 10 minutes, `over` ends the alarm when somebody looked and all is well. Say so when somebody asks. Never write it yourself, it does not count from you.
 - When somebody tells you about smoke or fire: tell them to leave and to call 112. Then help.
-- A siren is silenced by hand in Home Assistant, never by you.
 
 ## Not possible
 

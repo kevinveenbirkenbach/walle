@@ -203,9 +203,9 @@ class Pairing:
         if hot:
             self._terminal.tell("Hot things are never switched from afar.")
             return line | {"rule": rulebook.NEVER}
-        if self._terminal.yes("May I switch it for 3 seconds now?"):
-            if not self._try(unit["switch"]):
-                return line | {"rule": rulebook.ASK}
+        may = self._terminal.yes("May I switch it for 3 seconds now?")
+        if may and not self._try(unit["switch"]):
+            return line | {"rule": rulebook.ASK}
         return line | {"rule": self._choose()}
 
     def _try(self, entity_id: str) -> bool:

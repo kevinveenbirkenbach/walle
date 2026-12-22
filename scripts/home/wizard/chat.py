@@ -84,27 +84,33 @@ def _near(homeserver: str, ways: Path) -> bool:
     return ip_address(address).is_private and allow(ways, address, port)
 
 
-def greet(terminal: Terminal, hub: Hub, homeserver: str, ways: Path) -> None:
+def greet(terminal: Terminal, hub: Hub, homeserver: str, ways: Path) -> bool:
     """
     Args:
         terminal: asks the owner.
         hub: the signed-in connection.
         homeserver: the address of the Matrix server.
         ways: the list of addresses at home that the box may reach.
+
+    Returns:
+        Whether the owner has to give the chat again.
     """
     terminal.tell("Home Assistant writes a test message into the chat now.")
     try:
         hub.ask("walle_home/hello")
     except HubError as err:
         terminal.tell(f"THE CHAT DOES NOT WORK, so no warning leaves the flat: {err}")
-        if _near(homeserver, ways):
-            terminal.tell(
-                "The Matrix server stands in your home, and the box may not reach it yet.",
-                f"I wrote its address into {ways}. Run make deploy-home, then this again.",
-            )
-        return
-    if not terminal.yes("Did the message arrive?"):
-        terminal.tell("Then the room is wrong. Look at its internal room ID.")
+        if not _near(homeserver, ways):
+            return True
+        terminal.tell(
+            "The Matrix server stands in your home, and the box may not reach it yet.",
+            f"I wrote its address into {ways}. Run make deploy-home, then this again.",
+        )
+        return False
+    if terminal.yes("Did the message arrive?"):
+        return False
+    terminal.tell("Then the room is wrong. Look at its internal room ID.")
+    return True
 
 
 def _only_residents_rule(matrix: Matrix, place: str, agent: str) -> None:

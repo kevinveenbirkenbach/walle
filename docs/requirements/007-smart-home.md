@@ -12,10 +12,10 @@ As a resident, I want to tell walle in plain words what a lamp or socket should 
 2. **The Zigbee stick belongs to `home`.** `devices.hotplug` passes it by its USB id, so it keeps working when the kernel gives it another number. walle's box never gets it.
 3. **Memory: 5 GiB for walle, 2 GiB for `home`, the rest for the Pi.** Today walle's box may take 6 GiB, and 6 + 2 does not fit into 8 GB. `make deploy-home` refuses a split that does not fit. The numbers are in [smart-home.md](../developer/smart-home.md#memory).
 4. **One port between the boxes.** walle's box gets one Incus `proxy` device with `bind: instance`: a port on his own loopback that ends at Home Assistant and nowhere else. Port isolation and the firewall stay as they are. This needs one small change in core, see [smart-home.md](../developer/smart-home.md#the-change-in-core).
-5. **walle gets no Home Assistant account.** Every Home Assistant token, even one of an account without any right, lists all devices of the flat over the websocket. walle gets a token of his own that opens one address, and Home Assistant's own MCP server answers there with what the policy exposes.
+5. **walle gets no Home Assistant account.** Every Home Assistant token, even one of an account without any right, lists all devices of the flat over the websocket. walle gets a token of his own. It opens one address on a port of its own, and Home Assistant's own MCP server answers there with what the policy exposes.
 6. **One policy file sorts every device: `alone`, `ask`, `never`.** It lies in the live inventory, because names of rooms and devices are private. Home Assistant reads it, walle cannot.
 7. **A floor below the policy.** Door locks, alarm systems, thermostats, water heaters and everything named as hot are `never`, whatever the file says. A socket is `ask` until the owner says what is plugged in and whether it gets hot.
-8. **The yes comes from a resident, not from walle.** Home Assistant itself asks in a Matrix room, with its own account and its own words, and counts only an answer from a listed resident that carries the number of the question.
+8. **The yes comes from a resident, not from walle.** Home Assistant itself asks in a Matrix room, with its own account and its own words, and counts only a reply of a listed resident to exactly this message. A number to type would not do: walle reads the same room and could put it under another question.
 9. **Alarms need a siren that Home Assistant can switch.** A Zigbee siren sounds without internet, without walle and without the home network. A speaker in the home network needs all three to be reachable, so it is not the first choice.
 10. **Three stages, switched on by the owner in this order:** watching and alarms, then lamps, then sockets.
 
@@ -53,42 +53,47 @@ flowchart TD
 
 ## Acceptance Criteria
 
+A ticked line is proven in a container: a real Home Assistant with virtual devices and an emulated radio. An open line needs the real Pi or the change in core.
+
 ### Where it lives
 
-- [ ] `home` is an Incus container of its own, and `access.yml` lists every access of it with a reason.
-- [ ] walle's box reaches the one port of Home Assistant and no other port of `home`, of the Pi or of the home network.
-- [ ] `make deploy-home` ends with an error that names both limits when the boxes together leave the Pi too little memory.
+- [x] `home` is an Incus container of its own, and `access.yml` lists every access of it with a reason.
+- [ ] walle's box reaches the one port of Home Assistant and no other port of `home`, of the Pi or of the home network. It waits for the change in core.
+- [x] `make deploy-home` ends with an error that names both limits when the boxes together leave the Pi too little memory.
 
 ### Setup
 
-- [ ] `make setup-home` names a known stick after it is plugged in and writes its USB id into the live inventory.
-- [ ] An unknown USB device is never written without the owner's yes; when nothing new appears the wizard writes nothing.
-- [ ] With two sticks the wizard asks which one leads and says what the other is good for.
-- [ ] A device that was paired before is recognised and keeps its name, room and rule.
-- [ ] Each lamp and socket is switched once during setup, and the owner says whether it worked.
-- [ ] The wizard lists the devices of the home network that Home Assistant uses without a maker's cloud account.
-- [ ] The Zigbee network is saved encrypted and comes back on a new stick without pairing again.
+- [x] `make setup-home` names a known stick after it is plugged in and writes its USB id into the live inventory.
+- [x] An unknown USB device is never written without the owner's yes; when nothing new appears the wizard writes nothing.
+- [x] With two sticks the wizard asks which one leads and says what the other is good for.
+- [x] A device that was paired before is recognised and keeps its name, room and rule.
+- [x] Each lamp is switched once during setup, and each socket as soon as the owner said what is plugged in and that it does not get hot; the owner says whether it worked.
+- [x] The wizard lists the devices of the home network that Home Assistant uses without a maker's cloud account.
+- [x] The Zigbee network is saved encrypted and comes back on a new stick without pairing again.
+- [x] No later run replaces the saved network by another one.
 
 ### What walle may do
 
-- [ ] With his token a lamp on `alone` switches, a socket on `ask` waits for a resident's yes, and a device on `never` answers exactly like one that does not exist.
-- [ ] His token opens no other address of Home Assistant.
-- [ ] A yes from walle's own account, from a stranger, with a wrong number or after five minutes switches nothing.
-- [ ] A new device is `ask`. A socket without a word on what is plugged in is `ask`, even when the file says `alone`.
-- [ ] Nothing hot, no lock and no alarm can be raised above `never` by the policy file.
-- [ ] A broken policy file closes everything for walle and leaves the alarms running.
+- [x] With his token a lamp on `alone` switches, a socket on `ask` waits for a resident's yes, and a device on `never` answers exactly like one that does not exist.
+- [x] His token opens no other address of Home Assistant.
+- [x] A yes from walle's own account, from a stranger, to another message or after five minutes switches nothing.
+- [x] A new device is `ask`. A socket without a word on what is plugged in is `ask`, even when the file says `alone`.
+- [x] Nothing hot, no lock and no alarm can be raised above `never` by the policy file.
+- [x] A broken policy file closes everything for walle and leaves the alarms running.
 
 ### Alarms
 
-- [ ] Smoke and water sound the siren within five seconds while walle's box is off and the network is cut.
-- [ ] The siren sounds before any message is sent, and a message that could not be sent is sent once the network is back.
-- [ ] An open fridge, a low sensor battery and a sensor silent for a day chirp once and then send a message.
-- [ ] Every lamp and socket keeps working by hand; nothing switches it back.
+- [x] Smoke and water sound the siren within five seconds while walle's box is off and the network is cut.
+- [x] The siren sounds before any message is sent, and a message that could not be sent is sent once the network is back.
+- [x] An open fridge, a low sensor battery and a sensor silent for a day chirp once and then send a message.
+- [x] A resident silences a running alarm in the chat; walle and a stranger cannot.
+- [x] A sensor that dies during its alarm does not make the sirens ring for ever.
+- [ ] Every lamp and socket keeps working by hand; nothing switches it back. It needs a real lamp.
 
 ### Tests
 
-- [ ] Unit: `tests/home/` covers the policy, the questions, the guard rules, the stick, the pairing and the saved network without Docker.
-- [ ] Integration: `tests/home/live/` runs the version of Home Assistant that core pins, in a container with virtual devices; `make test-home` starts it.
+- [x] Unit: `tests/home/` covers the policy, the questions, the guard rules, the stick, the pairing and the saved network without Docker.
+- [x] Integration: `tests/home/live/` runs the version of Home Assistant that core pins, in a container with virtual devices and an emulated radio; `make test-home` starts it.
 - [ ] E2E: [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md), ten steps on the real Pi with a real stick.
 
 ## Ruled out

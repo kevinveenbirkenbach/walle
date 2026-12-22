@@ -13,6 +13,7 @@ from .pairing import Pairing
 from .terminal import Stop, Terminal
 
 PORT = "/dev/zigbee"
+SETTLE_SECONDS = 6
 ZONE = "Your time zone, like Europe/Berlin:"
 
 
@@ -45,7 +46,8 @@ class Stages:
     def sign_in(self) -> None:
         self._terminal.step("Home Assistant")
         self._terminal.tell(
-            "Sign in once as the owner of Home Assistant. I keep neither of them."
+            "Sign in once as the owner of Home Assistant. I keep neither of them.",
+            "docs/guide/smart-home.md shows how to see the name and the password.",
         )
         name = self._terminal.text("Name:")
         self._hub.login(name, self._terminal.secret("Password (not shown):"))
@@ -55,10 +57,9 @@ class Stages:
         self.sign_in()
         if not self._book.exists:
             self._night()
-        if self._book.open().chat is None:
+        if self._book.open().chat is None or not self._secrets.talks:
             self._chat()
-        self._hub.save("secrets.yml", self._secrets.for_home())
-        self._hub.save("policy.yml", self._book.text)
+        self._save()
         self._terminal.step("Zigbee")
         if not zigbee.ready(self._hub):
             self._terminal.tell("I set up the stick. This takes a minute.")
@@ -71,6 +72,10 @@ class Stages:
         self._alarms()
         self._next_stage()
         self._look_around()
+
+    def _save(self) -> None:
+        self._hub.save("secrets.yml", self._secrets.for_home())
+        self._hub.save("policy.yml", self._book.text)
 
     def _look_around(self) -> None:
         self._terminal.step("Devices in your home network")
@@ -136,8 +141,18 @@ class Stages:
             self._ring(sirens)
             if not self._terminal.yes("Did every siren ring?"):
                 self._terminal.tell("Check its battery and pair it again.")
-        if (settings := self._book.open().chat) is not None:
-            chat.greet(self._terminal, self._hub, settings.homeserver, self._ways)
+        self._greet()
+
+    def _greet(self) -> None:
+        while (settings := self._book.open().chat) is not None:
+            again = chat.greet(
+                self._terminal, self._hub, settings.homeserver, self._ways
+            )
+            if not again or not self._terminal.yes("Shall we set up the chat again?"):
+                return
+            self._chat()
+            self._save()
+            time.sleep(SETTLE_SECONDS)
 
     def _ring(self, sirens: list[str]) -> None:
         for action in ("on", "off"):

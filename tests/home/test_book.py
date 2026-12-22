@@ -89,6 +89,11 @@ class SecretsTest(Folder):
         self.assertEqual(self.secrets.token(), token)
         self.assertNotIn(token, self.path.read_text())
 
+    def test_a_lost_file_means_that_the_chat_is_asked_again(self):
+        self.assertFalse(self.secrets.talks)
+        self.secrets.matrix("good")
+        self.assertTrue(self.secrets.talks)
+
     def test_home_assistant_never_gets_walles_token(self):
         self.secrets.matrix("matrix-token")
         given = json.loads(self.secrets.for_home())

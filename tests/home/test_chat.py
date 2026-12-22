@@ -4,6 +4,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 from scripts.home.walle_home import policy
@@ -19,7 +20,7 @@ ROOM = "!room:example.org"
 
 class Server(BaseHTTPRequestHandler):
     encrypted = False
-    room: dict[str, dict] = {}
+    room: ClassVar[dict[str, dict]] = {}
 
     def _answer(self, code: int, body: dict) -> None:
         text = json.dumps(body).encode()
