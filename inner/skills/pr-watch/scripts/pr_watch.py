@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -8,6 +9,8 @@ from pathlib import Path
 API = "https://api.github.com"
 SITE = "https://github.com/"
 PAGE_SIZE = 100
+LIMITED = {403, 429}
+GONE = 404
 GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
 UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
 
@@ -81,19 +84,34 @@ def visit(get, url, updated, old, accounts):
     return lines, entry
 
 
-def check(get, state, accounts):
-    lines, kept = [], {}
-    found = open_pulls(get, accounts[0])
-    for url, updated in found.items():
-        news, kept[url] = visit(get, url, updated, state[url] if url in state else UNSEEN, accounts)
-        lines += news
-    for url in state.keys() - found.keys():
+def look(get, url, found, state, accounts):
+    try:
+        if url in found:
+            return visit(get, url, found[url], state[url] if url in state else UNSEEN, accounts)
         pull = get(api_paths(url)[1])
-        if pull["state"] == "open":
-            kept[url] = state[url]
-        else:
-            lines.append(f"{'MERGED' if pull['merged'] else 'CLOSED'} {url}")
-    return lines, kept
+    except urllib.error.HTTPError as error:
+        if error.code != GONE:
+            raise
+        return [f"GONE {url}"], None
+    if pull["state"] == "open":
+        return [], state[url]
+    return [f"{'MERGED' if pull['merged'] else 'CLOSED'} {url}"], None
+
+
+def check(get, state, accounts):
+    lines, kept, waiting = [], dict(state), sorted(state)
+    try:
+        found = open_pulls(get, accounts[0])
+        waiting = sorted(found.keys() | state.keys())
+        while waiting:
+            news, entry = look(get, waiting[0], found, state, accounts)
+            lines += news
+            kept[waiting.pop(0)] = entry
+    except urllib.error.HTTPError as error:
+        if error.code not in LIMITED:
+            raise
+        lines.append(f"LIMIT {len(waiting)}")
+    return lines, {url: entry for url, entry in kept.items() if entry}
 
 
 def save(path, state):

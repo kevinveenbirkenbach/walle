@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "inner" / "skills" / "pr-watch" / "scripts"
@@ -13,6 +14,8 @@ sys.path.insert(0, str(SCRIPTS))
 pr_watch = importlib.import_module("pr_watch")
 
 PULL = "https://github.com/o/r/pull/7"
+LATER_PULL = "https://github.com/o/r/pull/8"
+SEARCH = "/search/issues"
 ACCOUNTS = ("walle", ["operator", "robot[bot]"])
 RED = {"status": "completed", "conclusion": "failure"}
 GREEN = {"status": "completed", "conclusion": "success"}
@@ -24,8 +27,10 @@ class GitHub:
         self.listed = True
         self.updated = "1"
         self.pull = {"state": "open", "merged": False, "head": {"sha": "a"}}
+        self.later_pull = {"state": "closed", "merged": True}
         self.rows = {"issues/7/comments": [], "pulls/7/comments": [], "pulls/7/reviews": []}
         self.runs = {"a": []}
+        self.refused = {}
 
     def write(self, login, kind, body):
         rows = self.rows[kind]
@@ -42,12 +47,16 @@ class GitHub:
         self.updated += "1"
 
     def get(self, path):
-        if path.startswith("/search/"):
+        name, _, query = path.removeprefix("/repos/o/r/").partition("?")
+        if name in self.refused:
+            raise urllib.error.HTTPError(path, self.refused[name], "refused", {}, None)
+        if name == SEARCH:
             found = [{"html_url": PULL, "updated_at": self.updated}]
             return {"items": found if self.listed else []}
-        name, _, query = path.removeprefix("/repos/o/r/").partition("?")
         if name == "pulls/7":
             return self.pull
+        if name == "pulls/8":
+            return self.later_pull
         page = int(re.search(r"&page=(\d+)", query).group(1))
         part = slice((page - 1) * pr_watch.PAGE_SIZE, page * pr_watch.PAGE_SIZE)
         if name in self.rows:
@@ -124,6 +133,39 @@ class PrWatchTest(unittest.TestCase):
         self.github.listed = False
         self.assertEqual(self.news(), [])
         self.assertIn(PULL, self.state)
+
+    def test_a_limit_keeps_what_was_seen_and_the_next_run_goes_on_there(self):
+        for code in pr_watch.LIMITED:
+            with self.subTest(code):
+                self.setUp()
+                self.state = {LATER_PULL: dict(pr_watch.UNSEEN)}
+                address = self.github.comment("operator")
+                self.github.refused = {"pulls/8": code}
+                self.assertEqual(self.news(), [f"COMMENT {address} by operator", "LIMIT 1"])
+                self.assertEqual(self.news(), ["LIMIT 1"])
+                self.github.refused = {}
+                self.assertEqual(self.news(), [f"MERGED {LATER_PULL}"])
+
+    def test_a_limit_of_the_search_forgets_no_pull_request(self):
+        self.news()
+        known = self.state
+        self.github.refused = {SEARCH: 403}
+        self.assertEqual(self.news(), ["LIMIT 1"])
+        self.assertEqual(self.state, known)
+
+    def test_a_pull_request_that_is_gone_is_reported_once_and_forgotten(self):
+        self.news()
+        self.github.listed = False
+        self.github.refused = {"pulls/7": 404}
+        self.assertEqual(self.news(), [f"GONE {PULL}"])
+        self.assertEqual(self.news(), [])
+
+    def test_every_other_error_stops_the_run(self):
+        for name in (SEARCH, "pulls/7"):
+            with self.subTest(name):
+                self.github.refused = {name: 500}
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.news()
 
     def test_the_state_file_carries_the_news_over_to_the_next_run(self):
         self.github.comment("operator")

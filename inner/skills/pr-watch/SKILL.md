@@ -12,11 +12,11 @@ description: Follow your own open pull requests and answer review comments and r
 1. Save this as `/opt/data/scripts/pr-watch.sh`, the only folder Hermes starts job scripts from:
 
    ```sh
-   exec python3 /opt/data/skills/charter/pr-watch/scripts/pr_watch.py --state /opt/data/pr-watch/state.json --author wallededomo --known kevinveenbirkenbach --known 'coderabbitai[bot]'
+   exec python3 /opt/data/skills/charter/pr-watch/scripts/pr_watch.py --state /opt/data/pr-watch/pulls.json --author wallededomo --known kevinveenbirkenbach --known 'coderabbitai[bot]'
    ```
 
 2. Create one cron job: every 60 minutes, script `pr-watch.sh`, skill `pr-watch`, prompt "Work through the lines of the script."
-3. Remove every older job that watches pull requests.
+3. Remove every older job that watches pull requests, and `/opt/data/pr-watch/state.json`, which the first version of this skill left behind.
 
 ## What a line means
 
@@ -27,6 +27,8 @@ description: Follow your own open pull requests and answer review comments and r
 | `RED <address>` | Read the log of the failed check on the newest commit and fix the cause. |
 | `GREEN <address>` | When no comment is left open, tell the operator that it is ready. You never merge. |
 | `MERGED <address>`, `CLOSED <address>` | Tell the operator once. Open no replacement on your own. |
+| `GONE <address>` | The page no longer exists, for example because its repository became private. Tell the operator once. |
+| `LIMIT <number>` | GitHub answers no more questions this hour; that many pull requests were not looked at. The next run goes on there. Tell the operator when it does not get further either. |
 
 ## Whom to follow
 
