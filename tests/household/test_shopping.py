@@ -152,14 +152,17 @@ class TestServerAway(ProgramCase):
         self.works("list", "show")
         self.assertEqual(["5 milk"], self.cloud.titles())
 
+    def add_milk_and_lose_the_answer(self, before):
+        self.cloud.files.clear()
+        for entry in before:
+            self.cloud.task("phone", entry)
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "milk")
+
     def test_what_was_bought_after_a_lost_answer_does_not_come_back(self):
         for before in ([], ["milk"]):
             with self.subTest(before=before):
-                self.cloud.files.clear()
-                for entry in before:
-                    self.cloud.task("phone", entry)
-                self.cloud.lose_answer_of = "PUT"
-                self.works("list", "add", "milk")
+                self.add_milk_and_lose_the_answer(before)
                 for path, data in self.cloud.files.items():
                     self.cloud.files[path] = data.replace("STATUS:NEEDS-ACTION\r\n", "").replace("END:VTODO", "STATUS:COMPLETED\r\nEND:VTODO")
                 self.cloud.away = False
@@ -201,11 +204,7 @@ class TestServerAway(ProgramCase):
     def test_undo_after_a_lost_answer_takes_it_back(self):
         for before in ([], ["milk"]):
             with self.subTest(before=before):
-                self.cloud.files.clear()
-                for entry in before:
-                    self.cloud.task("phone", entry)
-                self.cloud.lose_answer_of = "PUT"
-                self.works("list", "add", "milk")
+                self.add_milk_and_lose_the_answer(before)
                 self.works("list", "undo")
                 self.cloud.away = False
                 self.works("list", "show")

@@ -27,6 +27,14 @@ def run(options):
     return guest.on(settings) if options.step == "on" else guest.status(settings)
 
 
+def sentence(error):
+    if isinstance(error, PermissionError):
+        return f"{error.filename} is closed; run this with sudo."
+    if isinstance(error, OSError):
+        return f"A file cannot be used: {error.strerror}; check {error.filename if error.filename else 'the disk'}."
+    return str(error)
+
+
 def main(arguments=None):
     words = parser()
     options = words.parse_args(arguments)
@@ -34,14 +42,8 @@ def main(arguments=None):
         words.error("give the config once; walle-guest names it already")
     try:
         print(run(options))
-    except GuestError as error:
-        print(error, file=sys.stderr)
-        return 1
-    except PermissionError as error:
-        print(f"{error.filename} is closed; run this with sudo.", file=sys.stderr)
-        return 1
-    except OSError as error:
-        print(f"A file cannot be used: {error.strerror}; check {error.filename if error.filename else 'the disk'}.", file=sys.stderr)
+    except (GuestError, OSError) as error:
+        print(sentence(error), file=sys.stderr)
         return 1
     return 0
 
