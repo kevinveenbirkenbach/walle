@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Param: FAKE_PI - folder: a file "ssh.down" makes every login fail and "ssh.hangs" makes the ones without a shared connection hang, both once the first phase began
+# Param: FAKE_PI - folder: a file "ssh.down" makes every login fail, "ssh.once" the first one only and "ssh.hangs" makes the ones without a shared connection hang, all once the first phase began
 set -uo pipefail
 [ -s "$FAKE_PI/calls" ] || exit 0
 [[ ! -e "$FAKE_PI/ssh.hangs" || "$*" != *ControlPath=none* ]] || exec /bin/sleep 60
+! rm "$FAKE_PI/ssh.once" 2>/dev/null || exit 1
 [ ! -e "$FAKE_PI/ssh.down" ]

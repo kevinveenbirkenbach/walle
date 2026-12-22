@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: FAKE_PI - folder: "box-<task>" holds the answer to a task, "box-<task>.wait" how many seconds it stays silent instead, "early" brings the tunnel back meanwhile
+# Param: FAKE_PI - folder: "box-<task>" holds the answer to a task, "box-<task>.wait" how many seconds it stays silent instead, "early" brings the tunnel back meanwhile, "crash" lets it end badly
 set -uo pipefail
 while [ "$1" != - ]; do shift; done
 cat >/dev/null
@@ -8,4 +8,5 @@ if [ -e "$FAKE_PI/box-$2.wait" ]; then
   exec sleep "$(cat "$FAKE_PI/box-$2.wait")"
 fi
 [ ! -e "$FAKE_PI/early" ] || mkdir -p "$FAKE_PI/net/wg-provider"
-exec cat "$FAKE_PI/box-$2"
+cat "$FAKE_PI/box-$2"
+[ ! -e "$FAKE_PI/crash" ]

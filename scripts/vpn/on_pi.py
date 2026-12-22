@@ -3,11 +3,13 @@
 # Param: $2 - Incus instance of the box
 # Param: $3 - Incus project of that instance
 # Param: $4 - bridge the box hangs on
-# Param: $5 - in_box.py as base64, run in the network of the box and inside it
+# Param: $5 - IPv4 address of the box
+# Param: $6 - in_box.py as base64, run in the network of the box and inside it
 from __future__ import annotations
 
 import base64
 import contextlib
+import fcntl
 import ipaddress
 import json
 import secrets
@@ -29,6 +31,7 @@ STOP_LIMIT = 60
 HANDSHAKE_LIMIT = 180
 CHAT_LIMIT = 120
 CHAT_PAUSE = 3
+QUEUE_LIMIT = 2
 INTERFACES = Path("/sys/class/net")
 CONFIG = Path(f"/etc/wireguard/{TUNNEL}.conf")
 ANSWER_LIMIT = 65536
@@ -40,9 +43,10 @@ WAYS_OUT = (
     "a UDP packet",
     "a ping",
 )
-EVERY_KIND = {socket.IPPROTO_ICMP, socket.IPPROTO_TCP, socket.IPPROTO_UDP}
 CHAT_APPS = ("matrix", "telegram")
 AGENT = ("docker", "exec", "-i", "hermes")
+
+Try = tuple[int, str, int]
 
 
 class Interrupted(Exception):
@@ -83,6 +87,7 @@ class Box:
     instance: str
     project: str
     bridge: str
+    address: str
     program: bytes
 
     def send(self, *args: str, limit: float) -> Any:
@@ -116,13 +121,16 @@ class Box:
         command += [*enter, "python3", "-", *args]
         return answer(command, self.program, limit)
 
-    def interfaces(self) -> set[str]:
+    def members(self) -> set[str]:
         """
         Returns:
-            The bridge and its members, where a packet has not left the box yet.
+            The interfaces of the bridge, where a packet of the box comes in.
         """
-        members = INTERFACES / self.bridge / "brif"
-        return {self.bridge, *(entry.name for entry in members.iterdir())}
+        listed = (INTERFACES / self.bridge / "brif").iterdir()
+        return {entry.name for entry in listed}
+
+    def interfaces(self) -> set[str]:
+        return {self.bridge, *self.members()}
 
 
 def say(line: str, good: bool, detail: str) -> None:
@@ -135,31 +143,52 @@ def run(*command: str) -> bool:
     return not subprocess.run(command, capture_output=True, check=False).returncode
 
 
-def bound_for_internet(packet: bytes) -> set[int]:
+def own_address(interface: str) -> str:
+    request = struct.pack("256s", interface.encode())
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+        found = fcntl.ioctl(line, 0x8915, request)
+    return socket.inet_ntoa(found[20:24])
+
+
+def passable(packet: bytes, sender: str) -> Try | None:
     """
     Args:
         packet: starts with its IP header.
+        sender: IPv4 address of the box.
 
     Returns:
-        The protocol number of an IPv4 packet that a router would pass on to
-        the internet, else nothing.
+        Protocol, target and port of a packet that the Pi has no reason to
+        throw away but its firewall, else None.
     """
-    if packet[0] >> 4 != 4 or packet[8] < 2:
-        return set()
-    public = ipaddress.IPv4Address(packet[16:20]).is_global
-    return {packet[9]} if public else set()
+    if len(packet) < 28 or packet[0] != 0x45:
+        return None
+    head = struct.unpack(">10H", packet[:20])
+    whole = head[1] == len(packet) and not head[3] & 0x3FFF
+    if not whole or sum(head) % 0xFFFF or packet[8] < 2:
+        return None
+    if packet[12:16] != socket.inet_aton(sender):
+        return None
+    port = 0 if packet[9] == socket.IPPROTO_ICMP else (packet[22] << 8) + packet[23]
+    return packet[9], socket.inet_ntoa(packet[16:20]), port
+
+
+def all_arrived(said: dict[str, Any], arrived: set[Try]) -> bool:
+    tried = said.get("tried")
+    return isinstance(tried, list) and {tuple(one) for one in tried} <= arrived
 
 
 class Watch:
     """
     Args:
-        marks: texts looked for in every packet of every interface.
+        mark: text looked for in every packet of every interface.
+        box: the box whose packets count as arrived.
     """
 
-    def __init__(self, *marks: str):
-        self.marks = [mark.encode() for mark in marks]
+    def __init__(self, mark: str, box: Box):
+        self.mark, self.box, self.members = mark.encode(), box, box.members()
         self.seen: set[str] = set()
-        self.sent: set[int] = set()
+        self.sent: dict[bytes, Try] = {}
+        self.passed: set[bytes] = set()
         self.lost = False
         self.done = threading.Event()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -172,22 +201,45 @@ class Watch:
         self.reader.start()
         return self
 
+    @property
+    def arrived(self) -> set[Try]:
+        """
+        Returns:
+            What the box sent and the bridge handed to the Pi, by the target
+            it had when it left the box.
+        """
+        return {self.sent[name] for name in self.passed & self.sent.keys()}
+
+    def _look(self, data: bytes, origin: tuple[Any, ...]) -> None:
+        if self.mark not in data.lower():
+            return
+        where, kind = origin[0], origin[2]
+        self.seen.add(where)
+        found = passable(data, self.box.address)
+        # Exception: with br_netfilter the redirect of core rewrites a lookup inside the bridge, so only its number and ports tell it again.
+        name = data[4:6] + data[9:10] + data[20:24]
+        if found and where in self.members:
+            self.sent[name] = found
+        if found and where == self.box.bridge and kind == socket.PACKET_HOST:
+            self.passed.add(name)
+
     def _read(self) -> None:
         while not self.done.is_set():
-            try:
-                data, origin = self.tap.recvfrom(65535)
-            except TimeoutError:
-                continue
-            text = data.lower()
-            if any(mark in text for mark in self.marks):
-                self.seen.add(origin[0])
-                self.sent |= bound_for_internet(data)
+            with contextlib.suppress(TimeoutError):
+                self._look(*self.tap.recvfrom(65535))
+        self.tap.setblocking(False)
+        end = time.monotonic() + QUEUE_LIMIT
+        with contextlib.suppress(BlockingIOError):
+            while time.monotonic() < end:
+                self._look(*self.tap.recvfrom(65535))
+            self.lost = True
 
     def __exit__(self, *_exc: object) -> None:
         time.sleep(0.5)
         self.done.set()
         self.reader.join()
-        self.lost = struct.unpack("II", self.tap.getsockopt(263, 6, 8))[1] > 0
+        dropped = struct.unpack("II", self.tap.getsockopt(263, 6, 8))[1]
+        self.lost = self.lost or dropped > 0
         self.tap.close()
 
 
@@ -249,20 +301,24 @@ def look_at_address(box: Box) -> None:
 
 def look_at_lookups(box: Box) -> None:
     label = secrets.token_hex(12)
-    with Watch(label) as watch:
-        answered = box.ask("lookup", label, limit=60)
-    leaks = watch.seen - box.interfaces() - {TUNNEL}
-    if answered is None:
-        say("2", False, "the box did not answer")
-    elif leaks:
-        say("2", False, "a lookup left past the tunnel")
+    with Watch(label, box) as watch:
+        sent = box.send("lookup", label, own_address(box.bridge), limit=60)
+        own = box.ask("lookup", label, limit=60)
+    if watch.seen - box.interfaces() - {TUNNEL}:
+        why = "a lookup left past the tunnel"
+    elif not isinstance(sent, dict) or not isinstance(own, dict):
+        why = "the box did not answer"
     elif watch.lost:
-        say("2", False, "too much traffic to be sure; run the check again")
+        why = "too much traffic to be sure; run the check again"
+    elif not all_arrived(sent, watch.arrived):
+        why = "the Pi did not see the box ask"
     elif TUNNEL not in watch.seen:
-        say("2", False, "no lookup went into the tunnel")
+        why = "no lookup went into the tunnel"
+    elif not all(said.get("answered") is True for said in (sent, own)):
+        why = "the lookup got no answer"
     else:
-        good = answered is True
-        say("2", good, "" if good else "the lookup got no answer")
+        why = ""
+    say("2", not why, why)
 
 
 def restore(last: bool) -> None:
@@ -317,22 +373,24 @@ def tried(found: Any) -> tuple[list[str], bool]:
 
 def try_to_escape(box: Box) -> None:
     mark = secrets.token_hex(12)
-    with Watch(mark) as watch:
-        ways, complete = tried(box.send("escape", mark, limit=30))
+    with Watch(mark, box) as watch:
+        found = box.send("escape", mark, own_address(box.bridge), limit=30)
+    ways, complete = tried(found)
     if watch.seen - box.interfaces():
         ways.append("a packet past the bridge")
     if ways:
-        say("3", False, f"this got out: {', '.join(ways)}")
+        why = f"this got out: {', '.join(ways)}"
     elif not complete:
-        say("3", False, "the box could not try every way out")
-    elif not watch.sent >= EVERY_KIND:
-        say("3", False, "the Pi did not see the box try")
+        why = "the box could not try every way out"
     elif tunnel_exists():
-        say("3", False, "the tunnel came back too early; run the check again")
+        why = "the tunnel came back too early; run the check again"
     elif watch.lost:
-        say("3", False, "too much traffic to be sure; run the check again")
+        why = "too much traffic to be sure; run the check again"
+    elif not all_arrived(found, watch.arrived):
+        why = "the Pi did not see the box try"
     else:
-        say("3", True, "")
+        why = ""
+    say("3", not why, why)
 
 
 def stop_and_try(box: Box) -> None:
@@ -373,13 +431,13 @@ def wait_for_chat(box: Box) -> None:
 
 def main(argv: list[str]) -> int:
     """Args:
-        argv: phase, instance, project, bridge and in_box.py.
+        argv: phase, instance, project, bridge, address and in_box.py.
 
     Returns:
         0 when the phase ran to its end, whatever it found.
     """
-    phase, instance, project, bridge, program = argv
-    box = Box(instance, project, bridge, base64.b64decode(program))
+    phase, instance, project, bridge, address, program = argv
+    box = Box(instance, project, bridge, address, base64.b64decode(program))
     if phase == "restore":
         on_signals(signal.SIG_IGN)
         restore(last=False)

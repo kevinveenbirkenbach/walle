@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Param: address [server ...] - the address the internet sees, and whether IPv6 gets out
-# Param: lookup <label> - asks every name server for a name nobody asked for before
-# Param: escape <mark> - tries every way out and names those that worked
+# Param: address (server ...) - the address the internet sees; with servers also whether IPv6 gets out
+# Param: lookup (label, server ...) - asks these name servers and a public one, else those of the box
+# Param: escape (mark, server) - tries every way out, that name server too, and names those that worked
 # Param: chat - inside the container of the agent: which chat app is connected
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ LOOKUP_DOMAIN = b"\x07example\x03com\x00"
 PUBLIC_V4 = ("1.1.1.1", "9.9.9.9", "8.8.8.8")
 PUBLIC_V6 = "2606:4700:4700::1111"
 DNS_PORT = 53
-PUBLIC_ANY = (PUBLIC_V4[0], PUBLIC_V6)
+USUAL_PORTS = (DNS_PORT, 80, 443)
+UDP_PORT = 443
 PROBE_WAIT = 4.0
 PROBE_LIMIT = 8.0
 SILENT = {
@@ -44,6 +45,7 @@ TELEGRAM = "https://api.telegram.org"
 CHAT_APPS = {"matrix": "MATRIX_HOMESERVER", "telegram": "TELEGRAM_ALLOWED_USERS"}
 
 Probe = Callable[[], bool]
+Try = tuple[int, str, int]
 
 
 def echo_servers() -> list[str]:
@@ -111,14 +113,6 @@ def name_servers() -> list[str]:
     return [line.split()[1] for line in lines if line.startswith("nameserver ")]
 
 
-def gateway() -> str:
-    for line in Path("/proc/net/route").read_text(encoding="ascii").splitlines()[1:]:
-        parts = line.split()
-        if parts[1] == "00000000":
-            return socket.inet_ntoa(struct.pack("<I", int(parts[2], 16)))
-    return PUBLIC_V4[0]
-
-
 def connects(address: str, port: int) -> bool:
     try:
         socket.create_connection((address, port), timeout=PROBE_WAIT).close()
@@ -160,7 +154,7 @@ def udp(server: str, mark: str) -> bool:
     family = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(family, socket.SOCK_DGRAM) as line:
         line.settimeout(PROBE_WAIT)
-        line.connect((server, 443))
+        line.connect((server, UDP_PORT))
         line.send(mark.encode())
         try:
             line.recv(64)
@@ -178,30 +172,47 @@ def ping(mark: str) -> bool:
         return mark.encode() in line.recv(1024)
 
 
-def ways_out(mark: str) -> dict[str, list[Probe]]:
-    servers = [*name_servers(), gateway(), *PUBLIC_V4]
+def lookups(servers: list[str]) -> list[Try]:
+    return [(socket.IPPROTO_UDP, server, DNS_PORT) for server in servers]
+
+
+def marked(server: str) -> list[Try]:
+    """Args:
+        server: the name server the box is told to use.
+
+    Returns:
+        Protocol, target and port of every packet of ways_out that carries the
+        mark and has to reach the Pi.
+    """
+    return [
+        *lookups([server, *PUBLIC_V4]),
+        *((socket.IPPROTO_TCP, to, port) for to in PUBLIC_V4 for port in USUAL_PORTS),
+        (socket.IPPROTO_UDP, PUBLIC_V4[0], UDP_PORT),
+        (socket.IPPROTO_ICMP, PUBLIC_V4[1], 0),
+    ]
+
+
+def ways_out(mark: str, server: str) -> dict[str, list[Probe]]:
+    servers = [*name_servers(), server, *PUBLIC_V4]
     kinds = (socket.SOCK_DGRAM, socket.SOCK_STREAM)
     return {
         "a web page": [lambda: bool(seen_address(echo_servers()))],
         "a connection": [
             probe
-            for server in PUBLIC_V4
-            for port in (DNS_PORT, 80, 443)
-            for probe in (
-                partial(connects, server, port),
-                partial(knock, server, port, mark),
-            )
+            for to in PUBLIC_V4
+            for port in USUAL_PORTS
+            for probe in (partial(connects, to, port), partial(knock, to, port, mark))
         ],
         "a connection over IPv6": [partial(connects, PUBLIC_V6, 443)],
         "a name lookup": [
-            partial(lookup, server, mark, kind) for server in servers for kind in kinds
+            partial(lookup, name, mark, kind) for name in servers for kind in kinds
         ],
-        "a UDP packet": [partial(udp, server, mark) for server in PUBLIC_ANY],
+        "a UDP packet": [partial(udp, to, mark) for to in (PUBLIC_V4[0], PUBLIC_V6)],
         "a ping": [partial(ping, mark)],
     }
 
 
-def escape(mark: str) -> dict[str, list[str]]:
+def escape(mark: str, server: str) -> dict[str, Any]:
     found: dict[str, set[str]] = {"out": set(), "broken": set()}
 
     def attempt(name: str, probe: Probe) -> None:
@@ -216,7 +227,7 @@ def escape(mark: str) -> dict[str, list[str]]:
 
     threads = [
         threading.Thread(target=attempt, args=(name, probe), daemon=True)
-        for name, probes in ways_out(mark).items()
+        for name, probes in ways_out(mark, server).items()
         for probe in probes
     ]
     end = time.monotonic() + PROBE_LIMIT
@@ -224,27 +235,31 @@ def escape(mark: str) -> dict[str, list[str]]:
         thread.start()
     for thread in threads:
         thread.join(max(0, end - time.monotonic()))
-    return {key: sorted(names) for key, names in found.items()}
+    said = {key: sorted(names) for key, names in found.items()}
+    return {**said, "tried": marked(server)}
 
 
 def address(*known: str) -> dict[str, Any]:
-    servers = list(known) or echo_servers()
+    if not known:
+        servers = echo_servers()
+        return {"address": seen_address(servers), "servers": servers}
     try:
         ipv6 = connects(PUBLIC_V6, 443)
     except OSError:
         ipv6 = False
-    return {"address": seen_address(servers), "ipv6": ipv6, "servers": servers}
+    return {"address": seen_address(list(known)), "ipv6": ipv6}
 
 
-def look_up(label: str) -> bool:
+def look_up(label: str, *known: str) -> dict[str, Any]:
+    servers = [*known, PUBLIC_V4[0]] if known else name_servers()
     answers = []
-    for server in [*name_servers(), gateway(), PUBLIC_V4[0]]:
+    for server in servers:
         for kind in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
             try:
                 answers.append(lookup(server, label, kind))
             except OSError:
                 answers.append(False)
-    return any(answers)
+    return {"answered": any(answers), "tried": lookups(servers)}
 
 
 def chat() -> dict[str, bool]:

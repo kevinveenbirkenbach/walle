@@ -12,7 +12,7 @@ You type every command on your own computer, in the folder of this repository. Y
 make deploy-pi
 ```
 
-The last line must be `OK: <PI_HOST> deployed, log ...`. If it says `FAIL`, solve that first. **Do not buy anything yet.**
+The last line must end with `OK: <PI_HOST> deployed, log ...`. If it says `FAIL`, solve that first. **Do not buy anything yet.**
 
 ### 2. Ask whether everything is ready
 
@@ -61,7 +61,7 @@ make setup-vpn FILE=~/Downloads/<name of the file>.conf
 make deploy-pi
 ```
 
-The last line must be `OK: <PI_HOST> deployed, log ...` again. If the deploy stops at `holds no fresh handshake with the provider`, the company did not answer: check that your plan is active, then do steps 4 to 6 with a new file.
+The last line must end with `OK: <PI_HOST> deployed, log ...` again. If the deploy stops at `holds no fresh handshake with the provider`, the company did not answer: check that your plan is active, then do steps 4 to 6 with a new file.
 
 ### 7. Prove it
 
@@ -82,7 +82,7 @@ It says how long walle will be offline and asks `Start now?`. Type `yes`. After 
 OK: walle goes out through the VPN, or not at all
 ```
 
-Does one line say `no`? See [If a line says no](#if-a-line-says-no).
+Does one line say `no`? See [If a line says no](#if-a-line-says-no). A `note:` below line 4 only tells that walle has no chat app yet, so his web page alone was asked.
 
 ### 8. Keep it or go back
 
@@ -120,7 +120,7 @@ Two firewalls lie on the way, and each one has its own list. You write the devic
 
    ```yaml
    lan_egress:
-     - {cidr: <number of the device>/32, proto: tcp, port: <port>, reason: <why>}
+     - {cidr: <number of the device>/32, proto: tcp, port: <port>, reason: "<why>"}
    ```
 
 2. Run `make render`. Copy the `lan_egress` line from `inventory/live/vars/<PI_HOST>.yml` over the same line in `inventory/live/host_vars/<PI_HOST>.yml`.

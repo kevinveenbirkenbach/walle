@@ -84,6 +84,12 @@ class CheckTest(unittest.TestCase):
         (self.pi / "stop").write_text("VPN-CHECK|tunnel|yes|\n")
         self.fails("look", GOOD["look"] + "VPN-CHECK|3|yes|\n")
 
+    def test_a_line_that_only_holds_an_answer_is_none(self):
+        restored = "VPN-CHECK|tunnel|yes|\n"
+        for line in ("x VPN-CHECK|3|yes|", "VPN-CHECK|3|yes|x|y", 'VPN-CHECK|3|yes|"x'):
+            with self.subTest(line=line):
+                self.fails("stop", f"{line}\n{restored}")
+
     def test_colours_of_the_owner_do_not_matter(self):
         self.environment["ANSIBLE_FORCE_COLOR"] = "1"
         self.assertEqual(self.check()[0], 0)
@@ -105,15 +111,21 @@ class CheckTest(unittest.TestCase):
 
     def test_lost_login_fails(self):
         self.assertEqual(self.table(self.fails("ssh.down", ""))["5"], "no")
+        (self.pi / "ssh.down").unlink()
+        (self.pi / "calls").unlink()
+        (self.pi / "chat.wait").write_text("4")
+        self.assertEqual(self.table(self.fails("ssh.once", ""))["5"], "no")
 
     def test_hanging_login_fails(self):
         self.assertEqual(self.table(self.fails("ssh.hangs", ""))["5"], "no")
 
     def test_tunnel_that_stays_down_is_started_once_more(self):
-        lines = "VPN-CHECK|3|yes|\nVPN-CHECK|tunnel|no|\n"
-        (self.pi / "stop").write_text(lines, encoding="utf-8")
-        self.check()
-        self.assertEqual(self.calls(), ["look", "stop", "restore", "chat"])
+        for lines in ("VPN-CHECK|3|yes|\nVPN-CHECK|tunnel|no|\n", ""):
+            with self.subTest(lines=lines):
+                (self.pi / "calls").unlink(missing_ok=True)
+                (self.pi / "stop").write_text(lines, encoding="utf-8")
+                self.check()
+                self.assertEqual(self.calls(), ["look", "stop", "restore", "chat"])
 
     def test_interrupt_while_the_tunnel_is_down_starts_it_again(self):
         (self.pi / "stop.wait").write_text("20")

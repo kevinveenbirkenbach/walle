@@ -63,7 +63,7 @@ class SetupTest(unittest.TestCase):
         )
         self.assertEqual(
             provider["lan_egress"],
-            [{"address": "192.0.2.20", "port": 8096, "protocol": "tcp"}],
+            [{"address": "192.168.7.20", "port": 8096, "protocol": "tcp"}],
         )
         self.assertIn("walle", self.space.group())
         self.assertFalse(self.file.exists())

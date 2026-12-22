@@ -38,7 +38,7 @@ vpn_inventory inspect --file="$file" || exit 1
 
 step "2 of 4: the devices at home"
 tell "With the VPN on, walle still reaches these devices at home, and no other:"
-vpn_inventory devices --access="$VPN_ACCESS" --pi="$VPN_PI_VARS" --instance="$INSTANCE_HOST" || exit 1
+vpn_inventory devices "${settings[@]}" || exit 1
 if confirm "Is a device missing?"; then
   fail "nothing was written; docs/guide/vpn.md shows how to add a device, then run this command again"
 fi

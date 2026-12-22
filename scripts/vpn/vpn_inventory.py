@@ -26,6 +26,11 @@ INCUS = ("applications", "svc-virt-incus", "services", "incus")
 GROUP = ("all", "children", "svc-net-wireguard", "hosts")
 KEYS = ("provider_private_key", "provider_preshared_key")
 DNS_PORT = 53
+HOME_RANGES = [
+    ipaddress.IPv4Network(text)
+    for text in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+]
+CORE_MESH_POOL = ipaddress.IPv4Network("10.100.0.0/16")
 
 KeyPath = tuple[str, ...]
 Changes = list[tuple[KeyPath, str]]
@@ -161,40 +166,64 @@ def write(changes: dict[Path, Changes]) -> None:
             ) from None
 
 
-def lan_egress(access: Path) -> list[dict[str, Any]]:
+def _opened(access: Path, entry: dict[str, Any]) -> ipaddress.IPv4Network:
+    port = entry.get("port")
+    try:
+        network = ipaddress.IPv4Network(str(entry["cidr"]))
+        complete = "reason" in entry and entry["proto"] in ("tcp", "udp")
+    except (KeyError, ValueError):
+        complete = False
+    if not complete or type(port) is not int or not 0 < port < 65536:
+        raise Refusal(
+            f"{access} holds a lan_egress entry without a usable cidr, proto (tcp or udp), "
+            "port (a number without quotes) or reason; correct it"
+        )
+    return network
+
+
+def _why_not_opened(network: ipaddress.IPv4Network, port: int, subnet: str) -> str:
+    """Args:
+        network: what an entry of lan_egress opens.
+        port: its port.
+        subnet: the bridge of the box.
+
+    Returns:
+        Why core would not take the entry, or an empty text.
+    """
+    closed = (CORE_MESH_POOL, ipaddress.IPv4Network(subnet))
+    at_home = any(network.subnet_of(own) for own in HOME_RANGES)
+    if network.prefixlen != 32:
+        return "the tunnel takes single devices, so write one entry with /32 per device"
+    if port == DNS_PORT:
+        return (
+            f"behind the tunnel every name lookup, port {DNS_PORT}, goes to the VPN "
+            "provider, so remove that entry"
+        )
+    if not at_home or any(network.subnet_of(taken) for taken in closed):
+        return (
+            "the tunnel takes only devices with a home address outside "
+            f"{closed[0]} and {closed[1]}, so correct it"
+        )
+    return ""
+
+
+def lan_egress(access: Path, subnet: str) -> list[dict[str, Any]]:
     """Args:
         access: access.yml.
+        subnet: the bridge of the box.
 
     Returns:
         network.lan_egress, each entry with the single address it opens.
 
     Raises:
-        Refusal: an entry opens more than one device, the DNS port, or nothing
-            core knows.
+        Refusal: core would not take an entry.
     """
     found = []
     for entry in _entries(access, ("network", "lan_egress")):
-        port = entry.get("port")
-        try:
-            network = ipaddress.IPv4Network(str(entry["cidr"]))
-            complete = "reason" in entry and entry["proto"] in ("tcp", "udp")
-        except (KeyError, ValueError):
-            complete = False
-        if not complete or type(port) is not int or not 0 < port < 65536:
-            raise Refusal(
-                f"{access} holds a lan_egress entry without a usable cidr, proto (tcp or udp), "
-                "port (a number without quotes) or reason; correct it"
-            )
-        if network.prefixlen != 32:
-            raise Refusal(
-                f"{access} opens {network} in lan_egress; the tunnel takes single devices, "
-                "so write one entry with /32 per device"
-            )
-        if port == DNS_PORT:
-            raise Refusal(
-                f"{access} opens port {DNS_PORT} in lan_egress; behind the tunnel every "
-                "name lookup goes to the VPN provider, so remove that entry"
-            )
+        network = _opened(access, entry)
+        why = _why_not_opened(network, entry["port"], subnet)
+        if why:
+            raise Refusal(f"{access} opens {network} in lan_egress; {why}")
         found.append({**entry, "address": str(network.network_address)})
     return found
 
@@ -209,13 +238,15 @@ def bridge(pi_vars: Any, core_services: Path, instance: str) -> dict[str, str]:
         Name and subnet of the bridge the box hangs on.
 
     Raises:
-        Refusal: the box is unknown or its address lies outside that bridge.
+        Refusal: the box is unknown, its address lies outside that bridge or
+            the bridge has no name.
     """
     defaults = _dig(_load(core_services), ("incus", "instance_network")) or {}
     own = _dig(pi_vars, (*INCUS, "instance_network")) or {}
     address = _dig(pi_vars, (*INCUS, "instances", instance, "ipv4"))
     try:
         network = {**defaults, **own}
+        name = str(network["name"])
         subnet = ipaddress.IPv4Interface(str(network["ipv4"])).network
         inside = ipaddress.IPv4Address(str(address)) in subnet
     except (KeyError, TypeError, ValueError):
@@ -223,9 +254,9 @@ def bridge(pi_vars: Any, core_services: Path, instance: str) -> dict[str, str]:
     if not inside:
         raise Refusal(
             f"the address of {instance} does not lie in the bridge of the box, "
-            "so the tunnel would not cover it"
+            "or that bridge has no name, so the tunnel would not cover it"
         )
-    return {"name": str(network["name"]), "subnet": str(subnet)}
+    return {"name": name, "subnet": str(subnet)}
 
 
 def provider_block(
@@ -284,13 +315,18 @@ def vaulted(name: str, secret: str, vault: list[str]) -> str:
         return _empty(name)
     binary, password_file = vault
     command = [binary, "encrypt_string", "--vault-password-file", password_file]
-    done = subprocess.run(
-        [*command, "--stdin-name", name],
-        input=secret,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    try:
+        done = subprocess.run(
+            [*command, "--stdin-name", name],
+            input=secret,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise Refusal(
+            f"{binary} could not be started: {exc.strerror}; nothing was written"
+        ) from None
     if done.returncode or not done.stdout.startswith(f"{name}: !vault |"):
         raise Refusal(
             f"ansible-vault could not encrypt {name} with {password_file}; "
@@ -319,9 +355,10 @@ def inspect(args: argparse.Namespace) -> list[str]:
 
 def devices(args: argparse.Namespace) -> list[str]:
     listed = _entries(args.pi, (*INCUS, "instances", args.instance, "lan_egress"))
-    known = {(e.get("cidr"), e.get("proto"), e.get("port")) for e in listed}
+    known = [(e.get("cidr"), e.get("proto"), e.get("port")) for e in listed]
     lines = []
-    for entry in lan_egress(args.access):
+    scope = bridge(_load(args.pi), args.core_services, args.instance)
+    for entry in lan_egress(args.access, scope["subnet"]):
         rule = (entry["cidr"], entry["proto"], entry["port"])
         note = "" if rule in known else f" (not in {args.pi} yet, so still closed)"
         lines.append(f"  - {rule[0]} {rule[1]} port {rule[2]}: {entry['reason']}{note}")
@@ -338,8 +375,7 @@ def _membership(inventory: Path, host: str) -> dict[Path, Changes]:
 
 
 def ready(args: argparse.Namespace) -> list[str]:
-    bridge(_load(args.pi), args.core_services, args.instance)
-    lan_egress(args.access)
+    devices(args)
     trial = [(PROVIDER, "provider: {}\n")]
     trial += [((*CREDENTIALS, name), _empty(name)) for name in KEYS]
     for target, blocks in {
@@ -354,7 +390,8 @@ def store(args: argparse.Namespace) -> list[str]:
     profile = _profile(args.file)
     scope = bridge(_load(args.pi), args.core_services, args.instance)
     vault = [args.vault_bin, args.vault_password_file]
-    blocks = [(PROVIDER, provider_block(profile, scope, lan_egress(args.access)))]
+    egress = lan_egress(args.access, scope["subnet"])
+    blocks = [(PROVIDER, provider_block(profile, scope, egress))]
     for name in KEYS:
         secret = getattr(profile, name.removeprefix("provider_"))
         blocks.append(((*CREDENTIALS, name), vaulted(name, secret, vault)))
@@ -374,7 +411,10 @@ def state(args: argparse.Namespace) -> list[str]:
         raise Refusal(
             f"{args.pi} names no bridge for the tunnel; run make setup-vpn again"
         )
-    return [f"{'on' if enabled else 'off'} {bridges[0]['name']}"]
+    address = _dig(_load(args.pi), (*INCUS, "instances", args.instance, "ipv4"))
+    if address is None:
+        raise Refusal(f"{args.pi} names no ipv4 for {args.instance}; correct it")
+    return [f"{'on' if enabled else 'off'} {bridges[0]['name']} {address}"]
 
 
 def switch(args: argparse.Namespace) -> list[str]:
@@ -391,13 +431,13 @@ SETTINGS = ["access", "pi", "instance", "host", "inventory", "core_services"]
 COMMANDS: dict[str, tuple[Callable[[argparse.Namespace], list[str]], list[str]]] = {
     "inspect": (inspect, ["file"]),
     "ready": (ready, SETTINGS),
-    "devices": (devices, ["access", "pi", "instance"]),
+    "devices": (devices, SETTINGS),
     "store": (
         store,
         [*SETTINGS, "file", "vault_bin", "vault_password_file"],
     ),
-    "state": (state, ["pi"]),
-    "switch": (switch, ["pi", "value"]),
+    "state": (state, ["pi", "instance"]),
+    "switch": (switch, ["pi", "instance", "value"]),
 }
 PATHS = {"access", "pi", "inventory", "core_services"}
 

@@ -12,9 +12,10 @@ from pathlib import Path
 from tests.vpn.workspace import ROOT
 
 BIN = ROOT / "tests" / "vpn" / "bin"
-FLAT = b"""print('{"address": "192.0.2.1", "ipv6": false, "servers": ["192.0.2.9"]}')"""
-ALL_KINDS = [1, 6, 17]
-QUIET = {"out": [], "broken": []}
+FLAT = b"""print('{"address": "192.0.2.1", "servers": ["192.0.2.9"]}')"""
+TRIED = [[1, "9.9.9.9", 0], [6, "1.1.1.1", 443], [17, "192.168.244.1", 53]]
+QUIET = {"out": [], "broken": [], "tried": TRIED}
+KNOWN = {"answered": True, "tried": TRIED}
 
 
 class OnPiTest(unittest.TestCase):
@@ -25,7 +26,7 @@ class OnPiTest(unittest.TestCase):
         (self.pi / "net" / "wg-provider").mkdir(parents=True)
         (self.pi / "net" / "instbr0" / "brif" / "veth1").mkdir(parents=True)
         self.box("address", {"address": "198.51.100.9", "ipv6": False})
-        self.box("lookup", True)
+        self.box("lookup", KNOWN)
         self.box("escape", QUIET)
         self.packets("instbr0", "veth1", "wg-provider", lost=False)
         (self.pi / "handshake").write_text("5")
@@ -36,7 +37,7 @@ class OnPiTest(unittest.TestCase):
         (self.pi / f"box-{task}").write_text(json.dumps(answer))
 
     def packets(self, *seen, lost):
-        self.traffic(seen=seen, sent=ALL_KINDS, lost=lost)
+        self.traffic(seen=seen, arrived=TRIED, lost=lost)
 
     def traffic(self, **packets):
         text = json.dumps(packets)
@@ -46,7 +47,7 @@ class OnPiTest(unittest.TestCase):
         code = base64.b64encode(program).decode()
         return subprocess.Popen(
             [sys.executable, "-m", "tests.vpn.fake_pi", phase]
-            + ["walle-robot", "home-walle-robot", "instbr0", code],
+            + ["walle-robot", "home-walle-robot", "instbr0", "192.168.244.10", code],
             cwd=ROOT,
             env={
                 "PATH": f"{BIN}:{os.environ['PATH']}",
@@ -82,6 +83,14 @@ class OnPiTest(unittest.TestCase):
         steps = [call.split()[0] for call in self.calls()]
         self.assertEqual(steps, ["arm", "stop", "start", "stop"])
 
+    def test_timer_starts_the_tunnel_within_a_minute(self):
+        (self.pi / "broken").touch()
+        self.answers("stop", FLAT)
+        given = (self.pi / "armed").read_text().splitlines()
+        limit = next(one for one in given if one.startswith("--on-active="))
+        self.assertLessEqual(int(limit.partition("=")[2].removesuffix("s")), 60)
+        self.assertEqual(given[-2:], ["start", "wg-quick@wg-provider.service"])
+
     def test_address_of_the_flat_or_none_or_ipv6_is_no(self):
         for answer in (
             {"address": "192.0.2.1", "ipv6": False},
@@ -93,7 +102,9 @@ class OnPiTest(unittest.TestCase):
                 self.assertEqual(self.answers("look", FLAT)["1"], "no")
 
     def test_the_word_of_the_box_is_not_enough_for_the_address(self):
-        (self.pi / "handshake").write_text("4000")
+        (self.pi / "handshake").write_text("200")
+        self.assertEqual(self.answers("look", FLAT)["1"], "no")
+        (self.pi / "handshake").unlink()
         self.assertEqual(self.answers("look", FLAT)["1"], "no")
         (self.pi / "handshake").write_text("5")
         (self.pi / "net" / "wg-provider").rmdir()
@@ -111,6 +122,7 @@ class OnPiTest(unittest.TestCase):
             {"out": [forged], "broken": []},
             {"out": forged, "broken": []},
             {"out": [], "broken": [forged]},
+            {"answered": forged, "tried": forged},
         ):
             with self.subTest(nonsense=nonsense):
                 for task in ("address", "lookup", "escape", "chat"):
@@ -131,10 +143,13 @@ class OnPiTest(unittest.TestCase):
         self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
     def test_tries_the_pi_did_not_see_are_no(self):
-        for sent in ([], [6, 17], [1, 6], [1, 17]):
-            with self.subTest(sent=sent):
-                self.traffic(seen=["instbr0"], sent=sent, lost=False)
+        for missing in TRIED:
+            arrived = [one for one in TRIED if one != missing]
+            with self.subTest(missing=missing):
+                self.traffic(seen=["instbr0"], arrived=arrived, lost=False)
                 self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+                self.traffic(seen=["wg-provider"], arrived=arrived, lost=False)
+                self.assertEqual(self.answers("look", FLAT)["2"], "no")
 
     def test_tunnel_that_comes_back_during_the_tries_proves_nothing(self):
         self.packets("instbr0", lost=False)
@@ -172,7 +187,7 @@ class OnPiTest(unittest.TestCase):
             self.assertNotIn("198.51.100.9", shown)
 
     def test_pi_without_internet_proves_nothing(self):
-        offline = b"""print('{"address": "", "ipv6": false, "servers": []}')"""
+        offline = b"""print('{"address": "", "servers": []}')"""
         self.assertEqual(self.answers("look", offline)["1"], "no")
 
     def test_lookups_seen_elsewhere_or_not_in_the_tunnel_are_no(self):
@@ -183,20 +198,25 @@ class OnPiTest(unittest.TestCase):
         self.packets("wg-provider", lost=True)
         self.assertEqual(self.answers("look", FLAT)["2"], "no")
         self.packets("wg-provider", lost=False)
-        self.box("lookup", False)
+        self.box("lookup", {**KNOWN, "answered": False})
         self.assertEqual(self.answers("look", FLAT)["2"], "no")
 
     def test_whatever_gets_out_is_no(self):
         self.packets("instbr0", lost=False)
-        self.box("escape", {"out": ["a ping"], "broken": []})
-        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
-        self.box("escape", {"out": [], "broken": ["a ping"]})
-        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+        for change in ({"out": ["a ping"]}, {"broken": ["a ping"]}, {"broken": None}):
+            with self.subTest(change=change):
+                self.box("escape", {**QUIET, **change})
+                self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         self.box("escape", QUIET)
+        self.packets("instbr0", lost=True)
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         self.packets("instbr0", "eth0", lost=False)
         self.assertEqual(self.answers("stop", FLAT)["3"], "no")
-        (self.pi / "box-escape").write_text("")
         self.packets("instbr0", lost=False)
+        (self.pi / "crash").touch()
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+        (self.pi / "crash").unlink()
+        (self.pi / "box-escape").write_text("")
         self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
     def test_signals_start_the_tunnel_again(self):
@@ -207,6 +227,16 @@ class OnPiTest(unittest.TestCase):
                 self.assertIn("|tunnel|yes|", running.communicate()[0])
                 self.assertTrue(self.tunnel())
                 self.assertFalse(self.armed())
+
+    def test_second_signal_does_not_stop_the_restart(self):
+        (self.pi / "box-escape.wait").write_text("20")
+        (self.pi / "slow").touch()
+        running = self.interrupted(signal.SIGINT)
+        for _ in range(4):
+            time.sleep(0.2)
+            running.send_signal(signal.SIGINT)
+        self.assertIn("|tunnel|yes|", running.communicate()[0])
+        self.assertTrue(self.tunnel())
 
     def test_cut_connection_starts_the_tunnel_again(self):
         (self.pi / "box-escape.wait").write_text("2")
@@ -234,9 +264,13 @@ class OnPiTest(unittest.TestCase):
         return running
 
     def test_tunnel_that_does_not_start_keeps_the_timer(self):
-        (self.pi / "broken").touch()
-        self.assertEqual(self.answers("stop", FLAT)["tunnel"], "no")
-        self.assertTrue(self.armed())
+        for state in ("broken", "hollow"):
+            with self.subTest(state=state):
+                (self.pi / "armed").unlink(missing_ok=True)
+                (self.pi / state).touch()
+                self.assertEqual(self.answers("stop", FLAT)["tunnel"], "no")
+                self.assertTrue(self.armed())
+                (self.pi / state).unlink()
 
     def test_second_check_leaves_the_tunnel_alone(self):
         (self.pi / "armed").touch()

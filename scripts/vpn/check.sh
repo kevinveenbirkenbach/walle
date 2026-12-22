@@ -16,7 +16,7 @@ stopping=false
 # Param: $1 - phase of on_pi.py
 on_pi() {
   ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ANSIBLE_FORCE_COLOR=0 ansible_pi -m ansible.builtin.script \
-    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program"
+    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $box $program"
 }
 
 # Param: $1 - phase of on_pi.py; the lines that belong to it go into answer and reason
@@ -135,14 +135,15 @@ print_table() {
 
 require_pi_vars
 command -v curl >/dev/null || fail "curl is not installed; install it with your package manager"
-state="$(vpn_inventory state --pi="$VPN_PI_VARS")" || exit 1
-read -r position bridge <<<"$state"
+state="$(vpn_inventory state --pi="$VPN_PI_VARS" --instance="$INSTANCE_HOST")" || exit 1
+read -r position bridge box <<<"$state"
 case "$position" in
   on) ;;
   off) fail "the VPN is switched off in the inventory; run make vpn-on and make deploy-pi first" ;;
   *) fail "no VPN is set up yet; run make setup-vpn FILE=<path of the file you downloaded>" ;;
 esac
 [[ "$bridge" =~ ^[A-Za-z0-9._-]{1,15}$ ]] || fail "$VPN_PI_VARS names no usable bridge for the tunnel"
+[[ "$box" =~ ^[0-9.]{7,15}$ ]] || fail "$VPN_PI_VARS names no usable ipv4 for $INSTANCE_HOST"
 require_trusted_pi
 program="$(base64 -w0 "$WALLE_ROOT/scripts/vpn/in_box.py")" || fail "base64 is not installed; install the package coreutils"
 work="$(mktemp -d)" || fail "no temporary folder could be made"
@@ -162,8 +163,8 @@ phase look
 if [ "${answer[installed]:-yes}" = no ]; then
   fail "the tunnel is not installed on the Pi yet; run make deploy-pi first"
 fi
-tell "2/3 Stopping the tunnel and trying to get out ..."
 stopping=true
+tell "2/3 Stopping the tunnel and trying to get out ..."
 phase stop
 if [ "${answer[tunnel]:-no}" = yes ]; then stopping=false; else start_tunnel; fi
 tell "3/3 Asking his web page and his chat, up to two minutes ..."

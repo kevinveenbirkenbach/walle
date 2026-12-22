@@ -40,7 +40,7 @@ all:
 DEVICE = """\
 network:
   lan_egress:
-    - {cidr: 192.0.2.20/32, proto: tcp, port: 8096, reason: films}
+    - {cidr: 192.168.7.20/32, proto: tcp, port: 8096, reason: films}
 """
 
 

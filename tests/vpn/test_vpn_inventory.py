@@ -92,7 +92,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_damaged_values_are_refused(self):
         for old, new in (
-            ("- {cidr: 192.0.2.20/32", "- films  # {cidr: 192.0.2.20/32"),
+            ("- {cidr: 192.168.7.20/32", "- films  # {cidr: 192.168.7.20/32"),
             ("proto: tcp", "proto: TCP"),
             ("port: 8096", 'port: "53"'),
             ("port: 8096", "port: 99999"),
@@ -176,36 +176,56 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(self.space.pi_vars.read_bytes(), wanted)
 
     def test_wide_or_name_server_egress_is_refused(self):
-        self.access("192.0.2.20/32", "192.0.2.0/24")
+        self.access("192.168.7.20/32", "192.168.7.0/24")
         self.refused("store", "ready")
         self.access("8096", "53")
         self.refused("store", "ready")
         self.access(", reason: films", "")
         self.refused("store", "ready")
 
+    def test_device_core_would_refuse_is_refused(self):
+        for address in ("192.0.2.20", "192.168.244.20", "10.100.0.5"):
+            with self.subTest(address=address):
+                self.access("192.168.7.20", address)
+                self.refused("store", "ready", "devices")
+
+    def test_damaged_device_list_of_the_pi_is_refused_before_buying(self):
+        self.pi_vars("lan_egress: []", "lan_egress: films")
+        self.refused("ready")
+
+    def test_device_with_a_list_as_address_is_only_not_known(self):
+        self.pi_vars("lan_egress: []", "lan_egress: [{cidr: [a], proto: tcp, port: 1}]")
+        self.assertEqual(self.call("devices")[0], 0)
+
     def test_box_outside_the_bridge_is_refused(self):
         self.pi_vars("192.168.244.10", "192.168.7.10")
         self.refused("store", "ready")
         self.refused("store", "ready", instance="other")
 
+    def test_bridge_without_a_name_is_refused(self):
+        services = self.space.core / "roles/svc-virt-incus/meta/services.yml"
+        services.write_text("incus: {instance_network: {ipv4: 192.168.244.1/24}}\n")
+        self.refused("store", "ready")
+
     def test_own_bridge_wins_over_the_one_of_core(self):
         self.pi_vars(
             "        instances:\n",
-            "        instance_network: {name: br7, ipv4: 192.168.7.1/24}\n"
+            "        instance_network: {name: br7, ipv4: 192.168.9.1/24}\n"
             "        instances:\n",
         )
         self.refused("store", "ready")
-        text = self.space.pi_vars.read_text().replace("192.168.244.10", "192.168.7.10")
+        text = self.space.pi_vars.read_text().replace("192.168.244.10", "192.168.9.10")
         self.space.pi_vars.write_text(text, encoding="utf-8")
         self.assertEqual(self.call("store")[0], 0)
         scope = self.space.role()["networks"]["provider"]["scope"]
         self.assertEqual(
             scope,
-            {"roles": [], "bridges": [{"name": "br7", "subnet": "192.168.7.0/24"}]},
+            {"roles": [], "bridges": [{"name": "br7", "subnet": "192.168.9.0/24"}]},
         )
 
     def test_failed_encryption_writes_nothing(self):
-        self.refused("store", vault_password_file="", vault_bin="/bin/false")
+        for binary in ("/bin/false", self.space.root / "gone"):
+            self.refused("store", vault_password_file="", vault_bin=binary)
 
     def test_missing_inventory_files_are_refused(self):
         self.refused("store", "ready", access=self.space.root / "none.yml")
@@ -215,7 +235,7 @@ class InventoryTest(unittest.TestCase):
         before = self.call("devices")[1]
         self.pi_vars(
             "lan_egress: []",
-            "lan_egress: [{cidr: 192.0.2.20/32, proto: tcp, port: 8096}]",
+            "lan_egress: [{cidr: 192.168.7.20/32, proto: tcp, port: 8096}]",
         )
         self.assertNotEqual(self.call("devices")[1], before)
 
@@ -226,11 +246,13 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(after, before)
 
     def test_state_follows_the_switch(self):
+        where = ["instbr0", "192.168.244.10"]
         self.assertEqual(self.call("state")[1].strip(), "missing")
         self.call("store")
-        self.assertEqual(self.call("state")[1].split(), ["on", "instbr0"])
+        self.assertEqual(self.call("state")[1].split(), ["on", *where])
         self.call("switch", value="false")
-        self.assertEqual(self.call("state")[1].split(), ["off", "instbr0"])
+        self.assertEqual(self.call("state")[1].split(), ["off", *where])
+        self.refused("state", instance="other")
 
 
 if __name__ == "__main__":

@@ -65,7 +65,10 @@ def _child_col(data: object, path: tuple[str, ...], col: int) -> int:
 
 
 def _shift(block: list[str], delta: int) -> list[str]:
-    return [" " * (_indent(line) + delta) + line.lstrip(" ") if line.strip() else line for line in block]
+    return [
+        " " * (_indent(line) + delta) + line.lstrip(" ") if line.strip() else line
+        for line in block
+    ]
 
 
 def _block_of(fragment: str, path: tuple[str, ...]) -> tuple[list[str], int]:
@@ -150,7 +153,8 @@ def _check(text: str, fragment: str) -> list[str]:
 
 
 def replace_file(target: Path, text: str) -> None:
-    """Args:
+    """
+    Args:
         target: the file to replace; it keeps its mode, and a link stays a link.
         text: its new content.
     """
@@ -161,9 +165,8 @@ def replace_file(target: Path, text: str) -> None:
             out.write(text)
         os.chmod(temp, target.stat().st_mode & 0o777)
         os.replace(temp, target)
-    except OSError:
-        os.unlink(temp)
-        raise
+    finally:
+        Path(temp).unlink(missing_ok=True)
 
 
 def main(argv: list[str]) -> int:
