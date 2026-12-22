@@ -18,6 +18,7 @@ FIRST = {
     "second": {"newest": "", "reached": "", "damaged": [], "why": ""},
     "trial": {"at": "", "passed": "", "ok": True, "why": ""},
     "deletions": {"why": ""},
+    "unsent": False,
     "cut": "",
     "stuck": "",
     "told": [],

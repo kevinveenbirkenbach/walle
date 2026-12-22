@@ -18,7 +18,7 @@ Your data folder is `$HERMES_HOME`. Run the script with `python3 ${HERMES_SKILL_
    {"names": ["Full Name", "First name"], "contacts": ["@account:server", "phone number"]}
    ```
 
-   Nothing outside this file tells the script what to look for. Add a new nickname or contact on the same day you learn it.
+   Nothing outside this file tells the script what to look for. Add a new nickname or contact on the same day you learn it. Does a resident or another guest have the same first name? Then write only the full name and call this person by the full name in everything you store. Otherwise a deletion would take the memories of both.
 3. Keep the features, the recording of the consent and the log line of the consent in the same folder, and nowhere else.
 
 ## A withdrawal
@@ -26,11 +26,11 @@ Your data folder is `$HERMES_HOME`. Run the script with `python3 ${HERMES_SKILL_
 1. Find the folder: look for the name in the `person.json` files.
 2. Unfollow the accounts of the person first. Afterwards you no longer know them.
 3. Run `withdraw <time of the consent>`. It writes the two dates, deletes the folder, your chats with the person, every memory, chat message, note and packed log that names them, and the stored pictures and sounds.
-4. Read the answer. `gone: ...` means it is done. `FAIL: ...` names what stopped it: tell a resident at once, because the person is not deleted yet.
+4. Read the answer. `gone: ...` means it is done. `look yourself: ...` means that somebody else has the same name: read what you stored under it and delete what is about this person. `FAIL: ...` names what stopped it: tell a resident at once, because the person is not deleted yet.
 5. Tell the person that you forgot them, and that the last encrypted copies which still hold them run out after about seven months.
 
 Never write the name into the list, into a log or into your memory after that.
 
 ## Somebody without a folder
 
-People who said yes before this skill existed have no folder. Run `add` for each of them, write their `person.json`, and move their features and their recording into it. The folder then carries today's time. That is fine: it only has to be the same in every later copy.
+People who said yes before this skill existed have no folder. Run `add` for each of them, write their `person.json`, and move their features and their recording into it. The folder then carries today's time. That is fine, as long as it happens before the first copy of you is made: a copy that is older than the folder still holds the person, and nothing in it can be matched. So do it at once, for everybody.

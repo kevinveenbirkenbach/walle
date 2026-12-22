@@ -7,9 +7,10 @@ from pathlib import Path
 from . import withdrawn
 from .config import HOME, Config, note, read_state
 from .repo import LIST, Copy, Repo
-from .run import Failure, call
+from .run import Failure, call, named
 
 NONE = "none"
+NEWEST = "newest"
 SHORT = 60
 LONG = 6 * 3600
 CHOICES = (
@@ -102,34 +103,34 @@ def send(config: Config) -> None:
     now = datetime.datetime.now().astimezone().isoformat()
     before = read_state()["second"]
     try:
-        result = deliver(config)
+        with named():
+            result = deliver(config)
     except Failure as error:
         note({"second": {**before, "why": error.short}})
         raise
-    note({"second": {**result, "reached": now, "why": ""}})
+    note({"second": {**result, "reached": now, "why": ""}, "unsent": False})
 
 
 def fetch(config: Config, month: str) -> str:
     """Args:
         config: the settings.
-        month: the month to bring back, or newest.
+        month: the month to bring back, or newest for the newest one that holds a good copy.
 
     Returns:
         A sentence with the result.
 
     Raises:
-        Failure: when the second place holds no such month.
+        Failure: when the second place holds no good copy of that month.
     """
     place = Place(config)
-    months = place.months()
-    if month == "newest" and months:
-        month = max(months)
-    if month not in months:
-        raise Failure(f"the second place holds no month {month}; the months there: {' '.join(months)}")
-    far = place.repo(month)
-    ids = [copy.id for copy in far.copies() if copy.good]
-    if ids:
-        origin = ("--from-repo", far.address, "--from-password-file", str(far.key))
-        Repo(config.folder, *far.options).restic("copy", *origin, *ids)
-    withdrawn.keep(read_list(far), Path(config.folder))
-    return f"OK: {len(ids)} copies of {month} are on the data disk now"
+    months = sorted(place.months(), reverse=True)
+    for name in months:
+        withdrawn.keep(read_list(place.repo(name)), Path(config.folder))
+    for name in months if month == NEWEST else [name for name in months if name == month]:
+        far = place.repo(name)
+        ids = [copy.id for copy in far.copies() if copy.good]
+        if ids:
+            origin = ("--from-repo", far.address, "--from-password-file", str(far.key))
+            Repo(config.folder, *far.options).restic("copy", *origin, *ids)
+            return f"OK: {len(ids)} copies of {name} are on the data disk now"
+    raise Failure(f"the second place holds no good copy of {month}; the months there: {' '.join(months)}")

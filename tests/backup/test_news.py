@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from collections import namedtuple
 from pathlib import Path
 from unittest import mock
 
@@ -54,7 +55,8 @@ def healthy() -> dict:
 
 class ProblemsTest(unittest.TestCase):
     def names(self, state):
-        return set(news.problems(CONFIG, state, 0.5, NOW))
+        with mock.patch.object(news, "disk_problem", return_value={}):
+            return set(news.problems(CONFIG, state, NOW))
 
     def test_a_healthy_backup_is_silent(self):
         self.assertEqual(self.names(healthy()), set())
@@ -72,12 +74,12 @@ class ProblemsTest(unittest.TestCase):
 
     def test_a_failed_test_a_full_disk_and_damage_there_are_told(self):
         self.assertEqual(self.names(healthy() | {"trial": trial(days=1) | {"ok": False}}), {"trial"})
-        self.assertEqual(set(news.problems(CONFIG, healthy(), 0.09, NOW)), {"disk"})
         self.assertEqual(
             self.names(healthy() | {"second": there(hours=1) | {"damaged": ["data/ab"]}}), {"second-damaged"}
         )
         self.assertEqual(self.names(healthy() | {"cut": ago(hours=1)}), {"cut"})
         self.assertEqual(self.names(healthy() | {"stuck": "x"}), {"stuck"})
+        self.assertEqual(self.names(healthy() | {"deletions": {"why": "x"}}), {"deletions"})
 
     def test_a_backup_that_never_ran_is_told_after_the_same_time(self):
         self.assertEqual(self.names(FIRST | {"installed": ago(hours=35)}), set())
@@ -86,7 +88,21 @@ class ProblemsTest(unittest.TestCase):
     def test_no_second_place_means_no_word_about_it(self):
         alone = dataclasses.replace(CONFIG, second="none")
         old = FIRST | {"installed": ago(days=50)}
-        self.assertEqual(set(news.problems(alone, old, 0.5, NOW)), {"copy", "trial"})
+        with mock.patch.object(news, "disk_problem", return_value={}):
+            self.assertEqual(set(news.problems(alone, old, NOW)), {"copy", "trial"})
+
+
+class DiskTest(unittest.TestCase):
+    def test_a_missing_or_full_disk_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            self.assertEqual(set(news.disk_problem(folder / "away")), {"gone"})
+            self.assertEqual(set(news.disk_problem(folder)), {"gone"})
+            (folder / "config").touch()
+            for free, found in ((9, {"disk"}), (11, set())):
+                usage = namedtuple("usage", "total free")(100, free)
+                with self.subTest(free=free), mock.patch.object(news.shutil, "disk_usage", return_value=usage):
+                    self.assertEqual(set(news.disk_problem(folder)), found)
 
 
 class Taker(BaseHTTPRequestHandler):
@@ -120,7 +136,7 @@ class ReportTest(unittest.TestCase):
         for target in (
             mock.patch.object(news, "HOME", Path(home.name)),
             mock.patch.object(news, "TELEGRAM", address),
-            mock.patch.object(news, "free_share", return_value=0.5),
+            mock.patch.object(news, "disk_problem", return_value={}),
             mock.patch.object(news, "note", side_effect=self.state.update),
         ):
             target.start()

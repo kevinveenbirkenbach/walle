@@ -12,10 +12,10 @@ from pathlib import Path
 from .box import OWNER, QUICK, Box, unpack_owners
 from .config import Config, note, read_state
 from .repo import NIGHT, Copy, Repo
-from .run import Failure, call
+from .run import Failure, call, named
+from .second import NEWEST
 
 NAME = "walle-second"
-NEWEST = "newest"
 MEMORY = 1 << 30
 SPARE = 512 << 20
 BASE = "basic.target"
@@ -74,7 +74,8 @@ def need_room(pool: Path, copy_bytes: int) -> None:
     """
     if free_memory() < MEMORY + SPARE:
         raise Failure(
-            f"only {free_memory() >> 20} MiB of memory are free, the second box needs {(MEMORY + SPARE) >> 20}"
+            f"only {free_memory() >> 20} MiB of memory are free, the second box needs {(MEMORY + SPARE) >> 20}; "
+            "try again when walle is quiet"
         )
     free = shutil.disk_usage(pool).free
     if free < copy_bytes * 11 // 10:
@@ -208,7 +209,7 @@ def trial(config: Config, day: str) -> str:
     before = read_state()["trial"]
     try:
         copy = pick(Repo(config.folder).copies(), day)
-        with second_box(config, copy) as box:
+        with named(), second_box(config, copy) as box:
             wake(box)
             judge(copy, examine(config, box))
     except Failure as error:

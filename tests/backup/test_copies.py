@@ -189,14 +189,38 @@ class SingleTest(Folder):
 class DeletionListTest(Folder):
     LINES = {"20260814T193207Z": "2026-10-01", "20260901T080000Z": "2026-11-01"}
 
+    def setUp(self):
+        super().setUp()
+        self.kept, self.beside = self.folder / "kept.csv", self.folder / withdrawn.NAME
+        self.noted = {}
+        for name, value in (("KEPT", self.kept), ("note", self.noted.update)):
+            patch = mock.patch.object(withdrawn, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def test_the_list_only_grows(self):
-        kept, beside = self.folder / "kept.csv", self.folder / withdrawn.NAME
-        with mock.patch.object(withdrawn, "KEPT", kept):
-            for lost in (None, kept, beside):
-                if lost:
-                    lost.unlink()
-                withdrawn.keep({} if lost else self.LINES, self.folder)
-                self.assertEqual([withdrawn.known(place) for place in (kept, beside)], [self.LINES] * 2)
+        for lost in (None, self.kept, self.beside):
+            if lost:
+                lost.unlink()
+            withdrawn.keep({} if lost else self.LINES, self.folder)
+            self.assertEqual([withdrawn.known(place) for place in (self.kept, self.beside)], [self.LINES] * 2)
+
+    def test_a_disk_that_is_away_is_never_made_up(self):
+        withdrawn.keep(self.LINES, self.folder / "away")
+        self.assertEqual(withdrawn.known(self.kept), self.LINES)
+        self.assertFalse((self.folder / "away").exists())
+
+    def test_only_a_grown_list_waits_for_the_second_place(self):
+        withdrawn.keep(self.LINES, self.folder)
+        self.assertEqual(self.noted, {"unsent": True})
+        self.noted.clear()
+        withdrawn.keep(self.LINES, self.folder)
+        self.assertEqual(self.noted, {})
+
+    def test_one_bad_line_does_not_hide_the_good_ones(self):
+        good, why = withdrawn.sift(withdrawn.write(self.LINES) + "a name\n")
+        self.assertEqual((good, bool(why)), (self.LINES, True))
+        self.assertEqual(withdrawn.sift(withdrawn.write(self.LINES)), (self.LINES, ""))
 
     def test_anything_but_two_dates_is_refused(self):
         for line in ("20260814T193207Z,2026-10-01,Name", "Name,2026-10-01", "20260814,2026-10-01"):
@@ -241,7 +265,7 @@ class SecondPlaceTest(unittest.TestCase):
 class ClockTest(unittest.TestCase):
     def test_tonight_is_not_yesterday(self):
         now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.UTC)
-        for hours, enough in ((4, True), (28, False)):
+        for hours, enough in ((4, True), (6, False), (28, False)):
             stamp = (now - datetime.timedelta(hours=hours)).isoformat()
             place = mock.Mock()
             place.copies.return_value = repo.parse(json.dumps([entry("a", stamp, "good", "night")]))

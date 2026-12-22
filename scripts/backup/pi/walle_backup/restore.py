@@ -8,7 +8,7 @@ from .box import OWNER, QUICK, Box
 from .config import Config, note
 from .night import attempt
 from .repo import SAFETY, Copy, Repo
-from .run import Failure, call
+from .run import Failure, call, named
 from .trial import examine, judge, pick, second_box, wake
 
 BEFORE = "walle-before-restore"
@@ -34,6 +34,7 @@ def plan(config: Config, day: str) -> str:
     """
     copy = pick(Repo(config.folder).copies(), day)
     listed = withdrawn.collect(config)
+    attached = Box(config.box, config.project).attached()
     people = len(withdrawn.known(withdrawn.KEPT, Path(config.folder) / withdrawn.NAME))
     return "\n".join(
         [
@@ -43,12 +44,13 @@ def plan(config: Config, day: str) -> str:
             f"lost: what {config.box} learned after {copy.name}",
             "saved first: the present state, as one more copy; make backup-list shows it",
             f"deletions: {people} people took back their consent and stay deleted",
+            *([f"not replaced: {' '.join(attached)}, because no copy holds an attached disk"] if attached else []),
             *([f"warning: the newest list of deletions could not be read: {listed}"] if listed else []),
         ]
     )
 
 
-def prepare(config: Config, copy: Copy, second: Box) -> str:
+def rehearse(config: Config, copy: Copy, second: Box) -> str:
     """Args:
         config: the settings.
         copy: the copy to bring back.
@@ -161,8 +163,8 @@ def restore(config: Config, day: str, typed: str) -> str:
     if typed != copy.day:
         raise Failure(f"the date {typed} is not {copy.day}, so nothing was replaced")
     warning = withdrawn.collect(config)
-    with second_box(config, copy) as second:
-        checked = prepare(config, copy, second)
+    with named(), second_box(config, copy) as second:
+        checked = rehearse(config, copy, second)
         replace(config, second)
     note({"cut": ""})
     said = f"\nWARNING: the newest list of deletions could not be read: {warning}" if warning else ""

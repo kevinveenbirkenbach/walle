@@ -58,6 +58,13 @@ class Box:
     def root(self) -> Path:
         return self._place("containers") / "rootfs"
 
+    def attached(self) -> list[str]:
+        """Returns:
+            Where the box sees disks other than its own. No copy holds them.
+        """
+        disks = [disk for disk in self.query()["expanded_devices"].values() if disk["type"] == "disk"]
+        return sorted(disk["path"] for disk in disks if disk["path"] != "/")
+
     def shut_out(self, folder: Path) -> None:
         """Args:
             folder: the folder of the copies.

@@ -34,6 +34,19 @@ def parse(text: str) -> dict[str, str]:
     return found
 
 
+def sift(text: str) -> tuple[dict[str, str], str]:
+    """Args:
+        text: the deletion list of the box.
+
+    Returns:
+        Its good lines, and what is wrong with the others, empty when all are good.
+    """
+    lines = text.splitlines()
+    good = [line for line in lines if LINE.match(line)]
+    bad = len(lines) - len(good)
+    return parse("\n".join(good)), f"{bad} lines of it are not two dates" if bad else ""
+
+
 def write(entries: dict[str, str]) -> str:
     return "".join(f"{consent},{gone}\n" for consent, gone in sorted(entries.items()))
 
@@ -55,12 +68,15 @@ def known(*places: Path) -> dict[str, str]:
 def keep(entries: dict[str, str], folder: Path) -> None:
     """Args:
         entries: entries to add to the list on the system disk and to the one beside the copies.
-        folder: the folder of the copies.
+        folder: the folder of the copies; it is left out while its disk is away.
     """
-    whole = {**known(KEPT, folder / NAME), **entries}
-    for place in (KEPT, folder / NAME):
-        if known(place) != whole:
-            write_atomic(place, write(whole))
+    before = known(KEPT)
+    whole = {**before, **known(folder / NAME), **entries}
+    if whole != before:
+        write_atomic(KEPT, write(whole))
+        note({"unsent": True})
+    if folder.is_dir() and known(folder / NAME) != whole:
+        write_atomic(folder / NAME, write(whole))
 
 
 def collect(config: Config) -> str:
@@ -68,16 +84,16 @@ def collect(config: Config) -> str:
         config: the settings.
 
     Returns:
-        Why walle's own list could not be read, empty when it could. The Pi then knows every entry of it.
+        Why walle's own list could not be read, empty when it could. The Pi then knows every good line of it.
     """
     box = Box(config.box, config.project)
     path = f"{config.agent_data}/people/{NAME}"
-    why = ""
     try:
         if not box.running():
             return f"{config.box} is not running"
         text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST), timeout=QUICK)
-        keep(parse(text), Path(config.folder))
+        entries, why = sift(text)
+        keep(entries, Path(config.folder))
     except Failure as error:
         why = error.short
     note({"deletions": {"why": why}})

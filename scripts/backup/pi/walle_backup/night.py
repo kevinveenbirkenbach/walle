@@ -16,20 +16,19 @@ from .repo import (
     GOOD,
     NIGHT,
     OWNERS,
-    SAFETY,
     Copy,
     Repo,
     changed,
     mend,
     stored,
 )
-from .run import Failure
+from .run import Failure, named
 
 RESERVE = ".reserve"
 RESERVE_BYTES = 256 << 20
 FLOOR = 2 << 30
 EXTRA_DAYS = 14
-TONIGHT = datetime.timedelta(hours=20)
+TONIGHT = datetime.timedelta(hours=5)
 GIB = 1 << 30
 PERIODS = (
     lambda copy: copy.time.date(),
@@ -130,7 +129,7 @@ def tidy(repo: Repo, finished: bool) -> None:
         repo.delete(unfinished)
 
 
-def examine(repo: Repo, folder: Path) -> set[Path]:
+def reread(repo: Repo, folder: Path) -> set[Path]:
     """Args:
         repo: the copies on this machine.
         folder: their folder.
@@ -142,12 +141,12 @@ def examine(repo: Repo, folder: Path) -> set[Path]:
     broken = changed(files)
     if broken:
         mend(repo, broken)
-        judge(repo, [copy for copy in repo.copies() if copy.good])
+        regrade(repo, [copy for copy in repo.copies() if copy.good])
         files = stored(folder)
     return files
 
 
-def judge(repo: Repo, copies: list[Copy]) -> None:
+def regrade(repo: Repo, copies: list[Copy]) -> None:
     """Args:
         repo: the copies on this machine.
         copies: those whose mark may no longer be true.
@@ -189,7 +188,7 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
     own = Box(config.box, config.project)
     own.shut_out(folder)
     with reserve(folder):
-        read = examine(repo, folder)
+        read = reread(repo, folder)
         copies = repo.copies()
         if copies and copies[-1].time > now:
             raise Failure(f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from {copies[-1].name} exists")
@@ -198,7 +197,7 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
         if changed(stored(folder) - read) or not repo.whole(fresh):
             raise Failure("the data disk gave back other bytes than were written")
         repo.mark(fresh, GOOD, FRESH)
-        judge(repo, [copy for copy in repo.copies() if DAMAGED in copy.tags])
+        regrade(repo, [copy for copy in repo.copies() if DAMAGED in copy.tags])
         keep = (config.keep_daily, config.keep_weekly, config.keep_monthly)
         repo.delete([copy.id for copy in expired(repo.copies(), keep, now)])
 
@@ -240,12 +239,13 @@ def attempt(config: Config, kind: str, again: bool) -> str:
     note({"night": {"at": now.isoformat(), "ok": False, "why": "the run was cut off"}})
     said = "OK: the copy is made, read back and marked good"
     try:
-        stored(Path(config.folder))
-        tidy(repo, finished)
-        if again or not fresh_enough(repo, now):
-            save(config, kind, now)
-        else:
-            said = "OK: tonight's copy is there already"
+        with named():
+            stored(Path(config.folder))
+            tidy(repo, finished)
+            if again or not fresh_enough(repo, now):
+                save(config, kind, now)
+            else:
+                said = "OK: tonight's copy is there already"
     except Failure as error:
         note({"night": {"at": now.isoformat(), "ok": False, "why": error.short}, **newest(repo)})
         with contextlib.suppress(Failure):
@@ -274,5 +274,3 @@ def night(config: Config, again: bool) -> str:
         raise Failure(f"{said}, but it did not reach the second place: {error}") from error
     return said
 
-
-__all__ = ["RESERVE", "SAFETY", "attempt", "expired", "need_space", "night"]

@@ -124,6 +124,26 @@ class ForgetTest(unittest.TestCase):
         self.run_script("apply", "-", stdin=f"{QUILLON},2026-10-01\n")
         self.assertEqual([path.name for path in (self.data / "people").iterdir()], ["withdrawn.csv"])
 
+    def test_somebody_with_the_same_first_name_keeps_everything(self):
+        other = self.write(
+            f"people/{BRISA}/person.json", json.dumps({"names": ["quillon", "Quillon Other"], "contacts": []})
+        )
+        record = other.read_text(encoding="utf-8")
+        kept = "Quillon Other likes tea\n§\nQuillon is allergic"
+        notes = self.write("memories/MEMORY.md", f"{kept}\n§\nQuillon Testmann left")
+        self.assertEqual(forget.withdraw(self.data, QUILLON), 1)
+        self.assertEqual(other.read_text(encoding="utf-8"), record)
+        self.assertEqual(notes.read_text(encoding="utf-8"), kept)
+
+    def test_an_old_copy_with_a_broken_record_or_list_is_cleaned_all_the_same(self):
+        self.write(f"people/{QUILLON}/person.json", '{"names": ["Quillon",], "contacts": ["@quillon:example.org"')
+        self.write("people/withdrawn.csv", f"Quillon left\n{BRISA},2026-11-01\n")
+        notes = self.write("memories/MEMORY.md", "Quillon likes tea\n§\nbins on Monday")
+        self.assertEqual(self.run_script("apply", "-", stdin=f"{QUILLON},2026-10-01\n").returncode, 0)
+        self.assertEqual(notes.read_text(encoding="utf-8"), "bins on Monday")
+        kept = (self.data / "people/withdrawn.csv").read_text(encoding="utf-8")
+        self.assertEqual(kept.split(), [f"{QUILLON},2026-10-01", f"{BRISA},2026-11-01"])
+
     def test_programs_and_settings_survive_a_name_that_is_a_common_word(self):
         self.write(
             f"people/{QUILLON}/person.json",

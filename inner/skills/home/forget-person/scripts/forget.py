@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import gzip
 import json
@@ -20,6 +21,7 @@ RECORD = "person.json"
 LIST = "withdrawn.csv"
 CONSENT = re.compile(r"^\d{8}T\d{6}Z$")
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
+QUOTED = re.compile(r'"([^"\n]+)"')
 SQLITE = b"SQLite format 3\x00"
 GZIP = b"\x1f\x8b"
 HEAD = 8192
@@ -36,6 +38,10 @@ BUSY = 60
 
 class Refused(Exception):
     pass
+
+
+def good_lines(text: str) -> str:
+    return "\n".join(line for line in text.splitlines() if LINE.match(line))
 
 
 def read_list(text: str) -> dict[str, str]:
@@ -70,7 +76,7 @@ def write_same_owner(path: Path, text: str) -> None:
 
 def save_list(data: Path, entries: dict[str, str]) -> None:
     target = data / PEOPLE / LIST
-    old = read_list(target.read_text(encoding="utf-8")) if target.exists() else {}
+    old = read_list(good_lines(target.read_text(encoding="utf-8"))) if target.exists() else {}
     lines = [f"{consent},{withdrawn}\n" for consent, withdrawn in sorted({**old, **entries}.items())]
     write_same_owner(target, "".join(lines))
 
@@ -82,25 +88,57 @@ def pattern(words: set[str]) -> re.Pattern | None:
     return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, both)) + r")(?!\w)", re.IGNORECASE)
 
 
-def words_of(record: Path) -> tuple[re.Pattern | None, re.Pattern | None]:
+def words_of(record: Path) -> tuple[set[str], set[str]]:
     """Args:
         record: the person.json of one person.
 
     Returns:
-        A pattern for every name and contact in it, and one for those that are no common word:
-        contacts and names of two words. Each is None when there is nothing to find.
+        The names and the contacts in it, both empty when there is no record.
 
     Raises:
         Refused: when the record cannot be read.
     """
     if not record.is_file():
-        return None, None
+        return set(), set()
     try:
         values = json.loads(record.read_text(encoding="utf-8"))
         names, contacts = ({str(word).strip() for word in values.get(key, [])} - {""} for key in ("names", "contacts"))
     except (ValueError, AttributeError, TypeError) as error:
         raise Refused(f"{record} is no valid record, so nothing was deleted") from error
-    return pattern(names | contacts), pattern(contacts | {name for name in names if " " in name})
+    return names, contacts
+
+
+def repair(record: Path) -> None:
+    """Args:
+        record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
+
+    Raises:
+        Refused: when it is broken and names nobody.
+    """
+    try:
+        words_of(record)
+    except Refused:
+        found = set(QUOTED.findall(record.read_text(encoding="utf-8", errors="replace"))) - {"names", "contacts"}
+        if not found:
+            raise
+        write_same_owner(record, json.dumps({"names": [], "contacts": sorted(found)}))
+
+
+def shared_names(data: Path, consent: str) -> set[str]:
+    """Args:
+        data: the agent's data folder.
+        consent: the time of the person's consent.
+
+    Returns:
+        The names of the person that somebody else in the records has too.
+    """
+    mine, _ = words_of(data / PEOPLE / consent / RECORD)
+    others: set[str] = set()
+    for record in (data / PEOPLE).glob(f"*/{RECORD}"):
+        if record.parent.name != consent:
+            with contextlib.suppress(Refused):
+                others |= {name.casefold() for name in words_of(record)[0]}
+    return {name for name in mine if name.casefold() in others}
 
 
 def names(value: object, words: re.Pattern) -> bool:
@@ -262,27 +300,25 @@ def files_of(data: Path, person: Path) -> Iterator[Path]:
         person: the folder of the person, which goes as a whole.
 
     Returns:
-        Every other file, without links and without the list of deletions.
+        Every other file, without links, without the list of deletions and without the records of other people.
     """
     for root, folders, files in os.walk(data, followlinks=False):
         folders[:] = [name for name in folders if Path(root, name) != person]
         for path in (Path(root, name) for name in files):
-            if path.is_file() and not path.is_symlink() and path != data / PEOPLE / LIST:
+            ours = path == data / PEOPLE / LIST or (path.name == RECORD and path.parent.parent == data / PEOPLE)
+            if path.is_file() and not path.is_symlink() and not ours:
                 yield path
 
 
-def forget(data: Path, consent: str) -> bool:
+def forget(data: Path, consent: str) -> None:
     """Args:
         data: the agent's data folder.
-        consent: the time of the person's consent.
-
-    Returns:
-        Whether a person with that consent was there.
+        consent: the time of consent of a person who has a folder.
     """
     folder = data / PEOPLE / consent
-    if not folder.is_dir():
-        return False
-    every, sure = words_of(folder / RECORD)
+    names, contacts = words_of(folder / RECORD)
+    every = pattern(names - shared_names(data, consent) | contacts)
+    sure = pattern({name for name in names if " " in name} - shared_names(data, consent) | contacts)
     for path in files_of(data, folder):
         careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
         words = sure if careful else every
@@ -290,7 +326,6 @@ def forget(data: Path, consent: str) -> bool:
             clean_file(path, words)
     clean_caches(data)
     shutil.rmtree(folder)
-    return True
 
 
 def add(data: Path) -> Path:
@@ -309,10 +344,13 @@ def add(data: Path) -> Path:
             time.sleep(1)
 
 
-def withdraw(data: Path, consent: str) -> None:
+def withdraw(data: Path, consent: str) -> int:
     """Args:
         data: the agent's data folder.
         consent: the time of the person's consent.
+
+    Returns:
+        How many of their names somebody else has too. Entries with only such a name stay.
 
     Raises:
         Refused: when nobody consented at that time.
@@ -321,9 +359,10 @@ def withdraw(data: Path, consent: str) -> None:
         raise Refused(f"{consent} is no time of consent such as 20260814T193207Z")
     if not (data / PEOPLE / consent).is_dir():
         raise Refused(f"nobody in {data / PEOPLE} consented at {consent}")
-    words_of(data / PEOPLE / consent / RECORD)
+    shared = len(shared_names(data, consent))
     save_list(data, {consent: datetime.date.today().isoformat()})
     forget(data, consent)
+    return shared
 
 
 def apply(data: Path, text: str) -> int:
@@ -338,7 +377,11 @@ def apply(data: Path, text: str) -> int:
     (data / PEOPLE).mkdir(mode=0o700, exist_ok=True)
     save_list(data, entries)
     known = read_list((data / PEOPLE / LIST).read_text(encoding="utf-8"))
-    return sum(forget(data, consent) for consent in known)
+    here = [consent for consent in known if (data / PEOPLE / consent).is_dir()]
+    for consent in here:
+        repair(data / PEOPLE / consent / RECORD)
+        forget(data, consent)
+    return len(here)
 
 
 def main(argv: list[str]) -> int:
@@ -355,8 +398,10 @@ def main(argv: list[str]) -> int:
         if args.step == "add":
             print(add(args.data))
         elif args.step == "withdraw":
-            withdraw(args.data, args.consent)
+            shared = withdraw(args.data, args.consent)
             print(f"gone: the person who consented at {args.consent}")
+            if shared:
+                print(f"look yourself: {shared} of their names belong to somebody else too, so those entries stayed")
         else:
             text = sys.stdin.read() if args.list == "-" else Path(args.list).read_text(encoding="utf-8")
             print(f"gone: {apply(args.data, text)}")

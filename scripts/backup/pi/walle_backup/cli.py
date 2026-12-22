@@ -10,7 +10,7 @@ from . import news, night, restore, second, trial, withdrawn
 from .box import Box
 from .config import Config, load, note, read_state
 from .repo import Repo
-from .run import Failure, single
+from .run import Failure, named, single
 
 
 def prepare(config: Config) -> str:
@@ -43,6 +43,8 @@ def prepare(config: Config) -> str:
     if copies:
         note({"newest": copies[-1].time.isoformat()})
     withdrawn.keep({}, folder)
+    if copies:
+        done += f"; the newest is from {copies[-1].name}"
     if folder.stat().st_dev == Path("/").stat().st_dev:
         done += f"\nWARNING: {folder} lies on the system disk of the Pi, so one broken disk takes walle and his copies"
     return done
@@ -105,7 +107,8 @@ def watch(config: Config) -> str:
     try:
         with single():
             settle(config)
-            if read_state()["second"]["why"]:
+            state = read_state()
+            if state["second"]["why"] or (state["unsent"] and config.second != second.NONE):
                 second.send(config)
     except Failure as error:
         late = f"; {error}"
@@ -168,7 +171,8 @@ def main() -> None:
     os.umask(0o077)
     args = parser().parse_args()
     try:
-        print(run(load(), args))
+        with named():
+            print(run(load(), args))
     except Failure as error:
         print(f"FAIL: {error}", file=sys.stderr)
         sys.exit(1)

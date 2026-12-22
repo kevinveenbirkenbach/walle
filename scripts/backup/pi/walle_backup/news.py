@@ -32,17 +32,31 @@ def spell(span: datetime.timedelta) -> str:
     return f"{hours} hours" if hours < 72 else f"{hours // 24} days"
 
 
-def problems(config: Config, state: dict, free: float, now: datetime.datetime) -> dict[str, str]:
+def disk_problem(folder: Path) -> dict[str, str]:
+    """Args:
+        folder: the folder of the copies.
+
+    Returns:
+        What is wrong with it or its disk, under a name.
+    """
+    if not (folder / "config").is_file():
+        return {"gone": f"{folder} holds no copies. Is the data disk connected?"}
+    usage = shutil.disk_usage(folder)
+    if usage.free / usage.total < FULL:
+        return {"disk": f"The data disk is nearly full, {usage.free / usage.total:.0%} are free"}
+    return {}
+
+
+def problems(config: Config, state: dict, now: datetime.datetime) -> dict[str, str]:
     """Args:
         config: the settings.
         state: what the runs noted.
-        free: the free share of the data disk, 0 to 1.
         now: the present moment.
 
     Returns:
         One sentence per problem, under a name that stays the same while the problem lasts.
     """
-    found = {}
+    found = {**disk_problem(Path(config.folder))}
     second, trial = state["second"], state["trial"]
 
     def since(moment: str) -> datetime.timedelta:
@@ -59,8 +73,8 @@ def problems(config: Config, state: dict, free: float, now: datetime.datetime) -
         found["trial"] = f"The monthly test failed: {trial['why']}"
     elif since(trial["passed"]) > TRIAL_AGE:
         found["trial"] = f"No copy was tested for {spell(since(trial['passed']))}"
-    if free < FULL:
-        found["disk"] = f"The data disk is nearly full, {free:.0%} are free"
+    if state["deletions"]["why"]:
+        found["deletions"] = f"The list of deletions could not be read. {state['deletions']['why']}"
     if state["cut"] and age(state["cut"], now) < CUT_AGE:
         found["cut"] = "A restore was cut off; walle is back as he was before it"
     if state["stuck"]:
@@ -115,11 +129,6 @@ def tell(config: Config, text: str) -> None:
         raise Failure(f"{config.news} was not reached: {type(error).__name__}") from None
 
 
-def free_share(config: Config) -> float:
-    usage = shutil.disk_usage(Path(config.folder))
-    return usage.free / usage.total
-
-
 def report(config: Config, state: dict, now: datetime.datetime) -> str:
     """Args:
         config: the settings.
@@ -129,7 +138,7 @@ def report(config: Config, state: dict, now: datetime.datetime) -> str:
     Returns:
         What was sent. Each problem is told once, and again only after it was gone.
     """
-    current = problems(config, state, free_share(config), now)
+    current = problems(config, state, now)
     new = {name: text for name, text in current.items() if name not in state["told"]}
     if new and config.news != NONE:
         if now.hour not in AWAKE:
@@ -162,7 +171,5 @@ def status(config: Config, state: dict, now: datetime.datetime) -> str:
         lines.append("backup in the second place: not set up")
     else:
         lines.append(line("backup in the second place", state["second"]["newest"]))
-    lines += [f"PROBLEM: {text}" for text in problems(config, state, free_share(config), now).values()]
-    if state["deletions"]["why"]:
-        lines.append(f"PROBLEM: the list of deletions could not be read: {state['deletions']['why']}")
+    lines += [f"PROBLEM: {text}" for text in problems(config, state, now).values()]
     return "\n".join(lines)

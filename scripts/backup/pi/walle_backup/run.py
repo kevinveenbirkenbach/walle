@@ -59,6 +59,17 @@ def call(
 
 
 @contextlib.contextmanager
+def named() -> Iterator[None]:
+    """Raises:
+        Failure: when a file or a disk gives an error; the reason names it.
+    """
+    try:
+        yield
+    except OSError as error:
+        raise Failure(str(error)) from error
+
+
+@contextlib.contextmanager
 def single() -> Iterator[None]:
     """Raises:
         Failure: when another run holds the lock.
