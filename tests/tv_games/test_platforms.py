@@ -8,8 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.tv_games.box import BOX, NAMES
 from tvgames import platforms
+
+from tests.tv_games.box import BOX, NAMES
 
 
 def names(file):

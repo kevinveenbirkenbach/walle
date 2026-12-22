@@ -9,8 +9,9 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.tv_games.box import BOX
 from tvgames import game, pads, platforms
+
+from tests.tv_games.box import BOX
 
 PAD = "7cdb000000000000 0 0 0 0"
 KEYBOARD = "1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe"
