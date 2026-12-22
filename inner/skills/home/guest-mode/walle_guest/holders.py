@@ -24,9 +24,11 @@ class Holder:
 def nodes(patterns):
     found = {}
     for path in sorted(path for pattern in patterns for path in glob.glob(pattern)):
-        info = os.stat(path)
-        if stat.S_ISCHR(info.st_mode):
-            found[info.st_rdev] = path
+        # Exception: a link whose device is not plugged in lies here too.
+        with contextlib.suppress(OSError):
+            info = os.stat(path)
+            if stat.S_ISCHR(info.st_mode):
+                found[info.st_rdev] = path
     return found
 
 
@@ -51,20 +53,20 @@ def per_thread(process, read):
 
 def opened(process, patterns, known):
     for handle in chain.from_iterable(per_thread(process, lambda thread: list((thread / "fd").iterdir()))):
-        try:
+        # Exception: a handle on a mounted service that died, or that belongs to somebody else, cannot be looked at, not even by root.
+        with contextlib.suppress(OSError):
             path = os.readlink(handle).removesuffix(DELETED)
+            if matches(path, patterns):
+                yield path
+                continue
             info = os.stat(handle)
-        except (FileNotFoundError, ProcessLookupError):
-            continue
-        if matches(path, patterns):
-            yield path
-        elif stat.S_ISCHR(info.st_mode) and info.st_rdev in known:
-            # Exception: a container may see the same device under another name.
-            yield known[info.st_rdev]
+            if stat.S_ISCHR(info.st_mode) and info.st_rdev in known:
+                # Exception: a container may see the same device under another name.
+                yield known[info.st_rdev]
 
 
-def mapping(process):
-    texts = per_thread(process, lambda thread: (thread / "maps").read_text(encoding="utf-8", errors="replace"))
+def mapping(process, name="maps"):
+    texts = per_thread(process, lambda thread: (thread / name).read_text(encoding="utf-8", errors="replace"))
     return next(filter(None, texts), "").splitlines()
 
 
@@ -74,6 +76,23 @@ def mapped(process, patterns):
         fields = line.split(maxsplit=MAP_FIELDS - 1)
         if len(fields) == MAP_FIELDS and matches(path := fields[-1].removesuffix(DELETED), patterns):
             yield path
+
+
+def may_write(process, area):
+    """
+    Args:
+        process: folder of a process.
+        area: start and end address of mapped memory, as the kernel writes them.
+
+    Returns:
+        True when the process may write there, also when it has to ask the kernel for it first.
+    """
+    inside = False
+    for line in mapping(process, "smaps"):
+        inside = inside or line.startswith(f"{area} ")
+        if inside and line.startswith("VmFlags:"):
+            return "mw" in line.split()
+    return False
 
 
 def writable(handle):
@@ -99,17 +118,17 @@ def writing(process, memories):
         An iterator with the memory files the process opened for writing; the rights of a file only count while it is opened.
     """
     for handle in chain.from_iterable(per_thread(process, lambda thread: list((thread / "fd").iterdir()))):
-        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+        with contextlib.suppress(OSError):
             info = os.stat(handle)
             if (path := memories.get((info.st_dev, info.st_ino))) and writable(handle):
                 yield path
     names = {(number, os.path.basename(path)): path for (_device, number), path in memories.items()}
     for line in mapping(process):
         fields = line.split(maxsplit=MAP_FIELDS - 1)
-        if len(fields) == MAP_FIELDS and "w" in fields[1] and fields[1].endswith("s"):
+        if len(fields) == MAP_FIELDS and fields[1].endswith("s"):
             # Exception: some file systems show another device number here, so the number of the file and its name have to do.
             key = (int(fields[4]), os.path.basename(fields[5].removesuffix(DELETED)))
-            if key in names:
+            if key in names and may_write(process, fields[0]):
                 yield names[key]
 
 

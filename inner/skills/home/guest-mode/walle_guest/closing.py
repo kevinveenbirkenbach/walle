@@ -155,11 +155,23 @@ def rights(folders):
 
 
 def lock(settings):
+    """
+    Args:
+        settings: the Settings; everything in the memory folders loses its write right.
+
+    Returns:
+        Path to the rights it had, for all that lost some.
+    """
+    taken = {}
     for folder in settings.memory_dirs:
-        for _path, handle in entries(folder):
+        for path, handle in entries(folder):
+            mode = mode_of(handle)
             # Exception: one file that cannot be changed must not keep the others open; still_open names its folder.
             with contextlib.suppress(OSError):
-                os.fchmod(handle, mode_of(handle) & ~WRITE)
+                if mode & WRITE:
+                    os.fchmod(handle, mode & ~WRITE)
+                    taken[path] = mode
+    return taken
 
 
 def takes_memories(folder):

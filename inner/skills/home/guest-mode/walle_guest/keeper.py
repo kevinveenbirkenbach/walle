@@ -1,4 +1,5 @@
 import sys
+import threading
 import time
 
 from walle_common import Trouble, tell
@@ -25,7 +26,8 @@ def tighten(settings):
     problems = []
     for step in (shared.close_ears, shared.announce, devices.shut):
         guest.attempt(problems, step, settings)
-    if not settings.boot_file.exists():
+    # Exception: a button that was pressed meanwhile may have put its own name into the mute file, and that has to outlive a restart.
+    if guest.attempt(problems, guest.outdated, settings):
         guest.attempt(problems, guest.persist, settings)
     return problems
 
@@ -58,6 +60,7 @@ class Keeper:
         self.looked = None
         self.told = None
         self.known = set()
+        self.sending = None
 
     def due(self):
         now = time.monotonic()
@@ -76,7 +79,8 @@ class Keeper:
         if settings.keep_file.exists() and any(map(closing.takes_memories, settings.memory_dirs)):
             guest.attempt(problems, guest.remember, settings)
             guest.attempt(problems, guest.close_memory, settings)
-        problems += guest.leaks(settings, *guest.scan(settings))
+        if seen := guest.attempt(problems, guest.scan, settings):
+            problems += guest.leaks(settings, *seen)
 
     def warn(self, problems):
         """
@@ -85,15 +89,21 @@ class Keeper:
         """
         now = time.monotonic()
         self.known &= set(problems)
-        if set(problems) <= self.known or (self.told is not None and now - self.told < QUIET):
+        busy = self.sending is not None and self.sending.is_alive()
+        if busy or set(problems) <= self.known or (self.told is not None and now - self.told < QUIET):
             return
         log(problems)
+        # Exception: a chat can hang for a long time, and a new device must be closed all the same.
+        self.sending = threading.Thread(target=self.send, args=(problems,), daemon=True)
+        self.sending.start()
+
+    def send(self, problems):
         try:
             tell(self.settings.tell, self.settings.household, f"Guest mode is on, but not tight: {'; '.join(problems)}.")
         except Trouble as error:
             log([str(error)])
             return
-        self.told, self.known = now, set(problems)
+        self.told, self.known = time.monotonic(), set(problems)
 
     def tick(self):
         """

@@ -17,8 +17,8 @@ TRIES = 3
 def recall(settings):
     try:
         kept = json.loads(settings.code_file.read_text(encoding="utf-8"))
-        return kept if isinstance(kept, dict) else {}
-    except (FileNotFoundError, ValueError):
+        return {name: record for name, record in kept.items() if {"code", "at", "left"} <= set(record)}
+    except (FileNotFoundError, ValueError, AttributeError, TypeError):
         return {}
 
 
@@ -50,7 +50,9 @@ def ask(settings, sender):
         tell(settings.tell, settings.residents[sender], settings.code_text.replace("{code}", code))
     except Trouble as error:
         with shared.alone(settings):
-            keep(settings, sender, None)
+            # Exception: this chat may have hung for so long that a newer code is on its way already.
+            if recall(settings).get(sender, {}).get("code") == code:
+                keep(settings, sender, None)
         raise GuestError(f"Guest mode is still on. {error}") from error
 
 
@@ -70,5 +72,5 @@ def check(settings, sender, code):
     record = kept[sender]
     # Exception: the try counts before the code is compared, so a crash gives nobody one more.
     keep(settings, sender, {**record, "left": record["left"] - 1})
-    if not hmac.compare_digest(record["code"].encode(), code.strip().encode()):
+    if not hmac.compare_digest(record["code"].encode(), code.strip().encode(errors="surrogateescape")):
         raise GuestError("Guest mode is still on. That code is wrong.")

@@ -1,12 +1,15 @@
 import contextlib
 import io
 import os
+import pathlib
 import stat
 import subprocess
 import sys
+import threading
+import time
 from unittest import mock, skipUnless
 
-from walle_guest import closing, keeper, settings
+from walle_guest import closing, devices, guest, keeper, settings, shared
 
 from . import cloud
 from .test_guest import RESIDENT, GuestCase
@@ -16,9 +19,13 @@ OPEN = "import sys; open(sys.argv[1])"
 WRITE = """
 import mmap, os, sys
 target = open(sys.argv[1], "r+b")
-if len(sys.argv) > 2:
+if "mapped" in sys.argv:
     kept = mmap.mmap(target.fileno(), 0)
     target.close()
+    os.closerange(3, 9)
+if "later" in sys.argv:
+    target.close()
+    kept = mmap.mmap(os.open(sys.argv[1], os.O_RDWR), 0, prot=mmap.PROT_READ)
     os.closerange(3, 9)
 print("ready", flush=True)
 sys.stdin.read()
@@ -37,6 +44,12 @@ class KeeperCase(GuestCase):
         self.enterContext(mock.patch.object(keeper, "LOOK", 0))
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.keeper = keeper.Keeper(settings.load(self.config))
+
+    def tick(self):
+        going = self.keeper.tick()
+        if self.keeper.sending:
+            self.keeper.sending.join()
+        return going
 
     def told(self):
         return [text for (chat,), text in cloud.sent(self.root) if chat == "matrix:!all:example.org"]
@@ -77,6 +90,31 @@ class TestDevices(KeeperCase):
         self.off()
         self.assertEqual((0o640, 0o600), (rights(late), rights(self.camera)))
 
+    @skipUnless(os.geteuid() == 0, "needs root to make a device file")
+    def test_the_device_of_a_container_is_closed_and_opens_again(self):
+        room = self.root / "room"
+        inside = pathlib.Path(f"{room}{self.root}") / "dev"
+        inside.mkdir(parents=True)
+        own, link, secret = inside / "video0", inside / "video1", self.root / "secret"
+        os.mknod(own, stat.S_IFCHR | 0o600, os.makedev(1, 5))
+        own.chmod(0o660)
+        secret.touch(mode=0o640)
+        link.symlink_to(secret)
+        for number in ("40", "41"):
+            process = self.root / "rooms" / number
+            (process / "ns").mkdir(parents=True)
+            (process / "ns" / "mnt").symlink_to("mnt:[7]")
+            (process / "root").symlink_to(room)
+        with mock.patch.object(devices, "PROC", self.root / "rooms"):
+            self.works("on")
+            self.assertEqual(0, rights(own))
+            own.chmod(0o660)
+            self.assertIn(f"/40/root{self.root}/dev/video0", self.fails("status"))
+            self.tick()
+            self.assertEqual(0, rights(own))
+            self.off()
+        self.assertEqual((0o660, 0o640), (rights(own), rights(secret)))
+
     def test_a_restart_closes_the_devices_before_anything_else(self):
         self.works("on")
         self.camera.chmod(0o660)
@@ -102,7 +140,7 @@ class TestWatch(KeeperCase):
         self.works("on")
         self.ears.touch()
         for _ in range(3):
-            self.keeper.tick()
+            self.tick()
         (text,) = self.told()
         self.assertIn("ears.service", text)
 
@@ -110,10 +148,36 @@ class TestWatch(KeeperCase):
         self.works("on")
         self.ears.touch()
         (self.root / "silent").touch()
-        self.keeper.tick()
+        self.tick()
         (self.root / "silent").unlink()
-        self.keeper.tick()
+        self.tick()
         self.assertEqual(1, len(self.told()))
+
+    def test_a_chat_that_hangs_keeps_no_device_open(self):
+        self.works("on")
+        self.ears.touch()
+        (self.root / "slow").touch()
+        begin = time.monotonic()
+        self.keeper.tick()
+        self.camera.chmod(0o660)
+        self.keeper.tick()
+        self.assertEqual(0, rights(self.camera))
+        self.assertLess(time.monotonic() - begin, 2)
+        self.keeper.sending.join()
+        self.assertEqual(1, len(self.told()))
+
+    def test_a_memory_that_appears_while_the_folder_closes_opens_again(self):
+        new, lock = self.root / "memories" / "new.md", closing.lock
+
+        def late(found):
+            new.touch(mode=0o640)
+            return lock(found)
+
+        with mock.patch.object(closing, "lock", late):
+            self.works("on")
+        self.assertFalse(rights(new) & 0o222)
+        self.off()
+        self.assertEqual(0o640, rights(new))
 
     def test_a_new_memory_file_is_closed_and_opens_again(self):
         self.works("on")
@@ -134,6 +198,29 @@ class TestWatch(KeeperCase):
         self.assertTrue(self.keeper.tick())
         self.off()
         self.works("keep")
+
+
+class TestLateButton(KeeperCase):
+    def test_a_button_pressed_during_guest_mode_outlives_a_restart(self):
+        self.works("on")
+        self.mute.write_text("button", encoding="utf-8")
+        self.tick()
+        self.assertIn("button", (self.root / "etc" / "tmpfiles.d" / "walle-guest.conf").read_text(encoding="utf-8"))
+        self.assertIn("ears.service", self.off())
+        self.assertFalse(self.ears.exists())
+
+    def test_a_button_service_that_comes_a_moment_later_keeps_the_others_closed(self):
+        self.works("on")
+        opened = shared.open_ears
+
+        def pressed(found):
+            opened(found)
+            threading.Timer(0.3, self.mute.touch).start()
+
+        with mock.patch.object(shared, "open_ears", pressed), mock.patch.object(guest, "GRACE", 2):
+            self.assertIn("ears.service", self.off())
+        self.assertFalse(self.ears.exists())
+        self.assertEqual("muted", self.state())
 
 
 class TestButton(KeeperCase):
@@ -172,7 +259,7 @@ class TestWriters(KeeperCase):
         memory = self.root / "memories" / "old.md"
         memory.write_text("before", encoding="utf-8")
         camera, self.camera = self.camera, memory
-        for words in ((), ("mapped",)):
+        for words in ((), ("mapped",), ("later",)):
             with self.subTest(words=words):
                 process = self.hold(WRITE, *words)
                 text = self.fails("on")

@@ -3,12 +3,35 @@ import glob
 import json
 import os
 import stat
+from pathlib import Path
 
 from .settings import GuestError
 from .shared import put
 
+PROC = Path("/proc")
 RIGHTS = 0o777
 CLOSED = 0o000
+
+
+def rooms():
+    """
+    Returns:
+        The root folder of every container as the box sees it; its first process stands for it and lives as long as it does.
+    """
+    found = {}
+    for process in sorted((path for path in PROC.iterdir() if path.name.isdigit()), key=lambda path: int(path.name)):
+        with contextlib.suppress(OSError):
+            found.setdefault(os.readlink(process / "ns" / "mnt"), str(process / "root"))
+    return list(found.values())
+
+
+def change(path, mode):
+    # Exception: the root of a container could put a link to a file of the box in place of the device, so no link is followed there.
+    handle = os.open(path, os.O_PATH | (os.O_NOFOLLOW if path.startswith(f"{PROC}/") else 0))
+    try:
+        os.chmod(f"/proc/self/fd/{handle}", mode)
+    finally:
+        os.close(handle)
 
 
 def opened(patterns):
@@ -17,14 +40,17 @@ def opened(patterns):
         patterns: device files, as patterns.
 
     Returns:
-        Path to its rights, for every device file somebody may open.
+        Path to its rights, for every device file somebody may open; a container has device files of its own.
     """
-    found = {}
-    for path in sorted(path for pattern in patterns for path in glob.glob(pattern)):
-        with contextlib.suppress(FileNotFoundError):
-            mode = os.stat(path).st_mode
-            if not stat.S_ISDIR(mode) and mode & RIGHTS:
-                found[path] = stat.S_IMODE(mode)
+    found, seen = {}, set()
+    for room in ("", *rooms()):
+        for path in sorted(path for pattern in patterns for path in glob.glob(f"{room}{pattern}")):
+            with contextlib.suppress(OSError):
+                info = os.lstat(path) if room else os.stat(path)
+                plain = stat.S_ISCHR(info.st_mode) if room else not stat.S_ISDIR(info.st_mode)
+                if plain and info.st_mode & RIGHTS and (info.st_dev, info.st_ino) not in seen:
+                    found[path] = stat.S_IMODE(info.st_mode)
+                seen.add((info.st_dev, info.st_ino))
     return found
 
 
@@ -54,7 +80,7 @@ def shut(settings):
     finally:
         for path in found:
             try:
-                os.chmod(path, CLOSED)
+                change(path, CLOSED)
             except FileNotFoundError:
                 continue
             except OSError:
@@ -74,12 +100,12 @@ def release(settings):
     kept, stuck = recall(settings), []
     paths = {*kept, *(path for pattern in settings.devices for path in glob.glob(pattern))}
     for path in sorted(paths):
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
             # Exception: a device that was plugged in again has new rights, and those are the right ones.
             if os.stat(path).st_mode & RIGHTS:
                 continue
             if path in kept:
-                os.chmod(path, kept[path])
+                change(path, kept[path])
             else:
                 stuck.append(path)
     settings.nodes_file.unlink(missing_ok=True)

@@ -10,6 +10,7 @@ from .settings import GuestError
 
 PROC = Path("/proc")
 PATIENCE = 5
+GRACE = 1.5
 PAUSE = 0.1
 
 
@@ -57,12 +58,20 @@ def recall(settings):
 def close_memory(settings):
     if not settings.keep_file.exists():
         raise GuestError("The memory folders stay open, because their rights are not written down.")
-    closing.lock(settings)
+    taken = closing.lock(settings)
+    folders, rights, units = recall(settings)
+    # Exception: a file can appear after the rights were written down and before the folder is closed.
+    if set(taken) - set(rights):
+        shared.put(settings.keep_file, json.dumps({"folders": folders, "rights": {**taken, **rights}, "units": units}), 0o600)
 
 
 def persist(settings):
     settings.boot_file.parent.mkdir(parents=True, exist_ok=True)
     shared.put(settings.boot_file, shared.boot_rule(settings), shared.READABLE)
+
+
+def outdated(settings):
+    return not settings.boot_file.exists() or settings.boot_file.read_text(encoding="utf-8") != shared.boot_rule(settings)
 
 
 def scan(settings):
@@ -157,6 +166,18 @@ def held(settings):
     return f"; the mute button is still pressed, so {', '.join(units)} waits for it" if (units := waiting(settings)) else ""
 
 
+def silence(settings, units):
+    """
+    Args:
+        settings: the Settings; guest mode has just given its mute file back.
+        units: the services that ran before guest mode.
+    """
+    # Exception: a button that was pressed during guest mode can make its own mute file only now, and its service needs a moment for it.
+    end = time.monotonic() + GRACE
+    while units and not settings.mute.exists() and time.monotonic() < end:
+        time.sleep(PAUSE)
+
+
 def start_units(settings, units):
     """
     Args:
@@ -177,6 +198,7 @@ def reopen(settings):
     attempt(problems, devices.release, settings)
     attempt(problems, lambda: settings.boot_file.unlink(missing_ok=True))
     attempt(problems, shared.open_ears, settings)
+    silence(settings, units)
     attempt(problems, shared.put, settings.state, shared.state_text("muted" if settings.mute.exists() else "idle", shared.now()), shared.READABLE)
     attempt(problems, start_units, settings, units)
     for path in (settings.keep_file, settings.code_file):

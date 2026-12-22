@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import TestCase, mock, skipUnless
 
+from walle_common import Trouble
 from walle_guest import __main__ as program
 from walle_guest import closing, guest, holders, proof
 
@@ -98,6 +99,7 @@ class GuestCase(TestCase):
         self.state_file = self.root / "run" / "walle" / "state.json"
         self.enterContext(mock.patch.object(guest, "PROC", self.root / "proc"))
         self.enterContext(mock.patch.object(guest, "PATIENCE", 0.3))
+        self.enterContext(mock.patch.object(guest, "GRACE", 0))
         self.enterContext(mock.patch.object(closing, "SECONDS", 1))
 
     def call(self, *words, **environ):
@@ -285,7 +287,8 @@ class TestCode(GuestCase):
 
     def test_the_name_of_a_resident_proves_nothing(self):
         self.still_on("--sender", RESIDENT)
-        self.still_on("--sender", RESIDENT, "--code", "")
+        for code in ("", "\udcff\udcfe"):
+            self.still_on("--sender", RESIDENT, "--code", code)
         session = {"HERMES_SESSION_PLATFORM": "matrix", "HERMES_SESSION_ACTOR_ID": "@nick:example.org"}
         self.still_on("--sender", RESIDENT, "--code", "1", **session)
 
@@ -328,6 +331,20 @@ class TestCode(GuestCase):
         (self.root / "silent").unlink()
         self.off()
 
+    def test_a_message_that_fails_late_takes_no_newer_code_away(self):
+        texts = []
+
+        def late(_command, _chat, text):
+            texts.append(text)
+            if len(texts) == 1:
+                with mock.patch.object(proof, "PAUSE", 0):
+                    self.fails("off", "--sender", RESIDENT)
+                raise Trouble("The chat is late.")
+
+        with mock.patch.object(proof, "tell", late):
+            self.fails("off", "--sender", RESIDENT)
+        self.works("off", "--sender", RESIDENT, "--code", CODE.search(texts[1])[0])
+
 
 class TestRestart(GuestCase):
     def restart(self):
@@ -365,6 +382,18 @@ class TestStatus(GuestCase):
         self.assertIn(str(process.pid), self.fails("status"))
         process.communicate()
         self.works("status")
+
+    def test_a_file_nobody_can_look_at_hides_nothing(self):
+        (self.root / "dev" / "video8").symlink_to(self.root / "dev" / "gone")
+        handles = self.root / "proc" / "7" / "task" / "7" / "fd"
+        handles.mkdir(parents=True)
+        for name, text in (("comm", "odd"), ("task/7/maps", "")):
+            (self.root / "proc" / "7" / name).write_text(text, encoding="utf-8")
+        (handles / "3").symlink_to(handles / "3")
+        self.works("on")
+        self.works("status")
+        process = self.hold(HOLD)
+        self.assertIn(str(process.pid), self.fails("status"))
 
     def test_the_whole_machine_is_searched(self):
         process = self.hold(HOLD)

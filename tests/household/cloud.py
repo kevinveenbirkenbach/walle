@@ -34,9 +34,11 @@ calendars = ["nick-own"]
 
 
 TELL = """#!/usr/bin/env python3
-import json, sys
+import json, sys, time
 from pathlib import Path
 here = Path(sys.argv[0]).parent
+if (here / "slow").exists():
+    time.sleep(3)
 if (here / "silent").exists():
     sys.exit(1)
 with open(here / "sent", "a", encoding="utf-8") as sent:
