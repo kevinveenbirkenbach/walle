@@ -148,7 +148,7 @@ create_folders() {
 install_files() {
   local file target=/usr/local/lib/walle-tv-games before="$changes"
   [ "$(realpath "$settings")" = /etc/walle/games.env ] || place 644 "$settings" /etc/walle/games.env
-  for file in menu.sh session.sh retroarch.cfg platforms.json; do
+  for file in menu.sh session.sh stop.sh retroarch.cfg platforms.json; do
     place 644 "$box/$file" "$target/$file"
   done
   for file in "$box"/tvgames/*.py; do

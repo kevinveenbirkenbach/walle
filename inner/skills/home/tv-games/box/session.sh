@@ -3,6 +3,7 @@ set -uo pipefail
 # Param: HOME - home folder of the menu, from the unit
 
 export MESA_GL_VERSION_OVERRIDE=3.3
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 menu=/opt/walle-tv-games/es-de/AppRun
 quick_seconds=30
 quick_ends=3
@@ -15,6 +16,7 @@ while true; do
   "$menu" --home "$HOME" --no-update-check --no-splash
   code=$?
   [ "$code" -ne 0 ] || exit 0
+  bash "$here/stop.sh" game
   if [ $((SECONDS - began)) -lt "$quick_seconds" ]; then
     quick=$((quick + 1))
   else

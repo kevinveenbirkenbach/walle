@@ -135,13 +135,14 @@ class GameTest(unittest.TestCase):
         self.assertEqual(self.save.read_bytes(), b"mine")
 
     def test_a_stop_from_outside_lets_the_emulator_save_and_keeps_the_resume_point(self):
-        self.emulator(f'end() {{ echo x >"{self.resume}"; exit 0; }}; trap end TERM; echo ready; while true; do sleep 0.1; done')
+        self.emulator(f'end() {{ echo x >"{self.resume}"; sleep 0.1; echo x >"{self.save}"; exit 0; }}; trap end TERM; echo ready; while true; do sleep 0.1; done')
         running = self.start("gbc", str(self.rom))
         self.assertEqual(running.stdout.readline(), "ready\n")
         running.terminate()
         running.communicate(timeout=30)
         self.assertEqual(running.returncode, 0)
-        self.assertTrue(self.resume.exists())
+        _, out, _ = self.play(f'[ -e "{self.resume}" ] && echo there; exit 0')
+        self.assertEqual(out, "there\n")
 
     def test_a_resume_point_older_than_the_save_is_dropped_before_the_start(self):
         for age, kept in ((-60, False), (60, True)):

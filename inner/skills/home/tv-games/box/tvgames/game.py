@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import syslog
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -38,6 +39,14 @@ class Game:
     @property
     def save(self) -> Path:
         return self.saves / f"{self.rom.stem}.srm"
+
+
+def report(line: str) -> None:
+    """Args:
+        line: goes to the menu's own log and to the journal of the unit, which the menu's log does not reach.
+    """
+    sys.stderr.write(f"{line}\n")
+    syslog.syslog(line)
 
 
 class Watch:
@@ -166,7 +175,9 @@ def run(folder: str, rom: Path, environment: Mapping[str, str]) -> int:
     reason, code = play(["retroarch", "--config", str(config), "-L", str(game.core), str(game.rom)], clean, watch)
     if reason == ENDED:
         game.resume.unlink(missing_ok=True)
-    sys.stderr.write(f"{game.rom.name}: {reason}, exit code {code}\n")
+    elif game.resume.exists():
+        os.utime(game.resume)
+    report(f"{game.rom.name}: {reason}, exit code {code}")
     return abs(code) if reason == ENDED else 0
 
 
@@ -183,7 +194,7 @@ def main(argv: list[str]) -> int:
     try:
         return run(argv[0], Path(argv[1]), os.environ)
     except (GameError, platforms.PlatformError, settings.SettingsError, OSError) as error:
-        sys.stderr.write(f"FAIL: {error}\n")
+        report(f"FAIL: {error}")
         return 1
 
 
