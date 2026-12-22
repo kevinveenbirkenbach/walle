@@ -6,7 +6,6 @@ import io
 import json
 import logging
 import math
-import os
 import struct
 import tempfile
 import threading
@@ -100,6 +99,7 @@ class Household(unittest.TestCase):
         self.world.sit_on_charger()
         self.cozmo = SimulatedCozmo(self.world)
         self.addCleanup(self.cozmo.close)
+        self.stdout = self.enterContext(tempfile.TemporaryFile("w+", dir=command_line.MEMORY, encoding="utf-8"))
         self.log = io.StringIO()
         handler = logging.StreamHandler(self.log)
         for name in ("walle_cozmo", "pycozmo"):
@@ -166,12 +166,14 @@ class Household(unittest.TestCase):
 
     def order(self, *argv: str) -> tuple[int, str, bytes]:
         err = io.StringIO()
-        with open(os.memfd_create("answer"), "w+", encoding="utf-8") as out:
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = command_line.main(list(argv), str(self.path))
-            out.flush()
-            out.buffer.seek(0)
-            data = out.buffer.read()
+        out = self.stdout
+        out.seek(0)
+        out.truncate()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = command_line.main(list(argv), str(self.path))
+        out.flush()
+        out.buffer.seek(0)
+        data = out.buffer.read()
         if argv[:1] == ("look",):
             return code, err.getvalue().strip(), data
         return code, data.decode("utf-8").strip() + err.getvalue().strip(), b""

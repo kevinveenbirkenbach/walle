@@ -30,7 +30,7 @@ The guard also stops a program error: a packet that is not on its short list is 
 
 ## What the fence does
 
-`fence.nft` loads before the adapter gets an address, and it stays when the service stops.
+`fence.nft` loads before the adapter gets an address, and it stays when the service stops. When somebody clears the firewall of the box, `wifi.sh` loads it again within about a second.
 
 - Over the adapter only UDP to `172.31.1.1:5551` leaves the box, and only from the user `walle-cozmo`. Only answers to that come in. Nothing is forwarded. A packet from another interface that carries the address of the robot is dropped.
 - The user `walle-cozmo` reaches the robot and the box itself, for the speech gateway, and nothing else.

@@ -59,6 +59,13 @@ class TestLook(Household):
             self.set_state("idle")
         self.assertEqual(len(written), 1)
 
+    def test_it_writes_no_picture_into_a_file_that_stays(self) -> None:
+        path = self.folder / "picture.log"
+        with path.open("w") as out, contextlib.redirect_stdout(out):
+            self.assertEqual(command_line.main(["look"], str(self.path)), 1)
+        self.assertEqual(path.read_bytes(), b"")
+        self.assertEqual(self.cozmo.pictures, 0)
+
     def test_it_writes_no_picture_into_a_terminal_or_a_pipe(self) -> None:
         for way in (os.openpty, os.pipe):
             with self.subTest(way=way):

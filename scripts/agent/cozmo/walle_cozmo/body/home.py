@@ -8,6 +8,7 @@ from pycozmo import charger_handling as dock
 from pycozmo import robot as body
 from pycozmo.charger import ChargerPose
 from pycozmo.cube_handling import Cancelled
+from pycozmo.util import Pose
 
 from ..answers import Halted, Refused
 from ..house import House
@@ -151,17 +152,22 @@ class Home:
             The sentence that says where the robot stands.
         """
         here = self._robot.pose
-        charger = self._robot.charger.pose or self._last_seen
-        if charger is not None and charger.origin_id == here.origin_id:
-            along, left = charger.in_its_frame(here.position.x, here.position.y)
-            side = "left" if left >= 0 else "right"
-            place = "in front of" if along >= 0 else "behind"
-            return f"It stands {_cm(abs(along))} {place} its charger and {_cm(abs(left))} to the {side}."
+        known, seen = self._robot.charger.pose, self._last_seen
+        if known is not None:
+            return f"It stands {_beside(known, here)} its charger."
+        if seen is not None and seen.origin_id == here.origin_id:
+            return f"It stands {_beside(seen, here)} the place where its charger was, but the charger is not there."
         if here.origin_id != self._start.origin_id:
             return "It was lifted on the way and does not know where it stands."
         start = self._start.position
         distance = math.hypot(here.position.x - start.x, here.position.y - start.y)
         return f"It stands {_cm(distance)} from where it began to look for its charger, and has not seen it."
+
+
+def _beside(charger: ChargerPose, here: Pose) -> str:
+    along, left = charger.in_its_frame(here.position.x, here.position.y)
+    side = "left" if left >= 0 else "right"
+    return f"{_cm(abs(left))} to the {side} and {_cm(abs(along))} {'in front of' if along >= 0 else 'behind'}"
 
 
 def _cm(distance: float) -> str:

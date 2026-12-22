@@ -26,7 +26,7 @@ Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a 
 
 1. `walle-cozmo status`. When Cozmo sleeps, bring the message yourself, by voice or chat, and stop here.
 2. Know the way before you drive: a resident told you where to go from the charger, for example "300 ahead, then left". Without such a way, drive 200 and stay near the charger.
-3. Drive, show a face that fits, and say the message. Keep it to one sentence. Say no private matter aloud while other people are in the room. When `say` ends with 1, nobody has heard the message: bring it yourself, by voice or chat, and go on with step 6.
+3. Drive, show a face that fits, and say the message. Keep it to one sentence. Say no private matter aloud while other people are in the room. When `say` ends with 1, nobody has heard the message: bring it yourself, in the quiet hours by chat only, and go on with step 6.
 4. After `say` ended with 0, wait 60 seconds. An answer you hear with your own ears is a reaction. So is a lift after the message: `status` says how many seconds ago somebody lifted Cozmo. Cozmo itself hears nothing.
 5. Nobody reacted: do not repeat it and do not get louder. Tell the person who sent the message, in the way they reached you, that Cozmo said it and nobody reacted.
 6. `walle-cozmo go-home`. When that ends with 1, tell a resident where Cozmo stands and ask them to put it on its charger.
@@ -47,7 +47,7 @@ Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a 
   ```
 
   Open `/dev/shm/cozmo.jpg` with your vision tool, then run `rm -f /dev/shm/cozmo.jpg`, also when `look` ended with 1.
-- When your vision model runs outside the house, the picture leaves the house. Say so when you ask, and take no picture without a yes.
+- When your vision model runs outside the house, the picture leaves the house. When your vision tool hands you the picture itself instead of words about it, the picture stays in your stored conversation. Say so when you ask, and take no picture without a yes.
 - Never put the picture, or a description of a person in it, into a memory, a note, a log or a chat.
 - While guests are here, while you are muted, or when nobody can tell, `look` refuses and `go-home` stops in front of the charger. Leave it at that and ask a resident to put Cozmo on.
 

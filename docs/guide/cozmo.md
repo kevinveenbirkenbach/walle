@@ -8,7 +8,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 - A WiFi stick for 2.4 GHz in a USB port of the Pi, for example an Edimax EW-7811Un. Linux must know it without an extra driver. Cozmo opens its own WiFi, and the stick joins it. The way of your walle to the internet stays as it is.
 - A table with 30 cm of free space in front of the charger. Cozmo sees an edge in front of it, but not behind it.
 - A walle that runs, as the setup guide shows.
-- For the voice of Cozmo: the role `svc-ai-speech` on the box. Add it to `INSTANCE_APPS` in `config.env` and set the box up again as the setup guide shows. Without it Cozmo drives and shows faces, but `say` fails. The voice of that role speaks English only for now.
+- For the voice of Cozmo: the role `svc-ai-speech` on the box. Open `inventory/live/servers.yml`, copy the block `svc-ai-robot`, name the copy `svc-ai-speech` and run `make deploy-instance`. Without it Cozmo drives and shows faces, but `say` fails. The voice of that role speaks English only for now.
 
 ## Connect it
 
@@ -56,7 +56,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 | What you see | What to do |
 | --- | --- |
 | `the Pi sees no WiFi stick on USB` | Try another USB port and wait ten seconds. A stick that is built into the Pi does not count. |
-| walle does not start after the stick was pulled out or moved | Put the stick back into the same port and start the box again. |
+| walle does not start after the stick was pulled out or moved | Put the stick back into the same port and run `make deploy-pi`. Is the stick broken? Then do steps 2 and 3 of "Take it away again" first and step 1 after them. |
 | `The speech gateway answered with status 400` or `404` | The box has no voice yet. See the role `svc-ai-speech` under "What you need". |
 | walle says that Cozmo sleeps, but its face is lit | The password may be wrong. Run `make setup-cozmo` again and type `new` when it asks about your Cozmo, then run `make deploy-cozmo`. Close the old app on every phone: Cozmo talks to one device only. |
 | The camera stays off, because `/run/walle/state.json` is missing | walle must know whether guests are here before Cozmo may see. The file comes from walle's voice service. |

@@ -10,6 +10,7 @@ adapters() {
   shift
   "$@" find /sys/class/net -maxdepth 1 -name '[a-zA-Z0-9]*' | while read -r radio; do
     name="${radio##*/}"
+    [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]] || continue
     "$@" test -e "$radio/phy80211" </dev/null || continue
     [ "$place" = pi ] || [ ! -e "/sys/class/net/$name" ] || continue
     kind=built-in

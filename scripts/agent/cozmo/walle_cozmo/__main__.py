@@ -12,8 +12,14 @@ from .answers import Answer
 
 USAGE = 'walle-cozmo status | look | say "<text>" | face <name> | drive <mm> | turn <degrees> | go-home | stop'
 SOCKET = "/run/walle-cozmo/orders.sock"
+MEMORY = "/dev/shm"
 SECONDS = 600.0
 STOP_SECONDS = 5.0
+
+
+def _in_memory(out: int) -> bool:
+    there = os.fstat(out)
+    return stat.S_ISREG(there.st_mode) and there.st_dev == os.stat(MEMORY).st_dev
 
 
 class _Interrupted(Exception):
@@ -56,8 +62,8 @@ def main(argv: list[str], path: str) -> int:
         sys.stderr.write(f"Usage: {USAGE}\n")
         return 1
     command, argument = argv[0], "".join(argv[1:])
-    if command == "look" and not stat.S_ISREG(os.fstat(sys.stdout.fileno()).st_mode):
-        sys.stderr.write("look needs a file in memory: umask 077; walle-cozmo look > /dev/shm/cozmo.jpg\n")
+    if command == "look" and not _in_memory(sys.stdout.fileno()):
+        sys.stderr.write(f"look needs a file in memory: umask 077; walle-cozmo look > {MEMORY}/cozmo.jpg\n")
         return 1
     signal.signal(signal.SIGTERM, _interrupt)
     signal.signal(signal.SIGINT, _interrupt)

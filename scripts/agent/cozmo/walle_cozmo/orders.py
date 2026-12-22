@@ -26,6 +26,8 @@ WHOLE = re.compile(r"[+-]?[0-9]{1,6}")
 STILL_SECONDS = 1.0
 STOPPING_SECONDS = 0.15
 SOUND_SPARE = 5.0
+REPLY_SECONDS = 2.0
+UNHEARD = "Cozmo did not finish the message."
 
 
 class Orders:
@@ -140,11 +142,20 @@ class Orders:
         deadline = time.monotonic() + len(packets) * voice.FRAME_SAMPLES / voice.RATE + SOUND_SPARE
         while not robot.audio_done.wait(0.05):
             self._guard.check()
-            if time.monotonic() > deadline or robot.silent:
+            if time.monotonic() > deadline or robot.lost.is_set():
                 robot.cancel_anim()
-                raise Refused("Cozmo did not finish the message.")
+                raise Refused(UNHEARD)
         self._guard.check()
+        self._still_there(robot)
         return Answer(True, "Cozmo said it.")
+
+    @staticmethod
+    def _still_there(robot: Robot) -> None:
+        sent = time.monotonic()
+        while robot.last_report < sent:
+            if time.monotonic() > sent + REPLY_SECONDS:
+                raise Refused(UNHEARD)
+            time.sleep(0.02)
 
     def _show(self, robot: Robot, argument: str) -> Answer:
         if argument not in faces.FACES:

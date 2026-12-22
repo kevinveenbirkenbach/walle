@@ -73,7 +73,7 @@ class TestFence(unittest.TestCase):
     def start(self) -> None:
         fence = self.folder / "fence.nft"
         fence.write_text((BOX / "fence.nft").read_text().replace("skuid walle-cozmo", f"skuid {SERVICE}"))
-        self.box.run(lambda: subprocess.run(["nft", "-D", "adapter=radio0", "-f", fence], check=True))
+        shutil.copy(BOX / "wifi.sh", self.folder)
         client = self.folder / "wpa_supplicant"
         shutil.copy(CLIENT, client)
         client.chmod(0o755)
@@ -87,7 +87,7 @@ class TestFence(unittest.TestCase):
             "CLIENT_SAW": str(self.saw),
         }
         wifi = self.box.run(
-            lambda: subprocess.Popen(["bash", BOX / "wifi.sh"], env=environment, start_new_session=True)
+            lambda: subprocess.Popen(["bash", self.folder / "wifi.sh"], env=environment, start_new_session=True)
         )
         self.addCleanup(wifi.wait)
         self.addCleanup(os.killpg, wifi.pid, signal.SIGKILL)
@@ -146,6 +146,15 @@ class TestFence(unittest.TestCase):
             inside.recvfrom(100)
         with self.assertRaises(TimeoutError):
             self.open(self.robot, socket.SOCK_STREAM, 0, ("172.31.1.1", 0)).connect((OWN, 8080))
+
+    def test_the_fence_comes_back_when_somebody_clears_the_firewall(self) -> None:
+        fence = self.rules()
+        self.assertIn("radio0", fence)
+        self.box.run(lambda: subprocess.run(["nft", "flush", "ruleset"], check=True))
+        self.assertTrue(self.soon(lambda: self.rules() == fence))
+
+    def rules(self) -> str:
+        return self.box.run(lambda: subprocess.check_output(["nft", "list", "ruleset"], text=True))
 
     def test_nobody_else_can_pretend_to_be_the_robot(self) -> None:
         stranger = Room()
