@@ -21,10 +21,10 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 ### Safety
 
 5. **Proposal: the limits sit at the last exit.** Every packet to the robot passes one guard. It knows a short list of allowed packets, caps the speed and closes the camera. A skill, a wrong order or a bug above it cannot pass it.
-6. **Proposal: no open-ended motion.** The robot only gets short paths with an end: at most 80 mm or 60 degrees at a time, at most 60 mm/s, at most 500 mm or 180 degrees per order. When the link is cut, the last short path ends by itself.
-7. **Proposal: backwards only over known ground.** The cliff sensor looks down at the front only. So the robot backs up at most 100 mm, and only over ground it has just driven over. The one other way back is the last piece onto the charger, right after the camera has seen it.
-8. **Proposal: the way down from the charger is known ground.** The lip of the charger looks like a cliff to the sensor. The first 70 mm run without it. If the sensor still sees an edge after them, the robot stops there. The owner keeps 30 cm free in front of the charger.
-9. **Proposal: a low battery goes home by itself.** 3.75 V over 20 seconds counts as low. In quiet hours the robot stays where it is and only says so in `status`.
+6. **Proposal: no open-ended motion.** The robot only gets short paths with an end: at most 80 mm or 60 degrees at a time, at most 60 mm/s, at most 500 mm or 180 degrees per order. `go-home` may use 4 m and eight full turns in all, in the same short paths. When the link is cut, the last short path ends by itself.
+7. **Proposal: backwards only over known ground.** The cliff sensor looks down at the front only. So the robot backs up at most 60 mm, and only over ground it has driven over within the last minute. A turn, a lift or a push makes it forget that ground. The one other way back is the last piece onto the charger, right after the camera has seen it. After the first 80 mm of it the robot must lean on the ramp. If it stands flat, the charger is gone and it stops.
+8. **Proposal: the way down from the charger is known ground.** The lip of the charger looks like a cliff to the sensor. Until the robot is 80 mm in front of the marker it drives without the sensor. If the sensor still sees an edge then, the robot stops there. The owner keeps 30 cm free in front of the charger.
+9. **Proposal: a low battery goes home by itself.** 3.75 V over 20 seconds counts as low. In quiet hours the robot stays where it is and only says so in `status`. Quiet hours that begin on the way stop it too, even on the last piece onto its charger.
 10. **Proposal: `stop` needs no turn.** `stop` and `status` never wait for a running order. A second order gets a clear answer at once and is not kept for later.
 
 ### Privacy
@@ -109,4 +109,4 @@ flowchart TD
 | Contact sheet of all faces | `docs/look/cozmo-faces.png` |
 | The real robot | `tests/on-pi/cozmo.md` |
 
-What no test here can prove, because it needs the real robot: that the firmware itself ends a path when the link is cut, that the fixed address is accepted, and that 70 mm are enough to clear the lip of the charger. `tests/on-pi/cozmo.md` checks these on the Pi.
+What no test here can prove, because it needs the real robot: that the firmware itself ends a path when the link is cut, that the fixed address is accepted, that the way off the charger clears its lip, that the robot leans far enough on the ramp to feel it, and that it counts from new coordinates after a lift. `tests/on-pi/cozmo.md` checks these on the Pi.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -31,11 +32,14 @@ class Motion:
         self._behind = 0.0
         self._way = 0.0
         self._origin = 0
+        self._seen_at = 0.0
 
     @property
     def known_behind(self) -> float:
         same_frame = self._robot.pose.origin_id == self._origin
-        return self._behind if same_frame and abs(wrap(self._heading() - self._way)) <= SAME_HEADING else 0.0
+        fresh = time.monotonic() - self._seen_at <= limits.GROUND_SECONDS
+        same_way = abs(wrap(self._heading() - self._way)) <= SAME_HEADING
+        return self._behind if same_frame and fresh and same_way else 0.0
 
     def forget_ground(self) -> None:
         self._behind = 0.0
@@ -88,7 +92,9 @@ class Motion:
             if self._robot.pose.origin_id == origin:
                 moved = (here[0] - start[0]) * ahead[0] + (here[1] - start[1]) * ahead[1]
                 self._behind = min(limits.MAX_BACK_MM, known + max(0.0, moved))
-                self._way, self._origin = math.atan2(ahead[1], ahead[0]), origin
+                self._origin, self._seen_at = origin, time.monotonic()
+                if not known:
+                    self._way = math.atan2(ahead[1], ahead[0])
 
     def back(self, distance: float) -> None:
         """Args:
@@ -111,20 +117,24 @@ class Motion:
 
     def leave_charger(self) -> float:
         """Returns:
-            How many mm the robot drove to get clear of the lip of its charger.
+            How many mm the robot drove to get clear of the ramp of its charger.
 
         Raises:
             Halted: the wheels were stopped on the way, or an edge is where the ground should be.
         """
         heading = self._heading()
         x, y = self._place()
+        if self._robot.on_charger:
+            self._robot.charger.docked()
+        along, _ = self._robot.charger.pose.in_its_frame(x, y)
+        way = limits.CLEAR_OF_RAMP_MM - along
         with self._guard.without_cliff_stop():
-            self._line((x + limits.LIP_MM * math.cos(heading), y + limits.LIP_MM * math.sin(heading)), limits.MAX_SPEED)
+            self._line((x + way * math.cos(heading), y + way * math.sin(heading)), limits.MAX_SPEED)
         self.forget_ground()
         if self._robot.edge:
             self._guard.halt(Reason.EDGE)
         self._guard.check()
-        return limits.LIP_MM
+        return way
 
     def turn(self, angle: float) -> None:
         """Args:

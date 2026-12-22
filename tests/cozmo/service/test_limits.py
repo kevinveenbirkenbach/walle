@@ -2,7 +2,7 @@ import time
 
 from walle_cozmo import house
 from walle_cozmo.answers import Halted
-from walle_cozmo.body import limits, motion
+from walle_cozmo.body import battery, limits, motion
 
 from .household import Household
 
@@ -77,6 +77,13 @@ class TestStopping(Household):
                 self.assertFalse(order.result().ok)
                 self.assertFalse(self.world.rolling)
 
+    def test_a_stop_gets_through_when_packets_are_lost(self) -> None:
+        self.roll("drive", "300")
+        self.cozmo.cable.lose = 3
+        self.order_in_background("stop", "")
+        self.wait_within(2 * SOON, lambda: not self.world.rolling)
+        self.assertEqual(self.cozmo.cable.lose, 0)
+
     def test_a_cut_connection_ends_the_motion_and_the_robot_is_found_again(self) -> None:
         order = self.roll("drive", "500")
         self.cozmo.cut()
@@ -122,6 +129,17 @@ class TestCaps(Household):
         self.assertEqual(self.order("turn", "90")[0], 0)
         self.assertEqual(self.order("drive", "-30")[0], 1)
 
+    def test_a_push_or_a_minute_makes_the_ground_unknown(self) -> None:
+        self.leave_charger()
+        self.cozmo.push(-60.0, 0.0)
+        self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
+        self.assertEqual(self.order("drive", "-50")[0], 1)
+        self.assertEqual(self.order("drive", "100")[0], 0)
+        self.change(limits, "GROUND_SECONDS", 0.0)
+        self.assertEqual(self.order("drive", "-50")[0], 1)
+        self.change(limits, "GROUND_SECONDS", 60.0)
+        self.assertEqual(self.order("drive", "-50")[0], 0)
+
     def test_known_ground_lies_behind_it_only(self) -> None:
         self.leave_charger()
         self.world.place(self.world.x, self.world.y, 20.0)
@@ -130,6 +148,7 @@ class TestCaps(Household):
         self.assertEqual(self.order("drive", "100")[0], 0)
         for _ in range(3):
             self.assertEqual(self.order("turn", "2")[0], 0)
+            self.assertEqual(self.order("drive", "2")[0], 0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
 
     def test_the_guard_refuses_what_is_over_a_limit(self) -> None:
@@ -182,7 +201,7 @@ class TestQuietHoursBegin(Household):
     def test_the_way_onto_the_charger_ends_too(self) -> None:
         self.leave_charger()
         order = self.order_in_background("go-home", "")
-        self.wait_for(lambda: self.world.speed < 0.0)
+        self.wait_for(self.docks)
         self.change(house.House, "quiet", lambda _: True)
         self.wait_within(SOON, lambda: not self.world.rolling)
         self.assertFalse(order.result().ok or self.world.on_charger)
@@ -203,3 +222,11 @@ class TestLowBattery(Household):
         self.change(limits, "HOME_PAUSE", 1.0)
         self.assertEqual(self.order("stop")[0], 0)
         self.wait_within(60.0, lambda: self.world.on_charger)
+
+    def test_a_stop_ends_the_way_home_that_has_not_begun(self) -> None:
+        orders = self.service.orders
+        self.change(battery.Battery, "wants_home", True)
+        self.wait_for(lambda: orders.claim_way_home())
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertFalse(orders.carry_out("go-home", "").ok)
+        self.assertEqual(self.world.travelled + self.world.turned, 0.0)

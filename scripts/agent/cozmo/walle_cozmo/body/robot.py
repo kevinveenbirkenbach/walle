@@ -18,6 +18,7 @@ from ..answers import Reason
 from ..house import House
 from ..settings import Settings
 from . import limits
+from .backing import Backing
 from .guard import Guard
 from .motion import Motion, wrap
 
@@ -33,6 +34,7 @@ class Robot(pycozmo.Client):
         super().__init__(robot_addr=(settings.robot_host, settings.robot_port), enable_procedural_face=False)
         self.guard = guard
         self.motion = Motion(self, guard, house)
+        self._backing = Backing(self, guard)
         self.ready = threading.Event()
         self.lost = threading.Event()
         self.audio_done = threading.Event()
@@ -44,6 +46,7 @@ class Robot(pycozmo.Client):
         self._paths: dict[int, PathEnd] = {}
         guard.attach(self.conn.send)
         self.conn.send = guard.send
+        self.conn.send_thread.ACK_TIMEOUT = self.conn.send_thread.MAX_ACK_TIMEOUT = limits.RESEND
 
     def start(self) -> None:
         super().start()
@@ -53,6 +56,8 @@ class Robot(pycozmo.Client):
         self.add_handler(event.EvtRobotStateUpdated, self._on_report)
         self.add_handler(event.EvtRobotPickedUpChange, self._on_lifted)
         self.add_handler(wire.PathFollowingEvent, self._on_path)
+        self.add_handler(wire.RobotDelocalized, lambda *_: self.motion.forget_ground())
+        self.add_handler(wire.RobotPoked, lambda *_: self.motion.forget_ground())
 
     def close(self) -> None:
         self.disconnect()
@@ -74,6 +79,18 @@ class Robot(pycozmo.Client):
                 yield
         finally:
             self.show(self._face)
+
+    @contextmanager
+    def docking(self) -> Iterator[None]:
+        with self.guard.docking():
+            try:
+                yield
+            finally:
+                self._backing.cancel()
+
+    def stop_all_motors(self) -> None:
+        self._backing.cancel()
+        super().stop_all_motors()
 
     @property
     def on_charger(self) -> bool:
@@ -121,6 +138,7 @@ class Robot(pycozmo.Client):
         danger = self._danger()
         if danger and self.guard.wheels:
             self.guard.halt(danger)
+        self._backing.go_on()
 
     def _danger(self) -> Reason | None:
         if self.lifted:
@@ -182,9 +200,5 @@ class Robot(pycozmo.Client):
         if wait:
             self.motion.drive(distance.mm)
             return True
-        heading = self.pose.rotation.angle_z.radians
-        start = (self.pose.position.x, self.pose.position.y)
-        end = (start[0] + distance.mm * math.cos(heading), start[1] + distance.mm * math.sin(heading))
-        event_id, _end = self.expect_path()
-        self.guard.line(start, end, math.copysign(speed, distance.mm), event_id)
+        self._backing.begin(distance.mm, speed)
         return True

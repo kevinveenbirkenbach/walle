@@ -11,6 +11,8 @@ STOPPING = 500.0
 DOCKED = 10.0
 AXIS = 15.5
 LIP = (65.0, 90.0)
+REAR = 45.0
+BALANCE = 20.0
 
 
 def wrap(angle: float) -> float:
@@ -83,6 +85,15 @@ class World:
         straight = abs(wrap(self.heading - self.charger.angle)) < math.radians(12)
         return not self.lifted and along <= DOCKED + 2.0 and abs(left) < 12.0 and straight
 
+    @property
+    def tilted(self) -> bool:
+        along, left = self.charger.seen_from(self.x, self.y)
+        straight = abs(wrap(self.heading - self.charger.angle)) < math.radians(30)
+        return not self.lifted and 0.0 < along < LIP[1] + REAR and abs(left) < TRACK and straight
+
+    def balanced(self) -> bool:
+        return self._on_table(self.x - BALANCE * math.cos(self.heading), self.y - BALANCE * math.sin(self.heading))
+
     def _on_table(self, x: float, y: float) -> bool:
         return 0.0 <= x <= self.size[0] and 0.0 <= y <= self.size[1]
 
@@ -112,7 +123,7 @@ class World:
             else:
                 self._brake(seconds)
             self.fastest = max(self.fastest, abs(self.speed))
-            if not self.lifted and not self._on_table(self.x, self.y):
+            if not self.lifted and not (self._on_table(self.x, self.y) and self.balanced()):
                 self.fell = True
 
     def _brake(self, seconds: float) -> None:

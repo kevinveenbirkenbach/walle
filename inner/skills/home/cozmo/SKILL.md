@@ -14,7 +14,7 @@ Cozmo is a small toy robot with a face, a voice and a camera. It lives on a tabl
 | `walle-cozmo status` | is it awake, where is it, how full is its battery, when did somebody last lift it |
 | `walle-cozmo face <name>` | `neutral`, `happy`, `laughing`, `love`, `wink`, `surprised`, `sad`, `sleepy`, `confused` or `dinner` |
 | `walle-cozmo say "<text>"` | it says the text, at most 300 characters; the voice speaks English only for now |
-| `walle-cozmo drive <mm>` | ahead, at most 500; a number below 0 goes back, over ground it has just driven over |
+| `walle-cozmo drive <mm>` | ahead, at most 500; a number below 0 goes back, at most 60, over ground it has just driven over |
 | `walle-cozmo turn <degrees>` | to the left, at most 180; a number below 0 turns to the right |
 | `walle-cozmo look` | one picture on stdout; see below |
 | `walle-cozmo go-home` | it looks for its charger with its camera and drives onto it |
@@ -25,7 +25,7 @@ Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a 
 ## Bring a message
 
 1. `walle-cozmo status`. When Cozmo sleeps, bring the message yourself, by voice or chat, and stop here.
-2. Know the way before you drive: a resident told you where to go from the charger, for example "300 ahead, then left". Without such a way, drive 200 and stay near the charger.
+2. Know the way before you drive: a resident told you where to go from the charger, for example "300 ahead, then left". Without such a way, drive 200 and stay near the charger. Never drive along an edge of the table: Cozmo sees an edge in front of it, not beside it.
 3. Drive, show a face that fits, and say the message. Keep it to one sentence. Say no private matter aloud while other people are in the room. When `say` ends with 1, nobody has heard the message: bring it yourself, in the quiet hours by chat only, and go on with step 6.
 4. After `say` ended with 0, wait 60 seconds. An answer you hear with your own ears is a reaction. So is a lift after the message: `status` says how many seconds ago somebody lifted Cozmo. Cozmo itself hears nothing.
 5. Nobody reacted: do not repeat it and do not get louder. Tell the person who sent the message, in the way they reached you, that Cozmo said it and nobody reacted.

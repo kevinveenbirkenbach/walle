@@ -98,11 +98,12 @@ class Home:
         self._leave_edge()
         if robot.charger.pose is None and not dock.find_charger(robot, leash):
             return False
-        if not dock.go_to_predock(robot, leash):
-            self._last_seen = robot.charger.pose
+        there = dock.go_to_predock(robot, leash)
+        self._last_seen = robot.charger.pose
+        if not there:
             robot.charger.forget()
             return False
-        with self._guard.docking():
+        with robot.docking():
             docked = dock.back_onto_charger(robot, self._guard.halted)
         if docked:
             robot.charger.aim += dock.AIM_LEARNING * robot.charger.last_lateral

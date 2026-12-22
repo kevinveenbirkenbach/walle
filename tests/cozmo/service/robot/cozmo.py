@@ -18,6 +18,7 @@ from .cable import Cable
 from .world import Step, World, wrap
 
 GRAVITY = 9810.0
+LEAN = math.radians(6.0)
 TICK = 0.005
 REPORTS = 1 / 30
 PICTURES = 1 / 15
@@ -75,6 +76,12 @@ class SimulatedCozmo:
         with self.world.lock:
             self.world.place(x, y, degrees)
             self.world.lifted = False
+
+    def push(self, x: float, y: float) -> None:
+        with self.world.lock:
+            self.world.x, self.world.y = self.world.x + x, self.world.y + y
+            self._base = (self._base[0] + x, self._base[1] + y, self._base[2])
+        self._conn.send(wire.RobotDelocalized())
 
     def _listen(self) -> None:
         handlers = {
@@ -204,6 +211,7 @@ class SimulatedCozmo:
             dx, dy = world.x - self._base[0], world.y - self._base[1]
             c, s = math.cos(self._base[2]), math.sin(self._base[2])
             side = -world.spin * 22.5
+            lean = LEAN if world.tilted else 0.0
             return wire.RobotState(
                 pose_frame_id=self._frame,
                 pose_origin_id=self._origin,
@@ -213,8 +221,9 @@ class SimulatedCozmo:
                 lwheel_speed_mmps=world.speed + side,
                 rwheel_speed_mmps=world.speed - side,
                 head_angle_rad=self.head,
+                accel_x=GRAVITY * math.sin(lean),
                 accel_y=GRAVITY if world.tipped else 0.0,
-                accel_z=0.0 if world.tipped else GRAVITY,
+                accel_z=0.0 if world.tipped else GRAVITY * math.cos(lean),
                 battery_voltage=self.voltage,
                 status=self._status(),
                 cliff_data_raw=(0, 0, 0, 0),

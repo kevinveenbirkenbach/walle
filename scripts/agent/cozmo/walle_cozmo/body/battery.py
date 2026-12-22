@@ -30,9 +30,10 @@ class Battery:
 
     @property
     def low(self) -> bool:
-        if len(self._readings) < limits.BATTERY_READINGS:
+        readings = tuple(self._readings)
+        if len(readings) < limits.BATTERY_READINGS:
             return False
-        return statistics.median(voltage for _, voltage in self._readings) <= limits.LOW_VOLTAGE
+        return statistics.median(voltage for _, voltage in readings) <= limits.LOW_VOLTAGE
 
     @property
     def wants_home(self) -> bool:

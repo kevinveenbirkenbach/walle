@@ -23,8 +23,19 @@ The robot never gets an open-ended order to turn its wheels. It gets paths of at
 
 - **Edge, lifted, tipped over:** the robot reports about 30 times a second. The first report of an edge or a lift, and the second one of a robot on its side, makes the guard send `StopAllMotors`, before anything else runs.
 - **Stop:** `walle-cozmo stop` goes past the running order, straight to the guard.
-- **Cut connection:** nobody can send a stop then. The last short path ends by itself, after 80 mm at most. After 0.6 seconds without a report the order ends with an error.
-- **Backwards:** the cliff sensor looks down at the front only. The robot backs up over ground it has just driven over, at most 100 mm, and onto the charger it has just seen.
+- **Cut connection:** nobody can send a stop then. The last short path ends by itself, after 80 mm at most, also on the way onto the charger. After 0.6 seconds without a report the order ends with an error.
+- **Lost packet:** a packet without an answer goes out again after 60 ms, so one lost stop costs little time.
+- **Backwards:** the cliff sensor looks down at the front only. The robot backs up at most 60 mm, over ground it has driven over within the last minute. A turn, a lift or a push makes it forget that ground.
+- **Onto the charger:** `body/backing.py` cuts the last piece into short paths. After the first one the robot must lean on the ramp. If it stands flat, somebody took the charger away and it stops.
+- **After a lift:** the robot starts a new frame of coordinates. No order runs before the first report in that frame.
+
+`go-home` has its own budget, 4 m and eight full turns in all, in the same short paths.
+
+Three things it cannot see, so the owner has to know them:
+
+- **An edge beside it.** The sensor sits in the middle of the front. A robot that drives almost along an edge can have one track over it before the sensor sees it.
+- **Tracks that slip.** Against a mug the robot counts a way it never went, and takes the ground behind it for known. With its back to an edge, 60 mm are enough to fall.
+- **An edge right behind the ramp of its charger.** It drives off the ramp without the sensor. That is why the charger needs 30 cm of free table in front of it.
 
 The guard also stops a program error: a packet that is not on its short list is dropped, and a path that is too long stops the robot.
 

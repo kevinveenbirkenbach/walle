@@ -12,6 +12,7 @@ class Reason(Enum):
     LOST = "Cozmo stopped, because the connection to it was lost."
     QUIET = "Cozmo stopped, because the quiet hours began."
     BLOCKED = "Cozmo stopped, because its wheels did not get it any further."
+    NO_CHARGER = "Cozmo stopped, because its charger is not where it was."
     LIMIT = "Cozmo stopped, because the order went over its limit."
 
 

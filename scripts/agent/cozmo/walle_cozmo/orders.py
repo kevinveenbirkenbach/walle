@@ -36,7 +36,7 @@ class Orders:
         self._key = key
         self._house = house
         self._guard = guard
-        self._desk = threading.Lock()
+        self._desk = threading.RLock()
         self._running = ""
         self.battery = Battery()
         self.robot: Robot | None = None
@@ -63,27 +63,46 @@ class Orders:
             return self._stop()
         if command not in self._long:
             return Answer(False, f"Cozmo knows no order named {command}.")
+        return self._claim(command) or self.carry_out(command, argument)
+
+    def _claim(self, command: str) -> Answer | None:
         with self._desk:
             if self._running:
                 return Answer(False, f"Cozmo is busy with {self._running}. Ask again in a moment, or say stop.")
-            robot = self.robot
-            if robot is None:
+            if self.robot is None:
                 return Answer(False, ASLEEP)
-            if robot.silent:
+            if self.robot.silent:
                 return Answer(False, SILENT)
             self._running = command
             self._guard.begin()
+        return None
+
+    def claim_way_home(self) -> bool:
+        """Returns:
+            True when the battery sends Cozmo home now; carry_out has to follow then.
+        """
+        with self._desk:
+            if not self.battery.wants_home or self._claim("go-home"):
+                return False
+            self.battery.rest()
+            return True
+
+    def carry_out(self, command: str, argument: str) -> Answer:
+        """Args:
+            command: the order that was claimed.
+            argument: what belongs to it, or an empty text.
+
+        Returns:
+            Whether it worked, one sentence, and the picture of look.
+        """
+        robot = self.robot
         try:
-            return self._long[command](robot, argument)
+            return self._long[command](robot, argument) if robot else Answer(False, ASLEEP)
         except OrderFailed as failure:
             return Answer(False, str(failure))
         finally:
             with self._desk:
                 self._running = ""
-
-    @property
-    def busy(self) -> bool:
-        return bool(self._running)
 
     def _status(self) -> Answer:
         robot = self.robot
@@ -107,7 +126,7 @@ class Orders:
     def _stop(self) -> Answer:
         with self._desk:
             self._guard.halt(Reason.ORDER)
-        self.battery.rest()
+            self.battery.rest()
         robot = self.robot
         if robot is None:
             return Answer(True, "Cozmo sleeps, so nothing moves.")

@@ -196,6 +196,9 @@ class Household(unittest.TestCase):
         self.wait_for(lambda: self.world.rolling)
         return order
 
+    def docks(self) -> bool:
+        return self.world.speed < 0.0 and not self.cozmo.streaming
+
     def shows(self, face: str) -> bool:
         pixels = [int(pixel > 0) for pixel in faces.draw(face).get_flattened_data()]
         return list(ImageDecoder(self.cozmo.screen).decode()) == pixels

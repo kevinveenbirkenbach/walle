@@ -3,7 +3,7 @@ import time
 from unittest import mock
 
 from pycozmo import charger_handling
-from walle_cozmo.body import home
+from walle_cozmo.body import home, limits
 
 from .household import Household
 from .robot.world import Charger
@@ -95,3 +95,28 @@ class TestBehindTheCharger(Household):
             time.sleep(0.02)
         along, _ = self.world.charger.seen_from(self.world.x, self.world.y)
         self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
+
+
+class TestDocking(Household):
+    charger = Charger(40.0, 350.0, 0.0)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.leave_charger()
+        self.assertEqual(self.order("turn", "180")[0], 0)
+        self.order_in_background("go-home", "")
+        self.wait_for(self.docks)
+        self.travelled = self.world.travelled
+
+    def test_it_stops_when_somebody_takes_the_charger_away(self) -> None:
+        self.world.charger = Charger(5000.0, 350.0, 0.0)
+        self.wait_for(lambda: self.robot.charger.pose is None)
+        self.assertLess(self.world.travelled - self.travelled, limits.STEP_MM + 5.0)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertFalse(self.world.fell)
+
+    def test_a_cut_connection_ends_the_way_onto_the_charger(self) -> None:
+        self.cozmo.cut()
+        self.wait_for(lambda: self.robot is None)
+        self.assertFalse(self.world.rolling)
+        self.assertLess(self.world.travelled - self.travelled, limits.STEP_MM + 5.0)

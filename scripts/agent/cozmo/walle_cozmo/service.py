@@ -93,12 +93,11 @@ class Service:
     def _watch_battery(self, robot: Robot) -> None:
         battery = self.orders.battery
         battery.read(robot)
-        if battery.wants_home and not robot.lifted and not self._house.quiet() and not self.orders.busy:
-            battery.rest()
+        if not robot.lifted and not self._house.quiet() and self.orders.claim_way_home():
             threading.Thread(target=self._go_home, daemon=True, name="low-battery").start()
 
     def _go_home(self) -> None:
-        answer = self.orders.handle("go-home", "")
+        answer = self.orders.carry_out("go-home", "")
         LOG.info("low battery: %s", answer.sentence)
 
     def _listen(self) -> None:

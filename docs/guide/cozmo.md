@@ -6,7 +6,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 
 - Cozmo with its charger. The light cubes stay in the box, walle does not use them.
 - A WiFi stick for 2.4 GHz in a USB port of the Pi, for example an Edimax EW-7811Un. Linux must know it without an extra driver. Cozmo opens its own WiFi, and the stick joins it. The way of your walle to the internet stays as it is.
-- A table with 30 cm of free space in front of the charger. Cozmo sees an edge in front of it, but not behind it.
+- A table with 30 cm of free space in front of the charger. Cozmo sees an edge in front of it, but not behind or beside it. A table with a rim is best. On any other table let it drive towards the middle, never along an edge.
 - A walle that runs, as the setup guide shows.
 - For the voice of Cozmo: the role `svc-ai-speech` on the box. Open `inventory/live/servers.yml`, copy the block `svc-ai-robot`, name the copy `svc-ai-speech` and run `make deploy-instance`. Without it Cozmo drives and shows faces, but `say` fails. The voice of that role speaks English only for now.
 

@@ -34,7 +34,7 @@ HARMLESS = frozenset(
         wire.LightStateCenter,
     }
 )
-RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED})
+RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED, Reason.NO_CHARGER})
 SLACK_MM = 10.0
 SLACK_RADIANS = 0.2
 SLACK = 1.1
@@ -48,7 +48,6 @@ class Guard:
         self._reason: Reason | None = None
         self._left_mm = 0.0
         self._left_radians = 0.0
-        self._docking = False
         self._blind_allowed = False
         self._camera_wanted = False
         self.halted = threading.Event()
@@ -70,7 +69,7 @@ class Guard:
         with self._lock:
             self._out = out
             self.wheels = self.blind = self.camera_on = False
-            self._docking = self._blind_allowed = self._camera_wanted = False
+            self._blind_allowed = self._camera_wanted = False
 
     def send(self, packet: wire.Packet) -> None:
         """Args:
@@ -193,13 +192,13 @@ class Guard:
     @contextmanager
     def docking(self) -> Iterator[None]:
         with self._lock:
-            self._docking = self._blind_allowed = True
+            self._blind_allowed = True
         try:
             yield
         finally:
             with self._lock:
                 self.send(wire.EnableStopOnCliff(enable=True))
-                self._docking = self._blind_allowed = False
+                self._blind_allowed = False
 
     @contextmanager
     def camera(self) -> Iterator[None]:
@@ -227,9 +226,8 @@ class Guard:
         """
         length = math.dist(start, end)
         with self._lock:
-            longest = limits.DOCK_MM if self._docking and speed < 0 else limits.STEP_MM
             self._left_mm -= length
-            self._allow(length <= longest + SLACK_MM and self._left_mm >= 0)
+            self._allow(length <= limits.STEP_MM + SLACK_MM and self._left_mm >= 0)
             self._path(
                 wire.AppendPathSegLine(
                     from_x=start[0],
