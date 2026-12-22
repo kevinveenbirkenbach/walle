@@ -6,7 +6,7 @@ How walle drives the toy robot Cozmo. The reasons are in [requirement 006](../re
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Command `walle-cozmo` | `scripts/agent/cozmo/walle_cozmo/__main__.py` | sends one order over `/run/walle-cozmo/orders.sock` and prints one sentence |
+| Command `walle-cozmo` | `scripts/agent/cozmo/walle_cozmo/__main__.py` | sends one order over `/run/walle-cozmo/orders.sock` and prints one sentence; only root and the group `hermes` reach that folder |
 | Service `walle-cozmo` | `service.py`, `orders.py` | owns the connection, finds the robot when it wakes, runs one order at a time |
 | Guard | `body/guard.py` | the last exit: every packet passes it, and it holds the limits |
 | Limits | `body/limits.py` | every number: speed, distance, turn, battery |
@@ -14,6 +14,7 @@ How walle drives the toy robot Cozmo. The reasons are in [requirement 006](../re
 | WiFi `walle-cozmo-wifi` | `scripts/agent/cozmo/box/wifi.sh`, `box/fence.nft` | joins the WiFi of the robot and fences it off |
 | Setup | `scripts/setup/cozmo/`, `make setup-cozmo` | asks the owner, writes `access.yml` and the inventory |
 | Install | `scripts/deploy/cozmo.sh`, `scripts/agent/cozmo/box/install.sh`, `make deploy-cozmo` | brings everything into the box |
+| Remove | `scripts/agent/cozmo/box/remove.sh`, `make remove-cozmo` | takes everything out of the box again |
 | Skill | `inner/skills/home/cozmo/SKILL.md` | tells walle when and how |
 
 ## How the wheels stop
@@ -31,7 +32,7 @@ The guard also stops a program error: a packet that is not on its short list is 
 
 `fence.nft` loads before the adapter gets an address, and it stays when the service stops.
 
-- Over the adapter only UDP to `172.31.1.1:5551` leaves the box, and only from the user `walle-cozmo`. Only answers to that come in. Nothing is forwarded.
+- Over the adapter only UDP to `172.31.1.1:5551` leaves the box, and only from the user `walle-cozmo`. Only answers to that come in. Nothing is forwarded. A packet from another interface that carries the address of the robot is dropped.
 - The user `walle-cozmo` reaches the robot and the box itself, for the speech gateway, and nothing else.
 - The adapter gets one fixed address and one route, to the robot. There is no DHCP client on it, so it cannot bring a default route or a name server.
 

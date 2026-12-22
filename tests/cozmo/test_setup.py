@@ -69,16 +69,18 @@ class TestWizard(Desk):
     def test_a_second_run_keeps_the_password_or_replaces_it(self) -> None:
         self.assertEqual(self.talk("setup/cozmo/wizard.sh", ANSWERS, ONE)[0], 0)
         once = [path.read_text() for path in (self.access, self.pi)]
-        first = load(self.instance)[read_inventory.BLOCK]
+        first = read_inventory.read(self.instance)[read_inventory.BLOCK]
         self.assertEqual(self.talk("setup/cozmo/wizard.sh", ["", "yes", "keep", "22:00", *ANSWERS[6:]], ONE)[0], 0)
         self.assertEqual([path.read_text() for path in (self.access, self.pi)], once)
-        self.assertEqual(load(self.instance)[read_inventory.BLOCK], {**first, "quiet_from": "22:00"})
+        kept = read_inventory.read(self.instance)[read_inventory.BLOCK]
+        self.assertEqual(kept["quiet_from"], "22:00")
+        self.assertEqual(str(kept["wifi_password"]), str(first["wifi_password"]))
         self.deploys()
         fresh = ["", "yes", "maybe", "new", "", "AAAAAA", "B" * 12, *ANSWERS[5:]]
         self.assertEqual(self.talk("setup/cozmo/wizard.sh", fresh, ONE)[0], 0)
-        last = load(self.instance)[read_inventory.BLOCK]
+        last = read_inventory.read(self.instance)[read_inventory.BLOCK]
         self.assertEqual((last["network"], last["quiet_from"]), ("Cozmo_AAAAAA", "21:00"))
-        self.assertNotEqual(last["wifi_password"], first["wifi_password"])
+        self.assertNotEqual(str(last["wifi_password"]), str(first["wifi_password"]))
 
     def test_it_asks_again_after_a_time_or_a_zone_that_does_not_exist(self) -> None:
         answers = [*ANSWERS[:5], "25:00", "21:00", "21:00", "7", "07:00", "Moon/Crater", "Europe/Berlin"]

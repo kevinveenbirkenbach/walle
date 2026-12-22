@@ -15,6 +15,6 @@ Before you start: `make setup-cozmo`, `make deploy-pi` and `make deploy-cozmo` a
 | 7 | `walle-cozmo drive -60; walle-cozmo turn 180 & sleep 1; walle-cozmo stop; wait` | It backs away from the edge. The turn ends at once, `stop` ends with 0 and the turn with 1. |
 | 8 | `walle-cozmo turn 180`, and the resident lifts it in the middle of the turn | The wheels stand still in the hand. The order ends with 1. Put it back on the table, 30 cm in front of the charger. |
 | 9 | `walle-cozmo turn 180 & sleep 1; sudo ip link set wlan1 down; wait` with the name of the stick from step 1, and then `sudo systemctl restart walle-cozmo-wifi` | With the link cut the wheels stand still within two seconds, and the order ends with 1. After a minute `walle-cozmo status` ends with 0 again. |
-| 10 | `walle-cozmo go-home` | It finds the charger, drives onto it and ends with 0. Its charging light shows. |
+| 10 | `walle-cozmo go-home` | The red light and the camera sign show while it looks. It finds the charger, drives onto it and ends with 0. Its charging light shows. If `state.json` is missing, it ends with 1 and says so. |
 
 Write down what was different and tell the owner. Steps 5 and 9 are the two that no simulated robot can prove.

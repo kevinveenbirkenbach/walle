@@ -5,9 +5,10 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 ## What you need
 
 - Cozmo with its charger. The light cubes stay in the box, walle does not use them.
-- A WiFi stick for 2.4 GHz in a USB port of the Pi, for example an Edimax EW-7811Un. Cozmo opens its own WiFi, and the stick joins it. The way of your walle to the internet stays as it is.
+- A WiFi stick for 2.4 GHz in a USB port of the Pi, for example an Edimax EW-7811Un. Linux must know it without an extra driver. Cozmo opens its own WiFi, and the stick joins it. The way of your walle to the internet stays as it is.
 - A table with 30 cm of free space in front of the charger. Cozmo sees an edge in front of it, but not behind it.
 - A walle that runs, as the setup guide shows.
+- For the voice of Cozmo: the role `svc-ai-speech` on the box. Add it to `INSTANCE_APPS` in `config.env` and set the box up again as the setup guide shows. Without it Cozmo drives and shows faces, but `say` fails. The voice of that role speaks English only for now.
 
 ## Connect it
 
@@ -17,7 +18,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
    make setup-cozmo
    ```
 
-   It asks you to put Cozmo on its charger and to move its lift up and down once. Then the face of Cozmo shows the name of its WiFi and a password. You type both. The password stays hidden and goes straight into your vault.
+   It asks whether the stick is free for the robot. Then you put Cozmo on its charger and move its lift up and down once. Its face shows the name of its WiFi and a password. You type both. The password stays hidden and goes straight into your vault. At the end it asks for the quiet hours and your time zone.
 
    You should see `OK: ... is written` three times.
 
@@ -43,21 +44,33 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 
 ## Live with it
 
-- When Cozmo has switched itself off, put it on its charger to wake it up. walle finds it again within a minute.
-- In the quiet hours it makes no sound and does not drive. Run `make setup-cozmo` again to change them, then `make deploy-cozmo`.
-- A red light on its back and a camera sign on its face mean that its camera is on. While guests are here, or while walle is muted, the camera stays off.
+- Leave the WiFi stick in its port. The box of walle only starts while the stick is there.
+- When Cozmo has switched itself off, lift it off its charger and put it back to wake it up. walle finds it again within a minute.
+- In the quiet hours it makes no sound and does not drive. To change them, run `make setup-cozmo` again and type `keep` when it asks about your Cozmo, then run `make deploy-cozmo`.
+- A red light on its back and a camera sign on its face mean that its camera is on. It is on for a picture, and while Cozmo looks for its charger. While guests are here, or while walle is muted, the camera stays off.
 - When you lift it, its wheels stop. When you say stop, walle stops it.
-- When its battery gets low it drives home by itself.
+- When its battery gets low it drives home by itself, but not in the quiet hours.
 
 ## When something does not work
 
 | What you see | What to do |
 | --- | --- |
 | `the Pi sees no WiFi stick on USB` | Try another USB port and wait ten seconds. A stick that is built into the Pi does not count. |
-| walle says that Cozmo sleeps, but its face is lit | The password may be wrong. Run `make setup-cozmo` again, then `make deploy-cozmo`. Close the old app on every phone: Cozmo talks to one device only. |
+| walle does not start after the stick was pulled out or moved | Put the stick back into the same port and start the box again. |
+| `The speech gateway answered with status 400` or `404` | The box has no voice yet. See the role `svc-ai-speech` under "What you need". |
+| walle says that Cozmo sleeps, but its face is lit | The password may be wrong. Run `make setup-cozmo` again and type `new` when it asks about your Cozmo, then run `make deploy-cozmo`. Close the old app on every phone: Cozmo talks to one device only. |
 | The camera stays off, because `/run/walle/state.json` is missing | walle must know whether guests are here before Cozmo may see. The file comes from walle's voice service. |
 | Cozmo stops in front of its charger | It could not see the charger, or the camera has to stay off. Put it on by hand. |
 
 ## Take it away again
 
-Remove `wifi` below `devices` and `walle-cozmo` below `secrets` in `access.yml`, `wifi` in the host_vars of the Pi and the block `WALLE_COZMO` in the host_vars of the box. Then run `make deploy-pi`. The password of Cozmo opens nothing but Cozmo.
+1. Take the service and its secrets out of the box:
+
+   ```bash
+   make remove-cozmo
+   ```
+
+   You should see `OK: walle-cozmo is gone from ...`.
+
+2. Remove these lines: `wifi` below `devices` and `walle-cozmo` below `secrets` in `access.yml`, `wifi` in the host_vars of the Pi, and the block `WALLE_COZMO` in the host_vars of the box.
+3. Run `make deploy-pi`. Now the box no longer needs the stick, and you can pull it out.

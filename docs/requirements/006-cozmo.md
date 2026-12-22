@@ -31,13 +31,13 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 
 11. **Proposal: no state, no camera.** `look` and the search for the charger need `/run/walle/state.json`. If the file is missing or cannot be read, the camera stays off. State `guest`, state `muted` and the file `/run/walle/mute` keep it off too, also in the middle of a stream.
 12. **Proposal: without a camera the robot does not dock.** `go-home` then drives to the place in front of the charger if it still knows it, stops, and asks to be put on.
-13. **Proposal: a picture lives in memory only.** `look` hands one picture to the caller and forgets it. It refuses to print into a terminal.
+13. **Proposal: a picture lives in memory only.** `look` hands one picture to the caller and forgets it. It only writes into a file, never into a terminal or a pipe, where a chat or a log would keep it.
 14. **Proposal: the robot shows that it sees.** While its camera is on, a red light burns on its back and a camera sign is on its face. The guard switches the light together with the camera, so nobody can forget it.
 
 ### Faces and voice
 
 15. **Proposal: own faces only.** The animation files of the old app have no free licence. The repository holds no picture of them: every face is drawn by code.
-16. **Proposal: his own voice.** `say` asks his text-to-speech gateway and converts the answer in memory to 22 kHz mono.
+16. **Proposal: his own voice.** `say` asks his text-to-speech gateway and converts the answer in memory to 22 kHz mono. The gateway has one English voice today, so Cozmo speaks English until the core role brings more.
 
 ## Out of scope
 
