@@ -1,0 +1,48 @@
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from . import HOME
+
+INSTALL = HOME / "daily-life" / "install.sh"
+SECRET = ("daily-life.env", "daily-life.toml", "walle-guest.toml")
+
+
+def install(*arguments):
+    return subprocess.run(["bash", str(INSTALL), *arguments], capture_output=True, text=True, check=False)
+
+
+class TestInstall(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_both_commands_start_and_the_settings_are_closed(self):
+        self.assertEqual(0, install(str(self.root)).returncode)
+        for name in ("daily-life", "walle-guest"):
+            done = subprocess.run([self.root / "usr/local/bin" / name, "--help"], cwd=self.root, capture_output=True, text=True, check=False)
+            self.assertEqual(0, done.returncode, done.stderr)
+        for name in SECRET:
+            self.assertEqual(0o600, stat.S_IMODE((self.root / "etc/walle" / name).stat().st_mode))
+
+    def test_a_second_run_keeps_the_settings_and_drops_old_code(self):
+        install(str(self.root))
+        settings = self.root / "etc/walle/daily-life.toml"
+        settings.write_text("mine", encoding="utf-8")
+        old = self.root / "usr/local/lib/walle/daily_life/old.py"
+        old.touch()
+        self.assertEqual(0, install(str(self.root)).returncode)
+        self.assertEqual("mine", settings.read_text(encoding="utf-8"))
+        self.assertFalse(old.exists())
+
+    def test_code_from_the_current_folder_never_runs(self):
+        install(str(self.root))
+        trap = self.root / "json.py"
+        trap.write_text("open('trapped', 'w').close()", encoding="utf-8")
+        subprocess.run([self.root / "usr/local/bin/daily-life", "--help"], cwd=self.root, capture_output=True, check=False)
+        self.assertFalse((self.root / "trapped").exists())
+
+    def test_a_missing_root_is_an_error(self):
+        self.assertEqual(1, install().returncode)
+        self.assertEqual(1, install(str(self.root / "nowhere")).returncode)

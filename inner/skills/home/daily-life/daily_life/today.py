@@ -59,7 +59,9 @@ def on_day(event, day, zone):
     title = event["SUMMARY"].text.strip() if "SUMMARY" in event else ""
     if not isinstance(start, datetime):
         # Servers answer whole days in UTC, so the neighbours of the day slip in.
-        return {"title": title, "whole_day": True, "start": None, "end": None} if start <= day < max(end, start + timedelta(days=1)) else None
+        if not start <= day < max(end, start + timedelta(days=1)):
+            return None
+        return {"title": title, "whole_day": True, "start": None, "end": None}
     first, last = midnight(day, zone), midnight(day + timedelta(days=1), zone)
     if start >= last or max(end, start + timedelta(seconds=1)) <= first:
         return None

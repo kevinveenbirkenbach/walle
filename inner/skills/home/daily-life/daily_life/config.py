@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 
 from .errors import DailyError
 
+MAX_LATITUDE = 85
+MAX_LONGITUDE = 180
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 VARIABLES = ("WALLE_CLOUD_URL", "WALLE_CLOUD_USER", "WALLE_CLOUD_APP_PASSWORD")
 
@@ -97,12 +99,30 @@ def read_people(section):
     return people
 
 
+def check_address(name, url):
+    """
+    Args:
+        name: setting or variable that holds the address.
+        url: the address.
+
+    Raises:
+        DailyError: the address is not encrypted, not plain or holds a login.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS):
+        raise DailyError(f"The address in {name} must start with https://.")
+    if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        raise DailyError(f"The address in {name} must be a plain address without a login.")
+
+
 def read_weather(section):
     latitude = section.take("latitude", (int, float), "a number")
     longitude = section.take("longitude", (int, float), "a number")
-    if not (-85 <= latitude <= 85 and -180 <= longitude <= 180):
+    if abs(latitude) > MAX_LATITUDE or abs(longitude) > MAX_LONGITUDE:
         raise DailyError(f"The place under weather in {section.path} is not on the map.")
-    return Weather(section.text("url"), float(latitude), float(longitude))
+    url = section.text("url")
+    check_address("weather.url", url)
+    return Weather(url, float(latitude), float(longitude))
 
 
 def read_timezone(section):
@@ -169,9 +189,5 @@ def account(environ=None):
         if not environ.get(name):
             raise DailyError(f"The variable {name} is not set.")
     url, user, password = (environ[name] for name in VARIABLES)
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS):
-        raise DailyError("The address in WALLE_CLOUD_URL must start with https://.")
-    if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
-        raise DailyError("The address in WALLE_CLOUD_URL must be a plain address without a login.")
+    check_address("WALLE_CLOUD_URL", url)
     return Account(url.rstrip("/"), user, password)

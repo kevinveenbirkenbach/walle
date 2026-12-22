@@ -99,6 +99,15 @@ class TestServerAway(ProgramCase):
         self.works("list", "show")
         self.assertEqual(["2 milk"], self.cloud.titles())
 
+    def test_a_change_on_the_phone_after_a_lost_answer_stays(self):
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "two milk")
+        for path, data in self.cloud.files.items():
+            self.cloud.files[path] = data.replace("2 milk", "5 milk")
+        self.cloud.away = False
+        self.works("list", "show")
+        self.assertEqual(["5 milk"], self.cloud.titles())
+
     def test_a_lost_answer_never_doubles_a_number(self):
         self.works("list", "add", "milk")
         self.cloud.lose_answer_of = "PUT"
@@ -166,7 +175,8 @@ class TestServerAway(ProgramCase):
 
 class TestSecrets(ProgramCase):
     def test_a_redirect_never_carries_the_password_away(self):
-        self.cloud.refuse = {"REPORT": 302}
+        self.cloud.task("phone", "milk")
+        self.cloud.refuse = {"GET": 302}
         self.fails("list", "add", "milk")
         self.assertNotIn("/elsewhere", self.cloud.paths)
 

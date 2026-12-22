@@ -92,7 +92,8 @@ class Cloud:
             with self.opener.open(request, timeout=TIMEOUT) as response:
                 return response.status, response.headers.get("ETag") or "", response.read(MAX_BYTES).decode("utf-8", "replace")
         except urllib.error.HTTPError as error:
-            return self.judge(error.code)
+            with error:
+                return self.judge(error.code)
         except urllib.error.URLError as error:
             if isinstance(error.reason, ssl.SSLCertVerificationError):
                 raise Refused(0, "The certificate of the cloud is not trusted.") from error

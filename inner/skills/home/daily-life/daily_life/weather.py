@@ -47,6 +47,9 @@ def fetch(weather, timezone, day):
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             return json.loads(response.read(MAX_BYTES))
+    except urllib.error.HTTPError as error:
+        with error:
+            raise Away("The weather service does not answer.") from error
     except (OSError, ValueError, http.client.HTTPException) as error:
         raise Away("The weather service does not answer.") from error
 
