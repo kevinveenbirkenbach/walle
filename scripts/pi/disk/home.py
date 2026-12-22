@@ -1,0 +1,146 @@
+import grp
+import json
+import os
+import pwd
+import secrets
+from pathlib import Path
+from string import Template
+
+from host import RefusedError, attempt, human, run
+
+MAPPER = Path("/dev/mapper/homedisk")
+MOUNT = Path("/srv/homedisk")
+KEYS = Path("/etc/homedisk")
+UNITS = Path("/etc/systemd/system")
+MOUNT_UNIT = "srv-homedisk.mount"
+KINDS = ("films", "music", "games", "photos")
+KEY_COST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"]
+
+
+def refuse_unready():
+    """
+    Raises:
+        RefusedError: a home disk is in use already, or the system disk that
+            would hold the key is not encrypted.
+    """
+    if MAPPER.exists() or MOUNT.is_mount():
+        raise RefusedError("a home disk is open already; there is one home for films")
+    source = run(["findmnt", "-nvo", "SOURCE", "--target", "/etc"]).strip()
+    if "crypt" not in run(["lsblk", "-nso", "TYPE", source]).split():
+        raise RefusedError(
+            "the system disk is not encrypted, so the key would lie there in the open"
+        )
+
+
+def box_root(box, project):
+    """
+    Args:
+        box: Incus instance that gets shared/.
+        project: its Incus project.
+
+    Returns:
+        The user id root of the box has on this computer.
+
+    Raises:
+        RefusedError: the box does not exist or is not unprivileged.
+    """
+    state = json.loads(run(["incus", "query", f"/1.0/instances/{box}?project={project}"]))
+    for entry in json.loads(state["config"].get("volatile.idmap.next") or "[]"):
+        if entry["Isuid"] and entry["Nsid"] == 0:
+            return entry["Hostid"]
+    raise RefusedError(f"Incus names no shifted user ids for {box}; is it unprivileged?")
+
+
+def key_of(uuid):
+    return KEYS / f"{uuid}.key"
+
+
+def write_key(uuid):
+    """
+    Args:
+        uuid: UUID of the encrypted disk the key opens.
+
+    Returns:
+        The file with a new random key, readable by root only.
+    """
+    KEYS.mkdir(mode=0o700, exist_ok=True)
+    key = key_of(uuid)
+    key.unlink(missing_ok=True)
+    handle = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+    with os.fdopen(handle, "wb") as file:
+        file.write(secrets.token_bytes(64))
+        file.flush()
+        os.fsync(file.fileno())
+    return key
+
+
+def write_units(uuid, fstype):
+    """
+    Args:
+        uuid: UUID of the encrypted disk.
+        fstype: file system inside it.
+    """
+    escape = ["systemd-escape", "--path", "--suffix=device"]
+    device = run([*escape, f"/dev/disk/by-uuid/{uuid}"]).strip()
+    values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key_of(uuid)}
+    attempt(["systemctl", "disable", MOUNT_UNIT])
+    targets = {
+        "homedisk-unlock.service": UNITS / "homedisk-unlock.service",
+        MOUNT_UNIT: UNITS / MOUNT_UNIT,
+        "wait.conf": UNITS / f"{device}.d" / "homedisk.conf",
+    }
+    for name, target in targets.items():
+        template = Path(__file__).parent / "units" / name
+        target.parent.mkdir(exist_ok=True)
+        text = Template(template.read_text(encoding="utf-8")).substitute(values)
+        target.write_text(text, encoding="utf-8")
+        target.chmod(0o644)
+    run(["systemctl", "daemon-reload"])
+
+
+def start():
+    """
+    Raises:
+        RefusedError: the disk does not open and mount the way it will at boot.
+    """
+    (MOUNT / "shared").mkdir(mode=0o755, parents=True, exist_ok=True)
+    run(["udevadm", "settle"])
+    run(["systemctl", "enable", MOUNT_UNIT])
+    run(["systemctl", "start", MOUNT_UNIT])
+    if not MOUNT.is_mount():
+        raise RefusedError(f"{MOUNT} is not mounted; see journalctl -u {MOUNT_UNIT}")
+
+
+def make_folders(owner, admin):
+    """
+    Args:
+        owner: user id of the box's root on this computer.
+        admin: login that copies media to the disk.
+    """
+    group = grp.getgrgid(pwd.getpwnam(admin).pw_gid).gr_gid
+    shared, backup = MOUNT / "shared", MOUNT / "backup"
+    for folder, uid, gid, mode in (
+        (MOUNT, 0, 0, 0o755),
+        (shared, 0, 0, 0o755),
+        *((shared / kind, owner, group, 0o2775) for kind in KINDS),
+        (backup, 0, 0, 0o700),
+    ):
+        folder.mkdir(exist_ok=True)
+        os.chown(folder, uid, gid)
+        folder.chmod(mode)
+
+
+def finish(uuid, fstype, owner, admin):
+    """
+    Args:
+        uuid: UUID of the encrypted disk.
+        fstype: file system inside it.
+        owner: user id of the box's root on this computer.
+        admin: login that copies media to the disk.
+    """
+    write_units(uuid, fstype)
+    start()
+    make_folders(owner, admin)
+    space = os.statvfs(MOUNT)
+    print(f"Ready: {human(space.f_bavail * space.f_frsize)} free at {MOUNT}.")
+    print("It opens by itself after the system disk is unlocked.")

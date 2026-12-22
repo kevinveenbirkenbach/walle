@@ -1,0 +1,150 @@
+import os
+import tempfile
+from contextlib import contextmanager
+
+from attached import lsblk, nodes
+from host import RefusedError, attempt, human, printable, run
+
+LUKS = "crypto_LUKS"
+LVM = "LVM2_member"
+WRONG_PASSPHRASE = 2
+GUARDS = "ro,nosuid,nodev,noexec,noatime"
+FILE_SYSTEMS = {
+    "ext2": ("ext2", ""),
+    "ext3": ("ext3", ",noload"),
+    "ext4": ("ext4", ",noload"),
+    "xfs": ("xfs", ",norecovery"),
+    "btrfs": ("btrfs", ",rescue=nologreplay"),
+    "ntfs": ("ntfs3", ""),
+    "vfat": ("vfat", ""),
+    "exfat": ("exfat", ""),
+}
+
+
+@contextmanager
+def frozen(disk):
+    """
+    Args:
+        disk: a disk of lsblk that nothing uses.
+
+    Returns:
+        A context in which the kernel refuses every write to the disk.
+    """
+    paths = [node["path"] for node in nodes(disk)]
+    writable = [path for path in paths if run(["blockdev", "--getro", path]) == "0\n"]
+    try:
+        for path in writable:
+            run(["blockdev", "--setro", path])
+        yield
+    finally:
+        for path in writable:
+            run(["blockdev", "--setrw", path])
+
+
+@contextmanager
+def opened(path, secret):
+    """
+    Args:
+        path: an encrypted disk or partition.
+        secret: its passphrase or key as bytes.
+
+    Returns:
+        A context with the read-only opened device of lsblk, or None when the
+        secret does not fit.
+
+    Raises:
+        RefusedError: the device cannot be opened for another reason.
+    """
+    name = f"homedisk-look-{os.path.basename(path)}"
+    command = ["cryptsetup", "open", "--type", "luks", "--readonly", "--key-file", "-"]
+    result = attempt([*command, path, name], secret)
+    if result.returncode == WRONG_PASSPHRASE:
+        yield None
+        return
+    if result.returncode != 0:
+        raise RefusedError(result.stderr.decode(errors="replace").strip())
+    try:
+        yield lsblk(f"/dev/mapper/{name}")[0]
+    finally:
+        run(["udevadm", "settle"])
+        run(["cryptsetup", "close", name])
+
+
+@contextmanager
+def lvm_opened(path):
+    """
+    Args:
+        path: an opened device that holds LVM.
+
+    Returns:
+        A context with the read-only LVM volumes on it as devices of lsblk.
+    """
+    fields = run(["pvs", "--noheadings", "--options", "vg_name,vg_uuid", path]).split()
+    if len(fields) != 2:
+        raise RefusedError("its LVM belongs to no volume group")
+    group, identity = fields
+    select = ["--select", f"vg_uuid={identity}"]
+    config = f'activation {{ read_only_volume_list = [ "{group}" ] }}'
+    try:
+        run(["vgchange", "--activate", "y", "--config", config, *select])
+        yield lsblk(path)[0].get("children", [])
+    finally:
+        run(["vgchange", "--activate", "n", *select])
+
+
+@contextmanager
+def mounted(volume):
+    """
+    Args:
+        volume: a device of lsblk with a file system.
+
+    Returns:
+        A context with the folder the file system is mounted on, read-only and
+        without a journal replay.
+
+    Raises:
+        RefusedError: this command does not open that file system.
+    """
+    if volume["fstype"] not in FILE_SYSTEMS:
+        raise RefusedError(f"this command does not open {volume['fstype']}")
+    driver, option = FILE_SYSTEMS[volume["fstype"]]
+    with tempfile.TemporaryDirectory(prefix="homedisk-", dir="/run") as folder:
+        options = GUARDS + option
+        run(["mount", "-t", driver, "-o", options, volume["path"], folder])
+        try:
+            yield folder
+        finally:
+            run(["umount", folder])
+
+
+def folder_size(path):
+    """
+    Args:
+        path: a folder.
+
+    Returns:
+        Its size as text, marked when a part of it could not be read.
+    """
+    result = attempt(["du", "--summarize", "--block-size=1", "--null", "--", path])
+    size = human(int(result.stdout.split(b"\t")[0] or 0))
+    return size if result.returncode == 0 else f"at least {size}, parts are unreadable"
+
+
+def summary(folder):
+    """
+    Args:
+        folder: where a file system is mounted.
+
+    Returns:
+        Lines with its free space and the size of every top folder. Files are
+        counted, never named.
+    """
+    space = os.statvfs(folder)
+    free, size = space.f_bavail * space.f_frsize, space.f_blocks * space.f_frsize
+    yield f"{human(free)} free of {human(size)}"
+    with os.scandir(folder) as found:
+        entries = sorted(found, key=lambda entry: entry.name)
+    folders = [entry for entry in entries if entry.is_dir(follow_symlinks=False)]
+    for entry in folders:
+        yield f"{folder_size(entry.path):>10}  {printable(entry.name)}/"
+    yield f"{len(entries) - len(folders)} files outside of any folder"

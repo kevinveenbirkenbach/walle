@@ -1,0 +1,115 @@
+import getpass
+
+import attached
+import enclosure
+import health
+from contents import LUKS, LVM, frozen, lvm_opened, mounted, opened, summary
+from host import RefusedError, human, printable
+
+TRIES = 3
+
+
+def say(depth, text):
+    print("  " * depth + text, flush=True)
+
+
+def title(volume):
+    label = f", label {printable(volume['label'])}" if volume["label"] else ""
+    kind = volume["fstype"] or "nothing recognisable"
+    return f"{volume['path']}: {human(int(volume['size']))}, {kind}{label}"
+
+
+def show_plain(volume, depth):
+    """
+    Args:
+        volume: a device of lsblk that is not encrypted.
+        depth: how far its lines are indented.
+    """
+    if not volume["fstype"]:
+        say(depth, "empty, or encrypted without a readable header")
+        return
+    if volume["fstype"] == "swap":
+        say(depth, "swap space, it holds no folders")
+        return
+    try:
+        if volume["fstype"] == LVM:
+            show_lvm(volume, depth)
+            return
+        with mounted(volume) as folder:
+            for line in summary(folder):
+                say(depth, line)
+    except RefusedError as error:
+        say(depth, f"not opened: {error}")
+
+
+def show_lvm(volume, depth):
+    with lvm_opened(volume["path"]) as inner:
+        for part in inner:
+            say(depth, title(part))
+            show_plain(part, depth + 1)
+
+
+def show_encrypted(volume, depth):
+    """
+    Args:
+        volume: a LUKS device of lsblk.
+        depth: how far its lines are indented.
+    """
+    for left in range(TRIES - 1, -1, -1):
+        prompt = f"Passphrase of {volume['path']} (Enter alone skips it): "
+        secret = getpass.getpass(prompt).encode()
+        if not secret:
+            break
+        with opened(volume["path"], secret) as inner:
+            if inner is not None:
+                say(depth, f"opened read-only, inside: {inner['fstype'] or 'nothing'}")
+                show_plain(inner, depth)
+                return
+        say(depth, f"wrong passphrase, {left} tries left")
+    say(depth, "stays closed, nothing was changed")
+
+
+def show_volume(volume, depth):
+    say(depth, title(volume))
+    if volume["fstype"] != LUKS:
+        show_plain(volume, depth + 1)
+        return
+    say(depth + 1, f"encrypted with LUKS{volume['fsver'] or ''}")
+    try:
+        show_encrypted(volume, depth + 1)
+    except RefusedError as error:
+        say(depth + 1, f"not opened: {error}")
+
+
+def show_disk(disk):
+    """
+    Args:
+        disk: a disk of lsblk.
+    """
+    serial = printable(attached.serial_of(disk)) or "none"
+    model = printable((disk["model"] or "unknown model").strip())
+    print()
+    say(0, f"{disk['path']}: {human(int(disk['size']))}, {model}, serial {serial}")
+    say(1, f"health: {health.report(disk['path'])}")
+    if any(attached.is_claimed(node["path"]) for node in attached.nodes(disk)):
+        places = ", ".join(attached.mountpoints(disk)) or "not mounted"
+        say(1, f"in use ({places}), so it is not opened here")
+        for volume in attached.volumes(disk):
+            say(1, title(volume))
+        return
+    with frozen(disk):
+        for volume in attached.volumes(disk):
+            show_volume(volume, 1)
+
+
+def look():
+    everything = attached.disks()
+    found = [disk for disk in everything if not attached.is_system(disk)]
+    print(f"{len(found)} disk(s) besides the system disk. Nothing is written to them.")
+    for line in enclosure.report(found):
+        print(line)
+    for disk in found:
+        show_disk(disk)
+    serials = [attached.serial_of(disk) for disk in everything]
+    if len(set(serials)) < len(serials):
+        print("\nTwo disks report the same serial; prepare and adopt will refuse it.")

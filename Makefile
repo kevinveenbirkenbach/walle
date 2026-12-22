@@ -5,7 +5,7 @@ HUB_ACCOUNTS := $(HOME)/.local/state/kvb-orchestrator/accounts.json
 .PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres disk-grow hermes-start db-up pool-grow snapshot ask
 
 help:
-	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
+	@grep -hE '^[a-z-]+:' $(MAKEFILE_LIST) | cut -d: -f1
 
 install-incus-client:
 	bash scripts/host/install-incus-client.sh
@@ -105,3 +105,5 @@ test:
 
 quality:
 	quality check --staged
+
+include $(wildcard make/*.mk)

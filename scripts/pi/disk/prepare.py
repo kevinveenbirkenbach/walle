@@ -1,0 +1,103 @@
+import secrets
+import uuid
+
+import attached
+import home
+from choose import choose
+from host import RefusedError, human, printable, run
+
+LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+LABEL = "homedisk"
+
+
+def show_loss(disk):
+    print(f"{disk['path']}, {human(int(disk['size']))}, {disk['model']}")
+    print("Everything on it will be lost:")
+    for volume in attached.volumes(disk):
+        kind = volume["fstype"] or "nothing recognisable"
+        label = printable(volume["label"] or "no label")
+        print(f"  {volume['path']}: {human(int(volume['size']))}, {kind}, {label}")
+
+
+def confirmed(serial, disk):
+    """
+    Args:
+        serial: serial of the disk.
+        disk: the disk the owner was shown.
+
+    Returns:
+        The same disk, checked again after the owner typed its serial.
+
+    Raises:
+        RefusedError: the typed serial differs or the disk changed meanwhile.
+    """
+    if input("Type the serial of this disk to erase it: ").strip() != serial:
+        raise RefusedError("the typed serial differs; nothing was changed")
+    again = choose(serial)
+    if (again["path"], again["size"]) != (disk["path"], disk["size"]):
+        raise RefusedError("the disk was plugged in anew; nothing was changed")
+    return again
+
+
+def new_passphrase():
+    groups = ["".join(secrets.choice(LETTERS) for _ in range(5)) for _ in range(6)]
+    return "-".join(groups)
+
+
+def erase(disk):
+    """
+    Args:
+        disk: the confirmed disk.
+    """
+    for volume in attached.volumes(disk):
+        run(["wipefs", "--all", volume["path"]])
+    run(["wipefs", "--all", disk["path"]])
+    run(["udevadm", "settle"])
+    run(["blockdev", "--rereadpt", disk["path"]])
+    run(["udevadm", "settle"])
+
+
+def encrypt(path, passphrase):
+    """
+    Args:
+        path: the erased disk.
+        passphrase: second way in, for the owner's safe.
+
+    Returns:
+        UUID of the encrypted disk.
+    """
+    identity = str(uuid.uuid4())
+    key = str(home.write_key(identity))
+    naming = ["--uuid", identity, "--label", LABEL, "--key-file", key]
+    command = ["cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2"]
+    run([*command, *naming, *home.KEY_COST, path])
+    adding = ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", key, path, "-"]
+    run(adding, passphrase.encode())
+    opening = ["cryptsetup", "open", "--type", "luks", "--key-file", key, path]
+    run([*opening, home.MAPPER.name])
+    try:
+        run(["mkfs.ext4", "-q", "-L", LABEL, "-m", "0", str(home.MAPPER)])
+    finally:
+        run(["udevadm", "settle"])
+        run(["cryptsetup", "close", home.MAPPER.name])
+    return identity
+
+
+def prepare(serial, owner, admin):
+    """
+    Args:
+        serial: what the owner typed after SERIAL=.
+        owner: user id of the box's root on this computer.
+        admin: login that copies media to the disk.
+    """
+    disk = choose(serial)
+    show_loss(disk)
+    disk = confirmed(serial, disk)
+    passphrase = new_passphrase()
+    print("Encrypting and formatting.", flush=True)
+    erase(disk)
+    identity = encrypt(disk["path"], passphrase)
+    home.finish(identity, "ext4", owner, admin)
+    print("\nSecond passphrase for your safe. It is shown once and stored nowhere:")
+    print(f"\n    {passphrase}\n")
+    input("Write it down, then press Enter. ")

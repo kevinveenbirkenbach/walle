@@ -1,0 +1,13 @@
+[Unit]
+Description=Open the home disk with the key on the system disk
+DefaultDependencies=no
+BindsTo=$device
+After=$device systemd-udevd-kernel.socket
+Before=umount.target
+Conflicts=umount.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/cryptsetup open --type luks --key-file $key /dev/disk/by-uuid/$uuid homedisk
+ExecStop=/usr/sbin/cryptsetup close --deferred homedisk
