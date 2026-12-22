@@ -48,6 +48,8 @@ class TestPhone(ProgramCase):
         self.assertIn("milk", self.works("list", "show"))
         self.assertEqual(["2 milk"], self.cloud.titles())
         self.assertEqual(0, self.waiting())
+        self.assertIn("Look at the list", self.fails("list", "undo"))
+        self.assertEqual(["2 milk"], self.cloud.titles())
 
     def test_undo_leaves_an_entry_of_somebody_else_alone(self):
         self.works("list", "add", "milk")
@@ -91,16 +93,6 @@ class TestPhone(ProgramCase):
         self.assertEqual(["milk"], self.cloud.titles())
         self.works("list", "undo")
         self.assertEqual([], self.cloud.titles())
-
-    def test_undo_of_something_nobody_can_tell_changes_nothing(self):
-        self.cloud.task("phone", "milk")
-        self.cloud.lose_answer_of = "PUT"
-        self.works("list", "add", "milk")
-        self.cloud.task("phone", "2 milk")
-        self.cloud.away = False
-        self.works("list", "show")
-        self.assertIn("Look at the list", self.fails("list", "undo"))
-        self.assertEqual(["2 milk"], self.cloud.titles())
 
     def test_undo_takes_only_what_was_added(self):
         self.cloud.task("phone", "3 milk")

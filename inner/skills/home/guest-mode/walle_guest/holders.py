@@ -65,14 +65,14 @@ def opened(process, patterns, known):
                 yield known[info.st_rdev]
 
 
-def mapping(process, name="maps"):
+def mapping(process, name):
     texts = per_thread(process, lambda thread: (thread / name).read_text(encoding="utf-8", errors="replace"))
     return next(filter(None, texts), "").splitlines()
 
 
 def mapped(process, patterns):
     # Exception: a camera keeps filming into mapped memory after its file is closed.
-    for line in mapping(process):
+    for line in mapping(process, "maps"):
         fields = line.split(maxsplit=MAP_FIELDS - 1)
         if len(fields) == MAP_FIELDS and matches(path := fields[-1].removesuffix(DELETED), patterns):
             yield path
@@ -123,7 +123,7 @@ def writing(process, memories):
             if (path := memories.get((info.st_dev, info.st_ino))) and writable(handle):
                 yield path
     names = {(number, os.path.basename(path)): path for (_device, number), path in memories.items()}
-    for line in mapping(process):
+    for line in mapping(process, "maps"):
         fields = line.split(maxsplit=MAP_FIELDS - 1)
         if len(fields) == MAP_FIELDS and fields[1].endswith("s"):
             # Exception: some file systems show another device number here, so the number of the file and its name have to do.
