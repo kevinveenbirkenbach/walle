@@ -203,6 +203,8 @@ class WhatWalleMayDo(Flat):
                 "list",
             )
 
+
+class WhenWalleAsksTooMuch(Flat):
     def test_a_flood_of_connections_and_broken_requests_changes_nothing(self) -> None:
         since = docker("inspect", "-f", "{{.State.StartedAt}}", self.home)
         log = self.config / "home-assistant.log"

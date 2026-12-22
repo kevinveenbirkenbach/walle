@@ -51,8 +51,9 @@ class Devices(Inside):
         self.assertEqual(self.rules("flat:left"), {"flat:box": "never"})
 
     async def test_a_lamp_of_the_maker_that_the_owner_calls_hot_is_never(self) -> None:
-        self.add("left")
-        self.add("right")
+        registry = entity_registry.async_get(self.hass)
+        for half in ("left", "right"):
+            registry.async_get_or_create("light", "flat", half, device_id=self.device)
         device_registry.async_get(self.hass).async_update_device(
             self.device, name_by_user="boiler", name="LED dimmer"
         )
