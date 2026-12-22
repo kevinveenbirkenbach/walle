@@ -22,7 +22,7 @@ ask_https_address() {
 }
 
 wizard_require
-[ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as README step 1 describes"
+[ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
 
 step "1 of 6: what you need before you start"
 tell "The agent gets its own account. You sign in for it twice in a browser; the wizard then receives a Matrix access and a Nextcloud app password by itself. You never type or paste a password into this window." \
@@ -92,5 +92,5 @@ vaulted_master="$(vault_secret vault_master_password)"
 } | show_inventory_lines
 tell "The Matrix access, the Nextcloud app password and the agent's own KeePass master password are encrypted above. None of them was shown." \
   "To cut the agent off later, end its session in Element (All settings, Sessions) and delete its app password in Nextcloud (Settings, Security)." \
-  "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, as README step 7 shows."
+  "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, render and deploy the Pi, as step 7 of docs/guide/extras.md shows."
 say "OK: account $account set up for Matrix and Nextcloud with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"
