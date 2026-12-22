@@ -5,10 +5,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="${1:?usage: build.sh <file>}"
 stage="$(mktemp -d)" || exit 1
 trap 'rm -rf "$stage"' EXIT
-mkdir "$stage/walle_backup" &&
-  cp "$HERE"/pi/walle_backup/*.py "$HERE/pi/in_box/inside.py" \
-    "$HERE/../../inner/skills/home/forget-person/scripts/forget.py" "$stage/walle_backup/" &&
-  python3 -m zipapp "$stage" -m walle_backup.cli:main -o "$OUT" || {
+FORGET="$HERE/../../inner/skills/home/forget-person/scripts/forget.py"
+if ! { mkdir "$stage/walle_backup" &&
+  cp "$HERE"/pi/walle_backup/*.py "$HERE/pi/in_box/inside.py" "$FORGET" "$stage/walle_backup/" &&
+  python3 -m zipapp "$stage" -m walle_backup.cli:main -o "$OUT"; }; then
   echo "FAIL: could not build $OUT" >&2
   exit 1
-}
+fi

@@ -57,7 +57,10 @@
         mode: "0644"
       loop:
         - {from: "{{ stage }}/walle-backup.pyz", to: /usr/local/lib/walle-backup.pyz}
-        - {from: pi/units/, to: /etc/systemd/system/}
+        - {from: pi/units/step@.service, to: "/etc/systemd/system/walle-backup@.service"}
+        - {from: pi/units/night.timer, to: /etc/systemd/system/walle-backup-night.timer}
+        - {from: pi/units/watch.timer, to: /etc/systemd/system/walle-backup-watch.timer}
+        - {from: pi/units/monthly.timer, to: /etc/systemd/system/walle-backup-monthly.timer}
 
     - name: "Write the settings and the keys"
       ansible.builtin.copy:

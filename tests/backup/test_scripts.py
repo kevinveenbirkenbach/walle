@@ -23,7 +23,7 @@ class ServerTest(unittest.TestCase):
         rclone.chmod(0o755)
         self.now = datetime.date.today().strftime("%Y-%m")
 
-    def month(self, name, copies=1):
+    def month(self, name, copies):
         for part in ("data/ab", "index", "keys", "snapshots"):
             (self.store / name / part).mkdir(parents=True)
         (self.store / name / "config").write_text("x", encoding="utf-8")
@@ -47,7 +47,16 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("/", words)
 
     def test_the_pi_gets_nothing_else(self):
-        asked = ("", "rm -rf walle-copies", "month ../x", "month 2099-01", "check", "months;id", f"month {self.now}/..", "sh")
+        asked = (
+            "",
+            "rm -rf walle-copies",
+            "month ../x",
+            "month 2099-01",
+            "check",
+            "months;id",
+            f"month {self.now}/..",
+            "sh",
+        )
         for words in asked:
             with self.subTest(words):
                 if words != "months;id":
@@ -66,7 +75,7 @@ class ServerTest(unittest.TestCase):
 
     def test_old_months_go_and_empty_ones_do_not_count(self):
         for number in range(1, 10):
-            self.month(f"2026-{number:02d}")
+            self.month(f"2026-{number:02d}", copies=1)
         self.month("2026-10", copies=0)
         self.assertEqual(self.run_script("tidy.sh", "7").returncode, 0)
         left = sorted(path.name for path in self.store.iterdir())
@@ -74,7 +83,7 @@ class ServerTest(unittest.TestCase):
 
     def test_a_small_or_missing_number_deletes_nothing(self):
         for number in range(1, 10):
-            self.month(f"2026-{number:02d}")
+            self.month(f"2026-{number:02d}", copies=1)
         for args in ((), ("0",), ("6",), ("-7",), ("x",)):
             with self.subTest(args):
                 self.assertNotEqual(self.run_script("tidy.sh", *args).returncode, 0)
@@ -84,7 +93,11 @@ class ServerTest(unittest.TestCase):
 class ControlTest(unittest.TestCase):
     def run_step(self, script, *args, **settings):
         with tempfile.TemporaryDirectory() as root:
-            lines = [line for line in (ROOT / "config.env.example").read_text(encoding="utf-8").splitlines() if line[:1] != "#"]
+            lines = [
+                line
+                for line in (ROOT / "config.env.example").read_text(encoding="utf-8").splitlines()
+                if line[:1] != "#"
+            ]
             values = dict(line.split("=", 1) for line in lines if "=" in line)
             environment = {"HOME": root, "PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": root}
             environment |= {name: value.strip('"') for name, value in values.items() if name.startswith("BACKUP_")}
@@ -92,7 +105,9 @@ class ControlTest(unittest.TestCase):
             environment |= {"PI_HOST": "pi", "INSTANCE_HOST": "box", "INCUS_REMOTE": "pi", "PI_ADDRESS": "192.0.2.10"}
             environment |= {"PI_ADMIN_USER": "admin", "LOG_DIR": root, "INVENTORY_DIR": root, **settings}
             command = ["bash", str(ROOT / "scripts/backup" / script), *args]
-            return subprocess.run(command, env=environment, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+            return subprocess.run(
+                command, env=environment, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL
+            )
 
     def test_wrong_values_are_refused_before_the_pi_is_asked(self):
         cases = {

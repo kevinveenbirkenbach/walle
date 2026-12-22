@@ -2,12 +2,12 @@
 # Param: BACKUP_* - the settings of config.env.example that start with BACKUP_; the environment wins over config.env
 BACKUP_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export BACKUP_HERE
-BACKUP_KEYS=(
+BACKUP_SETTINGS=(
   BACKUP_DIR BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY BACKUP_KEEP_MONTHLY BACKUP_SECOND BACKUP_SECOND_PORT
   BACKUP_NEWS BACKUP_NEWS_TO BACKUP_AGENT_DATA BACKUP_DATABASE_CONTAINER
 )
 declare -A backup_environment=()
-for backup_key in "${BACKUP_KEYS[@]}"; do
+for backup_key in "${BACKUP_SETTINGS[@]}"; do
   if [[ -v $backup_key ]]; then
     backup_environment[$backup_key]="${!backup_key}"
   fi
@@ -23,7 +23,7 @@ unset backup_environment backup_key
 
 require_backup_config() {
   local key
-  for key in "${BACKUP_KEYS[@]}"; do
+  for key in "${BACKUP_SETTINGS[@]}"; do
     [[ -v $key && -n ${!key} ]] ||
       fail "$key is not set; copy the lines that start with BACKUP_ from config.env.example to $WALLE_CONFIG_FILE and fill them in"
     export "${key?}"
@@ -34,7 +34,10 @@ require_backup_config() {
   done
   [[ "$BACKUP_SECOND" = none || "$BACKUP_SECOND" =~ ^[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
     fail "BACKUP_SECOND '$BACKUP_SECOND' is neither none nor <user>@<server>"
-  [[ "$BACKUP_NEWS" =~ ^(matrix|telegram|none)$ ]] || fail "BACKUP_NEWS '$BACKUP_NEWS' is not matrix, telegram or none"
+  case "$BACKUP_NEWS" in
+    matrix | telegram | none) ;;
+    *) fail "BACKUP_NEWS '$BACKUP_NEWS' is not matrix, telegram or none" ;;
+  esac
 }
 
 on_pi() {

@@ -83,7 +83,7 @@ class Box:
 
     @contextlib.contextmanager
     def frozen(self):
-        """Yields:
+        """Returns:
             The root folder of the box as it was at one moment, and the owner map of its files.
         """
         self.drop_snapshot(FROZEN)

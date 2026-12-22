@@ -7,14 +7,32 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.backup.pi.walle_backup import config, night, repo, run, second, trial, withdrawn
+from scripts.backup.pi.walle_backup import (
+    config,
+    night,
+    repo,
+    run,
+    second,
+    trial,
+    withdrawn,
+)
 from scripts.backup.pi.walle_backup.run import Failure
 
 VALUES = {
-    "box": "box", "project": "p", "folder": "/f", "agent_data": "/d", "database_container": "postgres",
-    "keep_daily": 7, "keep_weekly": 4, "keep_monthly": 6, "second": "none", "second_port": 22,
-    "news": "none", "news_server": "none", "news_to": "none",
-}  # fmt: skip
+    "box": "box",
+    "project": "p",
+    "folder": "/f",
+    "agent_data": "/d",
+    "database_container": "postgres",
+    "keep_daily": 7,
+    "keep_weekly": 4,
+    "keep_monthly": 6,
+    "second": "none",
+    "second_port": 22,
+    "news": "none",
+    "news_server": "none",
+    "news_to": "none",
+}
 
 
 def entry(name: str, moment: str, *tags: str) -> dict:
@@ -30,11 +48,13 @@ class Folder(unittest.TestCase):
 
 class ParseTest(unittest.TestCase):
     def test_copies_come_oldest_first_without_the_saved_lists(self):
-        text = json.dumps([
-            entry("b", "2026-12-21T22:00:00.123456789Z", "good", "night"),
-            entry("list", "2026-12-21T23:00:00Z", "withdrawn"),
-            entry("a", "2026-12-20T22:00:00+01:00", "unchecked", "night"),
-        ])  # fmt: skip
+        text = json.dumps(
+            [
+                entry("b", "2026-12-21T22:00:00.123456789Z", "good", "night"),
+                entry("list", "2026-12-21T23:00:00Z", "withdrawn"),
+                entry("a", "2026-12-20T22:00:00+01:00", "unchecked", "night"),
+            ]
+        )
         self.assertEqual([(copy.id, copy.good) for copy in repo.parse(text)], [("a", False), ("b", True)])
 
     def test_an_empty_place_has_no_copies(self):
@@ -43,12 +63,16 @@ class ParseTest(unittest.TestCase):
 
 class PickTest(unittest.TestCase):
     def setUp(self):
-        self.copies = repo.parse(json.dumps([
-            entry("early", "2026-12-20T02:00:00+00:00", "good", "night"),
-            entry("late", "2026-12-20T12:00:00+00:00", "good", "night"),
-            entry("saved", "2026-12-21T09:00:00+00:00", "good", "before-restore"),
-            entry("bad", "2026-12-21T12:00:00+00:00", "damaged", "night"),
-        ]))  # fmt: skip
+        self.copies = repo.parse(
+            json.dumps(
+                [
+                    entry("early", "2026-12-20T02:00:00+00:00", "good", "night"),
+                    entry("late", "2026-12-20T12:00:00+00:00", "good", "night"),
+                    entry("saved", "2026-12-21T09:00:00+00:00", "good", "before-restore"),
+                    entry("bad", "2026-12-21T12:00:00+00:00", "damaged", "night"),
+                ]
+            )
+        )
 
     def test_a_day_gives_its_newest_good_night(self):
         self.assertEqual(trial.pick(self.copies, self.copies[1].day).id, "late")
@@ -159,11 +183,15 @@ class DeletionListTest(Folder):
 
 class SecondPlaceTest(unittest.TestCase):
     def test_a_new_month_starts_with_the_newest_good_copy(self):
-        copies = repo.parse(json.dumps([
-            entry("a", "2026-11-29T22:00:00+00:00", "good"),
-            entry("b", "2026-11-30T12:00:00+00:00", "good"),
-            entry("c", "2026-12-01T12:00:00+00:00", "damaged"),
-        ]))  # fmt: skip
+        copies = repo.parse(
+            json.dumps(
+                [
+                    entry("a", "2026-11-29T22:00:00+00:00", "good"),
+                    entry("b", "2026-11-30T12:00:00+00:00", "good"),
+                    entry("c", "2026-12-01T12:00:00+00:00", "damaged"),
+                ]
+            )
+        )
         self.assertEqual(second.chosen(copies, "2026-12"), ["b"])
         self.assertEqual(second.chosen(copies, "2026-11"), ["a", "b"])
         self.assertEqual(second.chosen([], "2026-11"), [])
@@ -189,7 +217,7 @@ class SecondPlaceTest(unittest.TestCase):
 
 class ClockTest(unittest.TestCase):
     def test_tonight_is_not_yesterday(self):
-        now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.timezone.utc)
+        now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.UTC)
         for hours, enough in ((4, True), (28, False)):
             stamp = (now - datetime.timedelta(hours=hours)).isoformat()
             place = mock.Mock()

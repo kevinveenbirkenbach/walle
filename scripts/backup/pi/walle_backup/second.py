@@ -12,18 +12,22 @@ from .run import Failure, call
 NONE = "none"
 SHORT = 60
 LONG = 6 * 3600
+CHOICES = (
+    "BatchMode=yes",
+    "IdentitiesOnly=yes",
+    "StrictHostKeyChecking=yes",
+    "ConnectTimeout=20",
+    "ServerAliveInterval=30",
+)
 
 
 class Place:
     def __init__(self, config: Config):
         if config.second == NONE:
             raise Failure("no second place is set; fill in BACKUP_SECOND and run make backup-install")
-        self.command = [
-            "ssh", "-i", str(HOME / "second_key"), "-p", str(config.second_port),
-            "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
-            "-o", f"UserKnownHostsFile={HOME / 'known_hosts'}", "-o", "ConnectTimeout=20",
-            "-o", "ServerAliveInterval=30", config.second,
-        ]  # fmt: skip
+        choices = [*CHOICES, f"UserKnownHostsFile={HOME / 'known_hosts'}", f"Port={config.second_port}"]
+        login = [part for choice in choices for part in ("-o", choice)]
+        self.command = ["ssh", "-i", str(HOME / "second_key"), *login, config.second]
 
     def damaged(self, month: str) -> list[str]:
         return call([*self.command, "check", month], timeout=LONG).split()

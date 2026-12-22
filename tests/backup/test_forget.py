@@ -63,15 +63,25 @@ class ForgetTest(unittest.TestCase):
                 ("group", "group", None, 3, "g", None, '{"last": "Quillon", "count": 3}'),
             ],
         )
-        said = [("own", "good morning"), ("number", "hello"), ("other", "bins"), ("group", "Quillon has a key"), ("group", "dinner")]
+        said = [
+            ("own", "good morning"),
+            ("number", "hello"),
+            ("other", "bins"),
+            ("group", "Quillon has a key"),
+            ("group", "dinner"),
+        ]
         db.executemany("INSERT INTO messages(session_id, content) VALUES (?,?)", said)
         db.executemany("INSERT INTO routes VALUES (?,?)", [("@quillon:example.org", "a"), ("Quillon", "b"), ("x", "c")])
         db.commit()
         return db
 
     def test_the_person_goes_and_the_others_stay(self):
-        memory = self.write("memories/USER.md", "Quillon likes tea\nnever on Mondays\n§\nBrisa has plants\n§\nBins on Friday")
-        directory = self.write("channels.json", json.dumps([{"id": "@quillon:example.org"}, {"id": "@brisa:example.org"}]))
+        memory = self.write(
+            "memories/USER.md", "Quillon likes tea\nnever on Mondays\n§\nBrisa has plants\n§\nBins on Friday"
+        )
+        directory = self.write(
+            "channels.json", json.dumps([{"id": "@quillon:example.org"}, {"id": "@brisa:example.org"}])
+        )
         self.assertEqual(self.run_script("withdraw", QUILLON).returncode, 0)
         self.assertFalse((self.data / "people" / QUILLON).exists())
         self.assertTrue((self.data / "people" / BRISA / "voice.txt").exists())
@@ -88,9 +98,16 @@ class ForgetTest(unittest.TestCase):
         db = self.database()
         forget.withdraw(self.data, QUILLON)
         self.assertEqual([row[0] for row in db.execute("SELECT content FROM messages ORDER BY id")], ["bins", "dinner"])
-        self.assertEqual(db.execute("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'quillon OR morning'").fetchone(), (0,))
-        self.assertEqual(db.execute("SELECT user_id FROM sessions WHERE id = 'other'").fetchone(), ("@brisa:example.org",))
-        self.assertEqual(json.loads(db.execute("SELECT origin_json FROM sessions WHERE id = 'group'").fetchone()[0])["count"], 3)
+        self.assertEqual(
+            db.execute("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'quillon OR morning'").fetchone(),
+            (0,),
+        )
+        self.assertEqual(
+            db.execute("SELECT user_id FROM sessions WHERE id = 'other'").fetchone(), ("@brisa:example.org",)
+        )
+        self.assertEqual(
+            json.loads(db.execute("SELECT origin_json FROM sessions WHERE id = 'group'").fetchone()[0])["count"], 3
+        )
         self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
         raw = b"".join(path.read_bytes() for path in self.data.glob("state.db*")).lower()
         self.assertNotIn(b"quillon", raw)
@@ -108,7 +125,10 @@ class ForgetTest(unittest.TestCase):
         self.assertEqual([path.name for path in (self.data / "people").iterdir()], ["withdrawn.csv"])
 
     def test_programs_and_settings_survive_a_name_that_is_a_common_word(self):
-        self.write(f"people/{QUILLON}/person.json", json.dumps({"names": ["Mark", "Mark Test"], "contacts": ["@mark:example.org"]}))
+        self.write(
+            f"people/{QUILLON}/person.json",
+            json.dumps({"names": ["Mark", "Mark Test"], "contacts": ["@mark:example.org"]}),
+        )
         skill = self.write("skills/tidy/SKILL.md", "Mark every box.\nAsk Mark Test first.\n")
         settings = self.write("config.yaml", 'mark: true\nallowed:\n  - "@mark:example.org"\n')
         forget.withdraw(self.data, QUILLON)

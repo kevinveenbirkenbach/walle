@@ -11,10 +11,11 @@ from pathlib import Path
 
 from .box import OWNER, QUICK, Box, unpack_owners
 from .config import Config, note, read_state
-from .repo import OWNERS, Copy, Repo
+from .repo import NIGHT, Copy, Repo
 from .run import Failure, call
 
 NAME = "walle-second"
+NEWEST = "newest"
 MEMORY = 1 << 30
 SPARE = 512 << 20
 BASE = "basic.target"
@@ -45,12 +46,12 @@ def pick(copies: list[Copy], day: str) -> Copy:
     Raises:
         Failure: when no good copy fits.
     """
-    if day == "newest":
-        fitting = [copy for copy in copies if copy.good and copy.kind == "night"]
-    elif "T" in day:
-        fitting = [copy for copy in copies if copy.good and copy.name == day]
+    good = [copy for copy in copies if copy.good]
+    nights = [copy for copy in good if copy.kind == NIGHT]
+    if day == NEWEST:
+        fitting = nights
     else:
-        fitting = [copy for copy in copies if copy.good and copy.kind == "night" and copy.day == day]
+        fitting = [copy for copy in (good if "T" in day else nights) if day in (copy.name, copy.day)]
     if not fitting:
         raise Failure(f"no good copy fits {day}; make backup-list shows every copy")
     return fitting[-1]
@@ -72,7 +73,9 @@ def need_room(pool: Path, copy_bytes: int) -> None:
         Failure: when memory or disk are too short for a second box.
     """
     if free_memory() < MEMORY + SPARE:
-        raise Failure(f"only {free_memory() >> 20} MiB of memory are free, the second box needs {(MEMORY + SPARE) >> 20}")
+        raise Failure(
+            f"only {free_memory() >> 20} MiB of memory are free, the second box needs {(MEMORY + SPARE) >> 20}"
+        )
     free = shutil.disk_usage(pool).free
     if free < copy_bytes * 11 // 10:
         raise Failure(f"the storage pool has {free >> 30} GiB free, the copy needs {copy_bytes * 11 // 10 >> 30} GiB")
@@ -88,6 +91,10 @@ def remove() -> None:
     call(["incus", "project", "delete", NAME])
 
 
+def options(settings: dict[str, str]) -> list[str]:
+    return [part for key, value in settings.items() for part in ("-c", f"{key}={value}")]
+
+
 def build(repo: Repo, copy: Copy, pool: str, settings: dict[str, str]) -> Box:
     """Args:
         repo: where the copy lies.
@@ -101,17 +108,12 @@ def build(repo: Repo, copy: Copy, pool: str, settings: dict[str, str]) -> Box:
     Raises:
         Failure: when a part of the copy is damaged or missing.
     """
-    walls = [part for key, value in WALLS.items() for part in ("-c", f"{key}={value}")]
-    call(["incus", "project", "create", NAME, *walls])
-    owners = [unpack_owners(tag.removeprefix(OWNERS)) for tag in copy.tags if tag.startswith(OWNERS)]
-    if not owners:
-        raise Failure(f"the copy of {copy.name} does not say whom its files belong to")
+    call(["incus", "project", "create", NAME, *options(WALLS)])
     chosen = {key: settings[key] for key in KEYS if key in settings}
     chosen |= {"boot.autostart": "false", "limits.memory": str(MEMORY), "raw.lxc": f"lxc.init.cmd = {INIT}"}
-    options = [part for key, value in chosen.items() for part in ("-c", f"{key}={value}")]
     box = Box(NAME, NAME)
-    box.incus("create", "--empty", NAME, "--storage", pool, "--no-profiles", *options)
-    box.incus("config", "set", NAME, f"{OWNER}={owners[0]}")
+    box.incus("create", "--empty", NAME, "--storage", pool, "--no-profiles", *options(chosen))
+    box.incus("config", "set", NAME, f"{OWNER}={unpack_owners(copy.owners)}")
     root = box.root()
     root.mkdir(exist_ok=True)
     try:
@@ -127,7 +129,7 @@ def second_box(config: Config, copy: Copy) -> Iterator[Box]:
         config: the settings.
         copy: the copy to bring to life.
 
-    Yields:
+    Returns:
         The second box, not yet started. It is removed at the end, also after an error.
     """
     remove()

@@ -12,8 +12,22 @@ from scripts.backup.pi.walle_backup import news
 from scripts.backup.pi.walle_backup.config import FIRST, Config
 from scripts.backup.pi.walle_backup.run import Failure
 
-NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.timezone.utc)
-CONFIG = Config("box", "project", "/nowhere", "/data", "postgres", 7, 4, 6, "copies@server", 22, "matrix", "http://127.0.0.1:1", "!r:x")
+NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.UTC)
+CONFIG = Config(
+    "box",
+    "project",
+    "/nowhere",
+    "/data",
+    "postgres",
+    7,
+    4,
+    6,
+    "copies@server",
+    22,
+    "matrix",
+    "http://127.0.0.1:1",
+    "!r:x",
+)
 
 
 def ago(**span: float) -> str:
@@ -59,7 +73,9 @@ class ProblemsTest(unittest.TestCase):
     def test_a_failed_test_a_full_disk_and_damage_there_are_told(self):
         self.assertEqual(self.names(healthy() | {"trial": trial(days=1) | {"ok": False}}), {"trial"})
         self.assertEqual(set(news.problems(CONFIG, healthy(), 0.09, NOW)), {"disk"})
-        self.assertEqual(self.names(healthy() | {"second": there(hours=1) | {"damaged": ["data/ab"]}}), {"second-damaged"})
+        self.assertEqual(
+            self.names(healthy() | {"second": there(hours=1) | {"damaged": ["data/ab"]}}), {"second-damaged"}
+        )
         self.assertEqual(self.names(healthy() | {"cut": ago(hours=1)}), {"cut"})
 
     def test_a_backup_that_never_ran_is_told_after_the_same_time(self):

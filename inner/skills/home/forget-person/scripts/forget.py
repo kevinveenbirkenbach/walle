@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 PEOPLE = "people"
@@ -208,7 +209,9 @@ def clean_own_chats(db: sqlite3.Connection) -> None:
     """Args:
         db: a database; when it is the chat database, every message of a chat between the person and walle goes.
     """
-    if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(db, "messages"):
+    if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(
+        db, "messages"
+    ):
         return
     hit = " OR ".join(f"has_word({column})" for column in WHO)
     db.execute(f"DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE chat_type = 'dm' AND ({hit}))")
@@ -235,7 +238,9 @@ def clean_database(path: Path, words: re.Pattern) -> None:
         for table in plain_tables(db):
             clean_table(db, table)
         db.execute("COMMIT")
-        search = db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'").fetchall()
+        search = db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'"
+        ).fetchall()
         for (name,) in search:
             db.execute(f"INSERT INTO {quoted(name)}({quoted(name)}) VALUES ('optimize')")
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -251,6 +256,21 @@ def clean_caches(data: Path) -> None:
                 shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
 
 
+def files_of(data: Path, person: Path) -> Iterator[Path]:
+    """Args:
+        data: the agent's data folder.
+        person: the folder of the person, which goes as a whole.
+
+    Returns:
+        Every other file, without links and without the list of deletions.
+    """
+    for root, folders, files in os.walk(data, followlinks=False):
+        folders[:] = [name for name in folders if Path(root, name) != person]
+        for path in (Path(root, name) for name in files):
+            if path.is_file() and not path.is_symlink() and path != data / PEOPLE / LIST:
+                yield path
+
+
 def forget(data: Path, consent: str) -> bool:
     """Args:
         data: the agent's data folder.
@@ -263,13 +283,11 @@ def forget(data: Path, consent: str) -> bool:
     if not folder.is_dir():
         return False
     every, sure = words_of(folder / RECORD)
-    for root, folders, files in os.walk(data, followlinks=False):
-        folders[:] = [name for name in folders if Path(root, name) != folder]
-        for path in (Path(root, name) for name in files):
-            careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
-            words = sure if careful else every
-            if words and path.is_file() and not path.is_symlink() and path != data / PEOPLE / LIST:
-                clean_file(path, words)
+    for path in files_of(data, folder):
+        careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
+        words = sure if careful else every
+        if words:
+            clean_file(path, words)
     clean_caches(data)
     shutil.rmtree(folder)
     return True

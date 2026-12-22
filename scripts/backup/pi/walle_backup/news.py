@@ -128,16 +128,15 @@ def report(config: Config, state: dict, now: datetime.datetime) -> str:
         What was sent. Each problem is told once, and again only after it was gone.
     """
     current = problems(config, state, free_share(config), now)
-    told = [name for name in state["told"] if name in current]
-    new = [name for name in current if name not in told]
+    new = {name: text for name, text in current.items() if name not in state["told"]}
     if new and config.news != NONE:
         if now.hour not in AWAKE:
             return "a problem waits for the morning"
-        tell(config, "\n".join(["Backup of walle:", *(current[name] for name in new), "make status shows more."]))
-        told += new
-    if told != state["told"]:
-        note({"told": told})
-    return "\n".join([f"{len(new)} new problems", *(current[name] for name in new)])
+        tell(config, "\n".join(["Backup of walle:", *new.values(), "make status shows more."]))
+        note({"told": list(current)})
+    elif not new:
+        note({"told": list(current)})
+    return "\n".join([f"{len(new)} new problems", *new.values()])
 
 
 def status(config: Config, state: dict, now: datetime.datetime) -> str:

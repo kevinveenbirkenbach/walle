@@ -15,8 +15,10 @@ filled() {
   done | sort -r
 }
 
-mapfile -t months < <(filled)
-for month in "${months[@]:$KEEP}"; do
-  rm -rf -- "${STORE:?}/$month" || { echo "FAIL: could not delete $month" >&2; exit 1; }
+for month in $(filled | tail -n "+$((KEEP + 1))"); do
+  if ! rm -rf -- "${STORE:?}/$month"; then
+    echo "FAIL: could not delete $month" >&2
+    exit 1
+  fi
   echo "deleted $month"
 done

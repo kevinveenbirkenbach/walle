@@ -10,7 +10,19 @@ from pathlib import Path
 from . import second, withdrawn
 from .box import Box, pack_owners
 from .config import Config, note, read_state
-from .repo import DAMAGED, FRESH, GOOD, NIGHT, OWNERS, SAFETY, Copy, Repo, changed, mend, stored
+from .repo import (
+    DAMAGED,
+    FRESH,
+    GOOD,
+    NIGHT,
+    OWNERS,
+    SAFETY,
+    Copy,
+    Repo,
+    changed,
+    mend,
+    stored,
+)
 from .run import Failure
 
 RESERVE = ".reserve"
@@ -19,6 +31,11 @@ FLOOR = 2 << 30
 EXTRA_DAYS = 14
 TONIGHT = datetime.timedelta(hours=20)
 GIB = 1 << 30
+PERIODS = (
+    lambda copy: copy.time.date(),
+    lambda copy: tuple(copy.time.isocalendar())[:2],
+    lambda copy: (copy.time.year, copy.time.month),
+)
 
 
 def newest_per(copies: Iterable[Copy], period: Callable[[Copy], object], count: int) -> set[str]:
@@ -36,6 +53,19 @@ def newest_per(copies: Iterable[Copy], period: Callable[[Copy], object], count: 
     return set(list(latest.values())[: max(count, 0)])
 
 
+def counted(good: list[Copy], keep: tuple[int, int, int]) -> set[str]:
+    """Args:
+        good: the good copies, at least one.
+        keep: how many daily, weekly and monthly copies stay.
+
+    Returns:
+        The ids of the copies that stay. The newest good copy is always one of them.
+    """
+    nights = [copy for copy in good if copy.kind == NIGHT]
+    periods = [newest_per(nights, period, count) for period, count in zip(PERIODS, keep, strict=True)]
+    return {max(good, key=lambda copy: copy.time).id}.union(*periods)
+
+
 def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.datetime) -> list[Copy]:
     """Args:
         copies: every copy of one place.
@@ -43,21 +73,16 @@ def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.dateti
         now: the present moment.
 
     Returns:
-        The copies to delete. The newest good copy is never one of them.
+        The copies to delete, none while no copy is good. Damaged copies and those saved before a restore
+        go after two weeks, but never while they are newer than the newest good copy.
     """
     good = [copy for copy in copies if copy.good]
     if not good:
         return []
-    newest = max(good, key=lambda copy: copy.time)
-    nightly = [copy for copy in good if copy.kind == NIGHT]
-    daily, weekly, monthly = keep
-    stay = {newest.id}
-    stay |= newest_per(nightly, lambda copy: copy.time.date(), daily)
-    stay |= newest_per(nightly, lambda copy: tuple(copy.time.isocalendar())[:2], weekly)
-    stay |= newest_per(nightly, lambda copy: (copy.time.year, copy.time.month), monthly)
-    young = now - datetime.timedelta(days=EXTRA_DAYS)
-    extra = {copy.id for copy in copies if copy not in nightly and (copy.time > young or copy.time > newest.time)}
-    return [copy for copy in copies if copy.id not in stay | extra]
+    stay = counted(good, keep)
+    line = min(max(copy.time for copy in good), now - datetime.timedelta(days=EXTRA_DAYS))
+    old = [copy for copy in copies if copy.id not in stay]
+    return [copy for copy in old if (copy.good and copy.kind == NIGHT) or copy.time <= line]
 
 
 def need_space(folder: Path, box_bytes: int, first: bool) -> None:

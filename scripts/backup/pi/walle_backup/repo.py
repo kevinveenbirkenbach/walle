@@ -42,6 +42,19 @@ class Copy:
         return SAFETY if SAFETY in self.tags else NIGHT
 
     @property
+    def owners(self) -> str:
+        """Returns:
+            The packed owner map of the files.
+
+        Raises:
+            Failure: when the copy carries none.
+        """
+        for tag in self.tags:
+            if tag.startswith(OWNERS):
+                return tag.removeprefix(OWNERS)
+        raise Failure(f"the copy of {self.name} does not say whom its files belong to")
+
+    @property
     def day(self) -> str:
         return self.time.date().isoformat()
 
@@ -161,7 +174,7 @@ def changed(files: set[Path]) -> list[Path]:
     """
     ordered = sorted(files)
     with concurrent.futures.ThreadPoolExecutor(READERS) as pool:
-        return [path for path, digest in zip(ordered, pool.map(_hash_of, ordered)) if digest != path.name]
+        return [path for path, digest in zip(ordered, pool.map(_hash_of, ordered), strict=True) if digest != path.name]
 
 
 def mend(repo: Repo, damaged: list[Path]) -> None:
