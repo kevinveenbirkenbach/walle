@@ -11,6 +11,7 @@ from tests.screen import bench
 
 IDLE = {"state": "idle", "since": "", "by": ""}
 GUEST = {"state": "guest", "since": "2026-01-01T10:00:00Z", "by": "ears"}
+LEFT = {"state": "idle", "since": "2026-01-01T12:00:00Z", "by": "ears"}
 
 
 class BlankRule(unittest.TestCase):
@@ -70,7 +71,36 @@ class BlankRule(unittest.TestCase):
         self.on = replace(self.on, show="photos")
         self.assertEqual(self.frame(IDLE)["show"], "photos")
         self.assertEqual((self.frame(GUEST)["show"], self.frame(GUEST)["state"]), ("face", "guest"))
-        self.assertEqual(self.frame(IDLE)["show"], "photos")
+        self.assertEqual(self.frame(LEFT)["show"], "photos")
+
+    def test_visit_lasts_until_a_state_says_that_the_guests_left(self) -> None:
+        self.on = replace(self.on, show="photos")
+        self.frame(GUEST)
+        for word in ("hot", "speaking", "thinking"):
+            with self.subTest(word=word):
+                seen = self.frame({"state": word, "since": "2026-01-01T11:00:00Z", "by": "other"})
+                self.assertEqual((seen["show"], seen["state"]), ("face", word))
+        self.assertEqual(self.frame(IDLE)["show"], "face")
+        for word in ("idle", "listening", "muted"):
+            with self.subTest(word=word):
+                self.frame(GUEST)
+                self.assertEqual(self.frame({"state": word, "since": "2026-01-01T12:00:00Z", "by": "ears"})["show"], "photos")
+
+    def test_photos_released_for_a_visit_stay_on_while_the_state_names_something_else(self) -> None:
+        self.on = replace(self.on, show="photos", guests=GUEST["since"])
+        self.frame(GUEST)
+        self.assertEqual(self.frame({"state": "hot", "since": "2026-01-01T11:00:00Z", "by": "other"})["show"], "photos")
+
+    def test_visit_that_began_under_another_picture_counts_too(self) -> None:
+        self.frame(GUEST)
+        self.on = replace(self.on, show="photos")
+        self.assertEqual(self.frame({"state": "hot", "since": "2026-01-01T11:00:00Z", "by": "other"})["show"], "face")
+
+    def test_no_visit_was_seen_so_no_state_hides_the_photos(self) -> None:
+        self.on = replace(self.on, show="photos")
+        for state in (IDLE, {"state": "hot", "since": "2026-01-01T11:00:00Z", "by": "other"}):
+            with self.subTest(state=state):
+                self.assertEqual(self.frame(state)["show"], "photos")
 
     def test_photos_asked_for_during_this_guest_visit_show(self) -> None:
         self.on = replace(self.on, show="photos", guests=GUEST["since"])

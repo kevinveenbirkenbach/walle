@@ -5,6 +5,8 @@ from collections.abc import Callable
 from scripts.screen import control as controls
 from scripts.screen.config import Config
 
+LEAVING = ("idle", "listening", "muted")
+
 
 def pictures(control: controls.Control, state: dict[str, str]) -> bool:
     """Args:
@@ -29,6 +31,15 @@ class Framer:
         self.clock = clock
         self.seen: tuple[object, ...] = ()
         self.changed = clock()
+        self.visit: str | None = None
+
+    def _guests(self, state: dict[str, str]) -> dict[str, str]:
+        told = bool(state["since"] or state["by"])
+        if state["state"] == "guest":
+            self.visit = state["since"]
+        elif told and state["state"] in LEAVING:
+            self.visit = None
+        return state if self.visit is None else {**state, "state": "guest", "since": self.visit}
 
     def frame(self, control: controls.Control, state: dict[str, str]) -> dict[str, object]:
         """Args:
@@ -36,7 +47,7 @@ class Framer:
             state: the shared state of walle.
 
         Returns:
-            What the page draws now: the picture, the state, the card with its alarm, and blank once the face had no news for the idle time. Photos that guests may not see give way to the face.
+            What the page draws now: the picture, the state, the card with its alarm, and blank once the face had no news for the idle time. Photos that guests may not see give way to the face. A guest visit that was seen lasts until a state with a writer or a start says idle, listening or muted; another state or an unreadable file does not end it.
         """
         now = self.clock()
         mark = (state["state"], state["since"], control.show, control.news)
@@ -44,7 +55,8 @@ class Framer:
             self.seen = mark
             self.changed = now
         card = control.card if now < control.card_until else ""
-        show = "face" if control.show == "photos" and not pictures(control, state) else control.show
+        ruled = self._guests(state)
+        show = "face" if control.show == "photos" and not pictures(control, ruled) else control.show
         return {
             "show": show,
             "state": state["state"],
