@@ -46,7 +46,7 @@ well_minutes = 60
 
 [backup]
 # Param: units - systemd services that are backups, on the Pi and in the box; while one runs he pauses and restarts nothing
-units = ["svc-bkp-*"]
+units = ["svc-bkp-*", "walle-backup@*"]
 # Param: containers - containers that are backups
 containers = ["*backup*"]
 

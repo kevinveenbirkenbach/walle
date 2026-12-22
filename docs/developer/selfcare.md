@@ -31,7 +31,7 @@ All of it is one Python package without foreign libraries, `scripts/selfcare/wal
 - **The box is not trusted.** The watcher reads container names from it and checks each against a pattern. No text from the box reaches a shell, a message or a file name on the Pi.
 - **Write first, then act.** Before a container is paused, its name goes into the value file. Every run compares that list with what Docker says, so a run that was killed is finished by the next one. After a lost value file, paused containers of the `pause` list count as his.
 - **Pause is a list of permission.** Only containers on `pause` are ever paused. A name on both `pause` and `never` is an error.
-- **Backups win.** While a service that matches `[backup] units` or a container that matches `[backup] containers` runs, nothing is paused or restarted, and what rests is woken. An unanswered question counts as "a backup runs". Only the shutdown does not wait: at 84 degrees it is the smaller harm, and systemd stops the backup in order.
+- **Backups win.** While a service that matches `[backup] units`, on the Pi or in the box, or a container that matches `[backup] containers` runs, nothing is paused or restarted, and what rests is woken. An unanswered question counts as "a backup runs". Only the shutdown does not wait: at 84 degrees it is the smaller harm, and systemd stops the backup in order.
 - **Uptime, not clock.** A Pi without a clock battery starts with an old time. Waiting times count in uptime, and `make why` corrects the times of each start by its last known one.
 - **Secrets.** The token sits in a file of root on the Pi and in a file only `walle-lookout` may read on the second machine. It reaches `curl` on standard input, never on a command line.
 

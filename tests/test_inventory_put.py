@@ -67,11 +67,7 @@ def _load(text):
 
 
 def _unchanged_lines(before, after, block_words):
-    return [
-        line
-        for line in before.splitlines()
-        if not any(word in line for word in block_words)
-    ]
+    return [line for line in before.splitlines() if not any(word in line for word in block_words)]
 
 
 class TestMerge(unittest.TestCase):
@@ -81,9 +77,7 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(1, len(data["API"]["anthropic"]["api_keys"]))
         quotas = data["applications"]["svc-ai-litellm"]["services"]["litellm"]["quotas"]
         self.assertEqual(["a", "b"], [entry["label"] for entry in quotas["anthropic"]])
-        self.assertTrue(
-            data["applications"]["svc-ai-litellm"]["services"]["litellm"]["validation"]
-        )
+        self.assertTrue(data["applications"]["svc-ai-litellm"]["services"]["litellm"]["validation"])
 
     def test_every_line_outside_the_two_blocks_stays_as_it_was(self):
         merged = inventory_put.merge(HOST_VARS, FRAGMENT)
@@ -112,13 +106,9 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(2, len(quotas["openrouter"]))
 
     def test_other_providers_keep_their_quotas(self):
-        with_openrouter = inventory_put.merge(
-            HOST_VARS, FRAGMENT.replace("anthropic", "openrouter")
-        )
+        with_openrouter = inventory_put.merge(HOST_VARS, FRAGMENT.replace("anthropic", "openrouter"))
         merged = inventory_put.merge(with_openrouter, FRAGMENT)
-        quotas = _load(merged)["applications"]["svc-ai-litellm"]["services"]["litellm"][
-            "quotas"
-        ]
+        quotas = _load(merged)["applications"]["svc-ai-litellm"]["services"]["litellm"]["quotas"]
         self.assertEqual({"anthropic", "openrouter"}, set(quotas))
 
 
@@ -138,14 +128,10 @@ class TestMain(unittest.TestCase):
         self.assertEqual(0, inventory_put.main([str(self.target), str(self.fragment)]))
         self.assertIn("6e657732", self.target.read_text(encoding="utf-8"))
         self.assertEqual(0o640, stat.S_IMODE(self.target.stat().st_mode))
-        self.assertEqual(
-            ["fragment.yml", "walle-robot.yml"], sorted(os.listdir(self.dir.name))
-        )
+        self.assertEqual(["fragment.yml", "walle-robot.yml"], sorted(os.listdir(self.dir.name)))
 
     def test_keys_without_matching_quotas_leave_the_file_untouched(self):
-        broken = FRAGMENT.replace(
-            '            # account: b@example.org\n            - label: "b"\n', ""
-        )
+        broken = FRAGMENT.replace('            # account: b@example.org\n            - label: "b"\n', "")
         self.fragment.write_text(broken, encoding="utf-8")
         with self.assertRaises(ValueError):
             inventory_put.main([str(self.target), str(self.fragment)])

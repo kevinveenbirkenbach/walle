@@ -163,6 +163,11 @@ class Backups(Rig):
         self.minute(79)
         self.assertEqual(self.container("ollama"), "running")
 
+    def test_every_backup_of_the_household_is_asked_for(self):
+        self.minute(79)
+        (asked,) = self.calls("systemctl list-units")
+        self.assertTrue({"svc-bkp-*", "walle-backup@*"} <= set(asked.split()))
+
     def test_a_backup_he_cannot_see_counts_as_running(self):
         self.write("broken/systemctl", "")
         self.minute(79)
