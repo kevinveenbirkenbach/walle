@@ -4,14 +4,15 @@ import re
 import unicodedata
 
 WORD = re.compile(r"[^\W\d_]+")
-GREETING = r"(?:h?e[ijy]|[hpt]?ai|[hp]?ay|hi|high|he|eh|k)"
-NAME = r"[wv](?:a{1,2}r?l{1,2}(?:e|a|i|y|u|ey|ie|ee|er|et)?|ol{1,2}(?:e|i|y))"
-PHRASE = re.compile(f"{GREETING}{NAME}|awally|awalle")
-ENDINGS = ("li", "le", "lee")
-LETTERS = ("-e", "-i", "-y", " e", " y")
+BEFORE = r"\W*(?:(?:[^\W\d_]+[^\w.!?]+)?[^\W\d_]+[.!?…]+\W+)?"
+GREETING = r"(?:hey|hei|hej|hay|hai|hi|he|ei|ai|ay|ey|eh)[ ,-]+|k[., ]+"
+NAME = r"walle|wall?y|walli|walley|wallie|wallee|warly|valle|wall[ -]e|wall?[ ,-]+(?:lee|le|li)"
+JOINED = r"(?:hey|hei|hai|hi)(?:wall?e|wally|walli)"
+WHOLE = r"(?![\w'’]|-\w)"
+# Exception: these two are also plain words, such as in "Hi, Wale sind groß", so they count only as a name that is called.
+CALLED = r"(?:wall|wale)(?= *(?:[,.!?;:…]|$))"
+PHRASE = re.compile(f"{BEFORE}(?:(?:{GREETING})(?:(?:{NAME}){WHOLE}|{CALLED})|(?:{JOINED}){WHOLE})")
 SENTENCE = re.compile(r"[.!?]")
-LEAD = 4
-SPAN = 3
 MUTE = {"mute", "stumm", "mjut", "mut", "mikro aus", "mikrofon aus", "sei taub", "hor weg", "mute yourself", "microphone off", "stop listening"}
 STOP = {"stop", "stopp", "halt", "ruhe", "still", "sei still", "abbrechen", "vergiss es", "cancel", "be quiet", "never mind", "nevermind"}
 
@@ -27,30 +28,15 @@ def fold(text: str) -> str:
     return "".join(letter for letter in split if not unicodedata.combining(letter))
 
 
-def _belongs(name: tuple[str, int], ending: tuple[str, int], transcript: str) -> bool:
-    between = transcript[name[1] : ending[1] - len(ending[0])]
-    if not name[0].endswith("l"):
-        return False
-    return ending[0] in ENDINGS or between + ending[0] in LETTERS
-
-
 def request(transcript: str) -> str | None:
     """Args:
         transcript: what the local recogniser wrote down, the wake phrase included.
 
     Returns:
-        The words after the wake phrase, empty when nothing followed, or None when the wake phrase is not there.
+        The words after the wake phrase, empty when nothing followed, or None when the sentence does not begin with it.
     """
-    words = [(fold(found.group()), found.end()) for found in WORD.finditer(transcript)]
-    for first in range(min(LEAD, len(words))):
-        for count in range(1, SPAN + 1):
-            last = first + count
-            if last > len(words) or not PHRASE.fullmatch("".join(word for word, _ in words[first:last])):
-                continue
-            if last < len(words) and _belongs(words[last - 1], words[last], transcript):
-                last += 1
-            return transcript[words[last - 1][1] :].lstrip(" \t\r\n,.;:!?-…\"'“”„«»")
-    return None
+    found = PHRASE.match("".join(fold(letter)[:1] or letter for letter in transcript))
+    return transcript[found.end() :].lstrip(" \t\r\n,.;:!?-…\"'“”„«»") if found else None
 
 
 def _plain(text: str) -> str:
