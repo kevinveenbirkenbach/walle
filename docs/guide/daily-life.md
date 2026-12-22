@@ -45,10 +45,12 @@ The morning round comes on its own only when you ask for it: write "tell us the 
 
 ## Guest mode for other services
 
-`walle-guest on` stops every service listed under `units`. A service that uses microphone or camera, recognises people or stores memories belongs there. Two rules hold for everything that runs in the box:
+Two rules hold for everything that runs in the box:
 
 - `/run/walle/mute` exists: no microphone, no camera, no recognition, no new memory. The file holds the name of the service that made it, and only that service removes it.
 - `/run/walle/state.json` says `guest` or the mute file exists: do not write another state.
+
+A service that uses microphone or camera or recognises people and does not follow the first rule belongs into `units`. `walle-guest on` stops it and keeps it down. Leave the voice of walle out: it follows the rule by itself, and he still needs it to speak.
 
 From your computer, `make guest-status` shows whether a process still holds microphone or camera.
 
@@ -58,6 +60,6 @@ From your computer, `make guest-status` shows whether a process still holds micr
 | --- | --- |
 | "The setting ... is missing" or "still holds its placeholder" | fill in that line of the file it names |
 | "... waits here and is sent later" | nothing; the cloud was away and the entry is sent with the next command |
-| "Guest mode is on, but not tight" | stop the process it names, and add its service to `units` |
+| "Guest mode is on, but not tight" | stop what it names; a service goes into `units` |
 
 What was decided and why: [Requirement 008](../requirements/008-daily-life.md).

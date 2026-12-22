@@ -10,7 +10,7 @@ Every step that is missing is skipped with one short sentence, and the evening g
 ## 1. Vote
 
 1. Take two to five titles from the people in the room. One title only: no vote, go to step 2.
-2. `sudo daily-life vote start film "<title>" "<title>"`. Say the titles with their numbers. If `command -v walle-screen` finds the command, run `walle-screen show films`.
+2. `sudo daily-life vote start film "<title>" "<title>"`. Say the titles with their numbers.
 3. For every vote: `sudo daily-life vote add "<nickname>" "<number or title>"`. One vote per person; a second one replaces the first. Use the same nickname for a voice and a chat of the same person. A guest without a name is "guest 1", "guest 2".
 4. `sudo daily-life vote count` when somebody asks. It gives numbers, never who voted for what; do not tell either.
 5. Everybody voted or somebody says "that is it": `sudo daily-life vote end`. A tie: ask the person who called for the film night to decide.
@@ -19,7 +19,7 @@ A vote about food works the same with `vote start food`. It ends with the winner
 
 ## 2. Film
 
-- Play the film from what the household owns, with the player it uses, on the projector.
+- If `command -v walle-screen` finds the command, run `walle-screen show films`. Then play the film from what the household owns, with the player it uses.
 - No projector, no player or no such film: "I cannot start it, please press play yourselves."
 - Never buy, rent or download a film, and never sign up for a service.
 

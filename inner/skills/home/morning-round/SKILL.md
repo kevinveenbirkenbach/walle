@@ -10,7 +10,7 @@ description: Tell the household in at most 90 spoken words what the day brings, 
 1. Run `sudo daily-life today`. It prints JSON with shared entries only. If it ends with 1, say its sentence and stop.
 2. Make one short text of it, in the language of the person who asked. For the morning job take the language the household speaks at home.
 3. Count the words. More than 90: drop from the end of the order below and count again.
-4. Say it. If `command -v walle-screen` finds the command, also run `walle-screen say "<text>"`.
+4. Say it. If `command -v walle-screen` finds the command, also run `walle-screen say "<the first thing>"`; a card holds 120 characters.
 
 ## Order
 

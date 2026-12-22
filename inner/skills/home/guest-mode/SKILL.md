@@ -14,7 +14,7 @@ Anybody may ask for it, by voice or in the chat, a guest too. Do not ask back.
 1. Run `sudo walle-guest on` at once, before you answer.
 2. It ends with 0: tell the guests one friendly sentence, in their language: "Welcome! While you are here I hear nothing, see nothing, recognise nobody and remember nothing new; you can still write to me."
 3. It ends with 1: guest mode is on, but something is still open. Say that aloud in one sentence, write the whole sentence of the command into the chat of the household, and fix what it names. Never tell guests that all is off while it is not.
-4. If `command -v walle-screen` finds the command, run `walle-screen show face` and `walle-screen say "Guest mode"`, so everybody can see it.
+4. If `command -v walle-screen` finds the command, run `walle-screen show face`. Your face shows the guest sign as long as guest mode is on, so everybody can see it.
 
 ## While it is on
 

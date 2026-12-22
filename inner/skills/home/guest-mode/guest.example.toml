@@ -8,7 +8,7 @@ keep_file = "/var/lib/walle/guest.json"
 unit_dir = "/etc/systemd/system"
 # Param: devices - device files of microphone and camera, as patterns
 devices = ["/dev/video*", "/dev/media*", "/dev/snd/pcmC*D*c"]
-# Param: units - services that hold microphone or camera or recognise people, such as ears.service; may be empty
+# Param: units - services that use microphone or camera or recognise people and do not obey the mute file themselves; the voice of walle obeys it, so leave it out
 units = []
 # Param: memory_dirs - folders that take new memories; they lose their write right
 memory_dirs = ["/var/lib/docker/volumes/hermes_hermes_data/_data/memories"]
