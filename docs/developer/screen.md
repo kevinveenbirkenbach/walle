@@ -27,14 +27,15 @@ The browser never runs as root. The director never draws. The command starts not
 | `scripts/screen/service.py` | the start that the director and the session share: stop signals, settings, one error line |
 | `scripts/screen/projector.py`, `reach.py` | the connector's status file, `cec-ctl`, "does this address answer" and "where does it send the browser" |
 | `scripts/screen/kiosk/session.py` | starts the browser and brings the face back |
-| `scripts/screen/kiosk/server.py`, `frame.py`, `photos.py` | the page server, the black rule, the photo list |
-| `scripts/screen/box/` | the two units, the start script, the command wrapper, the installer, the settings example |
+| `scripts/screen/kiosk/server.py`, `frame.py`, `photos.py` | the page server, the black rule and the guest rule, the photo list |
+| `scripts/screen/kiosk/caller.py`, `keys.py` | who owns the other end of a local connection; the nine keys and the command of the virtual keyboard |
+| `scripts/screen/box/` | the two units, the start script, the command wrapper, the installer, the settings example, the states run of the on-pi test |
 | `inner/screen/` | the page: plain HTML, CSS, SVG and JavaScript, no build step |
 
 ## How a switch travels
 
-1. `walle-screen show photos` checks the wish. For films and games it asks the address first and follows where the address sends the browser, as far as the browser may go. For photos it looks into the folder and asks the page server what the user `walle-screen` can read.
-2. It replaces `control.json`. The file holds `show`, `run`, `card`, `alarm`, `card_until` and `news`.
+1. `walle-screen show photos` checks the wish. For films and games it asks the address first and follows where the address sends the browser, as far as the browser may go. For photos it looks into the folder and asks the page server how many pictures the user `walle-screen` can read.
+2. It replaces `control.json`. The file holds `show`, `run`, `card`, `alarm`, `card_until`, `news`, `guests`, `keys` and `keys_at`. A check that took time is thrown away when another command changed the file meanwhile: the slow command ends with an error and the later one stays.
 3. The director reads it every second. The session reads it twice per second and starts the browser again when the address changes. Before a film or games address it asks whether a web server answers there, and it never waits for that answer inside a round. The page server reads it four times per second and sends the page a new frame.
 4. The page draws the frame. It asks for nothing but its own files, the frames and the photos.
 
@@ -45,20 +46,27 @@ The shared file `/run/walle/state.json` is only read, by the page server. A miss
 - **The browser finds one host.** It is started with a resolver rule that maps every name to "not found", except the host it is meant to show. For the face that is `127.0.0.1`. For films and games it is the host of the address plus the hosts in `SCREEN_HOSTS`. It also ignores any proxy, and WebRTC may send no packet of its own. A browser's own calls to its maker never leave the box this way. The command and the session never ask a host the browser may not find: a redirect to such a host is read, not followed. Across the hosts the browser may find they follow the way to its end, so a sign-in server that is down counts as no answer.
 - **The page may load only itself.** The page server sends a content security policy with `default-src 'none'` and `'self'` for scripts, styles, pictures and frames of data. The page has no inline script, no inline style and no link to the outside.
 - **The page server listens on the box alone.** It binds `127.0.0.1`. It serves files of two folders only, by plain name, with a fixed list of endings. A name with a slash or a leading dot is not found, and neither is a link, a pipe or a folder. A request under any other host name than `127.0.0.1` with its port is refused, so no outside page can talk to it through the browser.
+- **Only the kiosk reads what the screen shows.** The frames, the photo list and the photos go only to a caller that runs as the kiosk's own user. The server looks the caller up in the kernel's socket table. Any other user of the box gets a refusal, root too. `/health` and the number of pictures stay open, because the command needs them. Photos are served only while photos are on the screen. A picture is sent in small blocks and never read whole; a file above 64 megabytes is left out.
+- **Guests see no photos by themselves.** In guest mode running photos give way to the face with the guest sign, and come back when the guests have left. Photos that somebody asks for during the visit are shown for that visit only, with the guest sign above them.
+- **Addresses are web addresses.** The command and the session open `http` and `https` only, also at the end of a redirect. The settings refuse an address with a user name, a password, a question mark or a hash sign, and never repeat it in the error. So no secret can stand in a log, a process list or the settings file.
+- **Keys, not text.** `walle-screen press` takes nine named keys, at most twenty per command, and only while films or games are on. The session passes them to `wtype` once, within ten seconds, and never again after a restart. Nothing can type a letter, so nothing can type a password.
 - **Cards are text.** A card holds at most 120 printable characters. The page writes it as text, never as markup.
 - **A film is never covered.** `say` is refused while films, games or a native program are on. Only `--alarm smoke`, `water` and `fire` take the screen, and a plain card never replaces a warning that is still shown. While a warning is shown, only `show face` and a new warning are taken, and whatever fails meanwhile leaves the warning in its place.
 - **A list for native programs.** `run` takes only units of `SCREEN_RUN_UNITS`. The director checks the list again before it starts anything, because the control file is writable by a group. A value in that file that does not look like a unit name makes the whole file count as broken.
 - **One writer at a time.** The control file is replaced by rename while a lock on its folder is held. A reader never sees half a file. A lock that another program keeps ends with an error after five seconds; the director then tries again in its next round.
 - **Nothing in a shared folder is trusted.** The run folder is writable by a group and the photo folder by whoever fills it. So the control file, the state file and every picture are opened only as regular files, never through a link and never waiting on a pipe, and the two JSON files only up to 16 kilobytes. A draft gets a random name that nothing can stand in for. A broken control file starts again with the face, and so does one that is closed to the group or has a folder in its place. No writer stores a file that a reader would refuse.
-- **Python loads only its own code.** Every program starts with `python3 -P`, so a file in the folder somebody stands in is never imported.
+- **Python loads only its own code.** Every program starts with `python3 -P -B`. With `-P` a file in the folder somebody stands in is never imported. With `-B` no program writes bytecode, so no user can plant code for root. The installer removes old bytecode and leaves the code owned by root and closed to everybody else. No unit loosens the file mask.
+- **The kiosk sees two kinds of device.** The box passes camera, microphone, GPIO and sound to one group. The kiosk unit therefore gets a private `/dev` that holds only the graphics card and the sound outputs. The account `walle-screen` itself is in no device group; an installer run takes an account of an earlier install out of them.
+- **One owner of the screen.** The director starts the kiosk or a native program only after it saw that the other one stopped. A unit that does not stop keeps the screen, the director says so in the journal and tries again every second.
 - **systemd owns the kiosk's folders.** `/var/lib/walle-screen` and `/run/walle-screen-kiosk` are made by the kiosk unit for the user `walle-screen`. The installer, which runs as root, creates nothing below them.
-- **No secret.** The settings file holds addresses and paths, no token. The film page is signed in by a human; the browser profile in `/var/lib/walle-screen/profile` keeps that, and only the user `walle-screen` may read it.
+- **No secret.** The settings file holds addresses and paths, no token. The film page is signed in once, see [the guide](../guide/screen.md); the browser profile in `/var/lib/walle-screen/profile` keeps that, and only the user `walle-screen` may read it.
 
 ## The return to the face
 
 | What happens | What follows |
 | --- | --- |
-| the browser ends or is killed | the session sets `show` back to `face` and starts the browser at once; a browser that dies again and again is started after growing pauses of at most 30 seconds |
+| the browser ends or is killed | the session sets `show` back to `face` and starts the browser at once, with a card that says what stopped when films, games or photos were on; `off` stays off; a browser that dies again and again is started after growing pauses of at most 30 seconds |
+| a switch from a running film to games finds no answer at the kiosk | the film stays on and `show` names it again; nothing is covered |
 | the kiosk starts while `show` names a film or games address that does not answer | the address is never opened; the face comes with a card after at most the reach time |
 | the film or games address stops answering three times in a row, asked every ten seconds | the face comes back with a card |
 | the face page stops listening for 40 seconds | the browser is started again |
@@ -77,7 +85,7 @@ No state runs an endless animation. A timer steps the waves, the thought bubbles
 
 A compositor wants a seat. The box has no virtual terminal, no logind seat and no input device. So `cage` runs with `LIBSEAT_BACKEND=noop`, which opens the graphics card directly, and with `WLR_LIBINPUT_NO_DEVICES=1`.
 
-The fallback is `seatd` that is not bound to a virtual terminal. It needs the package `seatd`, the line `Environment=SEATD_VTBOUND=0` in a drop-in for `seatd.service`, and `SCREEN_SEAT=seatd` in the settings. The user `walle-screen` is already in the group `video`, which may use the seat.
+The fallback is `seatd` that is not bound to a virtual terminal. It needs the package `seatd`, the line `Environment=SEATD_VTBOUND=0` in a drop-in for `seatd.service`, and `SCREEN_SEAT=seatd` in the settings. The kiosk unit runs with the group `video`, which may use the seat.
 
 ## What was measured
 
@@ -115,10 +123,11 @@ The scale is the single-thread 7-Zip benchmark: 2374 MIPS here, measured with `7
 ## Not proved here
 
 - The real projector: the graphics card with the `noop` seat, the plug file in `/sys`, and HDMI-CEC. Steps 1, 2 and 9 of the on-pi test prove them.
-- The calls to `systemctl`: the tests use a stand-in. Steps 2, 7 and 9 prove start and stop of the kiosk.
-- The browser's own sandbox inside the container. When Chromium does not start, `journalctl -u walle-screen-kiosk` says so, and `SCREEN_BROWSER_FLAGS=--no-sandbox` is the way out. The box is already the fence around the browser.
-- Sound of films. The user `walle-screen` is in the group `audio`; which device a film uses is not set here.
+- The calls to `systemctl`: the tests use a stand-in. Steps 2, 8 and 9 prove start and stop of the kiosk.
+- The browser's own sandbox inside the container. When Chromium does not start, `journalctl -u walle-screen-kiosk` says so. The sandbox stays on; the journal lines go to the developers.
+- The private `/dev` of the kiosk. This machine has no systemd, so `PrivateDevices` and the bound device folders could not run here. Steps 2 and 4 of the on-pi test prove that the kiosk still draws and sees no camera, microphone or GPIO.
+- Sound of films. The kiosk unit runs with the group `audio` and sees the sound outputs; which device a film uses is not set here.
 - `run` with a real program. No native program exists yet.
-- Using the film page. The box has no keyboard, mouse or remote, so nobody can sign in or start a film on the projector yet. The address opens; that is all. A key sent through a virtual keyboard (`wtype`) reached the page in the kiosk here, so walle could press keys himself. That is not built, because it is the owner's choice, see decision 16 of the requirement.
+- The real film page. The phone starts the film through the film server's "play on another device", and walle uses the same interface. The keys of `walle-screen press` reached a test page in the kiosk here, five of five, three runs. Step 7 of the on-pi test tries both on the real page.
 - Waking a projector that dropped its plug signal while it slept. The director sends the wake, but without a plug signal the HDMI-CEC adapter may have no address to send from. Step 9 of the on-pi test shows it.
-- HDMI-CEC needs `/dev/cec0` in the box. That is a new device in `access.yml` and the owner's decision. Without it `off` shows black and the projector stays on.
+- HDMI-CEC. `access.yml` now passes `/dev/cec0` and `/dev/cec1` into the box. That takes effect with the next deploy from the host, and only when the host has these devices. Step 1 of the on-pi test shows it. Without them `off` shows black and the projector stays on.
