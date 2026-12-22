@@ -15,6 +15,7 @@ from scripts.screen.kiosk import photos, server, session
 UNPLUGGED = "unplugged"
 PAGE_SECONDS = 2
 PRESS_POLL = 0.1
+KEYS = {"films": "SCREEN_FILMS_URL", "games": "SCREEN_GAMES_URL"}
 SLOW = ("films", "games", "photos")
 
 
@@ -72,7 +73,6 @@ def _store(config: settings.Config, began: float, change: Callable[[control.Cont
 def _down(config: settings.Config, what: str, began: float) -> None:
     now = time.time()
     text = f"The {what} do not answer."
-    address = config.films_url if what == "films" else config.games_url
 
     def change(current: control.Control) -> control.Control:
         if current.asked > began or control.live(current, now) or _covered(current):
@@ -80,14 +80,14 @@ def _down(config: settings.Config, what: str, began: float) -> None:
         return control.with_card(control.to_face(current, now), text, "", now + config.card_seconds)
 
     _store(config, began, change)
-    raise Refusal(f"{what}: {address} does not answer within {config.reach_seconds} seconds; check the address in the settings file and the server")
+    raise Refusal(f"{what}: the address in {KEYS[what]} does not answer within {config.reach_seconds} seconds; check it in the settings file, and the server")
 
 
 def _remote(config: settings.Config, what: str, began: float) -> None:
     address = config.films_url if what == "films" else config.games_url
     heard, host = reach.visit(address, config.reach_seconds, lambda name: session.finds(config, address, name))
     if host:
-        raise Refusal(f"{what}: {address} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
+        raise Refusal(f"{what}: the address in {KEYS[what]} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
     if not heard:
         _down(config, what, began)
 

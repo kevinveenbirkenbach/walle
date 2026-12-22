@@ -32,6 +32,7 @@ class Framer:
         self.seen: tuple[object, ...] = ()
         self.changed = clock()
         self.visit: str | None = None
+        self.fresh = True
 
     def _guests(self, state: dict[str, str]) -> dict[str, str]:
         told = bool(state["since"] or state["by"])
@@ -39,6 +40,9 @@ class Framer:
             self.visit = state["since"]
         elif told and state["state"] in LEAVING:
             self.visit = None
+        elif told and self.fresh:
+            self.visit = ""
+        self.fresh = self.fresh and not told and state["state"] != "guest"
         return state if self.visit is None else {**state, "state": "guest", "since": self.visit}
 
     def frame(self, control: controls.Control, state: dict[str, str]) -> dict[str, object]:
@@ -47,7 +51,7 @@ class Framer:
             state: the shared state of walle.
 
         Returns:
-            What the page draws now: the picture, the state, the card with its alarm, and blank once the face had no news for the idle time. Photos that guests may not see give way to the face. A guest visit that was seen lasts until a state with a writer or a start says idle, listening or muted; another state or an unreadable file does not end it.
+            What the page draws now: the picture, the state, the card with its alarm, and blank once the face had no news for the idle time. Photos that guests may not see give way to the face. A guest visit that was seen lasts until a state with a writer or a start says idle, listening or muted; another state or an unreadable file does not end it. A kiosk whose first told state is none of these takes guests for there.
         """
         now = self.clock()
         mark = (state["state"], state["since"], control.show, control.news)

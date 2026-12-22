@@ -180,7 +180,7 @@ class Session:
         self.close()
         self.browser = self.hands.spawn(command(self.config, url))
         self.url, self.opened, self.checked, self.seen, self.misses, self.asked = url, now, now, now, 0, None
-        _log(f"browser opens {url}")
+        _log(f"browser opens the page of {settings.host_of(url)}")
 
     def _died(self, control: controls.Control, now: float) -> None:
         code = self.browser.returncode
@@ -280,7 +280,7 @@ def asker(config: settings.Config) -> Callable[[str, int], Callable[[], bool | N
             if found is None:
                 return None
             if found[1]:
-                _log(f"{url} sends the browser on to {found[1]}, which it may not find; add that host to SCREEN_HOSTS")
+                _log(f"the page of {settings.host_of(url)} sends the browser on to {found[1]}, which it may not find; add that host to SCREEN_HOSTS")
             return found[0] and not found[1]
 
         return answer

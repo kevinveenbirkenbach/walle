@@ -98,6 +98,8 @@ class Settings(unittest.TestCase):
             f"https://{secret}@films.example/",
             f"https://films.example/web/#{secret}",
             f"https://films.example:port{secret}/",
+            f"https://films.example/;api_key={secret}",
+            f"https://films.example/%3Fapi_key={secret}",
         )
         for key in ("SCREEN_FILMS_URL", "SCREEN_GAMES_URL"):
             for address in addresses:
@@ -106,6 +108,12 @@ class Settings(unittest.TestCase):
                         self.load({key: address})
                     self.assertIn(key, str(caught.exception))
                     self.assertNotIn(secret, str(caught.exception))
+
+    def test_host_list_that_holds_an_address_is_refused_and_never_repeated(self) -> None:
+        with self.assertRaises(config.ConfigError) as caught:
+            self.load({"SCREEN_HOSTS": "login.example, https://walle:s3cr3t-t0ken@films.example"})
+        self.assertIn("SCREEN_HOSTS", str(caught.exception))
+        self.assertNotIn("s3cr3t-t0ken", str(caught.exception))
 
     def test_good_addresses_are_kept_as_written(self) -> None:
         for value in ("http://films.example:8096/web/", "https://Films.Example/", "http://192.0.2.7/", "http://[fd00::7]:8096/"):

@@ -98,9 +98,17 @@ class BlankRule(unittest.TestCase):
 
     def test_no_visit_was_seen_so_no_state_hides_the_photos(self) -> None:
         self.on = replace(self.on, show="photos")
-        for state in (IDLE, {"state": "hot", "since": "2026-01-01T11:00:00Z", "by": "other"}):
+        for state in (IDLE, LEFT, {"state": "hot", "since": "2026-01-01T11:00:00Z", "by": "other"}):
             with self.subTest(state=state):
                 self.assertEqual(self.frame(state)["show"], "photos")
+
+    def test_kiosk_that_starts_in_the_middle_of_something_takes_guests_for_there(self) -> None:
+        self.on = replace(self.on, show="photos")
+        for word in ("hot", "speaking", "thinking"):
+            with self.subTest(word=word):
+                fresh = Framer(self.box, lambda: self.now)
+                self.assertEqual(fresh.frame(self.on, {"state": word, "since": "2026-01-01T11:00:00Z", "by": "other"})["show"], "face")
+                self.assertEqual(fresh.frame(self.on, LEFT)["show"], "photos")
 
     def test_photos_asked_for_during_this_guest_visit_show(self) -> None:
         self.on = replace(self.on, show="photos", guests=GUEST["since"])
@@ -143,6 +151,7 @@ class BlankRule(unittest.TestCase):
 
     def test_frame_carries_picture_state_and_photo_time(self) -> None:
         self.on = replace(self.on, show="photos")
+        self.frame(LEFT)
         shown = self.frame({"state": "speaking", "since": "a", "by": "voice"})
         self.assertEqual((shown["show"], shown["state"], shown["photo_seconds"]), ("photos", "speaking", self.box.photo_seconds))
 

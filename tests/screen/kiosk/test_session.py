@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import signal
 import subprocess
@@ -75,6 +77,17 @@ class Stage(unittest.TestCase):
 
     def pages(self) -> list[str]:
         return [command[-1] for command in self.opened]
+
+
+class Journal(Stage):
+    def test_journal_names_the_host_of_a_page_and_never_its_whole_address(self) -> None:
+        lines = io.StringIO()
+        with contextlib.redirect_stdout(lines):
+            self.show("films")
+            self.steps(5)
+        self.assertEqual(self.pages(), [FILMS])
+        self.assertIn("films.example", lines.getvalue())
+        self.assertNotIn("/web/", lines.getvalue())
 
 
 class ReturnToTheFace(Stage):

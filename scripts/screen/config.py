@@ -85,7 +85,7 @@ class _Reader:
         if not _plain(value):
             raise ConfigError(
                 f"{key} in {self.path} is no plain web address; set one that starts with http:// or https://, with a plain host name, "
-                "and without a user name, a password, a question mark or a hash sign. A sign-in belongs on the page, never in this file"
+                "and without a user name, a password, a question mark, a hash sign, a semicolon or a percent sign. A sign-in belongs on the page, never in this file"
             )
         return value
 
@@ -93,7 +93,7 @@ class _Reader:
         names = self.words(key)
         for name in names:
             if not PATTERN.fullmatch(name):
-                raise ConfigError(f"{key} in {self.path} holds '{name}'; set host names such as media.example or *.example, split by commas")
+                raise ConfigError(f"{key} in {self.path} holds an entry that is no host name; set host names such as media.example or *.example, split by commas, never a whole address")
         return names
 
     def unit(self, key: str) -> str:
@@ -121,7 +121,7 @@ def _plain(value: str) -> bool:
         return False
     if not value.startswith(SCHEMES) or not parts.hostname or not HOST.fullmatch(parts.hostname):
         return False
-    return ported and "@" not in parts.netloc and "?" not in value and "#" not in value
+    return ported and "@" not in parts.netloc and not any(sign in value for sign in "?#;%")
 
 
 def host_of(url: str) -> str:

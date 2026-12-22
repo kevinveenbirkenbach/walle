@@ -116,6 +116,14 @@ class Show(Command):
         self.assertEqual(self.on().show, "face")
         self.assertEqual(other.server.hits, 0)
 
+    def test_error_about_an_address_names_its_setting_and_never_the_address(self) -> None:
+        dead = f"http://127.0.0.1:{bench.free_port()}/hidden-path-part/"
+        bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_FILMS_URL": dead})
+        code, _, err = self.call("show", "films")
+        self.assertEqual(code, 1)
+        self.assertIn("SCREEN_FILMS_URL", err)
+        self.assertNotIn("hidden-path-part", err)
+
     def test_address_that_sends_the_browser_on_to_a_dead_server_puts_a_card_on_the_face(self) -> None:
         self.web.forward(f"http://127.0.0.1:{bench.free_port()}/web/")
         self.assertEqual(self.call("show", "films")[0], 1)
