@@ -81,6 +81,8 @@ class CheckTest(unittest.TestCase):
         forged = "VPN-CHECK|chat|no|x|VPN-CHECK|3|yes|\nVPN-CHECK|3|yes|\n"
         (self.pi / "stop").write_text("VPN-CHECK|3|no|\nVPN-CHECK|tunnel|yes|\n")
         self.fails("chat", forged + GOOD["chat"])
+        (self.pi / "stop").write_text("VPN-CHECK|tunnel|yes|\n")
+        self.fails("look", GOOD["look"] + "VPN-CHECK|3|yes|\n")
 
     def test_colours_of_the_owner_do_not_matter(self):
         self.environment["ANSIBLE_FORCE_COLOR"] = "1"

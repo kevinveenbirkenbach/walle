@@ -109,6 +109,21 @@ class InBoxTest(unittest.TestCase):
         ):
             in_box.lookup(LOCAL, "ab", socket.SOCK_STREAM)
 
+    def test_one_name_server_that_answers_is_enough(self):
+        port = self.serve(socketserver.UDPServer((LOCAL, 0), NameServer))
+        for servers, known in (([LOCAL], True), ([], False)):
+            with (
+                self.subTest(servers=servers),
+                mock.patch.object(in_box, "DNS_PORT", port),
+                mock.patch.object(in_box, "PROBE_WAIT", 0.2),
+                mock.patch.object(
+                    in_box, "name_servers", lambda servers=servers: servers
+                ),
+                mock.patch.object(in_box, "gateway", lambda: "127.0.0.9"),
+                mock.patch.object(in_box, "PUBLIC_V4", ["127.0.0.9"]),
+            ):
+                self.assertEqual(in_box.look_up("ab"), known)
+
     def chat(self, platforms, **settings):
         port = self.serve(http.server.HTTPServer((LOCAL, 0), Gateway))
         values = {"API_SERVER_PORT": str(port), "API_SERVER_KEY": "key", **settings}

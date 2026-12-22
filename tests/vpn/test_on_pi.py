@@ -136,6 +136,11 @@ class OnPiTest(unittest.TestCase):
                 self.traffic(seen=["instbr0"], sent=sent, lost=False)
                 self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
+    def test_tunnel_that_comes_back_during_the_tries_proves_nothing(self):
+        self.packets("instbr0", lost=False)
+        (self.pi / "early").touch()
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+
     def test_box_that_does_not_run_is_no(self):
         self.packets("instbr0", lost=False)
         for state in ('{"pid": 0}', '{"pid": 1}', '{"pid": "4711"}', "[]", ""):
@@ -149,6 +154,7 @@ class OnPiTest(unittest.TestCase):
             ({"matrix": True, "telegram": True}, "yes"),
             ({"matrix": True, "telegram": False}, "no"),
             ({"matrix": False}, "no"),
+            ({"matrix": "connected"}, "no"),
             ({}, "yes"),
         ):
             with self.subTest(apps=apps):
