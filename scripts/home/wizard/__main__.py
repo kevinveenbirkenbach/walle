@@ -13,7 +13,7 @@ from .book import Book, Safe, Secrets, write
 from .hub import Hub, HubError
 from .stages import Stages
 
-USAGE = "usage: stick|home|restore -- <command>, or box|serial|token|secrets"
+USAGE = "usage: stick|home|restore -- <command>, or box|serial|token|secrets|policy"
 
 
 def setting(name: str) -> str:
@@ -74,6 +74,12 @@ def put_box() -> None:
     print(f"OK: the box {name} is in {path}")
 
 
+def show_policy() -> None:
+    book = Book(live() / "policy.yml")
+    book.open()
+    print(book.text, end="")
+
+
 def stages(command: list[str], what: str) -> None:
     """
     Args:
@@ -104,6 +110,7 @@ def run(words: list[str]) -> None:
         "serial": lambda: print(chosen()["serial"]),
         "token": lambda: print(keys.token()),
         "secrets": lambda: print(keys.for_home()),
+        "policy": show_policy,
     }
     match words:
         case [name] if name in simple:
