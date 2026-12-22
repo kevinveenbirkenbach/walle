@@ -16,7 +16,7 @@ WEB = ("http", "https")
 SERVER_ERROR = 500
 SLACK = 0.5
 HOPS = 10
-LIST_BYTES = 1048576
+ANSWER_BYTES = 4096
 
 
 class _Stay(urllib.request.HTTPRedirectHandler):
@@ -111,25 +111,26 @@ def ask(url: str, seconds: int, finds: Callable[[str], bool]) -> Callable[[], tu
     return heard
 
 
-def _listed(url: str, seconds: int) -> list[object] | None:
+def _counted(url: str, seconds: int) -> int | None:
     if not _web(url):
         return None
     try:
         request = urllib.request.Request(url, headers=AGENT)
         with OPENER.open(request, timeout=seconds) as response:
-            rows = json.loads(response.read(LIST_BYTES))
+            data = json.loads(response.read(ANSWER_BYTES))
     except (OSError, ValueError, http.client.HTTPException):
         return None
-    return rows if isinstance(rows, list) else None
+    number = data["count"] if isinstance(data, dict) and "count" in data else None
+    return number if isinstance(number, int) and not isinstance(number, bool) else None
 
 
-def rows(url: str, seconds: int) -> list[object] | None:
+def count(url: str, seconds: int) -> int | None:
     """Args:
-        url: a web address that answers with a JSON list.
+        url: a web address that answers with a JSON object that holds a whole number named count.
         seconds: how long it may take.
 
     Returns:
-        That list, or None when no web server answers there in time with one.
+        That number, or None when no web server answers there in time with one.
     """
-    found = _timed(lambda: _listed(url, seconds), seconds)
-    return found[0] if found and isinstance(found[0], list) else None
+    found = _timed(lambda: _counted(url, seconds), seconds)
+    return found[0] if found and isinstance(found[0], int) else None

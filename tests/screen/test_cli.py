@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import tempfile
+import threading
 import time
 import unittest
 from dataclasses import replace
@@ -145,13 +146,53 @@ class Show(Command):
     def test_photos_that_the_kiosk_user_cannot_read_are_refused(self) -> None:
         (self.box.photos_dir / "one.png").write_bytes(b"x")
         pages = bench.web(self, 200)
-        pages.server.body = b"[]"
+        pages.server.body = b'{"count": 0}'
         bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_PORT": str(pages.port)})
         self.assertEqual(self.call("show", "photos")[0], 1)
         self.assertEqual(self.on().show, "face")
-        pages.server.body = b'[{"name": "one.png", "date": "2020-02-02"}]'
+        pages.server.body = b'{"count": 1}'
         self.assertEqual(self.call("show", "photos")[0], 0)
         self.assertEqual(self.on().show, "photos")
+
+    def test_photos_asked_for_in_guest_mode_are_released_for_that_visit_only(self) -> None:
+        self.picture()
+        self.assertEqual(self.call("show", "photos")[0], 0)
+        self.assertEqual(self.on().guests, "")
+        bench.state(self.box, {"state": "guest", "since": "2026-01-01T10:00:00Z", "by": "ears"})
+        self.assertEqual(self.call("show", "photos")[0], 0)
+        self.assertEqual(self.on().guests, "2026-01-01T10:00:00Z")
+        for word in ("face", "off", "films"):
+            with self.subTest(word=word):
+                self.put(guests="2026-01-01T10:00:00Z")
+                self.assertEqual(self.call("show", word)[0], 0)
+                self.assertEqual(self.on().guests, "")
+
+    def test_photos_in_a_guest_visit_without_a_usable_start_are_refused(self) -> None:
+        self.picture()
+        for since in ("", None, "x" * (control.VISIT_LIMIT + 1), "a\nb"):
+            with self.subTest(since=since):
+                bench.state(self.box, {"state": "guest", "since": since, "by": "ears"})
+                code, _, err = self.call("show", "photos")
+                self.assertEqual((code, self.on().show), (1, "face"))
+                self.assertTrue(err)
+
+    def late(self, word: str, pause: float) -> list[int]:
+        codes: list[int] = []
+        other = threading.Timer(pause, lambda: codes.append(cli.main(["show", word], self.environment)))
+        other.start()
+        self.addCleanup(other.join)
+        return codes
+
+    def test_slow_switch_never_undoes_a_command_that_came_later(self) -> None:
+        for status in (200, 503):
+            with self.subTest(status=status):
+                self.put(show="face", card="", card_until=0.0)
+                self.web.server.status, self.web.server.pause = status, 0.6
+                later = self.late("off", 0.2)
+                code, _, err = self.call("show", "films")
+                self.assertEqual((code, later), (1, [0]))
+                self.assertTrue(err)
+                self.assertEqual((self.on().show, self.on().card), ("off", ""))
 
     def test_switch_without_a_projector_is_kept_and_noted(self) -> None:
         bench.plug(self.folder, "disconnected")

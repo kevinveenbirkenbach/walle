@@ -9,13 +9,14 @@ from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import unquote, urlsplit
 
 from scripts.screen import control as controls
 from scripts.screen import files
 from scripts.screen import state as states
 from scripts.screen.config import Config
-from scripts.screen.kiosk import photos
+from scripts.screen.kiosk import caller, photos
 from scripts.screen.kiosk.frame import Framer
 
 HOST = "127.0.0.1"
@@ -23,14 +24,19 @@ KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 TICK = 0.25
 BEAT = 15.0
+BLOCK = 65536
+PRIVATE = ("/events", "/photos.json")
+PHOTO = "/photo/"
 
 
 class Site:
-    def __init__(self, framer: Framer) -> None:
+    def __init__(self, framer: Framer, who: Callable[[tuple[str, int], str, int], int | None]) -> None:
         """Args:
             framer: decides what the page draws, and holds the settings and the clock.
+            who: answers the user who owns the caller's end of a connection to this host and port, or None.
         """
         self.framer = framer
+        self.who = who
         self.config = framer.config
         self.clock = framer.clock
         self.lock = threading.Lock()
@@ -48,6 +54,15 @@ class Site:
             control = controls.first(self.clock())
         with self.lock:
             return self.framer.frame(control, states.read(self.config.state_file))
+
+    def knows(self, peer: tuple[str, int]) -> bool:
+        """Args:
+            peer: address and port a request comes from.
+
+        Returns:
+            True when the caller is the user this page server runs as, which is the kiosk's own browser.
+        """
+        return self.who(peer, HOST, self.config.port) == os.getuid()
 
     def join(self, step: int) -> None:
         """Args:
@@ -70,16 +85,26 @@ class Handler(BaseHTTPRequestHandler):
         site = self.server.site
         if self.headers.get("Host") != f"{HOST}:{self.server.server_address[1]}":
             self.send_error(HTTPStatus.FORBIDDEN)
-        elif path == "/events":
-            self._events(site)
         elif path == "/health":
             self._json({"viewers": site.viewers, "joined": site.joined})
-        elif path == "/photos.json":
-            self._json(_pictures(site.config.photos_dir))
-        elif path.startswith("/photo/"):
-            self._file(site.config.photos_dir, path.removeprefix("/photo/"), photos.KINDS)
+        elif path == "/pictures":
+            self._json({"count": len(_pictures(site.config.photos_dir))})
+        elif path in PRIVATE or path.startswith(PHOTO):
+            self._private(site, path)
         else:
             self._file(site.config.page_dir, path.removeprefix("/") if path != "/" else "index.html", KINDS)
+
+    def _private(self, site: Site, path: str) -> None:
+        if not site.knows(self.client_address):
+            self.send_error(HTTPStatus.FORBIDDEN)
+        elif path == "/events":
+            self._events(site)
+        elif site.frame()["show"] != "photos":
+            self.send_error(HTTPStatus.NOT_FOUND)
+        elif path == "/photos.json":
+            self._json(_pictures(site.config.photos_dir))
+        else:
+            self._file(site.config.photos_dir, path.removeprefix(PHOTO), photos.KINDS)
 
     def _head(self, kind: str, length: int) -> None:
         self.send_response(HTTPStatus.OK)
@@ -101,13 +126,27 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if "/" in name or name.startswith(".") or target.suffix.lower() not in kinds:
                 raise FileNotFoundError(name)
-            with os.fdopen(files.plain(target), "rb") as source:
-                body = source.read()
+            source = os.fdopen(files.plain(target), "rb")
         except (OSError, ValueError):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        self._head(kinds[target.suffix.lower()], len(body))
-        self.wfile.write(body)
+        with source:
+            size = os.fstat(source.fileno()).st_size
+            if size > photos.LIMIT:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            self._head(kinds[target.suffix.lower()], size)
+            self._copy(source, size)
+
+    def _copy(self, source: BinaryIO, size: int) -> None:
+        left = size
+        while left > 0:
+            block = source.read(min(BLOCK, left))
+            if not block:
+                self.close_connection = True
+                return
+            self.wfile.write(block)
+            left -= len(block)
 
     def _events(self, site: Site) -> None:
         self._head("text/event-stream", -1)
@@ -159,7 +198,7 @@ def serve(config: Config, clock: Callable[[], float]) -> ThreadingHTTPServer:
     """
     server = ThreadingHTTPServer((HOST, config.port), Handler)
     server.daemon_threads = True
-    server.site = Site(Framer(config, clock))
+    server.site = Site(Framer(config, clock), caller.uid)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

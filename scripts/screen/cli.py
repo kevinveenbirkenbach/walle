@@ -9,10 +9,12 @@ from dataclasses import replace
 
 from scripts.screen import config as settings
 from scripts.screen import control, projector, reach
+from scripts.screen import state as states
 from scripts.screen.kiosk import photos, server, session
 
 UNPLUGGED = "unplugged"
 PAGE_SECONDS = 2
+SLOW = ("films", "games", "photos")
 
 
 class Refusal(Exception):
@@ -56,12 +58,13 @@ def _calm(current: control.Control, now: float, word: str) -> None:
         raise Refusal(f"{word}: the {alarm} alarm is on the screen; run 'walle-screen show face' when the danger is over")
 
 
-def _down(config: settings.Config, what: str, address: str) -> None:
+def _down(config: settings.Config, what: str, before: control.Control) -> None:
     now = time.time()
     text = f"The {what} do not answer."
+    address = config.films_url if what == "films" else config.games_url
 
     def change(current: control.Control) -> control.Control:
-        if control.live(current, now) or _covered(current):
+        if current != before or control.live(current, now) or _covered(current):
             return current
         return control.with_card(control.to_face(current, now), text, "", now + config.card_seconds)
 
@@ -69,40 +72,53 @@ def _down(config: settings.Config, what: str, address: str) -> None:
     raise Refusal(f"{what}: {address} does not answer within {config.reach_seconds} seconds; check the address in the settings file and the server")
 
 
-def _remote(config: settings.Config, what: str) -> None:
+def _remote(config: settings.Config, what: str, before: control.Control) -> None:
     address = config.films_url if what == "films" else config.games_url
     heard, host = reach.visit(address, config.reach_seconds, lambda name: session.finds(config, address, name))
     if host:
         raise Refusal(f"{what}: {address} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
     if not heard:
-        _down(config, what, address)
+        _down(config, what, before)
 
 
-def _pictures(config: settings.Config) -> None:
+def _visit(config: settings.Config) -> str:
+    state = states.read(config.state_file)
+    if state["state"] != "guest":
+        return ""
+    since = state["since"]
+    if not since or len(since) > control.VISIT_LIMIT or not since.isprintable():
+        raise Refusal(f"photos: guest mode is on and {config.state_file} names no usable start of it, so the photos cannot be released for this visit alone; they stay away until guest mode ends")
+    return since
+
+
+def _pictures(config: settings.Config) -> str:
     try:
         rows = photos.listing(config.photos_dir)
     except OSError as error:
         raise Refusal(f"photos: {config.photos_dir} cannot be read ({error.strerror}); create the folder or set SCREEN_PHOTOS_DIR") from error
     if not rows:
         raise Refusal(f"photos: {config.photos_dir} holds no picture; put .jpg, .png or .webp files there")
-    if reach.rows(f"http://{server.HOST}:{config.port}/photos.json", PAGE_SECONDS) == []:
+    if reach.count(f"http://{server.HOST}:{config.port}/pictures", PAGE_SECONDS) == 0:
         raise Refusal(f"photos: the user walle-screen can read no picture in {config.photos_dir}; make the folder and its pictures readable for that user")
+    return _visit(config)
 
 
 def _show(arguments: argparse.Namespace, config: settings.Config) -> int:
     what = arguments.what
+    before = control.read(config.run_dir)
     if what != "face":
-        _calm(control.read(config.run_dir), time.time(), "show")
+        _calm(before, time.time(), "show")
     if what in control.REMOTE:
-        _remote(config, what)
-    if what == "photos":
-        _pictures(config)
+        _remote(config, what, before)
+    visit = _pictures(config) if what == "photos" else ""
     now = time.time()
 
     def change(current: control.Control) -> control.Control:
+        if what in SLOW and current != before:
+            raise Refusal(f"show: another command changed the screen while the {what} were looked for, so it stays as it is; run the command again when you still want the {what}")
         if what != "face":
             _calm(current, now, "show")
-        return replace(control.to_face(current, now), show=what)
+        return replace(control.to_face(current, now), show=what, guests=visit)
 
     control.update(config.run_dir, change)
     if not projector.connected(config.connector):

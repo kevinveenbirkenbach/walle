@@ -79,7 +79,7 @@ class ControlFile(unittest.TestCase):
         self.assertFalse(self.path.exists())
 
     def test_malformed_file_is_an_error(self) -> None:
-        good = '{"show": "face", "run": "", "card": "", "alarm": "", "card_until": 0, "news": 0}'
+        good = '{"show": "face", "run": "", "card": "", "alarm": "", "card_until": 0, "news": 0, "guests": ""}'
         broken = (
             "",
             "{",
@@ -90,6 +90,9 @@ class ControlFile(unittest.TestCase):
             good.replace('"alarm": ""', '"alarm": "rain"'),
             good.replace('"news": 0', '"news": "now"'),
             good.replace('"run": ""', '"run": 7'),
+            good.replace('"guests": ""', '"guests": 7'),
+            good.replace('"guests": ""', f'"guests": "{"x" * (control.VISIT_LIMIT + 1)}"'),
+            good.replace(', "guests": ""', ""),
             good.replace("}", ', "more": 1}'),
         )
         self.plant(good)
@@ -203,7 +206,7 @@ class ControlFile(unittest.TestCase):
         self.assertEqual(control.read(self.folder).show, "face")
 
     def test_to_face_drops_program_card_and_alarm(self) -> None:
-        busy = control.Control(show="films", run="menu.service", card="x", alarm="fire", card_until=9.0, news=1.0)
+        busy = control.Control(show="films", run="menu.service", card="x", alarm="fire", card_until=9.0, news=1.0, guests="2026-01-01T10:00:00Z")
         self.assertEqual(control.to_face(busy, 5.0), control.first(5.0))
 
 

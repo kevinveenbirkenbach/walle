@@ -10,6 +10,7 @@ from scripts.screen.kiosk.frame import Framer
 from tests.screen import bench
 
 IDLE = {"state": "idle", "since": "", "by": ""}
+GUEST = {"state": "guest", "since": "2026-01-01T10:00:00Z", "by": "ears"}
 
 
 class BlankRule(unittest.TestCase):
@@ -64,6 +65,28 @@ class BlankRule(unittest.TestCase):
         self.frame(IDLE)
         self.now += 86400
         self.assertFalse(self.frame(IDLE)["blank"])
+
+    def test_guest_mode_takes_running_photos_off_and_gives_them_back_afterwards(self) -> None:
+        self.on = replace(self.on, show="photos")
+        self.assertEqual(self.frame(IDLE)["show"], "photos")
+        self.assertEqual((self.frame(GUEST)["show"], self.frame(GUEST)["state"]), ("face", "guest"))
+        self.assertEqual(self.frame(IDLE)["show"], "photos")
+
+    def test_photos_asked_for_during_this_guest_visit_show(self) -> None:
+        self.on = replace(self.on, show="photos", guests=GUEST["since"])
+        self.assertEqual(self.frame(GUEST)["show"], "photos")
+        later = {**GUEST, "since": "2026-03-03T10:00:00Z"}
+        self.assertEqual(self.frame(later)["show"], "face")
+
+    def test_guest_visit_without_a_start_never_shows_photos(self) -> None:
+        self.on = replace(self.on, show="photos", guests="")
+        self.assertEqual(self.frame({**GUEST, "since": ""})["show"], "face")
+
+    def test_guest_mode_changes_no_other_picture(self) -> None:
+        for word in ("face", "films", "games", "off"):
+            with self.subTest(word=word):
+                self.on = replace(self.on, show=word)
+                self.assertEqual(self.frame(GUEST)["show"], word)
 
     def test_films_and_games_are_left_alone(self) -> None:
         for show in control.REMOTE:

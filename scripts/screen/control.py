@@ -18,6 +18,7 @@ SHOWS = ("face", "films", "games", "photos", "off")
 REMOTE = ("films", "games")
 ALARMS = ("smoke", "water", "fire")
 CARD_LIMIT = 120
+VISIT_LIMIT = 64
 FILE_NAME = "control.json"
 MODE = 0o664
 LIMIT = 16384
@@ -38,6 +39,7 @@ class Control:
     alarm: str
     card_until: float
     news: float
+    guests: str
 
 
 def first(now: float) -> Control:
@@ -47,7 +49,7 @@ def first(now: float) -> Control:
     Returns:
         The face with no card and no native program.
     """
-    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now)
+    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="")
 
 
 def with_card(control: Control, text: str, alarm: str, until: float) -> Control:
@@ -96,18 +98,22 @@ def to_face(control: Control, now: float) -> Control:
         now: the time of the change.
 
     Returns:
-        The face with no native program and no card.
+        The face with no native program and no card. Photos are released for no guest visit any more.
     """
-    return replace(control, show="face", run="", card="", alarm="", card_until=0.0, news=now)
+    return replace(control, show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="")
+
+
+def _line(text: object, limit: int) -> bool:
+    return isinstance(text, str) and len(text) <= limit and (not text or text.isprintable())
 
 
 def _texts(control: Control) -> bool:
-    texts = (control.show, control.run, control.card, control.alarm)
-    if not all(isinstance(value, str) for value in texts):
+    if not all(isinstance(value, str) for value in (control.show, control.run, control.alarm)):
+        return False
+    if not _line(control.card, CARD_LIMIT) or not _line(control.guests, VISIT_LIMIT):
         return False
     unit = not control.run or bool(UNIT.fullmatch(control.run))
-    card = len(control.card) <= CARD_LIMIT and (not control.card or control.card.isprintable())
-    return unit and card and control.show in SHOWS and control.alarm in ("", *ALARMS)
+    return unit and control.show in SHOWS and control.alarm in ("", *ALARMS)
 
 
 def _times(control: Control) -> bool:

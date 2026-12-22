@@ -90,6 +90,15 @@ class Pictures(unittest.TestCase):
         with unittest.mock.patch.object(photos, "taken", taken):
             self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["real.jpg"])
 
+    def test_file_above_the_limit_is_left_out(self) -> None:
+        self.picture("fine.jpg", HEAD, "2020-01-01")
+        with (self.folder / "huge.jpg").open("wb") as picture:
+            picture.write(HEAD)
+            picture.truncate(photos.LIMIT + 1)
+        self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["fine.jpg"])
+        with self.assertRaises(OSError):
+            photos.taken(self.folder / "huge.jpg")
+
     def test_missing_folder_is_an_error(self) -> None:
         with self.assertRaises(OSError):
             photos.listing(self.folder / "nowhere")

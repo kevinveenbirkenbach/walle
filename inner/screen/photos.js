@@ -12,6 +12,14 @@ const photos = (() => {
   let running = false;
   let turn = 0;
 
+  const clear = () => {
+    layers.forEach((layer) => {
+      layer.classList.remove("front");
+      layer.removeAttribute("src");
+    });
+    date.textContent = "";
+  };
+
   const present = (row, layer) => {
     layers[front].classList.remove("front");
     layer.classList.add("front");
@@ -19,21 +27,43 @@ const photos = (() => {
     date.textContent = day.format(new Date(`${row.date}T00:00:00Z`));
   };
 
-  const draw = () => {
+  const draw = (mine) => {
     const row = rows[index];
     const layer = layers[1 - front];
     layer.src = `/photo/${encodeURIComponent(row.name)}`;
-    layer.decode().then(() => present(row, layer), () => window.console.warn(`photo ${row.name} cannot be drawn`));
+    layer.decode().then(
+      () => {
+        if (mine === turn) {
+          present(row, layer);
+        }
+      },
+      () => {
+        if (mine === turn) {
+          window.console.warn(`photo ${row.name} cannot be drawn`);
+        }
+      },
+    );
   };
 
   const load = async () => {
     try {
       const answer = await fetch("/photos.json");
+      if (!answer.ok) {
+        throw new Error(`the page server answers ${answer.status}`);
+      }
       rows = await answer.json();
     } catch (error) {
       window.console.warn(`photo list cannot be loaded: ${error}`);
     }
+  };
+
+  const show = (mine) => {
     box.classList.toggle("empty", rows.length === 0);
+    if (rows.length === 0) {
+      clear();
+    } else {
+      draw(mine);
+    }
   };
 
   const step = async (mine) => {
@@ -42,8 +72,8 @@ const photos = (() => {
       await load();
       index = 0;
     }
-    if (mine === turn && rows.length > 0) {
-      draw();
+    if (mine === turn) {
+      show(mine);
     }
   };
 
@@ -57,17 +87,16 @@ const photos = (() => {
     }
     index = 0;
     timer = window.setInterval(() => step(mine), seconds * 1000);
-    if (rows.length > 0) {
-      draw();
-    }
+    show(mine);
   };
 
   const stop = () => {
     running = false;
     turn += 1;
     window.clearInterval(timer);
-    layers.forEach((layer) => layer.classList.remove("front"));
-    date.textContent = "";
+    rows = [];
+    box.classList.remove("empty");
+    clear();
   };
 
   const sync = (wanted, seconds) => {

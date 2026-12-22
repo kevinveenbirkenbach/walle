@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import tempfile
 import time
+import tracemalloc
 import unittest
+from collections.abc import Callable
 from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 
 from scripts.screen import control
-from scripts.screen.kiosk import server
+from scripts.screen.kiosk import photos, server
 from tests.screen import bench
 
 PAGE = bench.REPO / "inner" / "screen"
@@ -119,6 +122,7 @@ class Files(Served):
         (self.box.photos_dir / "one.png").write_bytes(b"\x89PNG one")
         (self.box.photos_dir / "diary.txt").write_text("private", encoding="utf-8")
         (self.folder / "outside.png").write_bytes(b"outside")
+        control.update(self.box.run_dir, lambda current: replace(current, show="photos"))
 
     def test_root_is_the_page_with_a_policy_that_allows_this_box_only(self) -> None:
         status, headers, body = self.get("/")
@@ -181,6 +185,117 @@ class Files(Served):
 
     def test_server_listens_on_this_box_only(self) -> None:
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+
+class Callers(Served):
+    def setUp(self) -> None:
+        super().setUp()
+        (self.box.photos_dir / "one.png").write_bytes(b"\x89PNG one")
+        control.update(self.box.run_dir, lambda current: replace(current, show="photos", card="Dinner", card_until=self.now + 60))
+
+    def owned(self, owner: int | None) -> Callable[[tuple[str, int], str, int], int | None]:
+        return lambda peer, host, port: owner
+
+    def test_kiosk_user_is_found_in_the_socket_table_and_served(self) -> None:
+        self.assertEqual(self.get("/photos.json")[0], 200)
+        self.assertEqual(self.get("/photo/one.png")[0], 200)
+        self.assertEqual(self.frame(self.stream())["card"], "Dinner")
+
+    def test_another_user_of_the_box_gets_no_photo_no_list_and_no_message(self) -> None:
+        for owner in (os.getuid() + 1, 65534, None):
+            self.server.site.who = self.owned(owner)
+            for path in ("/photos.json", "/photo/one.png", "/events"):
+                with self.subTest(owner=owner, path=path):
+                    status, _, body = self.get(path)
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(b"one.png", body)
+                    self.assertNotIn(b"Dinner", body)
+
+    def test_the_question_goes_to_the_table_with_the_callers_own_port(self) -> None:
+        asked: list[tuple[tuple[str, int], str, int]] = []
+        self.server.site.who = lambda peer, host, port: asked.append((peer, host, port))
+        link = http.client.HTTPConnection(server.HOST, self.box.port, timeout=5)
+        self.addCleanup(link.close)
+        link.connect()
+        mine = link.sock.getsockname()
+        link.request("GET", "/photos.json")
+        link.getresponse().read()
+        self.assertEqual(asked, [(mine, server.HOST, self.box.port)])
+
+    def test_health_and_the_picture_count_stay_open_and_name_nothing(self) -> None:
+        self.server.site.who = lambda peer, host, port: None
+        self.assertEqual(self.get("/health")[0], 200)
+        status, _, body = self.get("/pictures")
+        self.assertEqual((status, json.loads(body)), (200, {"count": 1}))
+        (self.box.page_dir / "index.html").write_text("<p>face</p>", encoding="utf-8")
+        self.assertEqual(self.get("/")[0], 200)
+
+
+class Showing(Served):
+    def setUp(self) -> None:
+        super().setUp()
+        (self.box.photos_dir / "one.png").write_bytes(b"\x89PNG one")
+
+    def put(self, **changes: object) -> None:
+        control.update(self.box.run_dir, lambda current: replace(current, **changes))
+
+    def served(self) -> list[int]:
+        return [self.get(path)[0] for path in ("/photos.json", "/photo/one.png")]
+
+    def test_photos_leave_the_page_server_only_while_the_photo_show_is_on(self) -> None:
+        for word in ("face", "off", "films", "games"):
+            with self.subTest(word=word):
+                self.put(show=word)
+                self.assertEqual(self.served(), [404, 404])
+        self.put(show="photos")
+        self.assertEqual(self.served(), [200, 200])
+
+    def test_guest_mode_closes_the_photos_until_they_are_asked_for_in_that_visit(self) -> None:
+        self.put(show="photos")
+        bench.state(self.box, {"state": "guest", "since": "2026-01-01T10:00:00Z", "by": "ears"})
+        self.assertEqual(self.served(), [404, 404])
+        self.assertEqual(self.frame(self.stream())["show"], "face")
+        self.put(guests="2026-01-01T10:00:00Z")
+        self.assertEqual(self.served(), [200, 200])
+        bench.state(self.box, {"state": "guest", "since": "2026-02-02T10:00:00Z", "by": "ears"})
+        self.assertEqual(self.served(), [404, 404])
+        bench.state(self.box, {"state": "idle", "since": "2026-02-02T11:00:00Z", "by": "ears"})
+        self.assertEqual(self.served(), [200, 200])
+
+
+class Big(Served):
+    def setUp(self) -> None:
+        super().setUp()
+        control.update(self.box.run_dir, lambda current: replace(current, show="photos"))
+
+    def sparse(self, name: str, size: int) -> None:
+        with (self.box.photos_dir / name).open("wb") as picture:
+            picture.write(b"\xff\xd8\xff\xe0")
+            picture.truncate(size)
+
+    def length(self, path: str) -> tuple[int, int]:
+        link = http.client.HTTPConnection(server.HOST, self.box.port, timeout=30)
+        self.addCleanup(link.close)
+        link.request("GET", path)
+        answer = link.getresponse()
+        total = 0
+        while block := answer.read(65536):
+            total += len(block)
+        return answer.status, total
+
+    def test_file_above_the_limit_is_neither_listed_nor_sent(self) -> None:
+        self.sparse("huge.jpg", photos.LIMIT + 1)
+        self.sparse("fine.jpg", photos.LIMIT)
+        self.assertEqual([row["name"] for row in json.loads(self.get("/photos.json")[2])], ["fine.jpg"])
+        self.assertEqual(self.length("/photo/huge.jpg")[0], 404)
+
+    def test_big_picture_costs_the_page_server_little_memory(self) -> None:
+        size = photos.LIMIT // 2
+        self.sparse("big.jpg", size)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        self.assertEqual(self.length("/photo/big.jpg"), (200, size))
+        self.assertLess(tracemalloc.get_traced_memory()[1], size // 8)
 
 
 class RealPage(Served):

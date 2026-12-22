@@ -13,7 +13,7 @@
       return;
     }
     const plain = !card.hidden && card.dataset.alarm === "";
-    const banner = plain && body.dataset.state === "guest";
+    const banner = body.dataset.state === "guest" && (plain || body.dataset.show === "photos");
     card.classList.remove("long");
     card.classList.toggle("long", card.scrollHeight > card.clientHeight);
     stage.style.setProperty("--free-top", banner ? String((sign.offsetTop + sign.offsetHeight) / unit) : "0");
