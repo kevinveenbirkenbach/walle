@@ -1,0 +1,27 @@
+:root {
+  --u: min(1vh, 0.5625vw);
+  --dot: 1px;
+  --black: #000000;
+  --ink: #111111;
+  --shell: #1c1c20;
+  --shell-edge: #33333a;
+  --yellow: #ffd23f;
+  --yellow-deep: #e5a50a;
+  --yellow-soft: #ffe58a;
+  --white: #ffffff;
+  --blush: #f2857d;
+  --drop: #9fd8ff;
+  --alarm: #8b0000;
+  --line: 15;
+  --line-thick: 22;
+  --text-floor: calc(var(--u) * 4.5);
+  --text-label: calc(var(--u) * 7);
+  --text-card: calc(var(--u) * 6.5);
+  --text-sign: calc(var(--u) * 9.5);
+  --text-alarm: calc(var(--u) * 8);
+  --text-alarm-title: calc(var(--u) * 12);
+  --quick: 90ms;
+  --calm: 500ms;
+  --fade: 1500ms;
+  --font: "DejaVu Sans", "Noto Sans", "Liberation Sans", Arial, sans-serif;
+}
