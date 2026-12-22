@@ -61,12 +61,32 @@ def reason_of(result):
     return " ".join(result.stderr.decode(errors="replace").split())
 
 
+def stop(_number, _frame):
+    """
+    Raises:
+        KeyboardInterrupt: always; a second signal must not stop the closing.
+    """
+    for number in STOPS:
+        signal.signal(number, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
+def raise_if_stopped():
+    """
+    Raises:
+        KeyboardInterrupt: a signal came before, and an error in the closing
+            after it took its place.
+    """
+    if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
+        raise KeyboardInterrupt
+
+
 @contextmanager
 def undisturbed():
     """
     Returns:
-        A context for closing a disk: a signal waits until it is over, also
-        for the programs started in it.
+        A context for opening and closing a disk: a signal waits until it is
+        over, also for the programs started in it.
     """
     before = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
     try:

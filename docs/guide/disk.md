@@ -11,7 +11,7 @@ Four commands, all started on your computer. They work on the Pi over SSH, and y
 
 ## 1. Install two small programs once
 
-On the Pi: `sudo apt install smartmontools rsync`. The first one asks a disk for its health, the second one copies. On your computer you need `rsync` too.
+On the Pi: `sudo apt install smartmontools rsync`. The first one asks a disk for its health, the second one copies. On your computer you need `rsync` too, version 3.2.4 or newer.
 
 ## 2. Look
 
@@ -26,7 +26,17 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 
 You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. When something fails after that, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
-You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. When the disk already has a folder `shared` with other things in it, the command stops and asks you to move them. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+
+When the disk already has a folder `shared` with other things in it, the command stops, because the box would see them. Move them on the Pi, then run the command again. `<part>` is the name in the passphrase question, for example `/dev/sda1`:
+
+```
+sudo cryptsetup open <part> move
+sudo mount /dev/mapper/move /mnt
+sudo mv /mnt/shared /mnt/old-shared
+sudo umount /mnt
+sudo cryptsetup close move
+```
 
 Both make the same folders under `/srv/homedisk`:
 

@@ -66,7 +66,7 @@ A read-only mount is not enough: ext4 replays its journal even then. So the disk
 
 ### What a disk says is only data
 
-Labels, folder names, models and even the UUID in an encryption header are free text that somebody else may have written. Names are cleaned before they reach the terminal. A UUID that is none stops the command, because it would become a path. A link inside a media folder stops the copy, because it could lead elsewhere.
+Labels, folder names, models and even the UUID in an encryption header are free text that somebody else may have written. Names are cleaned before they reach the terminal. A UUID that is none stops the command, because it would become a path. A link to a folder inside a media folder stops the copy, because it could lead elsewhere.
 
 ### The switch of the case
 

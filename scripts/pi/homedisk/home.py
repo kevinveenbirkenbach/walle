@@ -158,7 +158,7 @@ def refuse_folders(root):
     if others:
         raise RefusedError(
             f"the folder shared on the disk holds {others} other things, which the "
-            f"box would see; move them out, or into one of {', '.join(KINDS)}"
+            f"box would see; docs/guide/disk.md says how to move them"
         )
 
 

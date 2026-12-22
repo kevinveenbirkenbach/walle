@@ -4,22 +4,12 @@ import sys
 
 from . import home
 from .adopt import adopt
-from .host import STOPS, RefusedError, lock, printable
+from .host import STOPS, RefusedError, lock, printable, stop
 from .look import look
 from .prepare import prepare
 
 USAGE = "usage: <instance> <project> look | prepare <serial> | adopt <serial>"
 CHANGES = {"prepare": prepare, "adopt": adopt}
-
-
-def stop(_number, _frame):
-    """
-    Raises:
-        KeyboardInterrupt: always; a second signal must not stop the closing.
-    """
-    for number in STOPS:
-        signal.signal(number, signal.SIG_IGN)
-    raise KeyboardInterrupt
 
 
 def command(arguments):

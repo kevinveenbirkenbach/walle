@@ -1,3 +1,4 @@
+import io
 import os
 import pty
 import shutil
@@ -8,6 +9,10 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from homedisk import __main__ as tool
+from homedisk.host import RefusedError
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -98,25 +103,39 @@ class TerminalTest(unittest.TestCase):
         shown = tool.communicate(timeout=10)[0]
         self.assertLess(shown.index(b"aa-bb"), shown.index(b"gone"))
 
+    def run_main(self, terminal, **patches):
+        """
+        Args:
+            terminal: whether the owner sits in front of it.
+            patches: stand-ins for functions of the tool, by their name.
+
+        Returns:
+            The exit status and what the tool said on its standard error.
+        """
+        errors = io.StringIO()
+        with (
+            mock.patch.multiple(tool, **patches),
+            mock.patch.object(tool.signal, "signal"),
+            mock.patch("sys.stdin", mock.Mock(isatty=lambda: terminal)),
+            mock.patch("sys.stdout", mock.Mock(isatty=lambda: terminal)),
+            mock.patch("sys.stderr", errors),
+        ):
+            return tool.main(), errors.getvalue()
+
     def test_the_tool_itself_refuses_a_run_without_a_terminal(self):
-        done = subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                "-m",
-                "homedisk",
-                "box",
-                "home-box",
-                "prepare",
-                "BIG",
-            ],
-            cwd=ROOT / "scripts" / "pi",
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            check=False,
-        )
-        self.assertEqual(done.returncode, 1)
-        self.assertEqual(done.stdout, b"")
+        lock, command = mock.MagicMock(), mock.Mock()
+        self.assertEqual(self.run_main(False, lock=lock, command=command)[0], 1)
+        lock.assert_not_called()
+        command.assert_not_called()
+        self.assertEqual(self.run_main(True, lock=lock, command=command)[0], 0)
+        command.assert_called_once()
+
+    def test_a_refusal_cannot_steer_the_terminal(self):
+        command = mock.Mock(side_effect=RefusedError("no \x1b]0;title\x07 disk"))
+        status, errors = self.run_main(True, lock=mock.MagicMock(), command=command)
+        self.assertEqual(status, 1)
+        self.assertIn("title", errors)
+        self.assertNotIn("\x1b", errors)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from .contents import (
     opened,
     summary,
 )
-from .host import RefusedError, human, printable
+from .host import RefusedError, human, printable, raise_if_stopped
 
 TRIES = 3
 JOURNAL = (
@@ -53,6 +53,7 @@ def show_plain(volume, depth):
             say(depth, JOURNAL)
     except RefusedError as error:
         say(depth, f"not opened: {error}")
+        raise_if_stopped()
     except OSError as error:
         say(depth, f"damaged, the rest is unreadable: {error.strerror}")
 
@@ -94,6 +95,7 @@ def show_volume(volume, depth):
         show_encrypted(volume, depth + 1)
     except RefusedError as error:
         say(depth + 1, f"not opened: {error}")
+        raise_if_stopped()
 
 
 def show_disk(disk):
@@ -128,6 +130,7 @@ def look():
             show_disk(disk)
         except (RefusedError, OSError) as error:
             say(1, f"stopped answering: {error}")
+            raise_if_stopped()
     serials = list(filter(None, map(attached.serial_of, everything)))
     if len(set(serials)) < len(serials):
         print("\nTwo disks report the same serial; prepare and adopt will refuse it.")

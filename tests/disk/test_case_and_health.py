@@ -1,11 +1,14 @@
 import contextlib
 import io
+import os
+import signal
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from homedisk import attached, enclosure, health, look
+from homedisk import attached, contents, enclosure, health, look
 from homedisk.host import RefusedError, human, printable
 
 from .disks import device
@@ -140,6 +143,65 @@ class LookTest(unittest.TestCase):
         ):
             look.look()
         self.assertIn("NEXT", output.getvalue())
+
+    def test_what_a_disk_says_cannot_steer_the_terminal(self):
+        output = io.StringIO()
+        problem = RefusedError("hash \x1b]0;title\x07 is unknown")
+        with (
+            mock.patch.object(attached, "disks", lambda: [device("sda", serial="A")]),
+            mock.patch.object(attached, "is_claimed", side_effect=problem),
+            mock.patch.object(health, "report", lambda _path: "good \x1b[31m"),
+            contextlib.redirect_stdout(output),
+        ):
+            look.look()
+        self.assertIn("title", output.getvalue())
+        self.assertNotIn("\x1b", output.getvalue())
+
+    def test_an_error_after_ctrl_c_does_not_go_on_to_the_next_disk(self):
+        before = signal.getsignal(signal.SIGINT)
+        self.addCleanup(signal.signal, signal.SIGINT, before)
+
+        def is_claimed(_path):
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            raise RefusedError("no such device")
+
+        output = io.StringIO()
+        both = [device("sda", serial="GONE"), device("sdb", serial="NEXT")]
+        with (
+            mock.patch.object(attached, "disks", lambda: both),
+            mock.patch.object(attached, "is_claimed", is_claimed),
+            mock.patch.object(health, "report", lambda _path: "good"),
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertRaises(KeyboardInterrupt, look.look)
+        self.assertNotIn("NEXT", output.getvalue())
+
+
+class OpeningTest(unittest.TestCase):
+    def test_ctrl_c_while_a_disk_is_opened_closes_it_again(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        commands = []
+
+        def attempt(command, _secret=b""):
+            commands.append(command[:2])
+            name = folder / command[-1]
+            if command[1] == "open":
+                name.touch()
+                os.kill(os.getpid(), signal.SIGINT)
+            else:
+                name.unlink()
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        with (
+            mock.patch.object(contents, "MAPPINGS", folder),
+            mock.patch.object(contents, "attempt", attempt),
+            mock.patch.object(contents, "lsblk", lambda path: [{"path": str(path)}]),
+            self.assertRaises(KeyboardInterrupt),
+            contents.opened("/dev/sda", b"secret"),
+        ):
+            self.fail("the disk was used although its owner wanted to stop")
+        self.assertEqual(commands, [["cryptsetup", "open"], ["cryptsetup", "close"]])
+        self.assertEqual(list(folder.iterdir()), [])
 
 
 class TextTest(unittest.TestCase):

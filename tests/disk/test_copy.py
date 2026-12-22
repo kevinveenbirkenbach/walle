@@ -156,6 +156,12 @@ class MediaCopyTest(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertIn("big film.mkv", output)
 
+    def test_a_folder_with_our_own_name_is_no_success(self):
+        hidden = self.source / "Season 1" / ".media-copy-partial"
+        hidden.mkdir(parents=True, exist_ok=True)
+        (hidden / "film.mkv").write_bytes(b"left out")
+        self.assertNotEqual(self.copy(self.source)[0], 0)
+
     def test_unreadable_files_are_no_success(self):
         for step in ("RSYNC_STATUS", "COMPARE_STATUS"):
             with (

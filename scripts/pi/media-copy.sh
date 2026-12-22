@@ -23,12 +23,12 @@ command -v rsync >/dev/null || fail "rsync is not installed on this computer"
 require_trusted_pi
 ssh_pi command -v rsync >/dev/null || fail "rsync is not installed on $PI_HOST"
 ssh_pi mountpoint -q "$HOME_DISK" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
-links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -xtype d -print -quit)" || fail "a folder in $HOME_DISK/shared/$kind of $PI_HOST cannot be read; its name stands above"
+links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -xtype d -print -quit)" || fail "a folder or link in $HOME_DISK/shared/$kind of $PI_HOST cannot be read; its name stands above"
 [ -z "$links" ] || fail "a link to a folder in $kind on the disk could lead the copy elsewhere; remove it first: $(printf '%q' "$links")"
 
 target="$PI_TARGET:$HOME_DISK/shared/$kind/"
-shell="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o UserKnownHostsFile='$SYSTEM_KNOWN_HOSTS'"
 partial=.media-copy-partial
+shell="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o UserKnownHostsFile='$SYSTEM_KNOWN_HOSTS'"
 
 copied="$(mktemp)"
 compared="$(mktemp)"
@@ -58,11 +58,13 @@ if grep '^<f[^+]' "$compared" | cut -d' ' -f2- | grep . >&2; then
   fail "these files exist on the disk with other content; nothing was overwritten, rename yours and run it again"
 fi
 if grep '^<f+' "$compared" | cut -d' ' -f2- | grep . >&2; then
-  fail "these files did not arrive; the reason stands above"
+  fail "these files did not arrive; the reason stands above, or a link with the same name is in the way on the disk"
 fi
 if [ "$copy_status" -ne 0 ] || [ "$compare_status" -ne 0 ]; then
   fail "some files or folders could not be read, their names stand above; the others are in $kind with the same checksum"
 fi
 skipped="$(find "$from/" ! -type f ! -type d | wc -l)"
 [ "$skipped" -eq 0 ] || fail "$skipped links or special files in $from were not copied; copy what they point to"
+taken="$(find "$from/" -name "$partial" -print -quit)"
+[ -z "$taken" ] || fail "$taken was not copied, because this command uses that name itself; rename it"
 say "OK: every file of $from is in $kind with the same checksum"

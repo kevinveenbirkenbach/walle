@@ -1,6 +1,7 @@
 import os
 import tempfile
 from contextlib import contextmanager
+from pathlib import Path
 
 from .attached import lsblk, nodes
 from .host import (
@@ -29,6 +30,9 @@ FILE_SYSTEMS = {
     "vfat": ("vfat", ""),
     "exfat": ("exfat", ""),
 }
+
+MAPPINGS = Path("/dev/mapper")
+MOUNTS = Path("/proc/self/mounts")
 
 
 @contextmanager
@@ -68,17 +72,19 @@ def opened(path, secret):
     """
     name = f"homedisk-look-{os.path.basename(path)}"
     command = ["cryptsetup", "open", "--type", "luks", "--readonly", "--key-file", "-"]
-    result = attempt([*command, path, name], secret)
-    if result.returncode == WRONG_PASSPHRASE:
-        yield None
-        return
-    if result.returncode != 0:
-        raise RefusedError(reason_of(result))
     try:
-        yield lsblk(f"/dev/mapper/{name}")[0]
+        with undisturbed():
+            result = attempt([*command, path, name], secret)
+        if result.returncode == WRONG_PASSPHRASE:
+            yield None
+            return
+        if result.returncode != 0:
+            raise RefusedError(reason_of(result))
+        yield lsblk(MAPPINGS / name)[0]
     finally:
         with undisturbed():
-            close(name)
+            if (MAPPINGS / name).exists():
+                close(name)
 
 
 def close(name):
@@ -91,11 +97,11 @@ def close(name):
         RefusedError: it stays open.
     """
     for _ in range(CLOSE_TRIES):
-        close_lvm(f"/dev/mapper/{name}")
+        close_lvm(MAPPINGS / name)
         result = attempt(["cryptsetup", "close", name])
         if result.returncode == 0:
             return
-    raise RefusedError(f"/dev/mapper/{name} stays open: {reason_of(result)}")
+    raise RefusedError(f"{MAPPINGS / name} stays open: {reason_of(result)}")
 
 
 def close_lvm(path):
@@ -150,12 +156,14 @@ def mounted(volume):
     driver, option = FILE_SYSTEMS[volume["fstype"]]
     with tempfile.TemporaryDirectory(prefix="homedisk-", dir="/run") as folder:
         options = GUARDS + option
-        run(["mount", "-t", driver, "-o", options, volume["path"], folder])
         try:
+            with undisturbed():
+                run(["mount", "-t", driver, "-o", options, volume["path"], folder])
             yield folder
         finally:
             with undisturbed():
-                run(["umount", folder])
+                if folder in MOUNTS.read_text(encoding="utf-8").split():
+                    run(["umount", folder])
 
 
 def has_open_journal(volume):

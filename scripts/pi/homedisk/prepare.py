@@ -108,13 +108,15 @@ def encrypt(path, passphrase):
     adding = ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", key, path, "-"]
     run(adding, passphrase.encode())
     opening = ["cryptsetup", "open", "--type", "luks", "--key-file", key, path]
-    run([*opening, home.MAPPER.name])
     try:
+        with undisturbed():
+            run([*opening, home.MAPPER.name])
         run(["mkfs.ext4", "-q", "-L", LABEL, "-m", "0", str(home.MAPPER)])
     finally:
         with undisturbed():
             run(["udevadm", "settle"])
-            run(["cryptsetup", "close", home.MAPPER.name])
+            if home.MAPPER.exists():
+                run(["cryptsetup", "close", home.MAPPER.name])
     return identity
 
 
