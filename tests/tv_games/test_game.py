@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 from tests.tv_games.box import BOX
-
 from tvgames import game, pads, platforms
 
 PAD = "7cdb000000000000 0 0 0 0"
@@ -43,8 +42,8 @@ class PadTest(unittest.TestCase):
 
 
 class WatchTest(unittest.TestCase):
-    def watch(self, counts, grace=60):
-        return game.Watch(lambda: counts[0], grace)
+    def watch(self, counts):
+        return game.Watch(lambda: counts[0], 60)
 
     def test_a_lost_gamepad_ends_the_game_after_the_grace_time(self):
         counts = [1]
@@ -107,9 +106,12 @@ class GameTest(unittest.TestCase):
         code = f"import sys; from pathlib import Path; from tvgames import game; game.CORES = Path({str(self.cores)!r}); sys.exit(game.main(sys.argv[1:]))"
         return subprocess.Popen([sys.executable, "-c", code, *words], env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def play(self, body, *words):
+    def play(self, body):
+        return self.play_with(body, "gbc", str(self.rom))
+
+    def play_with(self, body, *words):
         self.emulator(body)
-        running = self.start(*(words or ("gbc", str(self.rom))))
+        running = self.start(*words)
         out, err = running.communicate(timeout=30)
         return running.returncode, out, err
 
@@ -163,7 +165,7 @@ class GameTest(unittest.TestCase):
         }
         for name, (words, named) in cases.items():
             with self.subTest(name=name):
-                code, out, err = self.play("echo started", *words)
+                code, out, err = self.play_with("echo started", *words)
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn(named, err)
         self.saves.rmdir()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import subprocess
 import sys
@@ -8,7 +9,6 @@ import unittest
 from pathlib import Path
 
 from tests.tv_games.box import BOX, NAMES
-
 from tvgames import platforms
 
 
@@ -31,10 +31,9 @@ class MappingTest(unittest.TestCase):
         self.assertEqual({platform.browser for platform in self.all.values()} - names("emulatorjs-4.3.0-pre.txt"), set())
 
     def test_every_package_is_pinned(self):
-        pinned = {line.split("\t")[0]: line.split("\t") for line in (BOX / "downloads.tsv").read_text(encoding="utf-8").splitlines()}
-        for platform in self.all.values():
-            with self.subTest(folder=platform.folder):
-                self.assertRegex(pinned[platform.package][2], r"\A[0-9a-f]{64}\Z")
+        with (BOX / "downloads.tsv").open(encoding="utf-8", newline="") as pins:
+            sums = {name: checksum for name, _version, checksum, _source in csv.reader(pins, delimiter="\t")}
+        self.assertEqual({len(bytes.fromhex(sums[platform.package])) for platform in self.all.values()}, {32})
 
     def test_an_emulator_that_is_not_free_software_needs_a_yes(self):
         free = platforms.load(platforms.FILE, non_free=False)

@@ -7,7 +7,6 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 from tests.tv_games.box import BOX
-
 from tvgames import menu, platforms, settings
 
 

@@ -65,6 +65,13 @@ def games(roms: Path, platforms: dict[str, Platform]) -> list[Path]:
     )
 
 
+def _lines(what: str, chosen: list[Platform]) -> list[str]:
+    if what == "folders":
+        return [platform.folder for platform in chosen]
+    wanted = "non-free" if what == "non-free-packages" else FREE
+    return sorted({platform.package for platform in chosen if platform.component == wanted})
+
+
 def main(argv: list[str]) -> int:
     """Args:
         argv: folders, packages or non-free-packages, then yes or no for the platforms that are not free software.
@@ -76,16 +83,11 @@ def main(argv: list[str]) -> int:
         sys.stderr.write("usage: platforms.py folders|packages|non-free-packages yes|no\n")
         return 2
     try:
-        chosen = load(FILE, argv[1] == "yes").values()
+        chosen = list(load(FILE, argv[1] == "yes").values())
     except PlatformError as error:
         sys.stderr.write(f"FAIL: {error}\n")
         return 1
-    if argv[0] == "folders":
-        lines = [platform.folder for platform in chosen]
-    else:
-        wanted = "non-free" if argv[0] == "non-free-packages" else FREE
-        lines = sorted({platform.package for platform in chosen if platform.component == wanted})
-    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    sys.stdout.write("".join(f"{line}\n" for line in _lines(argv[0], chosen)))
     return 0
 
 

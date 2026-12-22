@@ -31,6 +31,21 @@ def _has_buttons(listing: str) -> bool:
     return bool(keys & BUTTONS)
 
 
+def _name(text: str) -> str:
+    name = " ".join(UNSAFE.sub(" ", text).split())[:NAME_LIMIT].strip()
+    return name if name else "without a name"
+
+
+def _read(line: str, found: dict[str, Device]) -> Device:
+    kind, port, *rest = line.split("\t")
+    if kind == "device" and len(rest) == 2 and USB_ID.fullmatch(rest[0]):
+        return Device(port, rest[0], _name(rest[1]), has_buttons=False)
+    if kind == "keys" and len(rest) == 1 and port in found:
+        known = found[port]
+        return Device(port, known.usb_id, known.name, known.has_buttons or _has_buttons(rest[0]))
+    raise LookError(f"the list of USB devices holds an unknown line: {line!r}")
+
+
 def parse(text: str) -> list[Device]:
     """Args:
         text: what look.sh printed.
@@ -46,15 +61,8 @@ def parse(text: str) -> list[Device]:
         raise LookError("the list of USB devices is cut off; is the connection to the Pi stable?")
     found: dict[str, Device] = {}
     for line in lines[:-1]:
-        kind, port, *rest = line.split("\t")
-        if kind == "device" and len(rest) == 2 and USB_ID.fullmatch(rest[0]):
-            name = " ".join(UNSAFE.sub(" ", rest[1]).split())[:NAME_LIMIT].strip()
-            found[port] = Device(port, rest[0], name or "without a name", has_buttons=False)
-        elif kind == "keys" and len(rest) == 1 and port in found:
-            known = found[port]
-            found[port] = Device(port, known.usb_id, known.name, known.has_buttons or _has_buttons(rest[0]))
-        else:
-            raise LookError(f"the list of USB devices holds an unknown line: {line!r}")
+        device = _read(line, found)
+        found[device.port] = device
     return list(found.values())
 
 

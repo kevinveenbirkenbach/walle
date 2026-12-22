@@ -4,6 +4,6 @@ keys	1-1	100000 0 0 0
 device	1-2	17ef:6009	Lite-On Technology Corp. ThinkPad USB Keyboard with TrackPoint
 keys	1-2	1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe
 keys	1-2	40000000000000 10000000000000 68870000 500b00102000 c00040780111cc00 1e000000000000 0
-device	1-1.4	045e:028e	©Microsoft Corporation Controller
+device	1-1.4	045e:028e	Microsoft Corporation Controller
 keys	1-1.4	7cdb000000000000 0 0 0 0
 end

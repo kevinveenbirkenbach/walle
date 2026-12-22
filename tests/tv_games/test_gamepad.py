@@ -35,6 +35,8 @@ applications:
 def recorded(name):
     return parse((DEVICES / f"{name}.tsv").read_text(encoding="utf-8"))
 
+CONTROLLER = ("045e:028e", "Controller")
+
 
 def run(*words):
     out, err = io.StringIO(), io.StringIO()
@@ -99,7 +101,7 @@ class EnterTest(unittest.TestCase):
         self.host_vars.write_text(HOST_VARS, encoding="utf-8")
         self.host_vars.chmod(0o600)
 
-    def enter(self, usb_id="045e:028e", name="Controller"):
+    def enter(self, usb_id, name):
         return run("enter", self.access, self.host_vars, BOX, usb_id, name)
 
     def ids(self):
@@ -111,7 +113,7 @@ class EnterTest(unittest.TestCase):
     def test_both_files_get_the_gamepad_and_keep_every_other_line(self):
         before = self.access.read_text(encoding="utf-8").splitlines(), HOST_VARS.splitlines()
         known = [entry["id"] for entry in yaml.safe_load("\n".join(before[0]))["devices"]["hotplug"]]
-        self.assertEqual(self.enter()[0], 0)
+        self.assertEqual(self.enter(*CONTROLLER)[0], 0)
         self.assertEqual(self.ids(), ([*known, "045e:028e"], ["045e:028e"]))
         after = self.access.read_text(encoding="utf-8").splitlines(), self.host_vars.read_text(encoding="utf-8").splitlines()
         self.assertEqual([line for line in before[0] if line not in after[0] and "hotplug" not in line], [])
@@ -119,16 +121,16 @@ class EnterTest(unittest.TestCase):
         self.assertEqual(self.host_vars.stat().st_mode & 0o777, 0o600)
 
     def test_a_second_gamepad_joins_the_first(self):
-        self.enter()
+        self.enter(*CONTROLLER)
         self.enter("0079:0011", "USB Gamepad")
         listed, passed = self.ids()
         self.assertEqual(listed[-2:], ["045e:028e", "0079:0011"])
         self.assertEqual(passed, ["045e:028e", "0079:0011"])
 
     def test_the_same_gamepad_twice_changes_nothing(self):
-        self.enter()
+        self.enter(*CONTROLLER)
         before = self.access.read_bytes(), self.host_vars.read_bytes()
-        self.assertEqual(self.enter()[0], 0)
+        self.assertEqual(self.enter(*CONTROLLER)[0], 0)
         self.assertEqual((self.access.read_bytes(), self.host_vars.read_bytes()), before)
 
     def test_a_missing_box_leaves_both_files_alone(self):
@@ -140,13 +142,13 @@ class EnterTest(unittest.TestCase):
 
     def test_a_missing_file_is_named(self):
         self.host_vars.unlink()
-        status, _, err = self.enter()
+        status, _, err = self.enter(*CONTROLLER)
         self.assertEqual(status, cli.FAILED)
         self.assertIn(str(self.host_vars), err)
 
     def test_an_id_that_is_none_is_refused(self):
         before = self.access.read_bytes()
-        self.assertEqual(self.enter("045E:028E;x")[0], cli.FAILED)
+        self.assertEqual(self.enter("045E:028E;x", "Controller")[0], cli.FAILED)
         self.assertEqual(self.access.read_bytes(), before)
 
 

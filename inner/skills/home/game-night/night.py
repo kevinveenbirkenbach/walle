@@ -8,10 +8,11 @@ import re
 import sys
 import tempfile
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from operator import itemgetter
 from pathlib import Path
 
 NAME_LIMIT = 20
@@ -185,6 +186,14 @@ def end(state: dict, now: str) -> str:
     return f"the night is over, {' and '.join(first)} won"
 
 
+def _every_night(state: dict) -> list[dict]:
+    return [*state["past"], *([state["night"]] if state["night"] else [])]
+
+
+def _without(rows: list, wanted: str, name: Callable[[object], str]) -> list:
+    return [row for row in rows if _key(name(row)) != wanted]
+
+
 def forget(state: dict, name: str) -> str:
     """Args:
         state: everything the file holds; the player leaves tonight and every past night.
@@ -197,12 +206,12 @@ def forget(state: dict, name: str) -> str:
         NightError: no night knows the player.
     """
     wanted = _key(name)
-    nights = state["past"] + ([state["night"]] if state["night"] else [])
-    if not any(_key(player) == wanted for night in nights for player in night["players"]):
+    nights = _every_night(state)
+    if wanted not in {_key(player) for night in nights for player in night["players"]}:
         raise NightError(f"{name} is in no night, nothing to delete")
     for night in nights:
-        night["players"] = [player for player in night["players"] if _key(player) != wanted]
-        night["entries"] = [entry for entry in night["entries"] if _key(entry["player"]) != wanted]
+        night["players"] = _without(night["players"], wanted, str)
+        night["entries"] = _without(night["entries"], wanted, itemgetter("player"))
     state["past"] = [night for night in state["past"] if night["players"]]
     return "the player is deleted from every night"
 

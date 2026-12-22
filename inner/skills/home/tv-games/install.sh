@@ -160,8 +160,8 @@ install_files() {
   for file in "$box"/tvgames/*.py; do
     place 644 "$file" "$target/tvgames/$(basename "$file")"
   done
-  place 644 "$box/walle-tv-games.service" /etc/systemd/system/walle-tv-games.service
-  place 644 "$box/walle-tv-games-models.service" /etc/systemd/system/walle-tv-games-models.service
+  place 644 "$box/units/menu.service" /etc/systemd/system/walle-tv-games.service
+  place 644 "$box/units/models.service" /etc/systemd/system/walle-tv-games-models.service
   if [ "$changes" -ne "$before" ] && [ -d /run/systemd/system ]; then
     systemctl daemon-reload || fail "systemctl daemon-reload failed"
   fi

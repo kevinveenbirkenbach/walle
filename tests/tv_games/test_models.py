@@ -54,7 +54,10 @@ class ModelTest(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server_port}"
         self.lines = []
 
-    def run_watch(self, rounds, during=lambda: None):
+    def idle(self):
+        pass
+
+    def run_watch(self, rounds, during):
         left = list(rounds)
 
         def rest(_seconds):
@@ -67,7 +70,7 @@ class ModelTest(unittest.TestCase):
 
     def test_every_model_leaves_and_comes_back_as_it_was(self):
         self.server.memory.update({"chat": NEVER, "embed": NEVER, "voice": SOON})
-        self.assertEqual(self.run_watch([True]), [{}])
+        self.assertEqual(self.run_watch([True], self.idle), [{}])
         self.assertEqual(self.server.memory, {"chat": NEVER, "embed": NEVER, "voice": SOON})
 
     def test_a_model_somebody_asked_during_the_game_leaves_again_and_is_logged_once(self):
@@ -79,16 +82,16 @@ class ModelTest(unittest.TestCase):
 
     def test_a_menu_that_is_back_early_gets_the_memory_back(self):
         self.server.memory.update({"chat": NEVER, "voice": SOON})
-        self.assertEqual(self.run_watch([True, False, True]), [{}, {}])
+        self.assertEqual(self.run_watch([True, False, True], self.idle), [{}, {}])
         self.assertEqual(self.server.memory, {"chat": NEVER, "voice": SOON})
 
     def test_nothing_loaded_means_nothing_to_bring_back(self):
-        self.run_watch([True])
+        self.run_watch([True], self.idle)
         self.assertEqual((self.server.asked, self.lines), ([], []))
 
     def test_an_ai_that_is_away_does_not_end_the_watch(self):
         self.base = "http://127.0.0.1:1"
-        self.assertEqual(len(self.run_watch([True, True])), 2)
+        self.assertEqual(len(self.run_watch([True, True], self.idle)), 2)
         self.assertEqual(len(self.lines), 2)
 
     def test_a_container_docker_does_not_know_is_named(self):
