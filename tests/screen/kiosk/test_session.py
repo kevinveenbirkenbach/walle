@@ -82,14 +82,17 @@ class ReturnToTheFace(Stage):
         self.steps(30)
         self.assertEqual(self.pages(), [self.home])
 
-    def test_killed_browser_comes_back_with_the_face_within_five_seconds(self) -> None:
+    def killed(self) -> control.Control:
         self.steps(60)
         self.browsers[-1].returncode = -9
         self.steps(5)
         self.assertEqual(self.pages(), [self.home, self.home])
         self.assertIsNone(self.browsers[-1].returncode)
-        self.assertEqual(self.on().show, "face")
-        self.assertEqual(self.on().card, "")
+        return self.on()
+
+    def test_killed_browser_comes_back_with_the_face_within_five_seconds(self) -> None:
+        after = self.killed()
+        self.assertEqual((after.show, after.card), ("face", ""))
 
     def test_browser_that_dies_on_a_film_brings_the_face_back_with_a_card(self) -> None:
         self.show("films")
@@ -103,21 +106,14 @@ class ReturnToTheFace(Stage):
 
     def test_browser_that_dies_on_the_photos_brings_the_face_back_with_a_card(self) -> None:
         self.show("photos")
-        self.steps(60)
-        self.browsers[-1].returncode = -9
-        self.steps(5)
-        self.assertEqual(self.pages(), [self.home, self.home])
-        self.assertIsNone(self.browsers[-1].returncode)
-        self.assertEqual(self.on().show, "face")
-        self.assertTrue(self.on().card)
+        after = self.killed()
+        self.assertEqual(after.show, "face")
+        self.assertTrue(after.card)
 
     def test_browser_that_dies_while_the_screen_is_off_leaves_it_off(self) -> None:
         self.show("off")
-        self.steps(60)
-        self.browsers[-1].returncode = -9
-        self.steps(5)
-        self.assertEqual(self.pages(), [self.home, self.home])
-        self.assertEqual((self.on().show, self.on().card), ("off", ""))
+        after = self.killed()
+        self.assertEqual((after.show, after.card), ("off", ""))
 
     def test_switch_that_fails_at_the_kiosk_keeps_the_film_that_plays(self) -> None:
         self.show("films")

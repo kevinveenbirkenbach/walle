@@ -20,12 +20,11 @@ def command(words: list[str]) -> list[str]:
         words: names of keys, each one of PRESSES.
 
     Returns:
-        The command of the virtual keyboard that presses them one after the other, with a short pause after each.
+        The command of the virtual keyboard that presses them one after the other, with a short pause after each. A pause comes first too: the compositor drops a key that arrives before it has taken the keyboard's layout.
 
     Raises:
         KeyError: a word names no key.
     """
-    # the compositor drops a key that comes before it has taken the keyboard's layout, so a pause comes first
     parts = [TOOL, "-s", PAUSE_MS]
     for word in words:
         parts.extend([*PRESSES[word], "-s", PAUSE_MS])
