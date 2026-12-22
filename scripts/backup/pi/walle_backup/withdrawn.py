@@ -11,6 +11,7 @@ from .run import Failure
 NAME = "withdrawn.csv"
 KEPT = STATE.parent / NAME
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
+READ = 'if [ -e "$1" ] || [ -L "$1" ]; then head -c "$2" "$1"; fi'
 MOST = 1 << 16
 PEOPLE = 1000
 MANY = 5
@@ -100,7 +101,7 @@ def collect(config: Config) -> str:
     try:
         if not box.running():
             return f"{config.box} is not running"
-        text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST), timeout=QUICK)
+        text = box.run("sh", "-c", READ, "sh", path, str(MOST), timeout=QUICK)
         entries, why = sift(text)
         keep(entries, Path(config.folder))
     except Failure as error:

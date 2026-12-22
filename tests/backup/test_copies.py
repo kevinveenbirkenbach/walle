@@ -242,6 +242,14 @@ class DeletionListTest(Folder):
             patch.start()
             self.addCleanup(patch.stop)
 
+    def test_a_list_that_is_a_link_to_nowhere_is_not_taken_for_a_missing_one(self):
+        path = self.folder / "list.csv"
+        command = ["sh", "-c", withdrawn.READ, "sh", str(path), "9"]
+        self.assertEqual(run.call(command), "")
+        path.symlink_to("/no/such/place")
+        with self.assertRaises(Failure):
+            run.call(command)
+
     def test_the_list_only_grows(self):
         for lost in (None, self.kept, self.beside):
             if lost:
