@@ -26,9 +26,8 @@ else
   again="$(ask "Type the key from your paper, so that you know it is right: ")"
   [ "$(normal "$again")" = "$key" ] || fail "that is another key; nothing was saved, run make backup-key again"
 fi
-[[ "$key" =~ ^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$ ]] || fail "this is no key: it has 8 groups of 4 signs, only A to Z and 2 to 7"
-# shellcheck disable=SC2034
 WIZARD_SECRET="$key"
+[[ "$WIZARD_SECRET" =~ ^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$ ]] || fail "this is no key: it has 8 groups of 4 signs, only A to Z and 2 to 7"
 block="$(vault_secret BACKUP_KEY)" || exit 1
 [ -z "$(tail -c1 "$target")" ] || echo >>"$target"
 printf '%s\n' "$block" >>"$target" || fail "could not write $target"
