@@ -134,6 +134,41 @@ class ReturnToTheFace(Stage):
         self.steps(5)
         self.assertEqual((self.pages(), self.on().show), ([FILMS, GAMES], "games"))
 
+    def press(self, keys: str, age: float) -> None:
+        control.update(self.box.run_dir, lambda current: replace(current, keys=keys, keys_at=time.time() - age))
+
+    def test_keys_asked_for_on_the_film_page_are_pressed_once(self) -> None:
+        self.show("films")
+        self.steps(5)
+        self.press("tab back enter", 0.0)
+        self.steps(30)
+        self.assertEqual(len(self.typed), 1)
+        self.assertEqual(self.typed[0][0], "wtype")
+        self.assertEqual([word for word in self.typed[0] if word in ("Tab", "Return")], ["Tab", "Tab", "Return"])
+        self.press("enter", 0.0)
+        self.steps(5)
+        self.assertEqual(len(self.typed), 2)
+
+    def test_keys_that_waited_too_long_or_stood_there_at_the_start_are_never_pressed(self) -> None:
+        self.show("films")
+        self.press("enter", 0.0)
+        self.steps(30)
+        self.assertEqual(self.typed, [])
+        self.press("enter", session.KEY_SECONDS + 5)
+        self.steps(5)
+        self.assertEqual(self.typed, [])
+
+    def test_keys_never_reach_the_face_or_a_page_that_is_still_asked_for(self) -> None:
+        self.steps(5)
+        self.press("enter", 0.0)
+        self.steps(5)
+        self.up = None
+        self.show("films")
+        self.steps(2)
+        self.press("enter", 0.0)
+        self.steps(2)
+        self.assertEqual(self.typed, [])
+
     def test_film_that_stops_answering_brings_the_face_back_with_a_card(self) -> None:
         self.show("games")
         self.steps(60)

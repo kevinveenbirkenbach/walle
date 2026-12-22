@@ -319,6 +319,60 @@ class Run(Command):
                 self.assertEqual(self.on().run, "")
 
 
+class Press(Command):
+    def test_keys_are_kept_for_the_film_page_and_the_games_page(self) -> None:
+        for word in control.REMOTE:
+            with self.subTest(word=word):
+                self.put(show=word, keys="", keys_at=0.0)
+                before = time.time()
+                self.assertEqual(self.call("press", "tab", "tab", "enter")[0], 0)
+                self.assertEqual(self.on().keys, "tab tab enter")
+                self.assertGreaterEqual(self.on().keys_at, before)
+                self.assertEqual(self.on().show, word)
+
+    def test_same_keys_asked_for_again_count_as_a_new_request(self) -> None:
+        self.put(show="films")
+        self.call("press", "enter")
+        first = self.on().keys_at
+        time.sleep(0.01)
+        self.call("press", "enter")
+        self.assertGreater(self.on().keys_at, first)
+
+    def test_keys_go_nowhere_but_to_a_web_page(self) -> None:
+        for changes in ({"show": "face"}, {"show": "photos"}, {"show": "off"}, {"show": "films", "run": "menu.service"}):
+            with self.subTest(changes=changes):
+                self.put(**{"keys": "", "keys_at": 0.0, "run": "", **changes})
+                code, _, err = self.call("press", "enter")
+                self.assertEqual((code, self.on().keys, self.on().keys_at), (1, "", 0.0))
+                self.assertTrue(err)
+
+    def test_word_that_names_no_key_is_refused_with_the_choices(self) -> None:
+        self.put(show="films")
+        for words in (["hunter2"], ["tab", "Return"], ["enter", "a"], []):
+            with self.subTest(words=words):
+                code, _, err = self.call("press", *words)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(self.on().keys, "")
+                self.assertTrue(all(key in err for key in control.KEYS))
+
+    def test_more_keys_than_one_command_may_take_are_refused(self) -> None:
+        self.put(show="films")
+        self.assertEqual(self.call("press", *["tab"] * control.KEY_LIMIT)[0], 0)
+        self.put(keys="", keys_at=0.0)
+        code, _, err = self.call("press", *["tab"] * (control.KEY_LIMIT + 1))
+        self.assertEqual((code, self.on().keys), (1, ""))
+        self.assertTrue(err)
+
+    def test_keys_wait_while_an_alarm_is_on_or_no_projector_is_plugged_in(self) -> None:
+        self.put(show="films")
+        bench.plug(self.folder, "disconnected")
+        self.assertEqual(self.call("press", "enter")[0], 1)
+        bench.plug(self.folder, "connected")
+        self.assertEqual(self.call("say", "--alarm", "fire", "Fire.")[0], 0)
+        self.assertEqual(self.call("press", "enter")[0], 1)
+        self.assertEqual(self.on().keys, "")
+
+
 class Trouble(Command):
     def test_missing_variable_ends_with_an_error(self) -> None:
         self.environment = {}
