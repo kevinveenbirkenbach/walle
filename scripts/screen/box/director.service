@@ -10,7 +10,7 @@ UMask=0002
 RuntimeDirectory=walle-screen
 RuntimeDirectoryMode=2770
 RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/python3 -m scripts.screen.director
+ExecStart=/usr/bin/python3 -P -m scripts.screen.director
 Restart=always
 RestartSec=2
 

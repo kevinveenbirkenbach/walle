@@ -163,6 +163,22 @@ class Files(Served):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path)[0], 404)
 
+    def test_link_in_the_photo_folder_is_never_followed(self) -> None:
+        (self.box.photos_dir / "holiday.png").symlink_to(self.folder / "outside.png")
+        self.assertEqual(self.get("/photo/holiday.png")[0], 404)
+        self.assertEqual([row["name"] for row in json.loads(self.get("/photos.json")[2])], ["one.png"])
+
+    def test_request_under_a_foreign_host_name_is_refused(self) -> None:
+        port = self.server.server_address[1]
+        for host in ("films.example", f"films.example:{port}", f"localhost:{port}"):
+            with self.subTest(host=host):
+                link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                self.addCleanup(link.close)
+                link.putrequest("GET", "/photos.json", skip_host=True)
+                link.putheader("Host", host)
+                link.endheaders()
+                self.assertEqual(link.getresponse().status, 403)
+
     def test_server_listens_on_this_box_only(self) -> None:
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 

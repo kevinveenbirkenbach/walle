@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import select
 import threading
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from scripts.screen import control as controls
+from scripts.screen import files
 from scripts.screen import state as states
 from scripts.screen.config import Config
 from scripts.screen.kiosk import photos
@@ -67,7 +69,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = unquote(urlsplit(self.path).path)
         site = self.server.site
-        if path == "/events":
+        if self.headers.get("Host") != f"{HOST}:{self.server.server_address[1]}":
+            self.send_error(HTTPStatus.FORBIDDEN)
+        elif path == "/events":
             self._events(site)
         elif path == "/health":
             self._json({"viewers": site.viewers, "joined": site.joined})
@@ -95,10 +99,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _file(self, folder: Path, name: str, kinds: dict[str, str]) -> None:
         target = folder / name
-        if "/" in name or name.startswith(".") or target.suffix.lower() not in kinds or not target.is_file():
+        try:
+            if "/" in name or name.startswith(".") or target.suffix.lower() not in kinds:
+                raise FileNotFoundError(name)
+            with os.fdopen(files.plain(target), "rb") as source:
+                body = source.read()
+        except (OSError, ValueError):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        body = target.read_bytes()
         self._head(kinds[target.suffix.lower()], len(body))
         self.wfile.write(body)
 

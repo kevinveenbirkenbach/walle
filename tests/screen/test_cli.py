@@ -191,7 +191,7 @@ class Say(Command):
         self.assertEqual((self.on().show, self.on().card), ("off", ""))
 
     def test_empty_long_or_unprintable_text_is_refused(self) -> None:
-        for text in ("", "   ", "x" * (cli.CARD_LIMIT + 1), "bell\x07"):
+        for text in ("", "   ", "x" * (control.CARD_LIMIT + 1), "bell\x07"):
             with self.subTest(text=text[:8]):
                 self.assertEqual(self.call("say", text)[0], 1)
                 self.assertEqual(self.on().card, "")

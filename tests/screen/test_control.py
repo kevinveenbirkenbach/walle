@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import fcntl
+import json
+import os
 import stat
 import tempfile
 import threading
+import time
 import unittest
+import unittest.mock
 from dataclasses import replace
 from pathlib import Path
 
@@ -89,6 +94,74 @@ class ControlFile(unittest.TestCase):
                 self.path.write_text(text, encoding="utf-8")
                 with self.assertRaises(control.ControlError):
                     control.read(self.folder)
+
+    def test_values_no_control_file_may_have_are_an_error(self) -> None:
+        control.reset(self.folder, 1.0)
+        good = json.loads(self.path.read_text(encoding="utf-8"))
+        odd = (
+            {"run": "menu.service\nforged line"},
+            {"run": "-H"},
+            {"card": "x" * (control.CARD_LIMIT + 1)},
+            {"card": "bell\x07"},
+            {"show": "cinema"},
+            {"alarm": "rain"},
+            {"card_until": True},
+            {"news": float("nan")},
+        )
+        for change in odd:
+            with self.subTest(change=change):
+                self.path.write_text(json.dumps({**good, **change}), encoding="utf-8")
+                with self.assertRaises(control.ControlError):
+                    control.read(self.folder)
+
+    def test_deeply_nested_or_huge_file_is_an_error_and_never_a_crash(self) -> None:
+        for text in ("[" * 200000, json.dumps({"show": "x" * (control.LIMIT + 1)})):
+            with self.subTest(size=len(text)):
+                self.path.write_text(text, encoding="utf-8")
+                with self.assertRaises(control.ControlError):
+                    control.read(self.folder)
+
+    def test_link_in_place_of_the_file_is_never_followed(self) -> None:
+        control.reset(self.folder, 1.0)
+        secret = self.folder / "secret"
+        self.path.rename(secret)
+        self.path.symlink_to(secret)
+        with self.assertRaises(control.ControlError):
+            control.read(self.folder)
+
+    def test_pipe_in_place_of_the_file_is_an_error_and_never_a_wait(self) -> None:
+        os.mkfifo(self.path)
+        with self.assertRaises(control.ControlError):
+            control.read(self.folder)
+
+    def test_writing_never_goes_through_a_link_somebody_planted(self) -> None:
+        victim = self.folder / "victim"
+        victim.write_text("keep me", encoding="utf-8")
+        self.path.symlink_to(victim)
+        for name in (f".{control.FILE_NAME}.{os.getpid()}", f".{control.FILE_NAME}"):
+            (self.folder / name).symlink_to(victim)
+        control.reset(self.folder, 1.0)
+        control.update(self.folder, lambda current: replace(current, show="off"))
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep me")
+        self.assertFalse(self.path.is_symlink())
+        self.assertEqual(control.read(self.folder).show, "off")
+
+    def test_writing_leaves_no_draft_behind(self) -> None:
+        control.reset(self.folder, 1.0)
+        control.update(self.folder, lambda current: replace(current, show="off"))
+        self.assertEqual([entry.name for entry in self.folder.iterdir()], [control.FILE_NAME])
+
+    def test_folder_locked_by_another_program_is_an_error_after_the_lock_time(self) -> None:
+        control.reset(self.folder, 1.0)
+        holder = os.open(self.folder, os.O_RDONLY)
+        self.addCleanup(os.close, holder)
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.2):
+            started = time.monotonic()
+            with self.assertRaises(control.ControlError):
+                control.update(self.folder, lambda current: current)
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(control.read(self.folder).show, "face")
 
     def test_to_face_drops_program_card_and_alarm(self) -> None:
         busy = control.Control(show="films", run="menu.service", card="x", alarm="fire", card_until=9.0, news=1.0)

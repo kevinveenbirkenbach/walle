@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from scripts.screen import files
+
 STATES = ("idle", "listening", "thinking", "speaking", "muted", "guest", "hot")
+LIMIT = 16384
 
 
 def _text(value: object) -> str:
@@ -19,11 +22,11 @@ def read(path: Path) -> dict[str, str]:
         path: the shared state file that other services replace by rename.
 
     Returns:
-        Its state, since and by as text; idle when the file is missing, unreadable, no JSON object or names no known state.
+        Its state, since and by as text; idle when the file is missing, unreadable, no regular file, too large, no JSON object or names no known state.
     """
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(files.small(path, LIMIT).decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
         return _idle()
     if not isinstance(data, dict) or data.get("state") not in STATES:
         return _idle()

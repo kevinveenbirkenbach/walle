@@ -31,4 +31,4 @@ case ",$WLR_BACKENDS," in
     ;;
 esac
 
-exec cage -- python3 -m scripts.screen.kiosk.session
+exec cage -- python3 -P -m scripts.screen.kiosk.session

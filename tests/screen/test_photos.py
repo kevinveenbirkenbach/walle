@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+import unittest.mock
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -55,6 +56,26 @@ class Pictures(unittest.TestCase):
         self.picture("film.mp4", b"x", "2020-02-02")
         (self.folder / "album.jpg").mkdir()
         self.assertEqual(photos.listing(self.folder), [])
+
+    def test_listing_leaves_out_links_pipes_and_names_that_are_no_utf8(self) -> None:
+        self.picture("real.jpg", b"x", "2020-02-02")
+        (self.folder / "link.jpg").symlink_to(self.folder / "real.jpg")
+        os.mkfifo(self.folder / "pipe.jpg")
+        os.close(os.open(os.fsencode(self.folder) + b"/caf\xe9.png", os.O_CREAT | os.O_WRONLY))
+        self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["real.jpg"])
+
+    def test_one_picture_that_cannot_be_read_does_not_empty_the_list(self) -> None:
+        self.picture("real.jpg", b"x", "2020-02-02")
+        self.picture("locked.jpg", b"x", "2020-02-02")
+        real = photos.taken
+
+        def taken(picture: Path) -> str:
+            if picture.name == "locked.jpg":
+                raise PermissionError(13, "Permission denied", str(picture))
+            return real(picture)
+
+        with unittest.mock.patch.object(photos, "taken", taken):
+            self.assertEqual([row["name"] for row in photos.listing(self.folder)], ["real.jpg"])
 
     def test_missing_folder_is_an_error(self) -> None:
         with self.assertRaises(OSError):

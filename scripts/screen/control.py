@@ -2,17 +2,28 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
+import re
+import tempfile
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+from scripts.screen import files
+
 SHOWS = ("face", "films", "games", "photos", "off")
 REMOTE = ("films", "games")
 ALARMS = ("smoke", "water", "fire")
+UNIT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9:_.@-]*")
+CARD_LIMIT = 120
 FILE_NAME = "control.json"
 MODE = 0o664
+LIMIT = 16384
+LOCK_SECONDS = 5
+LOCK_PAUSE = 0.02
 
 
 class ControlError(Exception):
@@ -63,14 +74,26 @@ def to_face(control: Control, now: float) -> Control:
     return replace(control, show="face", run="", card="", alarm="", card_until=0.0, news=now)
 
 
+def _texts(control: Control) -> bool:
+    texts = (control.show, control.run, control.card, control.alarm)
+    if not all(isinstance(value, str) for value in texts):
+        return False
+    unit = not control.run or bool(UNIT.fullmatch(control.run))
+    card = len(control.card) <= CARD_LIMIT and (not control.card or control.card.isprintable())
+    return unit and card and control.show in SHOWS and control.alarm in ("", *ALARMS)
+
+
+def _times(control: Control) -> bool:
+    times = (control.card_until, control.news)
+    return all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) for value in times)
+
+
 def _checked(data: object, path: Path) -> Control:
     try:
         control = Control(**data)
     except TypeError as error:
         raise ControlError(f"{path} does not hold the fields of a control file; restart walle-screen.service to rewrite it") from error
-    texts = all(isinstance(value, str) for value in (control.show, control.run, control.card, control.alarm))
-    times = all(isinstance(value, (int, float)) for value in (control.card_until, control.news))
-    if not texts or not times or control.show not in SHOWS or control.alarm not in ("", *ALARMS):
+    if not _texts(control) or not _times(control):
         raise ControlError(f"{path} holds values no control file may have; restart walle-screen.service to rewrite it")
     return control
 
@@ -83,31 +106,43 @@ def read(run_dir: Path) -> Control:
         What is on.
 
     Raises:
-        ControlError: the file is missing, unreadable or malformed.
+        ControlError: the file is missing, unreadable, no regular file, too large or malformed.
     """
     path = run_dir / FILE_NAME
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(files.small(path, LIMIT).decode("utf-8"))
     except OSError as error:
         raise ControlError(f"{path} cannot be read ({error.strerror}); start walle-screen.service, which writes it") from error
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise ControlError(f"{path} is no JSON; restart walle-screen.service to rewrite it") from error
     return _checked(data, path)
 
 
 def _write(run_dir: Path, control: Control) -> None:
-    path = run_dir / FILE_NAME
-    draft = run_dir / f".{FILE_NAME}.{os.getpid()}"
-    draft.write_text(json.dumps(asdict(control)), encoding="utf-8")
-    os.chmod(draft, MODE)
-    os.replace(draft, path)
+    descriptor, draft = tempfile.mkstemp(dir=run_dir, prefix=f".{FILE_NAME}.")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as target:
+            os.fchmod(target.fileno(), MODE)
+            target.write(json.dumps(asdict(control)))
+        os.replace(draft, run_dir / FILE_NAME)
+    except OSError:
+        Path(draft).unlink(missing_ok=True)
+        raise
 
 
 @contextmanager
 def _locked(run_dir: Path) -> Iterator[None]:
-    descriptor = os.open(run_dir, os.O_RDONLY)
+    descriptor = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        deadline = time.monotonic() + LOCK_SECONDS
+        while True:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise ControlError(f"{run_dir} stays locked by another program for {LOCK_SECONDS} seconds; restart walle-screen.service") from None
+                time.sleep(LOCK_PAUSE)
         yield
     finally:
         os.close(descriptor)
@@ -122,6 +157,7 @@ def reset(run_dir: Path, now: float) -> Control:
         The face with no card and no native program, already written.
 
     Raises:
+        ControlError: another program keeps the folder locked.
         OSError: the folder is missing or cannot be written.
     """
     with _locked(run_dir):
@@ -139,7 +175,7 @@ def update(run_dir: Path, change: Callable[[Control], Control]) -> Control:
         What is on next, already written; concurrent updates run one after the other.
 
     Raises:
-        ControlError: the file is missing, unreadable or malformed.
+        ControlError: the file is missing, unreadable or malformed, or another program keeps the folder locked.
         OSError: the folder is missing or cannot be written.
     """
     with _locked(run_dir):

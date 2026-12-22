@@ -13,6 +13,8 @@ Environment=PYTHONUNBUFFERED=1
 Environment=XDG_RUNTIME_DIR=/run/walle-screen-kiosk
 RuntimeDirectory=walle-screen-kiosk
 RuntimeDirectoryMode=0700
+StateDirectory=walle-screen
+StateDirectoryMode=0700
 WorkingDirectory=/var/lib/walle-screen
 ExecStart=/bin/bash /usr/local/lib/walle-screen/scripts/screen/box/kiosk.sh
 Restart=always

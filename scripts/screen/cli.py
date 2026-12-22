@@ -11,7 +11,6 @@ from scripts.screen import config as settings
 from scripts.screen import control, projector, reach
 from scripts.screen.kiosk import photos
 
-CARD_LIMIT = 120
 UNPLUGGED = "unplugged"
 
 
@@ -86,8 +85,8 @@ def _card_text(raw: str) -> str:
     text = " ".join(raw.split())
     if not text:
         raise Refusal("say: the text is empty; give the words the card shows")
-    if len(text) > CARD_LIMIT or not text.isprintable():
-        raise Refusal(f"say: a card holds at most {CARD_LIMIT} printable characters, this text has {len(text)}; say it shorter")
+    if len(text) > control.CARD_LIMIT or not text.isprintable():
+        raise Refusal(f"say: a card holds at most {control.CARD_LIMIT} printable characters, this text has {len(text)}; say it shorter")
     return text
 
 

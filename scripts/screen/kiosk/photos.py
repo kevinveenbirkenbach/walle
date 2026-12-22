@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+
+from scripts.screen import files
 
 KINDS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 STAMP = re.compile(rb"((?:19|20)\d\d):(0[1-9]|1[0-2]):(0[1-9]|[12]\d|3[01]) [0-2]\d:[0-5]\d:[0-5]\d")
@@ -17,14 +20,23 @@ def taken(picture: Path) -> str:
         The day it was taken as YYYY-MM-DD: the earliest EXIF time stamp in its head, else the day the file last changed.
 
     Raises:
-        OSError: the file cannot be read.
+        OSError: the file cannot be read or is no regular file.
     """
-    with picture.open("rb") as handle:
+    with os.fdopen(files.plain(picture), "rb") as handle:
         head = handle.read(HEAD_BYTES)
+        changed = os.fstat(handle.fileno()).st_mtime
     days = sorted(b"-".join(match.groups()).decode("ascii") for match in STAMP.finditer(head))
     if days:
         return days[0]
-    return datetime.fromtimestamp(picture.stat().st_mtime, UTC).strftime("%Y-%m-%d")
+    return datetime.fromtimestamp(changed, UTC).strftime("%Y-%m-%d")
+
+
+def _shown(entry: Path) -> bool:
+    try:
+        entry.name.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return entry.suffix.lower() in KINDS and not entry.name.startswith(".")
 
 
 def listing(folder: Path) -> list[dict[str, str]]:
@@ -32,11 +44,16 @@ def listing(folder: Path) -> list[dict[str, str]]:
         folder: the folder of the pictures.
 
     Returns:
-        Name and day of every picture directly in it, oldest first.
+        Name and day of every picture directly in it that can be read, oldest first. Links, pipes and names that are no UTF-8 are left out.
 
     Raises:
-        OSError: the folder or a picture cannot be read.
+        OSError: the folder cannot be read.
     """
-    pictures = [entry for entry in folder.iterdir() if entry.is_file() and entry.suffix.lower() in KINDS and not entry.name.startswith(".")]
-    rows = [{"name": picture.name, "date": taken(picture)} for picture in pictures]
+    rows = []
+    for entry in folder.iterdir():
+        if _shown(entry):
+            try:
+                rows.append({"name": entry.name, "date": taken(entry)})
+            except OSError:
+                continue
     return sorted(rows, key=lambda row: (row["date"], row["name"]))

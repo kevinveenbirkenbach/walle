@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +62,21 @@ class StateReader(unittest.TestCase):
 
     def test_folder_in_place_of_the_file_means_idle(self) -> None:
         self.box.state_file.mkdir()
+        self.assertEqual(self.read(), IDLE)
+
+    def test_deeply_nested_or_huge_file_means_idle(self) -> None:
+        for text in ("[" * 200000, json.dumps({"state": "hot", "since": "x" * (state.LIMIT + 1)})):
+            with self.subTest(size=len(text)):
+                self.box.state_file.write_text(text, encoding="utf-8")
+                self.assertEqual(self.read(), IDLE)
+
+    def test_link_or_pipe_in_place_of_the_file_means_idle(self) -> None:
+        elsewhere = self.box.state_file.with_name("elsewhere.json")
+        elsewhere.write_text(json.dumps({"state": "hot", "since": "", "by": ""}), encoding="utf-8")
+        self.box.state_file.symlink_to(elsewhere)
+        self.assertEqual(self.read(), IDLE)
+        self.box.state_file.unlink()
+        os.mkfifo(self.box.state_file)
         self.assertEqual(self.read(), IDLE)
 
     def test_reader_never_writes_the_file(self) -> None:

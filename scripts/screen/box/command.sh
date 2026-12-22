@@ -2,4 +2,4 @@
 set -uo pipefail
 export WALLE_SCREEN_CONFIG=/etc/walle/screen.env
 export PYTHONPATH=/usr/local/lib/walle-screen
-exec python3 -m scripts.screen.cli "$@"
+exec python3 -P -m scripts.screen.cli "$@"
