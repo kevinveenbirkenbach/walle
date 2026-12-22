@@ -117,7 +117,7 @@ class InBoxTest(unittest.TestCase):
                 mock.patch.object(in_box, "DNS_PORT", port),
                 mock.patch.object(in_box, "PROBE_WAIT", 0.2),
                 mock.patch.object(
-                    in_box, "name_servers", lambda servers=servers: servers
+                    in_box, "name_servers", mock.Mock(return_value=servers)
                 ),
                 mock.patch.object(in_box, "gateway", lambda: "127.0.0.9"),
                 mock.patch.object(in_box, "PUBLIC_V4", ["127.0.0.9"]),
