@@ -101,6 +101,8 @@ def _say(arguments: argparse.Namespace, config: settings.Config) -> int:
         covered = _covered(current)
         if not alarm and covered:
             raise Refusal(f"say: {covered} is on and only --alarm smoke, water or fire may cover it; speak instead")
+        if not alarm and current.alarm and now < current.card_until:
+            raise Refusal(f"say: the {current.alarm} alarm is on the screen and a plain card may not replace it; speak instead")
         if not alarm and current.show == "off":
             raise Refusal("say: the screen is off; run 'walle-screen show face' first or speak instead")
         base = control.to_face(current, now) if covered or current.show == "off" else replace(current, news=now)

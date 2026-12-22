@@ -53,6 +53,7 @@ walle-screen say --alarm fire "Fire alarm. Leave the house."
 
 - Use them only when a sensor or a person reports a real danger. Never for a test, a joke or a reminder.
 - Do not ask before you send one. Send it again every two minutes while the danger lasts.
+- While an alarm is on the screen, a plain card is refused. Speak instead.
 - When it is over, run `walle-screen show face` and say so.
 
 ## What never goes on the screen

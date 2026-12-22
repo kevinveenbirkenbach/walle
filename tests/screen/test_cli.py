@@ -166,6 +166,19 @@ class Say(Command):
                 now = self.on()
                 self.assertEqual((now.show, now.run, now.alarm), ("face", "", "water"))
 
+    def test_plain_card_never_replaces_a_live_alarm_but_a_new_alarm_does(self) -> None:
+        self.assertEqual(self.call("say", "--alarm", "smoke", "Leave the flat")[0], 0)
+        before = self.on()
+        self.assertEqual(self.call("say", "Dinner is ready")[0], 1)
+        self.assertEqual(self.on(), before)
+        self.assertEqual(self.call("say", "--alarm", "fire", "Leave the house")[0], 0)
+        self.assertEqual((self.on().card, self.on().alarm), ("Leave the house", "fire"))
+
+    def test_plain_card_shows_again_once_the_alarm_time_is_over(self) -> None:
+        self.put(card="Leave the flat", alarm="smoke", card_until=time.time() - 1)
+        self.assertEqual(self.call("say", "Dinner is ready")[0], 0)
+        self.assertEqual((self.on().card, self.on().alarm), ("Dinner is ready", ""))
+
     def test_unknown_alarm_ends_with_an_error_that_names_the_choices(self) -> None:
         code, _, err = self.call("say", "--alarm", "rain", "Wet")
         self.assertNotEqual(code, 0)

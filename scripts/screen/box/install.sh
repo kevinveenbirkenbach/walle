@@ -35,7 +35,7 @@ done
 
 install -d -m 0755 "$target/scripts/screen/kiosk" "$target/scripts/screen/box" "$target/inner/screen" /etc/walle \
   || fail "cannot create $target"
-install -d -m 0750 -o "$account" -g "$account" "$home" "$home/profile" || fail "cannot create $home"
+install -d -m 0700 -o "$account" -g "$account" "$home" "$home/profile" || fail "cannot create $home"
 install -m 0644 /dev/null "$target/scripts/__init__.py" || fail "cannot mark $target/scripts as a package"
 install -m 0644 "$root"/scripts/screen/*.py "$target/scripts/screen/" || fail "cannot copy the screen package"
 install -m 0644 "$root"/scripts/screen/kiosk/*.py "$target/scripts/screen/kiosk/" || fail "cannot copy the kiosk package"
