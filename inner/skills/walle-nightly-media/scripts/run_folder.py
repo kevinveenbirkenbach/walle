@@ -1,0 +1,226 @@
+import json
+import os
+import shlex
+import shutil
+import tempfile
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+
+from failure import Failure
+
+SCRATCH = "scratch"
+MARKER = "run.json"
+LANGUAGE = "en"
+TEXT, SOUND, PICTURE, VIDEO = ".md", ".ogg", ".png", ".mp4"
+MANIFEST = "manifest.json"
+
+
+@dataclass(frozen=True)
+class Run:
+    folder: Path
+    day: str
+
+    @property
+    def scratch(self):
+        return self.folder / SCRATCH
+
+    @property
+    def manifest(self):
+        return self.folder / f"{self.day}-{MANIFEST}"
+
+
+def completed_day(value, now):
+    """Args:
+        value: the day as YYYY-MM-DD.
+        now: the current time, aware of its time zone UTC.
+
+    Returns:
+        The same day, when it is over.
+
+    Raises:
+        Failure: the value is no day or the day is not over.
+    """
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        day = None
+    if day is None or day.isoformat() != value:
+        raise Failure(f"The date {value!r} is not a day written as YYYY-MM-DD.")
+    if day >= now.date():
+        raise Failure(f"The day {value} is not over yet in UTC.")
+    return value
+
+
+def create(folder, day, now):
+    """Args:
+        folder: path of the run folder, which must not exist yet.
+        day: the day of the run.
+        now: the current time, aware of its time zone UTC.
+
+    Returns:
+        The new run.
+
+    Raises:
+        Failure: another run is open or the folder cannot be made.
+    """
+    folder = Path(folder).absolute()
+    if not folder.parent.is_dir():
+        raise Failure(f"The folder {folder.parent} for the run is missing.")
+    staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
+    try:
+        (staging / SCRATCH).mkdir()
+        marker = json.dumps({"day": day, "started": now.isoformat()})
+        (staging / SCRATCH / MARKER).write_text(marker, encoding="utf-8")
+        os.rename(staging, folder)
+    except OSError as error:
+        shutil.rmtree(staging)
+        if os.path.lexists(folder):
+            raise Failure(describe_open(folder, now)) from error
+        raise
+    return Run(folder, day)
+
+
+def read_marker(folder):
+    """Args:
+        folder: path of a run folder.
+
+    Returns:
+        The day and the start time of the run.
+
+    Raises:
+        Failure: the path is not a run folder.
+    """
+    try:
+        text = (folder / SCRATCH / MARKER).read_text(encoding="utf-8")
+        marker = json.loads(text)
+        return marker["day"], datetime.fromisoformat(marker["started"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Failure(f"The path {folder} is not an open run folder.") from error
+
+
+def describe_open(folder, now):
+    """Args:
+        folder: path of the run folder that is in the way.
+        now: the current time, aware of its time zone UTC.
+
+    Returns:
+        One sentence with the age of the run and the way to clear it.
+
+    Raises:
+        Failure: the path is not a run folder.
+    """
+    day, started = read_marker(folder)
+    minutes = max(0, int((now - started).total_seconds() // 60))
+    age = f"{minutes // 60} hours and {minutes % 60} minutes"
+    return (
+        f"The run for {day} in {folder} is still open and {age} old, "
+        f"clear it with: rm -r {shlex.quote(str(folder))}"
+    )
+
+
+def load(folder):
+    """Args:
+        folder: path of an open run folder.
+
+    Returns:
+        The run.
+
+    Raises:
+        Failure: the path is not a run folder.
+    """
+    folder = Path(folder).absolute()
+    day, _started = read_marker(folder)
+    return Run(folder, day)
+
+
+def transcript(run):
+    """Args:
+        run: the open run.
+
+    Returns:
+        Path of the transcript of the run.
+
+    Raises:
+        Failure: there is not exactly one transcript.
+    """
+    found = sorted(run.folder.glob(f"{run.day}-*-{LANGUAGE}{TEXT}"))
+    if len(found) != 1:
+        raise Failure(
+            f"The run folder {run.folder} holds {len(found)} transcripts "
+            f"instead of one, run the step text first."
+        )
+    return found[0]
+
+
+def product(run, suffix):
+    """Args:
+        run: the open run.
+        suffix: ending of the wanted file, with its dot.
+
+    Returns:
+        Path of the file that belongs to the transcript.
+
+    Raises:
+        Failure: there is not exactly one transcript.
+    """
+    return transcript(run).with_suffix(suffix)
+
+
+def need_file(path):
+    """Args:
+        path: path of a file that must exist and hold something.
+
+    Returns:
+        The same path.
+
+    Raises:
+        Failure: the file is missing or empty.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise Failure(f"The file {path} is missing.")
+    if path.stat().st_size == 0:
+        raise Failure(f"The file {path} is empty.")
+    return path
+
+
+def read_file(path):
+    """Args:
+        path: path of a text file in UTF-8.
+
+    Returns:
+        Its text.
+
+    Raises:
+        Failure: the file is missing, empty or not UTF-8.
+    """
+    try:
+        return need_file(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise Failure(f"The file {path} is not UTF-8 text.") from error
+
+
+def discard(run, suffixes):
+    """Args:
+        run: the open run.
+        suffixes: endings of the results that are no longer valid.
+    """
+    run.manifest.unlink(missing_ok=True)
+    for suffix in suffixes:
+        for path in run.folder.glob(f"{run.day}-*-{LANGUAGE}{suffix}"):
+            path.unlink()
+
+
+def place(run, name, text):
+    """Args:
+        run: the open run.
+        name: name of the new file in the run folder.
+        text: content of the file.
+
+    Returns:
+        Path of the finished file.
+    """
+    draft = run.scratch / name
+    draft.write_text(text, encoding="utf-8", newline="\n")
+    return draft.replace(run.folder / name)

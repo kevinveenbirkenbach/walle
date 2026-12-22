@@ -1,0 +1,176 @@
+import ipaddress
+import re
+import unicodedata
+
+from failure import Failure
+from name_list import find_names, fold
+from run_folder import LANGUAGE, TEXT, place
+
+TITLE_LIMIT = 60
+MARKUP = re.compile(
+    r"[*`#<>_~|\\\[\]]|&#?\w+;|^\s*(?:[-+•]|\d{1,3}[.)])\s|^\s*(?:-{3,}|={3,})\s*$"
+)
+MAIL = re.compile(r"[^\s@]+@[^\s@]+\.\w+")
+PRIVATE = {
+    "a handle": re.compile(r"@\w|\w@"),
+    "a web address": re.compile(
+        r"\b[a-z][a-z0-9+.-]*://|\bwww\.|(?<!\w)(?:[\w-]+\.)+[^\W\d_]{2,}", re.I
+    ),
+    "a phone number": re.compile(
+        r"(?<![\w.])(?:(?:\+|00)[1-9][\d ()/-]{6,}\d|0[1-9]\d{1,4}[ /-]\d{4,})"
+    ),
+    "a token-like string": re.compile(
+        r"(?=[\w+/=]*(?:\d[+/=_]*[^\W\d_]|[^\W\d_][+/=_]*\d|[a-z][A-Z]))[\w+/=]{16,}"
+        r"|(?=[\w-]*(?:\d[^\W\d_]|[^\W\d_]\d|[a-z][A-Z]))(?:[^\W_]{4,}-){2,}[^\W_]{4,}"
+        r"|\d{9,}"
+    ),
+}
+IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\.?\w)")
+IPV6 = re.compile(r"(?<![\w:])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:]*(?!\w)", re.I)
+
+
+def has_ip_address(line):
+    """Args:
+        line: one line of text.
+
+    Returns:
+        True when the line holds an IPv4 or IPv6 address.
+    """
+    if IPV4.search(line):
+        return True
+    for candidate in IPV6.findall(line):
+        try:
+            ipaddress.IPv6Address(candidate)
+        except ValueError:
+            continue
+        return True
+    return False
+
+
+def has_invisible(line):
+    """Args:
+        line: one line of text.
+
+    Returns:
+        True when the line holds a control or another invisible character.
+    """
+    return any(unicodedata.category(sign).startswith("C") for sign in line)
+
+
+def lines_with(test, lines):
+    """Args:
+        test: function that tells whether a line has the problem.
+        lines: the lines to test.
+
+    Returns:
+        Numbers of the lines with the problem.
+    """
+    return [number for number, line in enumerate(lines, start=1) if test(line)]
+
+
+def find_private(text, names):
+    """Args:
+        text: the text to check.
+        names: patterns from read_names.
+
+    Returns:
+        Pairs of a kind of private data and the lines that hold it.
+    """
+    lines = [unicodedata.normalize("NFKC", line) for line in text.split("\n")]
+    rest = [MAIL.sub(" ", line) for line in lines]
+    tests = {kind: test.search for kind, test in PRIVATE.items()}
+    tests |= {"an IP address": has_ip_address, "an invisible character": has_invisible}
+    return [
+        ("a listed name", find_names(text, names)),
+        ("a mail address", lines_with(MAIL.search, lines)),
+        *((kind, lines_with(test, rest)) for kind, test in tests.items()),
+    ]
+
+
+def describe(found):
+    """Args:
+        found: pairs of a kind of problem and its line numbers.
+
+    Returns:
+        One phrase for each kind that has a line.
+    """
+    return [
+        f"{kind} in line {' and '.join(str(number) for number in numbers)}"
+        for kind, numbers in found
+        if numbers
+    ]
+
+
+def slug(title):
+    """Args:
+        title: the title.
+
+    Returns:
+        The title in lower case letters a to z, digits and hyphens.
+    """
+    return re.sub(r"[^a-z0-9]+", "-", fold(title)).strip("-")
+
+
+def check_title(lines):
+    """Args:
+        lines: the lines of the text.
+
+    Returns:
+        Phrases for all problems of the title.
+    """
+    title = lines[0].strip()
+    problems = []
+    if not slug(title):
+        problems.append("no title with a letter or digit in line 1")
+    if len(title) > TITLE_LIMIT:
+        problems.append(f"a title longer than {TITLE_LIMIT} characters in line 1")
+    if len(lines) > 1 and lines[1].strip():
+        problems.append("no empty line below the title in line 2")
+    return problems
+
+
+def check_text(run, text, names, words):
+    """Args:
+        run: the open run.
+        text: the draft, with the title in its first line.
+        names: patterns from read_names.
+        words: lowest and highest allowed number of words below the title.
+
+    Returns:
+        Path of the transcript and its number of words.
+
+    Raises:
+        Failure: the text breaks a rule.
+    """
+    text = text.rstrip() + "\n"
+    lines = text.split("\n")
+    markup = ("markup", lines_with(MARKUP.search, lines))
+    problems = check_title(lines) + describe([*find_private(text, names), markup])
+    count = len(" ".join(lines[1:]).split())
+    if not words[0] <= count <= words[1]:
+        problems.append(f"{count} words instead of {words[0]} to {words[1]}")
+    if problems:
+        raise Failure(f"The text has {', '.join(problems)}.")
+    name = f"{run.day}-{slug(lines[0])}-{LANGUAGE}{TEXT}"
+    return place(run, name, text), count
+
+
+def check_facts(text, names, limit):
+    """Args:
+        text: the facts, one per line.
+        names: patterns from read_names.
+        limit: highest allowed number of facts.
+
+    Returns:
+        The number of facts.
+
+    Raises:
+        Failure: the facts hold private data or are too many.
+    """
+    count = sum(1 for line in text.split("\n") if line.strip())
+    problems = describe(find_private(text, names))
+    if not 1 <= count <= limit:
+        problems.append(f"{count} facts instead of 1 to {limit}")
+    if problems:
+        raise Failure(f"The facts have {', '.join(problems)}.")
+    return count

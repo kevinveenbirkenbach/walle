@@ -1,0 +1,144 @@
+import unittest
+
+from .support import BODY, DAY, NAMES, TITLE, NightCase, step
+
+TOKENS = (
+    "sk4tQ9zLm2Xc8Vb1Nn",
+    "aB3dE-fG4hJ-kL5mN-pQ6rS",
+    "0123456789",
+    "deadbeefdeadbeef0123",
+)
+
+
+class TextTest(NightCase):
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(0, self.start()[0])
+
+    def assert_refused(self, line, **parts):
+        code, output, errors = self.text(**parts)
+        self.assertEqual((1, ""), (code, output))
+        self.assertRegex(errors, rf"line {line}\b")
+        self.assertEqual([], list(self.run_path.glob("*.md")))
+        return errors
+
+    def test_a_good_text_becomes_the_transcript_unchanged(self):
+        code, _output, errors = self.text()
+        self.assertEqual((0, ""), (code, errors))
+        transcript = self.result(".md")
+        self.assertEqual(f"{DAY}-the-patient-lamp-en.md", transcript.name)
+        text = transcript.read_text(encoding="utf-8")
+        self.assertEqual(f"{TITLE}\n\n{BODY}\n", text)
+
+    def test_ordinary_prose_is_not_mistaken_for_private_data(self):
+        for body in (
+            "At 3.30 p.m. the well-known, much-loved, seventy-year-old clock said",
+            "It was 1984. The rug (e.g. the red one) cost 1,200 coins at 12:30:15",
+            "“Wait… what?” said the half-asleep, not-quite-convinced houseplant",
+            "On 2020-02-29 the internationalisation of cushions took 1/2 an hour",
+        ):
+            with self.subTest(body=body):
+                code, _output, errors = self.text(body=f"{body}, and all was well.")
+                self.assertEqual((0, ""), (code, errors))
+
+    def test_a_listed_name_is_found_and_never_repeated(self):
+        for spelling in (
+            "Quillon",
+            "QUILLON's",
+            "quillon_7",
+            "Quíllon",
+            "Zephyra Wrenfield",
+            "zéphyra-wrenfield",
+            "Zéphyra\nWrenfield",
+            "Tamsin,",
+        ):
+            with self.subTest(spelling=spelling):
+                errors = self.assert_refused(4, body=f"{BODY}\nThen {spelling} slept.")
+                for name in NAMES:
+                    for word in name.split():
+                        self.assertNotIn(word.lower(), errors.lower())
+
+    def test_a_listed_name_in_the_title_is_found(self):
+        self.assert_refused(1, title="Good Night, Tamsin")
+
+    def test_a_name_inside_a_longer_word_is_no_hit(self):
+        self.assertEqual(0, self.text(body=f"{BODY} Tamsinite is a stone.")[0])
+
+    def test_private_data_is_found_in_its_line(self):
+        for secret in (
+            "write to lamp@example.org",
+            "ask @lamp about it",
+            "ask @lamp:example.org about it",
+            "see https://example.org/x",
+            "see lamp.example.org",
+            "call +49 170 0000000",
+            "call 0170 0000000",
+            "ping 192.0.2.7.",
+            "ping 2001:db8::1",
+            "a zero\u200bwidth sign",
+            *TOKENS,
+        ):
+            with self.subTest(secret=secret):
+                errors = self.assert_refused(4, body=f"{BODY}\n{secret}")
+                self.assertNotIn(secret, errors)
+
+    def test_markup_is_found_in_its_line(self):
+        for line in ("# Night", "a *soft* light", "- one", "1. one", "---", "<b>", "`x`"):
+            with self.subTest(line=line):
+                self.assert_refused(4, body=f"{BODY}\n{line}")
+
+    def test_the_title_has_rules_of_its_own(self):
+        for title in ("", "...", "Salt & Pepper <3", "# Night", "Lamp " * 13):
+            with self.subTest(title=title):
+                self.assert_refused(1, title=title)
+        self.assertEqual(0, self.text(title="Salt & Pepper")[0])
+
+    def test_the_title_needs_an_empty_line_below(self):
+        self.draft.write_text(f"{TITLE}\n{BODY}\n", encoding="utf-8")
+        paths = ("--run", self.run_path, "--names", self.names, "--draft", self.draft)
+        words = ("--min-words", "1", "--max-words", "99")
+        self.assertEqual(1, step("text", *paths, *words)[0])
+
+    def test_the_word_range_holds_at_both_ends(self):
+        for count, code in ((9, 1), (10, 0), (40, 0), (41, 1)):
+            with self.subTest(count=count):
+                self.assertEqual(code, self.text(body="word " * count)[0])
+
+    def test_a_new_text_replaces_everything_made_from_the_old_one(self):
+        self.text()
+        for suffix in (".ogg", ".png", ".mp4"):
+            self.result(".md").with_suffix(suffix).write_text("old", encoding="utf-8")
+        self.assertEqual(0, self.text(title="The Second Lamp")[0])
+        names = {path.name for path in self.run_path.iterdir()}
+        self.assertEqual({"scratch", f"{DAY}-the-second-lamp-en.md"}, names)
+
+
+class FactsTest(NightCase):
+    def facts(self, text, limit="3"):
+        path = self.base / "facts.txt"
+        path.write_text(text, encoding="utf-8")
+        return step(
+            "facts", "--names", self.names, "--facts", path, "--max-facts", limit
+        )
+
+    def test_neutral_facts_pass(self):
+        code, _output, errors = self.facts("The snapshot at 03:10 worked.\nOne test ran.\n")
+        self.assertEqual((0, ""), (code, errors))
+
+    def test_names_and_private_data_never_reach_the_outside_model(self):
+        for fact in ("Tamsin called.", "Mail from lamp@example.org.", TOKENS[0]):
+            with self.subTest(fact=fact):
+                code, _output, errors = self.facts(f"One test ran.\n{fact}\n")
+                self.assertEqual(1, code)
+                self.assertRegex(errors, r"line 2\b")
+                self.assertNotIn(fact, errors)
+
+    def test_the_number_of_facts_is_limited(self):
+        self.assertEqual(0, self.facts("One.\nTwo.\nThree.\n")[0])
+        self.assertEqual(1, self.facts("One.\nTwo.\nThree.\nFour.\n")[0])
+        self.assertEqual(1, self.facts("")[0])
+        self.assertEqual(1, self.facts("\n\n")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
