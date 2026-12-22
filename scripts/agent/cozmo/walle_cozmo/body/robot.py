@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import math
+import threading
+import time
+from typing import Any
+
+import pycozmo
+from pycozmo import event
+from pycozmo import protocol_encoder as wire
+from pycozmo.robot import RobotStatusFlag as Flag
+from pycozmo.util import Angle, Distance, Pose
+
+from ..answers import Reason
+from ..house import House
+from ..settings import Settings
+from . import limits
+from .guard import Guard
+from .motion import Motion
+
+
+class PathEnd:
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.completed = False
+
+
+class Robot(pycozmo.Client):
+    def __init__(self, settings: Settings, guard: Guard, house: House) -> None:
+        super().__init__(robot_addr=(settings.robot_host, settings.robot_port), enable_procedural_face=False)
+        self.guard = guard
+        self.motion = Motion(self, guard, house)
+        self.ready = threading.Event()
+        self.lost = threading.Event()
+        self.audio_done = threading.Event()
+        self.last_report = 0.0
+        self.last_lifted = 0.0
+        self._tipped = 0
+        self._paths: dict[int, PathEnd] = {}
+        guard.attach(self.conn.send)
+        self.conn.send = guard.send
+
+    def start(self) -> None:
+        super().start()
+        self.add_handler(event.EvtRobotReady, lambda *_: self.ready.set())
+        self.add_handler(event.EvtConnectionLost, lambda *_: self.lost.set())
+        self.add_handler(event.EvtAudioCompleted, lambda *_: self.audio_done.set())
+        self.add_handler(event.EvtRobotStateUpdated, self._on_report)
+        self.add_handler(event.EvtRobotPickedUpChange, self._on_lifted)
+        self.add_handler(wire.PathFollowingEvent, self._on_path)
+
+    def close(self) -> None:
+        self.disconnect()
+        time.sleep(0.05)
+        self.stop()
+
+    @property
+    def on_charger(self) -> bool:
+        return bool(self.robot_status & Flag.IS_ON_CHARGER)
+
+    @property
+    def lifted(self) -> bool:
+        return bool(self.robot_status & (Flag.IS_PICKED_UP | Flag.IS_FALLING))
+
+    @property
+    def edge(self) -> bool:
+        return bool(self.robot_status & Flag.CLIFF_DETECTED)
+
+    @property
+    def tipped(self) -> bool:
+        return self._tipped >= limits.TIPPED_REPORTS
+
+    @property
+    def rolling(self) -> bool:
+        return bool(self.robot_status & Flag.ARE_WHEELS_MOVING)
+
+    @property
+    def silent(self) -> bool:
+        return time.monotonic() - self.last_report > limits.LINK_SILENCE
+
+    def _on_report(self, *_: Any) -> None:
+        self.last_report = time.monotonic()
+        strength = math.sqrt(self.accel.x**2 + self.accel.y**2 + self.accel.z**2)
+        upright = strength == 0.0 or self.accel.z / strength >= limits.TIPPED_COSINE
+        self._tipped = 0 if upright else self._tipped + 1
+        if not self.guard.wheels:
+            return
+        if self.lifted:
+            self.guard.halt(Reason.LIFTED)
+        elif self.tipped:
+            self.guard.halt(Reason.TIPPED)
+        elif self.edge and not self.guard.blind and not self.on_charger:
+            self.guard.halt(Reason.EDGE)
+
+    def _on_lifted(self, _: Any, lifted: bool) -> None:
+        self.motion.known_behind = 0.0
+        if lifted:
+            self.last_lifted = time.monotonic()
+
+    def _on_path(self, _: Any, packet: wire.PathFollowingEvent) -> None:
+        end = self._paths.get(packet.event_id)
+        if end is None or packet.event_type == wire.PathEventType.PATH_STARTED:
+            return
+        end.completed = packet.event_type == wire.PathEventType.PATH_COMPLETED
+        end.done.set()
+
+    def _process_completed_image(self) -> None:
+        if self.guard.camera_on:
+            super()._process_completed_image()
+        self._latest_image = None
+
+    def expect_path(self) -> tuple[int, PathEnd]:
+        """Returns:
+        The number of the next path and what tells its end.
+        """
+        self._path_event_id = self._path_event_id % 0xFFFF + 1
+        end = PathEnd()
+        self._paths = {self._path_event_id: end}
+        return self._path_event_id, end
+
+    def wait_for_path(self, end: PathEnd, seconds: float, poll: float) -> bool:
+        """Args:
+            end: what tells the end of the path.
+            seconds: how long the path may take.
+            poll: how often to look for a stop, in seconds.
+
+        Returns:
+            True once the robot reports that it got to the end.
+        """
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline and not self.guard.halted.is_set():
+            if end.done.wait(poll):
+                return end.completed
+        return False
+
+    def turn_in_place(self, angle: Angle, *_: Any, **__: Any) -> bool:
+        self.motion.turn(angle.radians)
+        return True
+
+    def go_to_pose(self, pose: Pose, *_: Any, **__: Any) -> bool:
+        self.motion.go_to(pose.position.x, pose.position.y, pose.rotation.angle_z.radians)
+        return True
+
+    def drive_straight(self, distance: Distance, speed: float, wait: bool = True, **_: Any) -> bool:
+        if wait:
+            self.motion.drive(distance.mm)
+            return True
+        heading = self.pose.rotation.angle_z.radians
+        start = (self.pose.position.x, self.pose.position.y)
+        end = (start[0] + distance.mm * math.cos(heading), start[1] + distance.mm * math.sin(heading))
+        event_id, _end = self.expect_path()
+        self.guard.line(start, end, math.copysign(speed, distance.mm), event_id)
+        return True
+
