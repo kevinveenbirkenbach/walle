@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import fcntl
 import json
-import math
 import os
 import re
 import tempfile
@@ -24,6 +23,7 @@ MODE = 0o664
 LIMIT = 16384
 LOCK_SECONDS = 5
 LOCK_PAUSE = 0.02
+FAR = 1e11
 
 
 class ControlError(Exception):
@@ -112,7 +112,7 @@ def _texts(control: Control) -> bool:
 
 def _times(control: Control) -> bool:
     times = (control.card_until, control.news)
-    return all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) for value in times)
+    return all(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= FAR for value in times)
 
 
 def _checked(data: object, path: Path) -> Control:

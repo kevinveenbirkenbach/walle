@@ -107,6 +107,9 @@ class ControlFile(unittest.TestCase):
             {"alarm": "rain"},
             {"card_until": True},
             {"news": float("nan")},
+            {"news": float("inf")},
+            {"news": -1.0},
+            {"card_until": 10**400},
         )
         for change in odd:
             with self.subTest(change=change):
