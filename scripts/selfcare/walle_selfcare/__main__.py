@@ -59,8 +59,9 @@ def on_pi(place, now):
         elif place.task == "release":
             return commands.release(place, store)
         else:
-            boot, _ = sensors.boot(place.root)
-            _, lines = why.explain(store, table["why"]["silent_minutes"], now, boot)
+            boot, up = sensors.boot(place.root)
+            here = {"at": now, "boot": boot, "up": up}
+            _, lines = why.explain(store, table["why"]["silent_minutes"], here)
             print("\n".join(f"{line}." for line in lines))
     except sqlite3.DatabaseError as error:
         if broken(error):

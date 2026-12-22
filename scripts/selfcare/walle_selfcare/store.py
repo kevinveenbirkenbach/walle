@@ -21,7 +21,7 @@ COLUMNS = (
     "net",
 )
 TABLES = f"""
-CREATE TABLE IF NOT EXISTS vals ({COLUMNS[0]} INTEGER PRIMARY KEY, {", ".join(COLUMNS[1:])});
+CREATE TABLE IF NOT EXISTS vals ({", ".join(COLUMNS)}, UNIQUE (boot, up));
 CREATE TABLE IF NOT EXISTS state (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS boots (boot TEXT PRIMARY KEY, seen INTEGER, rsts INTEGER, power_reset INTEGER);
 CREATE TABLE IF NOT EXISTS goodbyes (boot TEXT PRIMARY KEY, at INTEGER, kind TEXT, cause TEXT);
@@ -77,7 +77,7 @@ class Store:
 
     def add(self, row):
         """Args:
-        row: one value per name in COLUMNS.
+        row: one value per name in COLUMNS; a second row of one run replaces the first.
         """
         marks = ", ".join("?" for _ in COLUMNS)
         with self.base:
@@ -90,10 +90,10 @@ class Store:
 
     def rows(self):
         """Returns:
-        Every kept row as a dict, oldest first.
+        Every kept row as a dict, in the order they were written.
         """
         return [
-            dict(row) for row in self.base.execute("SELECT * FROM vals ORDER BY at")
+            dict(row) for row in self.base.execute("SELECT * FROM vals ORDER BY rowid")
         ]
 
     def last(self):
@@ -101,7 +101,7 @@ class Store:
         The newest row as a dict, or None.
         """
         row = self.base.execute(
-            "SELECT * FROM vals ORDER BY at DESC LIMIT 1"
+            "SELECT * FROM vals ORDER BY rowid DESC LIMIT 1"
         ).fetchone()
         return dict(row) if row else None
 

@@ -161,11 +161,12 @@ def check_containers(containers, place):
     require(
         not both, f"{place}: [containers] {', '.join(both)} is in pause and in never"
     )
-    for name in containers["pause"] + containers["never"]:
-        require(
-            CONTAINER.fullmatch(name),
-            f"{place}: [containers] {name!r} is no container name",
-        )
+    for key in ("pause", "never"):
+        for name in containers[key]:
+            require(
+                CONTAINER.fullmatch(name),
+                f"{place}: [containers] {key} holds no container name: {name!r}",
+            )
     require(
         containers["models"] == "" or CONTAINER.fullmatch(containers["models"]),
         f"{place}: [containers] models is no container name",

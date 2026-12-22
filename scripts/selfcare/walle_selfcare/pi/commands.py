@@ -27,27 +27,28 @@ def sign(place, config, store, now):
     Returns:
         True when the second machine took the sign, or when there is none.
     """
+    boot, up = sensors.boot(place.root)
     row = store.last()
+    if row and row["boot"] != boot:
+        row = None
     topics = Topics(store, config["message"], now)
-    stands = row is None or now - row["at"] > LATE
+    stands = up - (row["up"] if row else 0) > LATE
     topics.tell("watcher", stands, words.WATCHER)
     if stands:
         topics.deliver(secret(place.etc / "token"), config["network"]["ways"])
     if not config["sign"]["target"]:
         return True
-    boot, up = sensors.boot(place.root)
     message = {
         "kind": "alive",
         "boot": boot,
-        "up": up,
         "step": heat.NAMES[row["step"]] if row else "unknown",
         "net": (row["net"] if row else None) or "unknown",
     }
-    known = store.get("sign") or {"ok": None}
-    if not network.send_sign(place.etc, config, message):
-        return False
-    store.put("sign", known | {"ok": now})
-    return True
+    known = store.get("sign")
+    lost = known["lost"] if known and known["boot"] == boot else 0
+    took = network.send_sign(place.etc, config, message)
+    store.put("sign", {"boot": boot, "lost": 0 if took else lost + 1})
+    return took
 
 
 def ending():
@@ -74,13 +75,13 @@ def goodbye(place, config, store, now):
     kind = ending()
     if kind is None:
         return
-    boot, up = sensors.boot(place.root)
+    boot, _ = sensors.boot(place.root)
     known = store.goodbye(boot)
-    fresh = known and known["cause"] == "heat" and 0 <= now - known["at"] < LATE
+    fresh = known and known["cause"] == "heat" and abs(now - known["at"]) < LATE
     cause = "heat" if fresh else "planned"
     store.add_goodbye(boot, now, kind, cause)
     if config["sign"]["target"]:
-        message = {"kind": kind, "boot": boot, "up": up, "cause": cause}
+        message = {"kind": kind, "boot": boot, "cause": cause}
         network.send_sign(place.etc, config, message)
 
 

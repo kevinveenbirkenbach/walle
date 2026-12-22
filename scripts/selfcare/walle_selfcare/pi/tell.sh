@@ -20,7 +20,8 @@ put() {
 }
 
 field() {
-  tr -d '\n' <"$DIR/state.json" 2>/dev/null | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p"
+  [ -f "$DIR/state.json" ] || return 0
+  tr -d '\n' <"$DIR/state.json" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p"
 }
 
 mkdir -p "$DIR" || exit 1

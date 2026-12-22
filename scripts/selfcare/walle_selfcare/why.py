@@ -20,7 +20,13 @@ NOW_LOW = 0x1
 LINES = 300
 END = 600
 NEAR = 600
-SENDERS = ("kernel", "systemd", "systemd-logind", "systemd-shutdown")
+SENDERS = [
+    "_TRANSPORT=kernel",
+    "+",
+    "_PID=1",
+    "+",
+    "_SYSTEMD_UNIT=systemd-logind.service",
+]
 ORDERLY = re.compile(
     r"Reached target .*(Reboot|Power.?Off|Shutdown|Halt)"
     r"|The system will (reboot|power off|halt)|System is (rebooting|powering down)"
@@ -38,6 +44,18 @@ LOST = {
     "home": "My router answered but carried me to nobody at home while my values went on",
     "outside": "My router answered but the way out was closed while my values went on",
 }
+
+
+def settle(rows):
+    """Args:
+        rows: values in the order they were written.
+
+    Returns:
+        The same rows with true times. A Pi without a clock battery starts with an old time
+        and corrects it later, so each start counts back from its last known time.
+    """
+    begin = {row["boot"]: row["at"] - row["up"] for row in rows}
+    return [row | {"at": begin[row["boot"]] + row["up"]} for row in rows]
 
 
 def gaps(rows, minutes):
@@ -78,18 +96,17 @@ def lonely(rows, minutes):
     return found
 
 
-def silences(rows, minutes, now, boot):
+def silences(rows, minutes, here):
     """Args:
-        rows: kept values, oldest first.
+        rows: kept values in the order they were written.
         minutes: shorter silences do not count.
-        now: Unix time.
-        boot: id of the present start.
+        here: the present moment with at, boot and up.
 
     Returns:
         Every silence, oldest first.
     """
-    here = [*rows, {"at": now, "boot": boot, "net": None}]
-    found = gaps(here, minutes) + lonely(here, minutes)
+    times = settle([*rows, here | {"net": None}])
+    found = gaps(times, minutes) + lonely(times, minutes)
     return sorted(found, key=lambda silence: silence["start"])
 
 
@@ -114,12 +131,10 @@ def journal(boot):
         boot: id of a start.
 
     Returns:
-        The last lines of the system log of that start as (seconds, sender, text).
+        The last lines of kernel, systemd and logind as (seconds, sender, text).
     """
     ask = ["journalctl", "-b", boot, "-o", "json", "--no-pager", "-q"]
-    ask += ["-n", str(LINES), "--output-fields=MESSAGE,SYSLOG_IDENTIFIER"]
-    for sender in SENDERS:
-        ask += ["-t", sender]
+    ask += ["-n", str(LINES), "--output-fields=MESSAGE,_TRANSPORT", *SENDERS]
     try:
         text = run(ask, 30, "")
     except CommandError as error:
@@ -131,7 +146,7 @@ def journal(boot):
         said = entry.get("MESSAGE")
         if isinstance(said, str):
             at = int(entry["__REALTIME_TIMESTAMP"]) // 1_000_000
-            lines.append((at, entry.get("SYSLOG_IDENTIFIER"), said))
+            lines.append((at, entry.get("_TRANSPORT"), said))
     return lines
 
 
@@ -233,17 +248,16 @@ def feelings(row):
     return f"Just before that I had {', '.join(parts)}"
 
 
-def explain(store, minutes, now, boot):
+def explain(store, minutes, here):
     """Args:
         store: the open value file.
         minutes: shorter silences do not count.
-        now: Unix time.
-        boot: id of the present start.
+        here: the present moment with at, boot and up.
 
     Returns:
         The cause and five sentences, or None and one sentence without any silence.
     """
-    found = silences(store.rows(), minutes, now, boot)
+    found = silences(store.rows(), minutes, here)
     if not found:
         return None, ["I was not silent in the last seven days"]
     silence = last_silence(found)

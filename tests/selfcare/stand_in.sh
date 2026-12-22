@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Param: $0 - name of the command it stands in for, given by the link that starts it
+# Param: STAND - folder with the made-up machine
+# Param: IN_BOX - yes while the command runs inside the stand-in box
+set -uo pipefail
+STAND="${STAND:?the stand-in machine is missing}"
+ME="${0##*/}"
+exec 2>>"$STAND/complaints"
+printf '%s\n' "${IN_BOX:+box }$ME $*" >>"$STAND/calls"
+[ ! -e "$STAND/broken/$ME" ] || exit 1
+
+list() {
+  local file
+  for file in "$STAND"/containers/*; do
+    [ -e "$file" ] || continue
+    printf '%s\t%s\n' "${file##*/}" "$(cat "$file")"
+  done
+}
+
+put() {
+  [ -e "$STAND/containers/$1" ] || exit 1
+  printf '%s' "$2" >"$STAND/containers/$1"
+}
+
+docker_does() {
+  case "$1" in
+    ps) list ;;
+    pause) put "$2" $'paused\tUp 2 hours (Paused)' ;;
+    unpause) put "$2" $'running\tUp 2 hours (healthy)' ;;
+    restart) put "$2" "$(cat "$STAND/after-restart")" ;;
+    exec) models "${@:4}" ;;
+  esac
+  [ ! -e "$STAND/hang/$1" ] || { touch "$STAND/hangs"; sleep 60; }
+}
+
+models() {
+  if [ "$1" = ps ]; then
+    printf 'NAME ID SIZE\n'
+    cat "$STAND/models"
+  else
+    grep -v "^$3 " "$STAND/models" >"$STAND/models.new"
+    mv "$STAND/models.new" "$STAND/models"
+  fi
+}
+
+case "$ME" in
+  vcgencmd) printf 'throttled=%s\n' "$(cat "$STAND/throttled")" ;;
+  btrfs) cat "$STAND/btrfs" ;;
+  incus)
+    while [ "$1" != -- ]; do shift; done
+    shift
+    export IN_BOX=yes
+    if [ "$1" = bash ]; then
+      sed "s#^DIR=/run/walle#DIR=$STAND/run/walle#" | "$@"
+    else
+      "${@//\/run\/walle/$STAND/run/walle}"
+    fi
+    ;;
+  docker) docker_does "$@" ;;
+  systemctl)
+    case "$1" in
+      list-units) cat "$STAND/backup${IN_BOX:+-box}" ;;
+      list-jobs) cat "$STAND/jobs" ;;
+    esac
+    ;;
+  curl)
+    way=default
+    [[ " $* " != *" --interface "* ]] || way="${*: -1}"
+    [ ! -e "$STAND/closed/$way" ] || exit 7
+    [[ " $* " == *" --head "* ]] || sed -n 's/^data = //p' >>"$STAND/messages"
+    ;;
+  ping) [ ! -e "$STAND/gone/${*: -1}" ] ;;
+  ssh) cat >>"$STAND/signs" && printf '\n' >>"$STAND/signs" ;;
+  journalctl) cat "$STAND/journal/$2" ;;
+esac

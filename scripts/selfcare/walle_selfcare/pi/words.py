@@ -16,7 +16,7 @@ DISK_ILL = (
     "My disk counted errors. Next step: save my data now, then run make diagnose-io."
 )
 ROUTER = "I am fine, the router is not. Next step: restart the router."
-OUTSIDE = (
+SECOND = (
     "The second machine does not take my sign of life, so nobody notices if I fall silent."
     " Next step: look whether that machine is on."
 )

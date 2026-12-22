@@ -1,7 +1,7 @@
 import json
 from urllib.parse import quote
 
-from walle_selfcare.shell import run
+from walle_selfcare.shell import CommandError, run
 
 SECONDS = 15
 EVERY_WAY = "default"
@@ -45,6 +45,21 @@ def request(message, token, text, number):
         f"data = {quoted(json.dumps(body))}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def reaches(server):
+    """Args:
+        server: https address without a path.
+
+    Returns:
+        True when it answers anything at all.
+    """
+    ask = ["curl", "--silent", "--head", "--proto", "=https", "--output", "/dev/null"]
+    try:
+        run([*ask, "--max-time", str(SECONDS), "--url", server], SECONDS + 5, "")
+        return True
+    except CommandError:
+        return False
 
 
 def send(config, way):

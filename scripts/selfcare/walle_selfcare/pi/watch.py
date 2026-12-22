@@ -177,17 +177,17 @@ class Watch:
         return holds and round((self.up - since[topic]) / 60) >= minutes
 
     def listen(self):
-        sign = self.store.get("sign")
         table = self.config["network"]
-        heard = sign["ok"] if sign else None
-        self.net = network.verdict(self.root, table["peers"], heard, self.now)
-        lost = self.net in (network.ROUTER, network.HOME)
-        self.topics.tell(
-            "router", self.lasts("router", lost, table["minutes"]), words.ROUTER
-        )
-        if not lost:
+        sign = self.store.get("sign")
+        lost = sign["lost"] if sign and sign["boot"] == self.boot else 0
+        server = self.config["message"]["server"]
+        self.net = network.verdict(self.root, table["peers"], lost, server)
+        gone = self.net in (network.ROUTER, network.HOME, network.OUTSIDE)
+        long = self.lasts("router", gone, table["minutes"])
+        self.topics.tell("router", long, words.ROUTER)
+        if not gone:
             self.topics.drop("router")
-        self.topics.tell("second machine", self.net == network.OUTSIDE, words.OUTSIDE)
+        self.topics.tell("second machine", self.net == network.SECOND, words.SECOND)
 
     def warn(self):
         values = self.values

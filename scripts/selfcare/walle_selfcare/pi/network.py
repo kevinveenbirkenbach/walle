@@ -1,12 +1,13 @@
 import json
 
-from walle_selfcare.message import EVERY_WAY
+from walle_selfcare.message import EVERY_WAY, reaches
 from walle_selfcare.pi import sensors
 from walle_selfcare.shell import CommandError, note, run
 
 FINE, ROUTER, HOME, OUTSIDE = "ok", "router", "home", "outside"
+SECOND = "second machine"
 ALIAS = "walle-lookout"
-LOST_AFTER = 900
+LOST_SIGNS = 3
 SECONDS = 25
 
 
@@ -24,25 +25,25 @@ def answers(host):
         return False
 
 
-def verdict(root, peers, heard, now):
+def verdict(root, peers, lost, server):
     """Args:
         root: / or a folder with stand-in files.
         peers: other devices of the home that are always on.
-        heard: Unix time the second machine last took a sign, or None for never.
-        now: Unix time.
+        lost: how many signs in a row did not reach the second machine.
+        server: address the messages go to.
 
     Returns:
         FINE, ROUTER when the router is gone, HOME when it answers but carries nobody
-        else, OUTSIDE when only the way to the second machine is closed.
+        else, OUTSIDE when the way out is closed, SECOND when only that machine is gone.
     """
     router = sensors.gateway(root)
     if router is None or not answers(router):
         return ROUTER
     if peers and not any(answers(peer) for peer in peers):
         return HOME
-    if heard is not None and now - heard > LOST_AFTER:
-        return OUTSIDE
-    return FINE
+    if lost < LOST_SIGNS:
+        return FINE
+    return SECOND if reaches(server) else OUTSIDE
 
 
 def send_sign(etc, config, sign):

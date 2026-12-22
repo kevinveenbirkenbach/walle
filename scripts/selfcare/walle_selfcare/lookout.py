@@ -13,7 +13,7 @@ KINDS = {"alive": ("alive", "off", "restart"), "locked": ("locked",)}
 WORDS = {
     "boot": re.compile(r"[0-9a-f]{32}"),
     "step": re.compile(r"cool|warm|hot|too hot|unknown"),
-    "net": re.compile(r"ok|router|home|outside|unknown"),
+    "net": re.compile(r"ok|router|home|outside|second machine|unknown"),
     "cause": re.compile(r"heat|planned"),
 }
 FIELDS = {
@@ -25,6 +25,7 @@ EMPTY = {
     "alive": None,
     "goodbye": None,
     "locked": None,
+    "speaks": False,
     "told": None,
     "last": None,
     "checked": None,
@@ -47,15 +48,23 @@ TEXTS = {
         " dark, check plug and power supply. If it is on, hold his button for ten seconds"
         " and press it again. Then run make unlock."
     ),
+    "dark": (
+        "walle fell silent without a goodbye, and your home network still answers. So he"
+        " waits for his disk passphrase, has no power or hangs. Next step: run make unlock."
+        " If it does not reach him, look at the lamp on his computer. If it is dark, check"
+        " plug and power supply. If it is on, hold his button for ten seconds and press it"
+        " again."
+    ),
     "network": (
         "walle fell silent without a goodbye, and your home network does not answer either."
         " He may be fine, the router is not. Next step: restart the router. If your whole"
         " home is dark, wait for the power and then run make unlock."
     ),
     "unclear": (
-        "walle fell silent without a goodbye. From here I cannot tell power from network."
-        " Next step: look at the lamp on his computer. If it is dark, check plug and power"
-        " supply, then run make unlock. If it is on, restart the router."
+        "walle fell silent without a goodbye. From here I cannot tell passphrase, power and"
+        " network apart. Next step: run make unlock. If it does not reach him, look at the"
+        " lamp on his computer. If it is dark, check plug and power supply. If it is on,"
+        " restart the router."
     ),
 }
 
@@ -124,7 +133,7 @@ def hear(state, sign, now):
     now: Unix time.
     """
     if sign is None:
-        state["locked"] = now
+        state.update(locked=now, speaks=True)
         return
     entry = sign | {"at": now}
     if sign["kind"] != "alive":
@@ -169,7 +178,9 @@ def case(state, config, now):
         return "network"
     if not config["router"]:
         return "unclear"
-    return "power" if router_answers(config["router"]) else "network"
+    if not router_answers(config["router"]):
+        return "network"
+    return "power" if state["speaks"] else "dark"
 
 
 def waits(state, config, now):
