@@ -8,29 +8,29 @@ As the owner of walle, I want both nightly pieces to run on one small tested pro
 
 ## Decisions
 
-Every decision here is a proposal until the owner confirms or changes it. A confirmed one says so.
+Every decision here was a proposal. The owner confirmed all of them on 2026-12-22.
 
-1. **One shared skill** (proposal): `walle-nightly-media` holds every step both pieces have in common. `walle-good-night-story` and `walle-daily-reflection` hold only what differs. Rejected: two full skills, because their 14 equal steps drift apart.
-2. **Program for the checkable steps, skill text for the rest** (proposal): the program does dates, names, text, picture, video, checks and manifest. Signing in, speaking, uploading and reading back stay in the skill text, because walle does them with his browser and his vault.
-3. **Seven commands** (proposal): `start`, `prompt`, `text`, `render`, `check`, `manifest`, `clear`. Two are an addition to the five steps of the order. `prompt` checks everything that goes to the outside model before the call, the facts of the reflection included. `clear` removes a run folder and nothing else, because a cron job of Hermes may not run `rm -r`.
-4. **The run folder is the lock** (proposal): `start` prepares a folder and renames it into place in one step. A second start finds it and stops. Rejected: `flock`, because it ends with the command that holds it and cannot cover the steps in the browser.
-5. **One run folder for each piece** (proposal): a failed story does not block the reflection of the same night. The start times keep the two apart.
-6. **Start times 00:00 and 03:00 UTC** (confirmed by the owner on 2026-12-22): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
-7. **Private name list outside the repository** (proposal): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
-8. **Names match without case and accents** (proposal): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
-9. **The title is the first line of the transcript** (proposal): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.
-10. **`<` and `>` count as markup** (proposal): the text check refuses them, also in the title. The picture step still escapes every title, so `&` is fine and nothing can break the picture.
-11. **The sound is checked before the video is made** (proposal): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The manifest repeats that check, so a changed result never gets one.
-12. **The video gets the length of the sound with `-t`** (proposal): it is exact whatever the version of ffmpeg does. Rejected: `-shortest`, because its end depends on the version. With ffmpeg 6.1.1 it ended on time in every trial, so the reported seconds past the sound are not confirmed.
-13. **At most one second text in a night** (proposal): a failed text or a wrong length allows one new text with the reason added. After that the night fails.
-14. **No voice of last resort** (proposal): when the configured voice fails, the night fails. Rejected: the local fallback voice of pull request 16.
-15. **Sources of the reflection** (proposal): own cron results with their failures, own commits and pull requests, and records of snapshots, deploys and rollbacks. Rejected: gateway logs and chat logs, because they carry messages of people.
-16. **More days until a story seed repeats** (proposal): object and theme are picked apart from each other, so a pair comes back after 64 nights. Rejected: the picks of pull request 15, because they repeat every eighth night.
-17. **No server address in the skills** (proposal): the address of the PeerTube server holds a family name, so it lives in a file on the data volume, next to the name list.
-18. **The call to the outside model carries only the prompt** (proposal): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
-19. **A public link stops the night, a share with a person does not** (proposal): the owner may read the diary through a share.
-20. **The manifest holds the day, the title, sizes and sha256** (proposal): the length and the address of the video go into the list of all nights, `README.md` in the target folder. Rejected: model and voice in the manifest, because both are fixed.
-21. **Word and second ranges as in pull requests 15 and 16** (confirmed by the owner on 2026-12-22): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
+1. **One shared skill** (confirmed): `walle-nightly-media` holds every step both pieces have in common. `walle-good-night-story` and `walle-daily-reflection` hold only what differs. Rejected: two full skills, because their 14 equal steps drift apart.
+2. **Program for the checkable steps, skill text for the rest** (confirmed): the program does dates, names, text, picture, video, checks and manifest. Signing in, speaking, uploading and reading back stay in the skill text, because walle does them with his browser and his vault.
+3. **Seven commands** (confirmed): `start`, `prompt`, `text`, `render`, `check`, `manifest`, `clear`. Two are an addition to the five steps of the order. `prompt` checks everything that goes to the outside model before the call, the facts of the reflection included. `clear` removes a run folder and nothing else, because a cron job of Hermes may not run `rm -r`.
+4. **The run folder is the lock** (confirmed): `start` prepares a folder and renames it into place in one step. A second start finds it and stops. Rejected: `flock`, because it ends with the command that holds it and cannot cover the steps in the browser.
+5. **One run folder for each piece** (confirmed): a failed story does not block the reflection of the same night. The start times keep the two apart.
+6. **Start times 00:00 and 03:00 UTC** (confirmed): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
+7. **Private name list outside the repository** (confirmed): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
+8. **Names match without case and accents** (confirmed): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
+9. **The title is the first line of the transcript** (confirmed): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.
+10. **`<` and `>` count as markup** (confirmed): the text check refuses them, also in the title. The picture step still escapes every title, so `&` is fine and nothing can break the picture.
+11. **The sound is checked before the video is made** (confirmed): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The manifest repeats that check, so a changed result never gets one.
+12. **The video gets the length of the sound with `-t`** (confirmed): it is exact whatever the version of ffmpeg does. Rejected: `-shortest`, because its end depends on the version. With ffmpeg 6.1.1 it ended on time in every trial, so the reported seconds past the sound are not confirmed.
+13. **At most one second text in a night** (confirmed): a failed text or a wrong length allows one new text with the reason added. After that the night fails.
+14. **No voice of last resort** (confirmed): when the configured voice fails, the night fails. Rejected: the local fallback voice of pull request 16.
+15. **Sources of the reflection** (confirmed): own cron results with their failures, own commits and pull requests, and records of snapshots, deploys and rollbacks. Rejected: gateway logs and chat logs, because they carry messages of people.
+16. **More days until a story seed repeats** (confirmed): object and theme are picked apart from each other, so a pair comes back after 64 nights. Rejected: the picks of pull request 15, because they repeat every eighth night.
+17. **No server address in the skills** (confirmed): the address of the PeerTube server holds a family name, so it lives in a file on the data volume, next to the name list.
+18. **The call to the outside model carries only the prompt** (confirmed): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
+19. **A public link stops the night, a share with a person does not** (confirmed): the owner may read the diary through a share.
+20. **The manifest holds the day, the title, sizes and sha256** (confirmed): the length and the address of the video go into the list of all nights, `README.md` in the target folder. Rejected: model and voice in the manifest, because both are fixed.
+21. **Word and second ranges as in pull requests 15 and 16** (confirmed): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
 
 ## Approach
 
@@ -103,6 +103,7 @@ flowchart TD
 
 ### Live night
 
+- [ ] The text model has no replacement in LiteLLM. By default it has several (`LITELLM_CHAIN`), so this comes before the first night.
 - [ ] The text model answers with plain text that begins with the title, and no other model answers in its place.
 - [ ] A cron job may run every command of the skills, and its message reaches the owner over Matrix.
 - [ ] The configured voice reads each piece to its last word and within its range of seconds.

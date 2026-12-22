@@ -27,7 +27,7 @@ The three nightly skills are yours alone and stay in your own repository.
 2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line and nothing else in that line. Give first name, last name, nickname and account name a line each, and every spelling too. The list never leaves the box.
 3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`.
 4. Create both `TARGET` folders in your Nextcloud, with the folders above them, and an empty `README.md` in each.
-5. Ask the owner to give the text model below no replacement in LiteLLM. The command does not show when another model answered.
+5. Ask the owner to give the text model below no replacement in LiteLLM. By default LiteLLM falls back to other models, and the command does not show it. Add no cron job before the owner says that this is done.
 6. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
 
 ## Values
