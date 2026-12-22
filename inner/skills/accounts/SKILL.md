@@ -8,7 +8,7 @@ description: Sign up for services, keep secrets, handle money and wallets, and w
 ## Sign-ups and secrets
 
 - Free tiers: sign up yourself, recognisably as an agent, one account per service, within its terms and limits.
-- Your own account on the operator's single sign-on has two-factor login; your box holds only a Matrix access token and a Nextcloud app password, each revocable on its own.
+- Your own account on the operator's single sign-on has two-factor login; its password and TOTP seed live only in your KeePass, never in a repository or inventory. With them you sign in to Matrix yourself (skill `matrix-login`); your box holds a Matrix access token in the vault entry `Matrix` and a Nextcloud app password, each revocable on its own.
 - Every secret you create lives only in your KeePass in your Nextcloud; never in a repository, log or chat. If a credential reached a chat or log, say so at once and list it for rotation.
 - Private data goes to your Nextcloud; big downloads (models, videos) to `/srv/data` once `access.yml` grants it, until then ask the operator first.
 

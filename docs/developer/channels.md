@@ -16,12 +16,12 @@ The API answers under `/v1/` on the agent's vhost (`https://<HERMES_FQDN>/v1/`).
 
 ## Matrix
 
-The agent gets its own account on the operator's single sign-on (Keycloak), with two-factor login. The box never holds that account's password. `make setup-account` asks for the Matrix address, the Nextcloud address, the account's user name and its Matrix ID, then prints two links for a private browser window, where the operator signs in as the agent:
+The agent gets its own account on the operator's single sign-on (Keycloak), with two-factor login. Its password and TOTP seed are entries of the agent's own KeePass in its Nextcloud, never in this repository or the inventory. The agent signs in to Matrix by itself with them, through the skill `matrix-login` ([inner/skills/matrix-login/login.py](../../inner/skills/matrix-login/login.py)): it follows the Synapse single sign-on to Keycloak headlessly, answers the TOTP step from its seed, and writes the new access token to the vault entry `Matrix`, which Hermes reads at its next start. Password and code go only to the address in the URL field of the vault entry, so a homeserver that redirects elsewhere never gets them. Run it when Hermes logs `M_UNKNOWN_TOKEN` or the token is missing. `make setup-account` asks for the Matrix address, the Nextcloud address, the account's user name and its Matrix ID, then prints two links for a private browser window, where the operator signs in as the agent:
 
 - Matrix single sign-on redirects back to a one-shot listener on `127.0.0.1`; the wizard trades the login token for an access token ([scripts/setup/sso_login.py](../../scripts/setup/sso_login.py)).
 - Nextcloud Login Flow v2 grants an app password, which the wizard tests with WebDAV.
 
-A sign-in as any other account is refused and its new token or app password revoked at once. The wizard then generates the master password of the agent's KeePass vault, asks which Matrix IDs may talk to the agent and prints:
+A sign-in as any other account is refused and its new token or app password revoked at once; a run that stops before it prints the lines revokes what it was granted, too. The wizard then generates the master password of the agent's KeePass vault, asks which Matrix IDs may talk to the agent and prints:
 
 - `services.hermes.vault`: `enabled`, `url` (Nextcloud) and `user`;
 - `services.hermes.matrix`: `enabled`, `homeserver`, `user` and `allowed_users`;
@@ -54,4 +54,4 @@ The agent's own Nextcloud account holds its files and a KeePassXC database with 
 - They change no file. Paste the printed lines into `inventory/live/host_vars/<INSTANCE_HOST>.yml` and run `make deploy-instance`.
 - The `matrix` and `telegram` keys take effect only with a `web-app-hermes` role that reads them.
 
-To revoke a token, see [Revoking credentials](../guide/revoking.md).
+To revoke a token, see [Revoking credentials](../guide/revoking.md); to keep the agent out for good, see [Cut the agent off](../guide/revoking.md#cut-the-agent-off).

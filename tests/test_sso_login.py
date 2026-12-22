@@ -99,6 +99,27 @@ class SsoLoginTest(unittest.TestCase):
             sso_login.nextcloud_login(CLOUD, "walle")
         self.assertEqual(calls[-1], (f"{CLOUD}/ocs/v2.php/core/apppassword", "DELETE"))
 
+    def test_revoke_ends_what_was_granted_and_names_what_is_left(self):
+        logout = f"{MATRIX}/_matrix/client/v3/logout"
+        delete = f"{CLOUD}/ocs/v2.php/core/apppassword"
+        done, refused = (200, {}), (500, {})
+        cases = (
+            ("t", "a", [done, done], [logout, delete], 0),
+            ("t", "", [done], [logout], 0),
+            ("", "a", [done], [delete], 0),
+            ("t", "a", [refused, done], [logout, delete], 1),
+            ("t", "a", [refused, refused], [logout, delete], 2),
+            ("t", "a", [sso_login.LoginError("down"), done], [logout, delete], 1),
+        )
+        for token, app_password, answers, expected, left in cases:
+            with (
+                self.subTest(token=token, app_password=app_password, answers=answers),
+                mock.patch.object(sso_login, "request", side_effect=answers) as request,
+            ):
+                result = sso_login.revoke(MATRIX, CLOUD, "walle", token, app_password)
+                self.assertEqual([call.args[0] for call in request.call_args_list], expected)
+                self.assertEqual(len(result), left)
+
 
 if __name__ == "__main__":
     unittest.main()
