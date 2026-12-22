@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
 import sys
-import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -20,6 +19,7 @@ LOOK_EVERY = 10
 FOREVER = timedelta(days=365)
 KEEP = -1
 NO_CONTAINER = "none"
+MENU = "walle-tv-games.service"
 
 
 class ModelError(Exception):
@@ -93,47 +93,74 @@ def load(base: str, name: str, stays: bool) -> None:
         _ask(f"{base}/api/embed", {"model": name, "input": "", **extra}, LOAD_SECONDS)
 
 
-def watch(base: str, stop: threading.Event, say: Callable[[str], object]) -> None:
+def menu_on(unit: str) -> bool:
+    """Args:
+        unit: the systemd unit of the menu.
+
+    Returns:
+        True until the unit has ended for good, also while it still saves.
+
+    Raises:
+        ModelError: systemd does not answer.
+    """
+    try:
+        answer = subprocess.run(["systemctl", "show", "--property=ActiveState", "--value", unit], capture_output=True, text=True, timeout=QUICK, check=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ModelError(f"systemd does not answer for {unit}: {error}") from error
+    return answer.stdout.strip() not in ("inactive", "failed")
+
+
+def _clear(base: str, away: dict[str, bool], say: Callable[[str], object]) -> None:
+    try:
+        for name, stays in loaded(base, datetime.now(UTC)).items():
+            unload(base, name)
+            if name not in away:
+                say(f"unloaded {name}")
+            away[name] = away.get(name, False) or stays
+    except ModelError as error:
+        say(f"not unloaded: {error}")
+
+
+def _bring_back(base: str, name: str, stays: bool, say: Callable[[str], object]) -> None:
+    try:
+        load(base, name, stays)
+        say(f"loaded {name} again")
+    except ModelError as error:
+        say(f"{name} did not come back, it loads with the next question: {error}")
+
+
+def watch(base: str, playing: Callable[[], bool], rest: Callable[[float], object], say: Callable[[str], object]) -> None:
     """Args:
         base: the web address of the local AI.
-        stop: set when the menu is over.
+        playing: whether the menu is on.
+        rest: waits for a number of seconds.
         say: takes one line for the log.
     """
     away: dict[str, bool] = {}
-    while not stop.is_set():
-        try:
-            for name, stays in loaded(base, datetime.now(UTC)).items():
-                unload(base, name)
-                if name not in away:
-                    say(f"unloaded {name}")
-                away[name] = away.get(name, False) or stays
-        except ModelError as error:
-            say(f"not unloaded: {error}")
-        stop.wait(LOOK_EVERY)
-    for name, stays in away.items():
-        try:
-            load(base, name, stays)
-            say(f"loaded {name} again")
-        except ModelError as error:
-            say(f"{name} did not come back, it loads with the next question: {error}")
+    while True:
+        if playing():
+            _clear(base, away, say)
+            rest(LOOK_EVERY)
+        elif away:
+            name = next(iter(away))
+            _bring_back(base, name, away.pop(name), say)
+        else:
+            return
 
 
 def main() -> int:
     """Returns:
         0 when every model had its turn, 1 when the settings or the container are wrong.
     """
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda _number, _frame: stop.set())
     try:
         container = settings.text(os.environ, "GAMES_OLLAMA_CONTAINER")
         if container == NO_CONTAINER:
             sys.stdout.write("no local AI to unload\n")
             return 0
-        base = address(container)
+        watch(address(container), lambda: menu_on(MENU), time.sleep, lambda line: print(line, flush=True))
     except (settings.SettingsError, ModelError) as error:
         sys.stderr.write(f"FAIL: {error}\n")
         return 1
-    watch(base, stop, lambda line: print(line, flush=True))
     return 0
 
 

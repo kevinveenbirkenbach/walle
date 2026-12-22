@@ -122,7 +122,7 @@ install_menu() {
 create_account() {
   local account=walle-games home=/var/lib/walle-tv-games
   if ! id "$account" >/dev/null 2>&1; then
-    useradd --system --user-group --groups video,render,audio,input --home-dir "$home" --shell /usr/sbin/nologin "$account" \
+    useradd --system --user-group --groups video --home-dir "$home" --shell /usr/sbin/nologin "$account" \
       || fail "cannot create the user $account"
     changed "user $account"
   fi

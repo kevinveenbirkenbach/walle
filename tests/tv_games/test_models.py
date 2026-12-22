@@ -54,46 +54,42 @@ class ModelTest(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server_port}"
         self.lines = []
 
-    def run_watch(self, during):
-        test = self
+    def run_watch(self, rounds, during=lambda: None):
+        left = list(rounds)
 
-        class Stop(threading.Event):
-            def wait(self, timeout=None):
-                if not during(len(test.server.asked)):
-                    self.set()
-                return self.is_set()
+        def rest(_seconds):
+            inside.append(dict(self.server.memory))
+            during()
 
-        models.watch(self.base, Stop(), self.lines.append)
+        inside = []
+        models.watch(self.base, lambda: left.pop(0) if left else False, rest, self.lines.append)
+        return inside
 
     def test_every_model_leaves_and_comes_back_as_it_was(self):
         self.server.memory.update({"chat": NEVER, "embed": NEVER, "voice": SOON})
-        inside = []
-        self.run_watch(lambda _count: inside.append(dict(self.server.memory)))
-        self.assertEqual(inside, [{}])
+        self.assertEqual(self.run_watch([True]), [{}])
         self.assertEqual(self.server.memory, {"chat": NEVER, "embed": NEVER, "voice": SOON})
 
     def test_a_model_somebody_asked_during_the_game_leaves_again_and_is_logged_once(self):
         self.server.memory["chat"] = NEVER
-        rounds = []
-
-        def during(_count):
-            rounds.append(dict(self.server.memory))
-            self.server.memory["chat"] = SOON
-            return len(rounds) < 3
-
-        self.run_watch(during)
-        self.assertEqual(rounds, [{}, {}, {}])
+        inside = self.run_watch([True, True, True], lambda: self.server.memory.update(chat=SOON))
+        self.assertEqual(inside, [{}, {}, {}])
         self.assertEqual(self.server.memory, {"chat": NEVER})
         self.assertEqual(len([line for line in self.lines if line.startswith("unloaded")]), 1)
 
+    def test_a_menu_that_is_back_early_gets_the_memory_back(self):
+        self.server.memory.update({"chat": NEVER, "voice": SOON})
+        self.assertEqual(self.run_watch([True, False, True]), [{}, {}])
+        self.assertEqual(self.server.memory, {"chat": NEVER, "voice": SOON})
+
     def test_nothing_loaded_means_nothing_to_bring_back(self):
-        self.run_watch(lambda _count: False)
+        self.run_watch([True])
         self.assertEqual((self.server.asked, self.lines), ([], []))
 
     def test_an_ai_that_is_away_does_not_end_the_watch(self):
         self.base = "http://127.0.0.1:1"
-        self.run_watch(lambda _count: False)
-        self.assertEqual(len(self.lines), 1)
+        self.assertEqual(len(self.run_watch([True, True])), 2)
+        self.assertEqual(len(self.lines), 2)
 
     def test_a_container_docker_does_not_know_is_named(self):
         with self.assertRaises(models.ModelError) as caught:

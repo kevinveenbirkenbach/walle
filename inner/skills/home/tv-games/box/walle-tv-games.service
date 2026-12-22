@@ -5,7 +5,6 @@ Wants=walle-tv-games-models.service
 [Service]
 User=walle-games
 Group=walle-games
-SupplementaryGroups=video render audio input
 UMask=0002
 EnvironmentFile=/etc/walle/games.env
 Environment=HOME=/var/lib/walle-tv-games
