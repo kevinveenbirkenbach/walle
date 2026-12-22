@@ -20,10 +20,11 @@ The browser never runs as root. The director never draws. The command starts not
 | --- | --- |
 | `scripts/screen/config.py` | every setting, its type and the values that are impossible |
 | `scripts/screen/control.py` | the control file: read, check, replace by rename under a lock |
+| `scripts/screen/files.py` | opens a file that a less trusted user may have put there: no link, no pipe, a size limit |
 | `scripts/screen/state.py` | the reader of `/run/walle/state.json` |
 | `scripts/screen/cli.py` | the command |
 | `scripts/screen/director.py` | plug, kiosk, native program, HDMI-CEC |
-| `scripts/screen/projector.py`, `reach.py` | the connector's status file, `cec-ctl`, and "does this address answer" |
+| `scripts/screen/projector.py`, `reach.py` | the connector's status file, `cec-ctl`, "does this address answer" and "where does it send the browser" |
 | `scripts/screen/kiosk/session.py` | starts the browser and brings the face back |
 | `scripts/screen/kiosk/server.py`, `frame.py`, `photos.py` | the page server, the black rule, the photo list |
 | `scripts/screen/box/` | the two units, the start script, the command wrapper, the installer, the settings example |
@@ -31,22 +32,25 @@ The browser never runs as root. The director never draws. The command starts not
 
 ## How a switch travels
 
-1. `walle-screen show photos` checks the wish. For films and games it asks the address first. For photos it looks into the folder.
+1. `walle-screen show photos` checks the wish. For films and games it asks the address first and follows where the address sends the browser, as far as the browser may go. For photos it looks into the folder and asks the page server what the user `walle-screen` can read.
 2. It replaces `control.json`. The file holds `show`, `run`, `card`, `alarm`, `card_until` and `news`.
-3. The director reads it every second. The session reads it twice per second and starts the browser again when the address changes. The page server reads it four times per second and sends the page a new frame.
+3. The director reads it every second. The session reads it twice per second and starts the browser again when the address changes. Before a film or games address it asks whether a web server answers there, and it never waits for that answer inside a round. The page server reads it four times per second and sends the page a new frame.
 4. The page draws the frame. It asks for nothing but its own files, the frames and the photos.
 
 The shared file `/run/walle/state.json` is only read, by the page server. A missing or broken file, a wrong shape or an unknown word means `idle`.
 
 ## Rules that keep it safe
 
-- **The browser finds one host.** It is started with a resolver rule that maps every name to "not found", except the host it is meant to show. For the face that is `127.0.0.1`. For films and games it is the host of the address plus the hosts in `SCREEN_HOSTS`. It also ignores any proxy. A browser's own calls to its maker never leave the box this way.
+- **The browser finds one host.** It is started with a resolver rule that maps every name to "not found", except the host it is meant to show. For the face that is `127.0.0.1`. For films and games it is the host of the address plus the hosts in `SCREEN_HOSTS`. It also ignores any proxy, and WebRTC may send no packet of its own. A browser's own calls to its maker never leave the box this way. The command and the session never ask a host the browser may not find: a redirect is read, not followed.
 - **The page may load only itself.** The page server sends a content security policy with `default-src 'none'` and `'self'` for scripts, styles, pictures and frames of data. The page has no inline script, no inline style and no link to the outside.
-- **The page server listens on the box alone.** It binds `127.0.0.1`. It serves files of two folders only, by plain name, with a fixed list of endings. A name with a slash or a leading dot is not found.
+- **The page server listens on the box alone.** It binds `127.0.0.1`. It serves files of two folders only, by plain name, with a fixed list of endings. A name with a slash or a leading dot is not found, and neither is a link, a pipe or a folder. A request under any other host name than `127.0.0.1` with its port is refused, so no outside page can talk to it through the browser.
 - **Cards are text.** A card holds at most 120 printable characters. The page writes it as text, never as markup.
-- **A film is never covered.** `say` is refused while films, games or a native program are on. Only `--alarm smoke`, `water` and `fire` take the screen, and a plain card never replaces a warning that is still shown.
-- **A list for native programs.** `run` takes only units of `SCREEN_RUN_UNITS`. The director checks the list again before it starts anything, because the control file is writable by a group.
-- **One writer at a time.** The control file is replaced by rename while a lock on its folder is held. A reader never sees half a file.
+- **A film is never covered.** `say` is refused while films, games or a native program are on. Only `--alarm smoke`, `water` and `fire` take the screen, and a plain card never replaces a warning that is still shown. While a warning is shown, only `show face` and a new warning are taken, and whatever fails meanwhile leaves the warning in its place.
+- **A list for native programs.** `run` takes only units of `SCREEN_RUN_UNITS`. The director checks the list again before it starts anything, because the control file is writable by a group. A value in that file that does not look like a unit name makes the whole file count as broken.
+- **One writer at a time.** The control file is replaced by rename while a lock on its folder is held. A reader never sees half a file. A lock that another program keeps ends with an error after five seconds; the director then tries again in its next round.
+- **Nothing in a shared folder is trusted.** The run folder is writable by a group and the photo folder by whoever fills it. So the control file, the state file and every picture are opened only as regular files, never through a link and never waiting on a pipe, and the two JSON files only up to 16 kilobytes. A draft gets a random name that nothing can stand in for. A broken control file starts again with the face.
+- **Python loads only its own code.** Every program starts with `python3 -P`, so a file in the folder somebody stands in is never imported.
+- **systemd owns the kiosk's folders.** `/var/lib/walle-screen` and `/run/walle-screen-kiosk` are made by the kiosk unit for the user `walle-screen`. The installer, which runs as root, creates nothing below them.
 - **No secret.** The settings file holds addresses and paths, no token. The film page is signed in by a human; the browser profile in `/var/lib/walle-screen/profile` keeps that, and only the user `walle-screen` may read it.
 
 ## The return to the face
@@ -54,15 +58,17 @@ The shared file `/run/walle/state.json` is only read, by the page server. A miss
 | What happens | What follows |
 | --- | --- |
 | the browser ends or is killed | the session sets `show` back to `face` and starts the browser at once; a browser that dies again and again is started after growing pauses of at most 30 seconds |
+| the kiosk starts while `show` names a film or games address that does not answer | the address is never opened; the face comes with a card after at most the reach time |
 | the film or games address stops answering three times in a row, asked every ten seconds | the face comes back with a card |
 | the face page stops listening for 40 seconds | the browser is started again |
 | a native program ends, crashes or never starts | the director starts the kiosk again |
+| the director starts while a listed unit still runs from before | it stops that unit; a director that ends stops its unit and the kiosk |
 | the compositor ends | systemd stops what is left of the kiosk and starts it again after two seconds |
-| the plug is pulled | the kiosk stops; the wish is kept and shows once the plug is back |
+| the plug is pulled | the kiosk stops; a picture that was asked for is kept and shows once the plug is back. A native program is not kept: it ends, and `run` is refused until the plug is back |
 
 ## The face
 
-The face is one inline SVG on a 16:9 stage. The stage is measured in hundredths of its height, so 1280x720 and 1920x1080 show the same picture. `body[data-state]` selects the shapes of a state. Every state has its own eyes or mouth, its own sign and its own words, so colour is never the only difference.
+The face is one inline SVG on a 16:9 stage. The stage is measured in hundredths of its height, so 1280x720 and 1920x1080 show the same picture. `body[data-state]` selects the shapes of a state. Every state has its own eyes or mouth, and every state but `idle` its own sign and its own words, so colour is never the only difference. `idle` is the plain face.
 
 No state runs an endless animation. A timer steps the waves, the thought bubbles and the mouth two to six times per second, and blinks and glances come from timers too. Between two steps the browser draws nothing. With `prefers-reduced-motion` no timer of the face runs and no transition is set; photos change without a fade.
 
@@ -82,11 +88,13 @@ All of this ran on a cloud machine with four x86 cores at 2.1 GHz, without a gra
 
 **Movement.** Without reduced motion the page changes in listening, thinking and speaking, and the idle face blinked six to seven times in 30 seconds and glanced aside. With reduced motion eight pictures over five seconds are the same picture in every state.
 
-**Killed browser.** `kill -9` on the browser, five times in a row: the face page listened again after 1.2 to 1.5 seconds. On a film page: 1.3 seconds, with the card "The films stopped."
+**Killed browser.** `kill -9` on the browser, five times in a row: the face page listened again after 0.9 to 1.5 seconds. On a film page: 1.3 to 2.0 seconds, with the card "The films stopped."
+
+**Films.** A film server that vanished brought the face back after 31 seconds, which is three misses ten seconds apart. A kiosk that started while `show` named a dead film address opened the face page only, with the card.
 
 **Network cut.** The whole kiosk ran in a network namespace with only the loopback device. Face, states, a card, photos, off and the kill test worked. `show films` and `show games` were refused within a second with exit code 1 and a card.
 
-**Reach of the browser.** A network log of the face browser showed connections to `127.0.0.1` only and no name lookup. Without the resolver rule the same browser made 26 connections to the name server.
+**Reach of the browser.** A network log of the face browser showed connections to `127.0.0.1` only and no name lookup. Without the resolver rule the same browser made 26 connections to the name server. A test page that asked WebRTC for a STUN server on another address of this machine sent 5 packets there without the WebRTC flag and none with it.
 
 **Seat.** `cage` opened a session with the `noop` seat and with `seatd` under `SEATD_VTBOUND=0`. With logind it failed, as it would in the box. The graphics card itself could not be proved: this machine has none.
 
@@ -110,4 +118,6 @@ The scale is the single-thread 7-Zip benchmark: 2374 MIPS here, measured with `7
 - The browser's own sandbox inside the container. When Chromium does not start, `journalctl -u walle-screen-kiosk` says so, and `SCREEN_BROWSER_FLAGS=--no-sandbox` is the way out. The box is already the fence around the browser.
 - Sound of films. The user `walle-screen` is in the group `audio`; which device a film uses is not set here.
 - `run` with a real program. No native program exists yet.
+- Using the film page. The box has no keyboard, mouse or remote, so nobody can sign in or start a film on the projector yet. The address opens; that is all. A key sent through a virtual keyboard (`wtype`) reached the page in the kiosk here, so walle could press keys himself. That is not built, because it is the owner's choice, see decision 16 of the requirement.
+- Waking a projector that dropped its plug signal while it slept. The director sends the wake, but without a plug signal the HDMI-CEC adapter may have no address to send from. Step 9 of the on-pi test shows it.
 - HDMI-CEC needs `/dev/cec0` in the box. That is a new device in `access.yml` and the owner's decision. Without it `off` shows black and the projector stays on.
