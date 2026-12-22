@@ -68,6 +68,21 @@ class MenuTest(unittest.TestCase):
                 menu.prepare(self.home, left)
             self.assertIn(key, str(caught.exception))
 
+    def test_a_name_the_menu_would_hand_to_the_shell_is_refused(self):
+        games = self.root / "roms/gbc"
+        (games / "loop").symlink_to(games)
+        (games / "Tom & Mira's $HOME (EU) [!]; #1 ~*?.gbc").write_bytes(b"")
+        self.assertEqual(menu.prepare(self.home, self.environment), 2)
+        (self.root / "linked").mkdir()
+        (games / "more").symlink_to(self.root / "linked")
+        for name in ("a`id`.gbc", "a|id.gbc", "a\\;id;.gbc", "a\nid.gbc"):
+            odd = self.root / "linked" / name
+            odd.write_bytes(b"")
+            with self.subTest(name=name), self.assertRaises(menu.MenuError) as caught:
+                menu.prepare(self.home, self.environment)
+            self.assertIn(repr(name), str(caught.exception))
+            odd.unlink()
+
     def test_no_game_at_all_is_an_error_with_the_folder(self):
         (self.root / "roms/gbc/game.gbc").unlink()
         with self.assertRaises(menu.MenuError) as caught:

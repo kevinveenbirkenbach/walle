@@ -11,6 +11,7 @@ from tvgames import platforms, settings
 
 STARTER = "/usr/bin/python3 -m tvgames.game"
 START_WITH = {"Theme": ("string", "linear-es-de"), "ThemeVariant": ("string", "carousel")}
+SHELL_WOULD_READ = re.compile(r"[`|\\\x00-\x1f\x7f]")
 LINE = re.compile(r'^<(bool|int|float|string) name="([^"]+)" value="[^"]*" ?/>$')
 
 
@@ -61,6 +62,27 @@ def merged(current: str, wanted: Mapping[str, tuple[str, str]], start_with: Mapp
     return "\n".join(['<?xml version="1.0"?>', *kept, *own]) + "\n"
 
 
+def check_names(roms: Path, chosen: Mapping[str, platforms.Platform]) -> None:
+    """Args:
+        roms: the folder of the games.
+        chosen: the platforms the menu shows.
+
+    Raises:
+        MenuError: a name holds a character which the menu hands to the shell as it is.
+    """
+    seen: set[str] = set()
+    for platform in chosen.values():
+        for here, folders, files in os.walk(roms / platform.folder, followlinks=True):
+            real = os.path.realpath(here)
+            if real in seen:
+                folders.clear()
+                continue
+            seen.add(real)
+            for name in (*folders, *files):
+                if SHELL_WOULD_READ.search(name):
+                    raise MenuError(f"{here}: the name {name!r} holds a backtick, a pipe, a backslash or a control character; rename it")
+
+
 def prepare(home: Path, environment: Mapping[str, str]) -> int:
     """Args:
         home: the home folder of the menu.
@@ -70,7 +92,7 @@ def prepare(home: Path, environment: Mapping[str, str]) -> int:
         How many games the menu will show.
 
     Raises:
-        MenuError: there is no game to show.
+        MenuError: there is no game to show, or a name is not safe to start.
     """
     roms = settings.folder(environment, "GAMES_ROMS_DIR")
     pictures = settings.folder(environment, "GAMES_PICTURES_DIR")
@@ -79,6 +101,7 @@ def prepare(home: Path, environment: Mapping[str, str]) -> int:
     count = len(platforms.games(roms, chosen))
     if not count:
         raise MenuError(f"no game in {roms}; put your own games into {roms}/<platform>/, platforms are {', '.join(chosen)}")
+    check_names(roms, chosen)
     wanted = {
         "ROMDirectory": ("string", str(roms)),
         "MediaDirectory": ("string", str(pictures)),
@@ -97,7 +120,7 @@ def prepare(home: Path, environment: Mapping[str, str]) -> int:
 
 def main() -> int:
     """Returns:
-        0 when the menu can start, 1 when a folder, a setting or every game is missing.
+        0 when the menu can start, 1 when a folder, a setting or every game is missing or a name is not safe.
     """
     try:
         count = prepare(Path(settings.text(os.environ, "HOME")), os.environ)
