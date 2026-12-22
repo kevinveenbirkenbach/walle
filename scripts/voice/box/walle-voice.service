@@ -9,7 +9,7 @@ NotifyAccess=main
 WatchdogSec=10
 User=walle-voice
 Group=walle
-SupplementaryGroups=audio video
+SupplementaryGroups=walle-voice audio video
 WorkingDirectory=/usr/local/lib/walle-voice
 Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1
 ExecStart=/opt/walle-voice/bin/python -m scripts.voice /etc/walle/voice/voice.toml listen

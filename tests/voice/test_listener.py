@@ -125,6 +125,17 @@ class Deaf(Room):
         self.until(lambda: self.device() == "closed" and (self.path / "run/mute").exists())
         self.assertEqual(self.services.asked("/v1/responses"), [])
 
+    def test_a_question_that_only_sounds_like_mute_goes_on(self):
+        self.start()
+        self.say("wake*2 mute*1 speech*12 silence*14")
+        self.until(lambda: self.services.asked("/v1/responses"))
+        self.assertFalse((self.path / "run/mute").exists())
+
+    def test_mute_right_after_the_wake_phrase_needs_no_recogniser(self):
+        self.closes(lambda: self.say("wake*2 mute*1 silence*14"))
+        self.until((self.path / "run/mute").exists)
+        self.assertEqual(self.services.seen, [])
+
     def test_the_button_closes_and_opens_the_device(self):
         self.settings["panel"] = {"chip": "gpiochip0", "button": 17, "light": -1}
         self.closes((self.path / "press").touch)

@@ -8,7 +8,8 @@ from scripts.voice.sound.microphone import RATE
 ENCODER = "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 DECODER = "decoder-epoch-13-avg-2-chunk-16-left-64.onnx"
 JOINER = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
-PATHS = 16
+PATHS = 32
+TRAILING_BLANKS = 3
 WINDOW = 512
 
 
@@ -52,6 +53,7 @@ class Spotter:
             joiner=_need(model_dir / JOINER),
             keywords_file=_need(keywords),
             max_active_paths=PATHS,
+            num_trailing_blanks=TRAILING_BLANKS,
             num_threads=1,
         )
         self.stream = self.model.create_stream()

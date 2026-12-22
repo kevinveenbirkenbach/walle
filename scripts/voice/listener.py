@@ -19,6 +19,8 @@ WAIT_SECONDS = 0.1
 PATIENCE_SECONDS = 3.0
 RETRY_SECONDS = 2.0
 LIGHT_RETRY_SECONDS = 60.0
+PAUSE_SECONDS = 0.2
+DOUBT_SECONDS = 0.6
 
 
 class Spotting(Protocol):
@@ -49,6 +51,7 @@ class Listener:
         self.clock = clock
         self.before: deque[bytes] = deque(maxlen=int(BEFORE_SECONDS / FRAME_SECONDS))
         self.question: Question | None = None
+        self.maybe_mute: float | None = None
         self.turn: Turn | None = None
         self.trouble = ""
         self.next_try = 0.0
@@ -84,6 +87,7 @@ class Listener:
         self.hears = False
         self.before.clear()
         self.question = None
+        self.maybe_mute = None
         self._hush()
 
     def _deaf(self) -> None:
@@ -143,11 +147,12 @@ class Listener:
         if self.turn is not None and not self.turn.is_alive():
             self.turn = None
         heard = self.senses.spotter.feed(frame)
-        if heard == MUTE:
-            self.close()
-            self.tools.mute.set(True)
-        elif self.question is not None:
+        if self.question is not None:
+            if heard == MUTE:
+                self.maybe_mute = self.question.age
             self._collect(self.question, frame)
+        elif heard == MUTE:
+            self._mute()
         else:
             self.before.append(frame)
             if heard == WAKE:
@@ -155,8 +160,18 @@ class Listener:
                 self.question = Question(b"".join(self.before), self.tools.config.listen, self.senses.new_ear())
                 self.before.clear()
 
+    def _mute(self) -> None:
+        self.close()
+        self.tools.mute.set(True)
+
     def _collect(self, question: Question, frame: bytes) -> None:
-        if question.add(frame):
+        over = question.add(frame)
+        if self.maybe_mute is not None and question.quiet >= PAUSE_SECONDS:
+            self._mute()
+            return
+        if self.maybe_mute is not None and question.age - self.maybe_mute > DOUBT_SECONDS:
+            self.maybe_mute = None
+        if over:
             self.question = None
             self.turn = Turn(question.sound(), self.tools)
             self.turn.start()
