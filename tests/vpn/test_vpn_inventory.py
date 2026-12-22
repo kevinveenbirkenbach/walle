@@ -136,9 +136,23 @@ class InventoryTest(unittest.TestCase):
         with mock.patch.object(
             vpn_inventory.inventory_put.tempfile,
             "mkstemp",
-            side_effect=PermissionError(13, "Permission denied", "host_vars"),
+            side_effect=OSError(28, "No space left on device"),
         ):
             self.refused("store")
+
+    def test_full_disk_between_the_two_files_keeps_the_tunnel_out(self):
+        before = self.space.pi_vars.read_bytes()
+        real = vpn_inventory.inventory_put.replace_file
+
+        def full(target, text):
+            if target == self.space.pi_vars:
+                raise OSError(28, "No space left on device")
+            real(target, text)
+
+        with mock.patch.object(vpn_inventory.inventory_put, "replace_file", full):
+            self.assertEqual(self.call("store")[0], 1)
+        self.assertEqual(self.space.pi_vars.read_bytes(), before)
+        self.assertEqual(self.call("store")[0], 0)
 
     def test_a_linked_inventory_stays_a_link(self):
         real = self.space.root / "elsewhere.yml"
@@ -149,11 +163,12 @@ class InventoryTest(unittest.TestCase):
         self.assertIn("svc-net-wireguard", real.read_text())
 
     def test_line_ends_and_comments_stay(self):
-        self.space.pi_vars.write_bytes(PI_VARS.replace("\n", "\r\n").encode())
+        mixed = PI_VARS.replace("\n", "\r\n", 12).encode()
+        self.space.pi_vars.write_bytes(mixed)
         self.assertEqual(self.call("store")[0], 0)
-        lines = self.space.pi_vars.read_bytes().splitlines(keepends=True)
-        self.assertEqual([line for line in lines if not line.endswith(b"\r\n")], [])
         text = self.space.pi_vars.read_bytes()
+        kept = text.splitlines(keepends=True)
+        self.assertEqual([x for x in mixed.splitlines(True) if x not in kept], [])
         noted = text.replace(b"enabled: true", b"enabled: true  # mine\r\n   # deeper")
         self.space.pi_vars.write_bytes(noted)
         self.assertEqual(self.call("switch", value="false")[0], 0)

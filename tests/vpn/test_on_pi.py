@@ -12,7 +12,8 @@ from pathlib import Path
 from tests.vpn.workspace import ROOT
 
 BIN = ROOT / "tests" / "vpn" / "bin"
-FLAT = b"""print('{"address": "192.0.2.1", "ipv6": false}')"""
+FLAT = b"""print('{"address": "192.0.2.1", "ipv6": false, "servers": ["192.0.2.9"]}')"""
+ALL_KINDS = [1, 6, 17]
 QUIET = {"out": [], "broken": []}
 
 
@@ -28,13 +29,17 @@ class OnPiTest(unittest.TestCase):
         self.box("escape", QUIET)
         self.packets("instbr0", "veth1", "wg-provider", lost=False)
         (self.pi / "handshake").write_text("5")
+        (self.pi / "state").write_text('{"status": "Running", "pid": 4711}')
         (self.pi / "wg-provider.conf").touch()
 
     def box(self, task, answer):
         (self.pi / f"box-{task}").write_text(json.dumps(answer))
 
     def packets(self, *seen, lost):
-        text = json.dumps({"seen": seen, "lost": lost})
+        self.traffic(seen=seen, sent=ALL_KINDS, lost=lost)
+
+    def traffic(self, **packets):
+        text = json.dumps(packets)
         (self.pi / "packets").write_text(text)
 
     def start(self, phase, program):
@@ -125,9 +130,19 @@ class OnPiTest(unittest.TestCase):
         self.packets("instbr0", lost=False)
         self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
-    def test_box_that_tries_nothing_is_no(self):
-        self.packets(lost=False)
-        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+    def test_tries_the_pi_did_not_see_are_no(self):
+        for sent in ([], [6, 17], [1, 6], [1, 17]):
+            with self.subTest(sent=sent):
+                self.traffic(seen=["instbr0"], sent=sent, lost=False)
+                self.assertEqual(self.answers("stop", FLAT)["3"], "no")
+
+    def test_box_that_does_not_run_is_no(self):
+        self.packets("instbr0", lost=False)
+        for state in ('{"pid": 0}', '{"pid": 1}', '{"pid": "4711"}', "[]", ""):
+            with self.subTest(state=state):
+                (self.pi / "state").write_text(state)
+                self.assertEqual(self.answers("look", FLAT)["1"], "no")
+                self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
     def test_chat(self):
         for apps, wanted in (
@@ -151,7 +166,7 @@ class OnPiTest(unittest.TestCase):
             self.assertNotIn("198.51.100.9", shown)
 
     def test_pi_without_internet_proves_nothing(self):
-        offline = b"""print('{"address": "", "ipv6": false}')"""
+        offline = b"""print('{"address": "", "ipv6": false, "servers": []}')"""
         self.assertEqual(self.answers("look", offline)["1"], "no")
 
     def test_lookups_seen_elsewhere_or_not_in_the_tunnel_are_no(self):

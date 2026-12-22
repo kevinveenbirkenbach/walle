@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "box-<task>" holds the answer to a task, "box-<task>.wait" how many seconds it stays silent instead
+set -uo pipefail
+while [ "$1" != - ]; do shift; done
+cat >/dev/null
+if [ -e "$FAKE_PI/box-$2.wait" ]; then
+  touch "$FAKE_PI/busy"
+  exec sleep "$(cat "$FAKE_PI/box-$2.wait")"
+fi
+exec cat "$FAKE_PI/box-$2"

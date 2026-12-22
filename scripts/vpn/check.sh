@@ -13,13 +13,25 @@ declare -A answer reason
 declare -A keys=([look]='installed|1|2' [stop]='installed|3|tunnel' [chat]='installed|chat' [restore]='tunnel')
 stopping=false
 
+# Param: $1 - phase of on_pi.py
+on_pi() {
+  ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ANSIBLE_FORCE_COLOR=0 ansible_pi -m ansible.builtin.script \
+    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program"
+}
+
 # Param: $1 - phase of on_pi.py; the lines that belong to it go into answer and reason
 phase() {
   local key value why
   # Exception: bash 5.2 loses a Ctrl+C that arrives while it parses a command substitution, so none may stand here.
-  # Exception: ansible_pi can end the shell it runs in, so it needs one of its own.
-  (ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
-    -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program") >"$work/output" 2>&1 ||
+  if [ "$1" = restore ]; then
+    # Exception: Ansible ends on every Ctrl+C, also on one this shell ignores, so the restart runs out of its reach.
+    set -m
+    on_pi "$1" >"$work/output" 2>&1 &
+    set +m
+    wait "$!"
+  else
+    (on_pi "$1") >"$work/output" 2>&1
+  fi ||
     grep -aE 'FAIL|ERROR|UNREACHABLE' "$work/output" | head -n 3 >&2
   grep -aE "^ +\"?VPN-CHECK\\|(${keys[$1]})\\|(yes|no)\\|[^\"\\\\|]*(\",?)?\$" "$work/output" >"$work/lines"
   while IFS='|' read -r _ key value why; do

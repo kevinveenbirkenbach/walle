@@ -1,3 +1,4 @@
+import contextlib
 import errno
 import http.server
 import json
@@ -143,12 +144,37 @@ def may_listen():
     return True
 
 
+class PacketTest(unittest.TestCase):
+    def test_only_what_a_router_would_pass_on_counts(self):
+        for ttl, target, wanted in (
+            (64, "1.1.1.1", {17}),
+            (1, "1.1.1.1", set()),
+            (64, "192.168.244.1", set()),
+        ):
+            head = bytes([0x45, *[0] * 7, ttl, 17, *[0] * 6])
+            packet = head + socket.inet_aton(target) + b"mark"
+            with self.subTest(ttl=ttl, target=target):
+                self.assertEqual(on_pi.bound_for_internet(packet), wanted)
+        self.assertEqual(on_pi.bound_for_internet(bytes([0x60, *[0] * 40])), set())
+
+
 @unittest.skipUnless(may_listen(), "listening on the network needs root")
 class WatchTest(unittest.TestCase):
     def heard(self, send):
         with on_pi.Watch("abcdef0123456789abcdef01") as watch:
             send("abcdef0123456789abcdef01")
         return watch.seen
+
+    def test_every_kind_of_packet_carries_the_mark_out(self):
+        with (
+            mock.patch.object(in_box, "PROBE_WAIT", 0.5),
+            on_pi.Watch("abcdef0123456789abcdef01") as watch,
+        ):
+            for probes in in_box.ways_out("abcdef0123456789abcdef01").values():
+                for probe in probes:
+                    with contextlib.suppress(OSError):
+                        probe()
+        self.assertEqual(watch.sent, on_pi.EVERY_KIND)
 
     def test_every_marked_packet_is_heard_and_no_other(self):
         with mock.patch.object(in_box, "PROBE_WAIT", 0.5):

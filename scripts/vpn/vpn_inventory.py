@@ -51,8 +51,8 @@ def _parsed(text: str) -> Any:
 def _load(path: Path) -> Any:
     try:
         return _parsed(path.read_text(encoding="utf-8")) or {}
-    except FileNotFoundError:
-        raise Refusal(f"{path} is missing") from None
+    except OSError as exc:
+        raise Refusal(f"{path} could not be read: {exc.strerror}") from None
     except (yaml.YAMLError, ValueError, TypeError):
         raise Refusal(f"{path} is no valid YAML") from None
 
@@ -122,8 +122,7 @@ def changed(target: Path, changes: Changes) -> str:
         Refusal: the file could not take the blocks without touching anything else.
     """
     with target.open(encoding="utf-8", newline="") as handle:
-        raw = handle.read()
-    before = raw.replace("\r\n", "\n")
+        before = handle.read()
     after, placed = before, True
     old = new = None
     try:
@@ -147,13 +146,19 @@ def changed(target: Path, changes: Changes) -> str:
         raise Refusal(
             f"{target} has a layout the VPN values do not fit into; nothing was written"
         )
-    return after if raw == before else after.replace("\n", "\r\n")
+    return after
 
 
 def write(changes: dict[Path, Changes]) -> None:
     texts = {target: changed(target, blocks) for target, blocks in changes.items()}
     for target, text in texts.items():
-        inventory_put.replace_file(target, text)
+        try:
+            inventory_put.replace_file(target, text)
+        except OSError as exc:
+            raise Refusal(
+                f"{target} could not be written: {exc.strerror}; "
+                "solve that and run the command again"
+            ) from None
 
 
 def lan_egress(access: Path) -> list[dict[str, Any]]:
@@ -353,7 +358,7 @@ def store(args: argparse.Namespace) -> list[str]:
     for name in KEYS:
         secret = getattr(profile, name.removeprefix("provider_"))
         blocks.append(((*CREDENTIALS, name), vaulted(name, secret, vault)))
-    write({args.pi: blocks, **_membership(args.inventory, args.host)})
+    write({**_membership(args.inventory, args.host), args.pi: blocks})
     return [
         f"OK: {args.pi} holds the tunnel to {profile.host} around {scope['name']}, "
         "every key encrypted, and the VPN is switched on"
@@ -417,9 +422,6 @@ def main(argv: list[str]) -> int:
             print(line)
     except Refusal as exc:
         sys.stderr.write(f"FAIL: {exc}\n")
-        return 1
-    except OSError as exc:
-        sys.stderr.write(f"FAIL: {exc.filename}: {exc.strerror}; nothing was written\n")
         return 1
     return 0
 

@@ -13,6 +13,7 @@ import on_pi
 class FakeWatch:
     def __init__(self, *_marks: str):
         self.seen: set[str] = set()
+        self.sent: set[int] = set()
         self.lost = False
 
     def __enter__(self) -> FakeWatch:
@@ -20,7 +21,8 @@ class FakeWatch:
 
     def __exit__(self, *_exc: object) -> None:
         packets = json.loads(Path(os.environ["FAKE_PI"], "packets").read_text())
-        self.seen, self.lost = set(packets["seen"]), packets["lost"]
+        self.seen, self.sent = set(packets["seen"]), set(packets["sent"])
+        self.lost = packets["lost"]
 
 
 on_pi.INTERFACES = Path(os.environ["FAKE_PI"], "net")

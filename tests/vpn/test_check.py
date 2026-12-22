@@ -28,7 +28,7 @@ class CheckTest(unittest.TestCase):
             (self.pi / name).write_text(text, encoding="utf-8")
         self.environment = {
             **self.space.environment(),
-            "ANSIBLE_BIN": str(BIN / "ansible.sh"),
+            "ANSIBLE_BIN": str(BIN / "ansible.py"),
             "FAKE_PI": str(self.pi),
         }
         self.environment["PATH"] = f"{BIN}:{self.environment['PATH']}"
@@ -82,6 +82,10 @@ class CheckTest(unittest.TestCase):
         (self.pi / "stop").write_text("VPN-CHECK|3|no|\nVPN-CHECK|tunnel|yes|\n")
         self.fails("chat", forged + GOOD["chat"])
 
+    def test_colours_of_the_owner_do_not_matter(self):
+        self.environment["ANSIBLE_FORCE_COLOR"] = "1"
+        self.assertEqual(self.check()[0], 0)
+
     def test_silence_of_the_pi_is_no_yes(self):
         for phase in ("look", "stop", "chat"):
             with self.subTest(phase=phase):
@@ -117,11 +121,11 @@ class CheckTest(unittest.TestCase):
         self.assertIn("OK", shown.split("^C")[-1])
 
     def test_second_interrupt_still_starts_the_tunnel(self):
-        (self.pi / "stop").write_text("VPN-CHECK|3|no|\n")
+        (self.pi / "stop.wait").write_text("20")
         (self.pi / "restore.wait").write_text("2")
-        status, shown = self.check(("again", "\x03"))
+        status, shown = self.check(("2/3", "\x03"), ("again", "\x03"))
         self.assertNotEqual(status, 0, shown)
-        self.assertEqual(set(self.calls()[2:]), {"restore"})
+        self.assertEqual(self.calls().count("restore"), 1)
         self.assertIn("OK", shown.split("^C")[-1])
 
     def test_interrupt_before_the_tunnel_is_touched_leaves_it_alone(self):

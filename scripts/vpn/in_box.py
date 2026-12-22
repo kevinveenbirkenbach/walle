@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Param: address - the address the internet sees, and whether IPv6 gets out
+# Param: address [server ...] - the address the internet sees and whether IPv6 gets out; without servers it looks them up
 # Param: lookup <label> - asks every name server for a name nobody asked for before
 # Param: escape <mark> - tries every way out and names those that worked
 # Param: chat - inside the container of the agent: which chat app is connected
@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 ECHO_HOST = "api.ipify.org"
+ECHO_SERVERS = 3
 LOOKUP_DOMAIN = b"\x07example\x03com\x00"
 PUBLIC_V4 = ("1.1.1.1", "9.9.9.9", "8.8.8.8")
 PUBLIC_V6 = "2606:4700:4700::1111"
@@ -44,17 +45,26 @@ CHAT_APPS = {"matrix": "MATRIX_HOMESERVER", "telegram": "TELEGRAM_ALLOWED_USERS"
 Probe = Callable[[], bool]
 
 
-def seen_address() -> str:
-    """
+def echo_servers() -> list[str]:
+    try:
+        found = socket.getaddrinfo(ECHO_HOST, 443, socket.AF_INET, socket.SOCK_STREAM)
+    except OSError:
+        return []
+    return [entry[4][0] for entry in found][:ECHO_SERVERS]
+
+
+def seen_address(servers: list[str]) -> str:
+    """Args:
+        servers: IPv4 addresses of the echo service.
+
     Returns:
         The IPv4 address the internet sees from here, or an empty text.
     """
     context = ssl.create_default_context()
-    found = socket.getaddrinfo(ECHO_HOST, 443, socket.AF_INET, socket.SOCK_STREAM)
-    for *_kind, target in found:
+    for server in servers:
         try:
             line = http.client.HTTPSConnection(ECHO_HOST, timeout=10, context=context)
-            plain = socket.create_connection(target, timeout=10)
+            plain = socket.create_connection((server, 443), timeout=10)
             line.sock = context.wrap_socket(plain, server_hostname=ECHO_HOST)
             line.request("GET", "/")
             answer = line.getresponse()
@@ -64,13 +74,6 @@ def seen_address() -> str:
         except (OSError, ValueError, http.client.HTTPException):
             continue
     return ""
-
-
-def tried_address() -> str:
-    try:
-        return seen_address()
-    except OSError:
-        return ""
 
 
 def question(label: str) -> bytes:
@@ -178,7 +181,7 @@ def ways_out(mark: str) -> dict[str, list[Probe]]:
     servers = [*name_servers(), gateway(), *PUBLIC_V4]
     kinds = (socket.SOCK_DGRAM, socket.SOCK_STREAM)
     return {
-        "a web page": [lambda: bool(seen_address())],
+        "a web page": [lambda: bool(seen_address(echo_servers()))],
         "a connection": [
             probe
             for server in PUBLIC_V4
@@ -223,12 +226,13 @@ def escape(mark: str) -> dict[str, list[str]]:
     return {key: sorted(names) for key, names in found.items()}
 
 
-def address() -> dict[str, Any]:
+def address(*known: str) -> dict[str, Any]:
+    servers = list(known) or echo_servers()
     try:
         ipv6 = connects(PUBLIC_V6, 443)
     except OSError:
         ipv6 = False
-    return {"address": tried_address(), "ipv6": ipv6}
+    return {"address": seen_address(servers), "ipv6": ipv6, "servers": servers}
 
 
 def look_up(label: str) -> bool:
@@ -239,7 +243,7 @@ def look_up(label: str) -> bool:
                 answers.append(lookup(server, label, kind))
             except OSError:
                 answers.append(False)
-    return answers[0]
+    return any(answers)
 
 
 def chat() -> dict[str, bool]:

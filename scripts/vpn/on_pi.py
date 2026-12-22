@@ -3,7 +3,7 @@
 # Param: $2 - Incus instance of the box
 # Param: $3 - Incus project of that instance
 # Param: $4 - bridge the box hangs on
-# Param: $5 - in_box.py as base64, run inside the box
+# Param: $5 - in_box.py as base64, run in the network of the box and inside it
 from __future__ import annotations
 
 import base64
@@ -40,6 +40,7 @@ WAYS_OUT = (
     "a UDP packet",
     "a ping",
 )
+EVERY_KIND = {socket.IPPROTO_ICMP, socket.IPPROTO_TCP, socket.IPPROTO_UDP}
 CHAT_APPS = ("matrix", "telegram")
 AGENT = ("docker", "exec", "-i", "hermes")
 
@@ -84,9 +85,27 @@ class Box:
     bridge: str
     program: bytes
 
+    def send(self, *args: str, limit: float) -> Any:
+        """
+        Args:
+            args: task of in_box.py and its arguments; the Python of the Pi
+                runs it in the network of the box, out of reach of the box.
+            limit: seconds.
+
+        Returns:
+            What the task answered, or None when it did not run through.
+        """
+        source = f"/1.0/instances/{self.instance}/state?project={self.project}"
+        state = answer(["incus", "query", source], b"", 20)
+        pid = state.get("pid") if isinstance(state, dict) else None
+        if type(pid) is not int or pid < 2:
+            return None
+        enter = ["nsenter", f"--net=/proc/{pid}/ns/net"]
+        return answer([*enter, "python3", "-", *args], self.program, limit)
+
     def ask(self, *args: str, limit: float, enter: tuple[str, ...] = ()) -> Any:
         """Args:
-            args: task of in_box.py and its arguments.
+            args: task of in_box.py and its arguments; the box runs it itself.
             limit: seconds.
             enter: command that leads further inside the box.
 
@@ -116,6 +135,21 @@ def run(*command: str) -> bool:
     return not subprocess.run(command, capture_output=True, check=False).returncode
 
 
+def bound_for_internet(packet: bytes) -> set[int]:
+    """
+    Args:
+        packet: starts with its IP header.
+
+    Returns:
+        The protocol number of an IPv4 packet that a router would pass on to
+        the internet, else nothing.
+    """
+    if packet[0] >> 4 != 4 or packet[8] < 2:
+        return set()
+    public = ipaddress.IPv4Address(packet[16:20]).is_global
+    return {packet[9]} if public else set()
+
+
 class Watch:
     """
     Args:
@@ -125,6 +159,7 @@ class Watch:
     def __init__(self, *marks: str):
         self.marks = [mark.encode() for mark in marks]
         self.seen: set[str] = set()
+        self.sent: set[int] = set()
         self.lost = False
         self.done = threading.Event()
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -143,9 +178,10 @@ class Watch:
                 data, origin = self.tap.recvfrom(65535)
             except TimeoutError:
                 continue
-            data = data.lower()
-            if any(mark in data for mark in self.marks):
+            text = data.lower()
+            if any(mark in text for mark in self.marks):
                 self.seen.add(origin[0])
+                self.sent |= bound_for_internet(data)
 
     def __exit__(self, *_exc: object) -> None:
         time.sleep(0.5)
@@ -179,7 +215,7 @@ def address_in(said: Any) -> ipaddress.IPv4Address | None:
 def why_not_hidden(home: Any, seen: Any) -> str:
     """Args:
         home: what the Pi learned about its own address.
-        seen: what the box says about its address; it may lie.
+        seen: what the Pi learned in the network of the box.
 
     Returns:
         Why the flat may still be visible, or an empty text.
@@ -188,7 +224,7 @@ def why_not_hidden(home: Any, seen: Any) -> str:
     said = seen if isinstance(seen, dict) else {}
     reasons = (
         (here is None, "the Pi could not ask the internet for its own address"),
-        (not said, "the box did not answer"),
+        (not said, "the box does not run"),
         (
             said.get("ipv6") is not False,
             "the box reaches the internet over IPv6, past the tunnel",
@@ -206,7 +242,8 @@ def why_not_hidden(home: Any, seen: Any) -> str:
 
 def look_at_address(box: Box) -> None:
     home = answer(["python3", "-", "address"], box.program, 60)
-    why = why_not_hidden(home, box.ask("address", limit=60))
+    servers = home["servers"] if address_in(home) else []
+    why = why_not_hidden(home, box.send("address", *servers, limit=60))
     say("1", not why, why)
 
 
@@ -266,7 +303,7 @@ def on_signals(action: Any) -> None:
 
 def tried(found: Any) -> tuple[list[str], bool]:
     """Args:
-        found: what the box says about its ways out; it may lie.
+        found: what the tries in the network of the box brought.
 
     Returns:
         The ways that led out, and whether every way was tried.
@@ -281,14 +318,14 @@ def tried(found: Any) -> tuple[list[str], bool]:
 def try_to_escape(box: Box) -> None:
     mark = secrets.token_hex(12)
     with Watch(mark) as watch:
-        ways, complete = tried(box.ask("escape", mark, limit=30))
+        ways, complete = tried(box.send("escape", mark, limit=30))
     if watch.seen - box.interfaces():
         ways.append("a packet past the bridge")
     if ways:
         say("3", False, f"this got out: {', '.join(ways)}")
     elif not complete:
         say("3", False, "the box could not try every way out")
-    elif not watch.seen:
+    elif not watch.sent >= EVERY_KIND:
         say("3", False, "the Pi did not see the box try")
     elif tunnel_exists():
         say("3", False, "the tunnel came back too early; run the check again")

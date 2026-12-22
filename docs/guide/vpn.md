@@ -138,8 +138,9 @@ Below every `no` stands `why:`. Look for its text here. If it asks you to run th
 | 1 | `the box shows the address of your flat` or `... over IPv6 ...` | The tunnel does not lie around the box. Run `make check-inventory`, solve every `BLOCK`, then run `make deploy-pi`. |
 | 1 | `the tunnel is up, but the box gets nothing through it` | Core's firewall blocks the way. Update core, then run `make deploy-pi`. |
 | 1 | `the Pi could not ask the internet ...` | Your internet at home is down, or `api.ipify.org` is. Try again later. |
+| 1 | `the box does not run` | Start it with `make deploy-instance`, then check again. |
 | 2 | `a lookup left past the tunnel` | Others can see which pages walle opens. Run `make deploy-pi`, then check again. |
-| 2 | another text | Solve line 1 first. |
+| 2 | another text | Solve line 1 first. If line 1 says yes, check again. |
 | 3 | `this got out: ...` | walle can get out without the tunnel. Run `make deploy-pi`, then check again. If it still says no, treat the VPN as not working. |
 | 3 | another text | The check could not measure. Wait a minute, then check again. |
 | 4 | `not connected: ...` | Lines 1 and 2 say yes? Then his chat server is at home and missing on the list: [add it](#add-a-device-at-home). |

@@ -156,10 +156,14 @@ def replace_file(target: Path, text: str) -> None:
     """
     target = target.resolve()
     handle, temp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
-        out.write(text)
-    os.chmod(temp, target.stat().st_mode & 0o777)
-    os.replace(temp, target)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
+            out.write(text)
+        os.chmod(temp, target.stat().st_mode & 0o777)
+        os.replace(temp, target)
+    except OSError:
+        os.unlink(temp)
+        raise
 
 
 def main(argv: list[str]) -> int:

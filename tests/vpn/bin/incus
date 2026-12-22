@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Param: FAKE_PI - folder: "box-<task>" holds what the box answers, "box-<task>.wait" how many seconds it needs first
+# Param: FAKE_PI - folder: "state" holds what Incus tells about the box, "box-<task>" what the box answers itself
 set -uo pipefail
+[ "$1" != query ] || exec cat "$FAKE_PI/state"
 while [ "$1" != - ]; do shift; done
 cat >/dev/null
-if [ -e "$FAKE_PI/box-$2.wait" ]; then
-  touch "$FAKE_PI/busy"
-  sleep "$(cat "$FAKE_PI/box-$2.wait")"
-fi
 exec cat "$FAKE_PI/box-$2"
