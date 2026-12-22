@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from scripts.screen import control
+from scripts.screen.kiosk.frame import Framer
+from tests.screen import bench
+
+IDLE = {"state": "idle", "since": "", "by": ""}
+
+
+class BlankRule(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.box = bench.box(Path(scratch.name), {"SCREEN_IDLE_SECONDS": "600"})
+        self.now = 10000.0
+        self.framer = Framer(self.box, lambda: self.now)
+        self.on = control.first(self.now)
+
+    def frame(self, state: dict[str, str]) -> dict[str, object]:
+        return self.framer.frame(self.on, state)
+
+    def test_face_goes_black_after_the_idle_time_without_news(self) -> None:
+        self.assertFalse(self.frame(IDLE)["blank"])
+        self.now += 599
+        self.assertFalse(self.frame(IDLE)["blank"])
+        self.now += 1
+        self.assertTrue(self.frame(IDLE)["blank"])
+
+    def test_new_state_is_news(self) -> None:
+        self.frame(IDLE)
+        self.now += 700
+        self.assertTrue(self.frame(IDLE)["blank"])
+        listening = {"state": "listening", "since": "a", "by": "ears"}
+        self.assertFalse(self.frame(listening)["blank"])
+        self.now += 599
+        self.assertFalse(self.frame(listening)["blank"])
+
+    def test_same_state_with_a_new_since_is_news(self) -> None:
+        self.frame({"state": "idle", "since": "a", "by": "ears"})
+        self.now += 700
+        self.assertFalse(self.frame({"state": "idle", "since": "b", "by": "ears"})["blank"])
+
+    def test_command_is_news(self) -> None:
+        self.frame(IDLE)
+        self.now += 700
+        self.on = replace(self.on, news=self.now)
+        self.assertFalse(self.frame(IDLE)["blank"])
+
+    def test_every_state_goes_black_alike(self) -> None:
+        for name in ("listening", "muted", "guest", "hot"):
+            with self.subTest(state=name):
+                state = {"state": name, "since": name, "by": "x"}
+                self.assertFalse(self.frame(state)["blank"])
+                self.now += 600
+                self.assertTrue(self.frame(state)["blank"])
+
+    def test_photos_never_go_black(self) -> None:
+        self.on = replace(self.on, show="photos")
+        self.frame(IDLE)
+        self.now += 86400
+        self.assertFalse(self.frame(IDLE)["blank"])
+
+    def test_films_and_games_are_left_alone(self) -> None:
+        for show in control.REMOTE:
+            with self.subTest(show=show):
+                self.on = replace(self.on, show=show)
+                self.frame(IDLE)
+                self.now += 86400
+                self.assertFalse(self.frame(IDLE)["blank"])
+
+    def test_card_shows_until_its_time_and_keeps_the_face_lit(self) -> None:
+        self.frame(IDLE)
+        self.now += 700
+        self.on = control.with_card(self.on, "Hello", "", self.now + 12)
+        shown = self.frame(IDLE)
+        self.assertEqual((shown["card"], shown["blank"]), ("Hello", False))
+        self.now += 12
+        self.assertEqual(self.frame(IDLE)["card"], "")
+
+    def test_alarm_shows_only_with_its_card(self) -> None:
+        self.on = control.with_card(self.on, "Smoke in the kitchen", "smoke", self.now + 12)
+        self.assertEqual(self.frame(IDLE)["alarm"], "smoke")
+        self.now += 12
+        self.assertEqual(self.frame(IDLE)["alarm"], "")
+
+    def test_frame_carries_picture_state_and_photo_time(self) -> None:
+        self.on = replace(self.on, show="photos")
+        shown = self.frame({"state": "speaking", "since": "a", "by": "voice"})
+        self.assertEqual((shown["show"], shown["state"], shown["photo_seconds"]), ("photos", "speaking", self.box.photo_seconds))
+
+
+if __name__ == "__main__":
+    unittest.main()

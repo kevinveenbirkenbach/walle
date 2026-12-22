@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import select
 import threading
 import time
 from collections.abc import Callable
@@ -123,7 +124,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(b": beat\n\n")
                 beat = time.monotonic()
             self.wfile.flush()
-            site.closing.wait(TICK)
+            if self._gone():
+                return
+
+    def _gone(self) -> bool:
+        ready, _, _ = select.select([self.connection], [], [], TICK)
+        return bool(ready) and not self.connection.recv(4096)
 
 
 def _pictures(folder: Path) -> list[dict[str, str]]:
