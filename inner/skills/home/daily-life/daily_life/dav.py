@@ -14,7 +14,11 @@ MAX_BYTES = 8 * 1024 * 1024
 MULTISTATUS = 207
 GONE = (404, 410)
 CHANGED = 412
-BUSY = (408, 425, 429)
+BUSY = (408, 425)
+THROTTLED = 429
+NO_LOGIN = 401
+FORBIDDEN = 403
+UNREADABLE = (400, 413, 415, 422)
 DAV = "{DAV:}"
 CAL = "{urn:ietf:params:xml:ns:caldav}"
 QUERY = (
@@ -39,8 +43,16 @@ class Refused(DailyError):
         self.status = status
 
 
+class Unreadable(Refused):
+    pass
+
+
+class Throttled(Away):
+    pass
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    # urllib sends the password along to whatever host a redirect names.
+    # Exception: urllib sends the password along to whatever host a redirect names.
     def redirect_request(self, *_args):
         return None
 
@@ -54,7 +66,7 @@ class Cloud:
         login = f"{account.user}:{account.password}".encode()
         self.headers = {"Authorization": "Basic " + base64.b64encode(login).decode(), "User-Agent": "walle-daily-life"}
         self.opener = urllib.request.build_opener(NoRedirect)
-        self.silent = False
+        self.silent = None
 
     def folder(self, name):
         return f"{self.home}{urllib.parse.quote(name, safe='')}/"
@@ -75,11 +87,11 @@ class Cloud:
             Refused: the cloud answered and will not do it.
         """
         if self.silent:
-            raise Away("The cloud does not answer.")
+            raise self.silent
         try:
             return self.exchange(method, href, body, headers)
-        except Away:
-            self.silent = True
+        except Away as error:
+            self.silent = error
             raise
 
     def exchange(self, method, href, body, headers):
@@ -105,10 +117,14 @@ class Cloud:
     def judge(status):
         if status in (*GONE, CHANGED):
             return status, "", ""
+        if status == THROTTLED:
+            raise Throttled("The cloud wants walle to slow down.")
         if status >= 500 or status in BUSY:
             raise Away("The cloud does not answer.")
-        if status in (401, 403):
+        if status == NO_LOGIN:
             raise Refused(status, "The cloud refuses the login of walle.")
+        if status == FORBIDDEN:
+            raise Refused(status, "The cloud does not allow this to walle.")
         raise Refused(status, f"The cloud refuses this with status {status}.")
 
     def query(self, name, kind, span=None):
@@ -163,9 +179,10 @@ class Cloud:
 
         Raises:
             Away: no usable answer came.
+            Unreadable: the cloud does not take this text.
             Refused: the calendar does not exist or takes nothing from walle.
         """
-        # An entry that is there already is the one an earlier try sent before its answer got lost.
+        # Exception: an entry that is there already is the one an earlier try sent before its answer got lost.
         status = self.put(href, data, {"If-None-Match": "*"})
         if status in GONE:
             raise Refused(status, "The cloud has no such list for walle.")
@@ -174,7 +191,12 @@ class Cloud:
         return self.put(href, data, {"If-Match": etag}) not in (*GONE, CHANGED)
 
     def put(self, href, data, condition):
-        status, _etag, _text = self.send("PUT", href, data, {"Content-Type": "text/calendar; charset=utf-8", **condition})
+        try:
+            status, _etag, _text = self.send("PUT", href, data, {"Content-Type": "text/calendar; charset=utf-8", **condition})
+        except Refused as error:
+            if error.status in UNREADABLE:
+                raise Unreadable(error.status, str(error)) from error
+            raise
         return status
 
     def delete(self, href, etag):

@@ -22,7 +22,7 @@ def escape(text):
 
 
 def unfold(data):
-    # str.splitlines also cuts at characters a title may hold, such as U+2028.
+    # Exception: str.splitlines also cuts at characters a title may hold, such as U+2028.
     return [line for line in re.split(r"\r?\n", re.sub(r"\r?\n[ \t]", "", data)) if line]
 
 
@@ -94,6 +94,17 @@ def components(data, kind):
                 properties.setdefault(match[1].upper(), Property(params, match[3]))
         result.append(properties)
     return result
+
+
+def public(component):
+    """
+    Args:
+        component: properties of an event or a task.
+
+    Returns:
+        True when everybody may see it; a class nobody knows counts as private, as the standard asks.
+    """
+    return "CLASS" not in component or component["CLASS"].value.strip().upper() == "PUBLIC"
 
 
 def change(data, kind, values):

@@ -50,7 +50,7 @@ Two rules hold for everything that runs in the box:
 - `/run/walle/mute` exists: no microphone, no camera, no recognition, no new memory. The file holds the name of the service that made it, and only that service removes it.
 - `/run/walle/state.json` says `guest` or the mute file exists: do not write another state.
 
-A service that uses microphone or camera or recognises people and does not follow the first rule belongs into `units`. `walle-guest on` stops it and keeps it down. Leave the voice of walle out: it follows the rule by itself, and he still needs it to speak.
+A service that uses microphone or camera or recognises people and does not follow the first rule belongs into `units`. `walle-guest on` stops it and keeps it down. Leave the voice of walle out: it follows the rule by itself.
 
 From your computer, `make guest-status` shows whether a process still holds microphone or camera.
 

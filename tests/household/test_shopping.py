@@ -1,5 +1,8 @@
 import json
 
+from daily_life.config import Account
+from daily_life.dav import Cloud
+
 from . import cloud
 from .case import ProgramCase
 
@@ -29,12 +32,53 @@ class TestList(ProgramCase):
         self.assertEqual(["milk", "milk"], self.cloud.titles())
         self.assertEqual(1, self.works("list", "show").count("milk"))
 
+    def test_a_private_entry_stays_quiet_and_untouched(self):
+        self.cloud.task("own", "medicine", "CLASS:PRIVATE")
+        self.assertNotIn("medicine", self.works("list", "show"))
+        self.fails("list", "remove", "medicine")
+        self.assertEqual(["medicine"], self.cloud.titles())
+
     def test_remove_takes_all_or_the_number_that_was_said(self):
         self.works("list", "add", "5 eggs")
         self.works("list", "remove", "2 eggs")
         self.assertEqual(["3 eggs"], self.cloud.titles())
         self.works("list", "remove", "eggs")
         self.assertEqual([], self.cloud.titles())
+
+    def test_remove_without_a_number_takes_the_thing_in_every_unit(self):
+        self.works("list", "add", "500 g flour")
+        self.works("list", "add", "two flour")
+        self.works("list", "remove", "flour")
+        self.assertEqual([], self.cloud.titles())
+        self.works("list", "undo")
+        self.assertEqual(["2 flour", "500 g flour"], self.cloud.titles())
+
+    def test_a_large_sum_is_still_the_same_entry(self):
+        for _ in range(3):
+            self.works("list", "add", "500 g flour")
+        self.assertEqual(["1500 g flour"], self.cloud.titles())
+        self.works("list", "undo")
+        self.assertEqual(["1000 g flour"], self.cloud.titles())
+        self.works("list", "remove", "1000 g flour")
+        self.assertEqual([], self.cloud.titles())
+
+    def test_a_name_that_starts_with_a_number_stays_one_entry(self):
+        for _ in range(2):
+            self.works("list", "add", "a six pack of beer")
+        self.assertEqual(1, len(self.cloud.titles()))
+        self.works("list", "undo")
+        self.works("list", "remove", "a six pack of beer")
+        self.assertEqual([], self.cloud.titles())
+
+    def test_a_number_is_taken_from_all_entries_of_the_thing(self):
+        self.cloud.task("one", "milk")
+        self.cloud.task("two", "3 milk")
+        self.assertIn("5", self.works("list", "add", "milk"))
+        self.works("list", "undo")
+        self.works("list", "remove", "2 milk")
+        self.assertEqual(["2 milk"], self.cloud.titles())
+        self.works("list", "undo")
+        self.assertEqual(4, sum(int(title.split()[0]) if " " in title else 1 for title in self.cloud.titles()))
 
     def test_remove_of_something_else_fails_and_changes_nothing(self):
         self.works("list", "add", "eggs")
@@ -108,6 +152,19 @@ class TestServerAway(ProgramCase):
         self.works("list", "show")
         self.assertEqual(["5 milk"], self.cloud.titles())
 
+    def test_what_was_bought_after_a_lost_answer_does_not_come_back(self):
+        for before in ([], ["milk"]):
+            with self.subTest(before=before):
+                self.cloud.files.clear()
+                for entry in before:
+                    self.cloud.task("phone", entry)
+                self.cloud.lose_answer_of = "PUT"
+                self.works("list", "add", "milk")
+                for path, data in self.cloud.files.items():
+                    self.cloud.files[path] = data.replace("STATUS:NEEDS-ACTION\r\n", "").replace("END:VTODO", "STATUS:COMPLETED\r\nEND:VTODO")
+                self.cloud.away = False
+                self.assertNotIn("milk", self.works("list", "show"))
+
     def test_a_lost_answer_never_doubles_a_number(self):
         self.works("list", "add", "milk")
         self.cloud.lose_answer_of = "PUT"
@@ -115,6 +172,13 @@ class TestServerAway(ProgramCase):
         self.cloud.away = False
         self.works("list", "show")
         self.assertEqual(["2 milk"], self.cloud.titles())
+
+    def test_an_answer_that_was_only_late_overwrites_nothing(self):
+        self.cloud.task("late", "5 milk")
+        href = next(iter(self.cloud.files))
+        account = Account(self.cloud.url, cloud.USER, cloud.PASSWORD)
+        Cloud(account, "/").create(href, "BEGIN:VCALENDAR")
+        self.assertEqual(["5 milk"], self.cloud.titles())
 
     def test_a_lost_answer_to_a_removal_leaves_a_newer_entry_alone(self):
         self.works("list", "add", "milk")
@@ -163,6 +227,54 @@ class TestServerAway(ProgramCase):
         self.cloud.refuse = {}
         self.works("list", "show")
         self.assertEqual(["milk"], self.cloud.titles())
+
+    def test_a_cloud_that_refuses_everything_costs_no_entry(self):
+        self.cloud.away = True
+        for entry in ("candles", "napkins"):
+            self.works("list", "add", entry)
+        self.cloud.away = False
+        self.cloud.refuse = {method: 400 for method in ("REPORT", "GET", "PUT", "DELETE")}
+        self.fails("list", "add", "rice")
+        self.assertEqual(3, self.waiting())
+        self.cloud.refuse = {}
+        self.works("list", "show")
+        self.assertEqual(["candles", "napkins", "rice"], self.cloud.titles())
+
+    def test_a_refusal_after_a_lost_answer_costs_no_entry(self):
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "milk")
+        self.cloud.files.clear()
+        self.cloud.away = False
+        self.cloud.refuse = {method: 400 for method in ("REPORT", "GET", "PUT", "DELETE")}
+        self.fails("list", "show")
+        self.assertEqual(1, self.waiting())
+
+    def test_every_dropped_entry_is_named_once(self):
+        self.cloud.away = True
+        for entry in ("candles", "napkins"):
+            self.works("list", "add", entry)
+        self.cloud.away = False
+        self.cloud.refuse = {"PUT": 415}
+        self.works("today")
+        told = self.fails("list", "undo")
+        self.assertTrue("candles" in told and "napkins" in told)
+        self.works("list", "show")
+
+    def test_a_wrong_password_is_not_a_cloud_that_is_away(self):
+        self.cloud.refuse = {"REPORT": 401}
+        self.fails("list", "show")
+        self.cloud.refuse = {"REPORT": 429}
+        self.fails("list", "add", "soap")
+        self.fails("list", "show")
+        self.cloud.refuse = {}
+        self.works("list", "show")
+        self.cloud.refuse = {"REPORT": 429}
+        self.works("list", "add", "tea")
+
+    def test_undo_of_something_that_is_gone_says_so(self):
+        self.works("list", "add", "milk")
+        self.cloud.files.clear()
+        self.fails("list", "undo")
 
     def test_an_entry_the_cloud_never_takes_does_not_block_the_next(self):
         self.cloud.refuse = {"PUT": 415}

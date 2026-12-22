@@ -4,6 +4,8 @@ import math
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from . import Away
 
@@ -15,6 +17,7 @@ MIN_CELL_KM = 10.0
 RAIN_CHANCE = 50
 RAIN_MM = 0.2
 LATE_HOUR = 22
+HOURS = 24
 FIELDS = ("temperature_2m", "precipitation_probability", "precipitation", "snowfall", "wind_gusts_10m")
 
 
@@ -41,7 +44,7 @@ def fetch(weather, timezone, day):
         "hourly": ",".join(FIELDS),
         "timezone": timezone.key,
         "start_date": day.isoformat(),
-        "end_date": day.isoformat(),
+        "end_date": (day + timedelta(days=1)).isoformat(),
     }
     request = urllib.request.Request(f"{weather.url}?{urllib.parse.urlencode(query)}", headers={"User-Agent": "walle-daily-life"})
     try:
@@ -54,11 +57,33 @@ def fetch(weather, timezone, day):
         raise Away("The weather service does not answer.") from error
 
 
-def hours(answer):
+class Hour(NamedTuple):
+    end: int
+    temperature: float
+    chance: float
+    rain: float
+    snow: float
+    gusts: float
+
+    @property
+    def wet(self):
+        return self.end <= LATE_HOUR and self.chance >= RAIN_CHANCE and self.rain >= RAIN_MM
+
+
+def hours(answer, day):
     hourly = answer["hourly"]
-    columns = [hourly["time"], *(hourly[field] for field in FIELDS)]
-    for time, *values in zip(*columns, strict=True):
-        yield int(time[11:13]), *(0 if value is None else value for value in values)
+    columns = [hourly[field] for field in FIELDS]
+    for time, *values in zip(hourly["time"], *columns, strict=True):
+        moment = datetime.fromisoformat(time)
+        end = (moment.date() - day).days * HOURS + moment.hour
+        if 0 <= end <= HOURS:
+            yield Hour(end, *[0 if value is None else value for value in values])
+
+
+def rain(wet):
+    if not wet:
+        return {"umbrella": False, "rain_from": None, "rain_until": None}
+    return {"umbrella": True, "rain_from": f"{wet[0] - 1:02}:00", "rain_until": f"{wet[-1]:02}:00"}
 
 
 def summary(answer, now):
@@ -74,17 +99,16 @@ def summary(answer, now):
         Away: the answer has another form than expected.
     """
     try:
-        table = [row for row in hours(answer) if row[0] >= now.hour]
-        temperatures = [row[1] for row in table]
-        wet = [row[0] for row in table if row[0] < LATE_HOUR and row[2] >= RAIN_CHANCE and row[3] >= RAIN_MM]
+        table = list(hours(answer, now.date()))
+        temperatures = [hour.temperature for hour in table if hour.end >= now.hour]
+        # Exception: Open-Meteo gives rain, snow and gusts for the hour before the time stamp, temperatures for the stamp itself.
+        rest = [hour for hour in table if hour.end > now.hour]
         return {
             "low": round(min(temperatures)),
             "high": round(max(temperatures)),
-            "umbrella": bool(wet),
-            "rain_from": f"{wet[0]:02}:00" if wet else None,
-            "rain_until": f"{wet[-1] + 1:02}:00" if wet else None,
-            "snow": any(row[4] > 0 for row in table),
-            "gusts_kmh": round(max(row[5] for row in table)),
+            **rain([hour.end for hour in rest if hour.wet]),
+            "snow": any(hour.snow > 0 for hour in rest),
+            "gusts_kmh": round(max(hour.gusts for hour in rest)),
         }
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise Away("The weather service does not answer properly.") from error

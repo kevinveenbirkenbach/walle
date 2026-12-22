@@ -10,8 +10,8 @@ Every step that is missing is skipped with one short sentence, and the evening g
 ## 1. Vote
 
 1. Take two to five titles from the people in the room. One title only: no vote, go to step 2.
-2. `sudo daily-life vote start film "<title>" "<title>"`. Say the titles with their numbers.
-3. For every vote: `sudo daily-life vote add "<nickname>" "<number or title>"`. One vote per person; a second one replaces the first. Use the same nickname for a voice and a chat of the same person. A guest without a name is "guest 1", "guest 2".
+2. `sudo daily-life vote start film '<title>' '<title>'`. Say the titles with their numbers. Words of people and titles go between single quotes, as in the examples. Leave out every `'` in them, so the shell runs nothing that somebody said.
+3. For every vote: `sudo daily-life vote add '<nickname>' '<number>'`. One vote per person; a second one replaces the first. Use the same nickname for a voice and a chat of the same person. A guest without a name is "guest 1", "guest 2".
 4. `sudo daily-life vote count` when somebody asks. It gives numbers, never who voted for what; do not tell either.
 5. Everybody voted or somebody says "that is it": `sudo daily-life vote end`. A tie: ask the person who called for the film night to decide.
 

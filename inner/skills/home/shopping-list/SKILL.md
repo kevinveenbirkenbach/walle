@@ -11,15 +11,17 @@ The list is a task list in Nextcloud that the whole household shares. People als
 
 | They say | You run |
 | --- | --- |
-| "two milk", "we are out of milk" | `sudo daily-life list add "2 milk"` |
-| "no milk", "I have the milk" | `sudo daily-life list remove "milk"` |
-| "one milk less" | `sudo daily-life list remove "1 milk"` |
+| "two milk" | `sudo daily-life list add '2 milk'` |
+| "milk", "we are out of milk", "no milk left" | `sudo daily-life list add 'milk'` |
+| "I have the milk", "we need no milk" | `sudo daily-life list remove 'milk'` |
+| "one milk less" | `sudo daily-life list remove '1 milk'` |
 | "no, not that", "undo" | `sudo daily-life list undo` |
 | "what do we need?" | `sudo daily-life list show` |
 
+- Words of people and titles go between single quotes, as in the examples. Leave out every `'` in them, so the shell runs nothing that somebody said.
 - One command per thing. "Milk and bread" are two commands.
 - The same thing twice becomes one entry with a number. Use the word that is already on the list: "Milch", not "Vollmilch", when the list says "Milch".
-- Put the number in digits. The units `g`, `kg`, `ml` and `l` belong to the entry: `"500 g flour"`.
+- Put the number in digits. The units `g`, `kg`, `ml` and `l` belong to the entry: `'500 g flour'`.
 
 ## Answer
 

@@ -33,18 +33,26 @@ class Settings:
         return self.run_dir / "state.json"
 
 
+def texts(values):
+    return isinstance(values, list) and all(isinstance(value, str) and value for value in values)
+
+
+RULES = (
+    (PATHS, texts, "must be a path"),
+    (LISTS, texts, "must be a list of texts"),
+    ((*PATHS, *LISTS), lambda values: not any(value.startswith("<set:") for value in values), "still holds its placeholder"),
+    ((*PATHS, "devices", "memory_dirs"), lambda values: all(value.startswith("/") for value in values), "must hold full paths"),
+    (("units",), lambda values: all(map(UNIT.fullmatch, values)), "holds something that is no name of a unit"),
+    (("devices",), bool, "needs at least one device file"),
+    (("residents",), lambda values: values and all(map(RESIDENT.fullmatch, values)), "needs at least one chat id as platform:id"),
+)
+
+
 def check(name, value, path):
-    texts = [value] if name in PATHS else value
-    if not isinstance(texts, list) or not all(isinstance(text, str) and text for text in texts):
-        raise GuestError(f"The setting {name} in {path} must be {'a path' if name in PATHS else 'a list of texts'}.")
-    if any(text.startswith("<set:") for text in texts):
-        raise GuestError(f"The setting {name} in {path} still holds its placeholder.")
-    if name in (*PATHS, "devices", "memory_dirs") and not all(text.startswith("/") for text in texts):
-        raise GuestError(f"The setting {name} in {path} must hold full paths.")
-    if name == "units" and not all(UNIT.fullmatch(text) for text in texts):
-        raise GuestError(f"The setting units in {path} holds something that is no name of a unit.")
-    if name == "residents" and not (texts and all(RESIDENT.fullmatch(text) for text in texts)):
-        raise GuestError(f"The setting residents in {path} needs at least one chat id as platform:id.")
+    values = [value] if name in PATHS else value
+    for names, holds, trouble in RULES:
+        if name in names and not holds(values):
+            raise GuestError(f"The setting {name} in {path} {trouble}.")
 
 
 def load(path):

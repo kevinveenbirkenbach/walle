@@ -73,7 +73,7 @@ def main(arguments=None):
         print(error, file=sys.stderr)
         return 1
     except OSError as error:
-        print(f"The file {error.filename} cannot be used: {error.strerror}.", file=sys.stderr)
+        print(f"The file {error.filename} cannot be used: {error.strerror}; run this with sudo.", file=sys.stderr)
         return 1
     return 0
 

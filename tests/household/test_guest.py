@@ -8,13 +8,12 @@ import subprocess
 import sys
 import tempfile
 import time
-import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest import mock
+from unittest import TestCase, mock, skipUnless
 
 from walle_guest import __main__ as program
-from walle_guest import guest, holders
+from walle_guest import closing, guest, holders
 
 from . import HOME
 
@@ -36,8 +35,8 @@ root = Path(sys.argv[0]).parent.parent
 running = root / "ears-run"
 words = [word for word in sys.argv[1:] if not word.startswith("-")]
 closed = any((root / "etc/systemd").glob("ears.service.d/*")) and (root / "run/walle/mute").exists()
-if words[0] == "is-active":
-    sys.exit(not running.exists())
+if words[0] == "show":
+    print("activating" if words[1] == "stuck.service" else "active" if running.exists() else "inactive")
 if words[0] == "stop":
     running.unlink(missing_ok=True)
 if words[0] == "start" and not closed:
@@ -55,7 +54,7 @@ sys.stdin.read()
 """
 
 
-class GuestCase(unittest.TestCase):
+class GuestCase(TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for folder in ("run", "dev", "memories", "bin", "etc/systemd", "proc"):
@@ -73,6 +72,7 @@ class GuestCase(unittest.TestCase):
         self.state_file = self.root / "run" / "walle" / "state.json"
         self.enterContext(mock.patch.object(guest, "PROC", self.root / "proc"))
         self.enterContext(mock.patch.object(guest, "PATIENCE", 0.3))
+        self.enterContext(mock.patch.object(closing, "SECONDS", 1))
 
     def call(self, *words, **environ):
         path = f"{self.root / 'bin'}:{os.environ['PATH']}"
@@ -99,7 +99,7 @@ class GuestCase(unittest.TestCase):
     def state(self):
         return json.loads(self.state_file.read_text(encoding="utf-8"))["state"]
 
-    def hold(self, program=HOLD):
+    def hold(self, program):
         process = subprocess.Popen([sys.executable, "-c", program, str(self.camera)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.communicate)
@@ -112,7 +112,8 @@ class TestSwitch(GuestCase):
     def test_on_mutes_and_tells_within_one_second(self):
         command = [sys.executable, "-m", "walle_guest", "--config", str(self.config), "on"]
         began = time.monotonic()
-        process = subprocess.Popen(command, cwd=HOME / "guest-mode", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        path = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"}
+        process = subprocess.Popen(command, cwd=HOME / "guest-mode", env=path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         while not (self.mute.exists() and self.state_file.exists()) and time.monotonic() - began < 1:
             time.sleep(0.01)
         self.assertTrue(self.mute.exists() and self.state_file.exists())
@@ -146,6 +147,33 @@ class TestSwitch(GuestCase):
         self.works("off", "--sender", RESIDENT)
         self.assertFalse(self.ears.exists())
 
+    def test_what_a_corrected_config_adds_opens_again_too(self):
+        text = self.config.read_text(encoding="utf-8")
+        self.config.write_text(text.replace("/memories", "/missing").replace('["ears.service"]', "[]"), encoding="utf-8")
+        self.fails("on")
+        self.config.write_text(text, encoding="utf-8")
+        self.works("on")
+        self.assertFalse(self.ears.exists())
+        self.works("off", "--sender", RESIDENT)
+        self.assertTrue(self.ears.exists())
+        self.assertTrue((self.root / "memories").stat().st_mode & 0o200)
+
+    def test_what_left_the_config_meanwhile_opens_again_too(self):
+        self.works("on")
+        text = self.config.read_text(encoding="utf-8")
+        self.config.write_text(text.replace("/memories", "/bin").replace('["ears.service"]', "[]"), encoding="utf-8")
+        self.works("off", "--sender", RESIDENT)
+        self.assertTrue(self.ears.exists())
+        self.assertTrue((self.root / "memories").stat().st_mode & 0o200)
+
+    def test_one_stuck_service_does_not_hold_up_the_others(self):
+        text = self.config.read_text(encoding="utf-8").replace('["ears.service"]', '["stuck.service", "ears.service"]')
+        self.config.write_text(text, encoding="utf-8")
+        self.assertIn("stuck.service", self.fails("on"))
+        self.assertFalse(self.ears.exists())
+        self.fails("off", "--sender", RESIDENT)
+        self.assertTrue(self.ears.exists())
+
     def test_the_mute_button_outlives_guest_mode(self):
         self.mute.parent.mkdir()
         self.mute.write_text("button", encoding="utf-8")
@@ -176,18 +204,19 @@ class TestRestart(GuestCase):
         shutil.rmtree(self.root / "run")
         subprocess.run(["systemd-tmpfiles", "--create", str(self.root / "etc" / "tmpfiles.d" / "walle-guest.conf")], check=False, stderr=subprocess.DEVNULL)
 
-    @unittest.skipUnless(shutil.which("systemd-tmpfiles"), "needs systemd-tmpfiles")
+    @skipUnless(shutil.which("systemd-tmpfiles"), "needs systemd-tmpfiles")
     def test_guest_mode_is_still_on(self):
         self.works("on")
         before = self.state_file.read_text(encoding="utf-8")
+        self.assertTrue(self.mute.stat().st_mode & stat.S_IWGRP)
         self.restart()
-        self.assertTrue(self.mute.exists())
+        self.assertTrue(self.mute.stat().st_mode & stat.S_IWGRP)
         self.assertEqual(json.loads(before), json.loads(self.state_file.read_text(encoding="utf-8")))
         self.works("status")
         self.works("off", "--sender", RESIDENT)
         self.assertFalse(self.mute.exists())
 
-    @unittest.skipUnless(shutil.which("systemd-tmpfiles"), "needs systemd-tmpfiles")
+    @skipUnless(shutil.which("systemd-tmpfiles"), "needs systemd-tmpfiles")
     def test_after_off_nothing_comes_back(self):
         self.works("on")
         self.works("off", "--sender", RESIDENT)
@@ -197,7 +226,7 @@ class TestRestart(GuestCase):
 
 class TestStatus(GuestCase):
     def test_a_process_that_holds_the_camera_is_named(self):
-        process = self.hold()
+        process = self.hold(HOLD)
         self.assertIn(str(process.pid), self.works("status"))
         text = self.fails("on")
         self.assertIn(str(process.pid), text)
@@ -208,13 +237,13 @@ class TestStatus(GuestCase):
         self.works("status")
 
     def test_the_whole_machine_is_searched(self):
-        process = self.hold()
+        process = self.hold(HOLD)
         found, _hidden = holders.scan([str(self.root / "dev" / "*")], Path("/proc"))
         self.assertEqual([process.pid], [holder.pid for holder in found])
 
     def test_a_process_nobody_can_look_into_is_no_proof(self):
         self.works("on")
-        self.hold()
+        self.hold(HOLD)
         with mock.patch.object(holders, "opened", side_effect=PermissionError):
             self.fails("status")
 
@@ -226,7 +255,7 @@ class TestStatus(GuestCase):
                 self.camera.unlink()
                 self.assertIn(str(process.pid), self.works("status"))
 
-    @unittest.skipUnless(os.geteuid() == 0, "needs root to make a device file")
+    @skipUnless(os.geteuid() == 0, "needs root to make a device file")
     def test_the_same_device_under_another_name_is_found(self):
         _leader, follower = os.openpty()
         self.addCleanup(os.close, _leader)
@@ -234,7 +263,7 @@ class TestStatus(GuestCase):
         other = Path(os.ttyname(follower))
         os.mknod(self.root / "dev" / "video1", stat.S_IFCHR | 0o600, os.stat(other).st_rdev)
         self.camera = other
-        process = self.hold()
+        process = self.hold(HOLD)
         self.assertIn(str(process.pid), self.works("status"))
 
     def test_everything_that_opens_again_is_an_error(self):

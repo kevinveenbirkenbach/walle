@@ -44,8 +44,8 @@ class FakeCloud:
     def etag(data):
         return f'"{hashlib.sha256(data.encode()).hexdigest()[:12]}"'
 
-    def titles(self, folder="shopping"):
-        found = [re.search(r"SUMMARY:(.*?)\r?\n", data)[1] for path, data in self.files.items() if f"/{folder}/" in path]
+    def titles(self):
+        found = [re.search(r"SUMMARY:(.*?)\r?\n", data)[1] for path, data in self.files.items() if "/shopping/" in path]
         return sorted(found)
 
     def put(self, folder, name, data):
@@ -58,7 +58,17 @@ class FakeCloud:
     def event(self, folder, name, *lines):
         self.put(folder, name, "\r\n".join(["BEGIN:VCALENDAR", "BEGIN:VEVENT", f"UID:{name}", *lines, "END:VEVENT", "END:VCALENDAR", ""]))
 
-    def change(self, method, path, data, match, none_match):
+    def multistatus(self, folder):
+        responses = "".join(
+            f"<D:response><D:href>{path}</D:href><D:propstat><D:prop><D:getetag>{escape(self.etag(data))}</D:getetag>"
+            f"<C:calendar-data>{escape(data)}</C:calendar-data></D:prop></D:propstat></D:response>"
+            for path, data in self.files.items()
+            if path.startswith(folder)
+        )
+        return f'<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">{responses}</D:multistatus>'
+
+    def change(self, method, path, data, headers):
+        match, none_match = headers.get("If-Match"), headers.get("If-None-Match")
         with self.lock:
             current = self.files.get(path)
             if method == "DELETE" and current is None:
@@ -89,7 +99,7 @@ def handler(cloud):
             self.wfile.write(body)
 
         def handle_all(self):
-            data = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            data = self.rfile.read(int(self.headers["Content-Length"]) if "Content-Length" in self.headers else 0).decode()
             url = urlsplit(self.path)
             if url.path == "/forecast":
                 cloud.forecasts.append(parse_qs(url.query))
@@ -100,25 +110,16 @@ def handler(cloud):
             if self.command in cloud.refuse:
                 return self.answer(cloud.refuse[self.command])
             if self.command == "REPORT":
-                return self.answer(207, self.multistatus(url.path))
+                return self.answer(207, cloud.multistatus(url.path))
             if self.command == "GET":
                 found = cloud.files.get(url.path)
                 return self.answer(404) if found is None else self.answer(200, found, cloud.etag(found))
-            status = cloud.change(self.command, url.path, data, self.headers.get("If-Match"), self.headers.get("If-None-Match"))
+            status = cloud.change(self.command, url.path, data, self.headers)
             if cloud.lose_answer_of == self.command:
                 cloud.lose_answer_of = None
                 cloud.away = True
                 return self.connection.close()
             return self.answer(status)
-
-        def multistatus(self, folder):
-            responses = "".join(
-                f"<D:response><D:href>{path}</D:href><D:propstat><D:prop><D:getetag>{escape(cloud.etag(data))}</D:getetag>"
-                f"<C:calendar-data>{escape(data)}</C:calendar-data></D:prop></D:propstat></D:response>"
-                for path, data in cloud.files.items()
-                if path.startswith(folder)
-            )
-            return f'<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">{responses}</D:multistatus>'
 
         do_GET = do_PUT = do_DELETE = do_REPORT = handle_all
 

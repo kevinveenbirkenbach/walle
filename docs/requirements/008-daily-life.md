@@ -18,7 +18,7 @@ All of these are proposals until the operator confirms them.
 8. **Guest mode also stops things itself.** It stops the services named in its config and keeps them down over a restart, and it takes the write right from the memory folders. The file alone would only ask politely.
 9. **`status` believes the kernel, not the services.** It compares the open files of every process with the device files of microphone and camera.
 10. **Everybody may switch it on, a resident switches it off in the chat.** The program checks the chat id of the sender against the list of residents. A voice proves nothing.
-11. **Names stay in the box.** Nicknames, chat ids and the place live in `/etc/walle` and `/var/lib/walle`. A vote prints numbers, never who voted for what.
+11. **Names stay in the box.** Nicknames, chat ids and the place live in `/etc/walle` and `/var/lib/walle-daily-life`, readable for root only. A vote prints numbers, never who voted for what.
 
 ## Approach
 
@@ -79,5 +79,5 @@ flowchart TD
 
 ## Tests
 
-- `tests/daily_life/`: unit tests with a small CalDAV server that can go away and lose an answer.
+- `tests/household/`: unit tests with a small CalDAV server that can go away and lose an answer.
 - [tests/on-pi/daily-life.md](../../tests/on-pi/daily-life.md): the steps walle runs on his Pi.

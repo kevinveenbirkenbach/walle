@@ -3,7 +3,7 @@ run_dir = "/run/walle"
 # Param: boot_file - systemd-tmpfiles rule that brings mute and state back before any service starts
 boot_file = "/etc/tmpfiles.d/walle-guest.conf"
 # Param: keep_file - what guest mode closed, so that it can open the same again
-keep_file = "/var/lib/walle/guest.json"
+keep_file = "/var/lib/walle-guest/guest.json"
 # Param: unit_dir - folder of the systemd units; a stopped unit gets a start condition here
 unit_dir = "/etc/systemd/system"
 # Param: devices - device files of microphone and camera, as patterns

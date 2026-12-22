@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from . import DailyError, ical
-from .words import Item, parse
+from .words import Item, understand
 
 KIND = "VTODO"
 MARK = "X-WALLE-OP"
@@ -17,12 +17,13 @@ class Task:
     data: str
     item: Item
     mark: str
+    open: bool
 
 
 def title(todo):
     text = todo["SUMMARY"].text.strip()
     try:
-        return parse(text)
+        return understand(text)
     except DailyError:
         return Item(Decimal(1), "", text)
 
@@ -33,16 +34,17 @@ def read(entry):
         entry: Entry of the cloud.
 
     Returns:
-        The open Task in it, or None when it is ticked off, empty or no task.
+        The Task in it, or None when it is private, empty or no task.
     """
     todos = ical.components(entry.data, KIND)
     if not todos or "SUMMARY" not in todos[0] or not todos[0]["SUMMARY"].text.strip():
         return None
     todo = todos[0]
-    if "COMPLETED" in todo or ("STATUS" in todo and todo["STATUS"].value.upper() in CLOSED):
+    if not ical.public(todo):
         return None
+    closed = "COMPLETED" in todo or ("STATUS" in todo and todo["STATUS"].value.upper() in CLOSED)
     mark = todo[MARK].value if MARK in todo else ""
-    return Task(entry.href, entry.etag, entry.data, title(todo), mark)
+    return Task(entry.href, entry.etag, entry.data, title(todo), mark, not closed)
 
 
 def stamp():

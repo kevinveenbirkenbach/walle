@@ -19,7 +19,7 @@ settings() {
 
 [ "$#" -eq 1 ] || fail "usage: install.sh <root folder>, / for the box itself"
 [ -d "$1" ] || fail "the root folder $1 does not exist"
-python3 -c 'import tomllib' || fail "Python 3.11 or newer is needed"
+python3 -I -c 'import tomllib' || fail "Python 3.11 or newer is needed"
 root="${1%/}"
 home="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 lib="$root/usr/local/lib/walle"
@@ -27,7 +27,7 @@ bin="$root/usr/local/bin"
 etc="$root/etc/walle"
 
 install -d -m 0755 "$lib" "$bin" || fail "cannot make $lib and $bin"
-install -d -m 0700 "$etc" || fail "cannot make $etc"
+install -d -m 0755 "$etc" || fail "cannot make $etc"
 for package in daily-life/daily_life guest-mode/walle_guest; do
   target="$lib/$(basename "$package")"
   rm -rf "$target" || fail "cannot replace $target"

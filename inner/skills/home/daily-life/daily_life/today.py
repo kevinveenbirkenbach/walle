@@ -1,12 +1,14 @@
 import re
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from . import Away, DailyError, ical, weather
 
 KIND = "VEVENT"
-SECRET = ("PRIVATE", "CONFIDENTIAL")
-LENGTH = re.compile(r"\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?")
+LENGTH = re.compile(
+    r"\+?P(?:(?P<weeks>\d+)W)?(?:(?P<days>\d+)D)?(?:T(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?)?"
+)
 
 
 def moment(prop, zone):
@@ -32,10 +34,12 @@ def moment(prop, zone):
 
 def end_of(event, start, zone):
     if "DTEND" in event:
-        return moment(event["DTEND"], zone)
+        end = moment(event["DTEND"], zone)
+        if isinstance(start, datetime) == isinstance(end, datetime):
+            return end
+        return midnight(end, zone) if isinstance(start, datetime) else end.date()
     if "DURATION" in event and (match := LENGTH.fullmatch(event["DURATION"].value)):
-        weeks, days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
-        return start + timedelta(weeks=weeks, days=days, hours=hours, minutes=minutes, seconds=seconds)
+        return start + timedelta(**{unit: int(number) for unit, number in match.groupdict().items() if number})
     return start if isinstance(start, datetime) else start + timedelta(days=1)
 
 
@@ -57,7 +61,7 @@ def on_day(event, day, zone):
     end = end_of(event, start, zone)
     title = event["SUMMARY"].text.strip() if "SUMMARY" in event else ""
     if not isinstance(start, datetime):
-        # Servers answer whole days in UTC, so the neighbours of the day slip in.
+        # Exception: servers answer whole days in UTC, so the neighbours of the day slip in.
         if not start <= day < max(end, start + timedelta(days=1)):
             return None
         return {"title": title, "whole_day": True, "start": None, "end": None}
@@ -72,10 +76,8 @@ def on_day(event, day, zone):
     }
 
 
-def visible(event):
-    secret = "CLASS" in event and event["CLASS"].value.upper() in SECRET
-    cancelled = "STATUS" in event and event["STATUS"].value.upper() == "CANCELLED"
-    return not secret and not cancelled
+def cancelled(event):
+    return "STATUS" in event and event["STATUS"].value.upper() == "CANCELLED"
 
 
 class Day:
@@ -84,6 +86,7 @@ class Day:
         self.cloud = cloud
         self.now = now.astimezone(config.timezone)
         self.missing = []
+        self.failed = 0
 
     def entries(self, calendar, day, *, own=False):
         """
@@ -107,15 +110,24 @@ class Day:
             for event in ical.components(entry.data, KIND):
                 if "RRULE" in event or "DTSTART" not in event:
                     raise Away("The cloud does not split repeated events.")
-                if (own or visible(event)) and (line := on_day(event, day, zone)):
-                    found.append(line)
+                if not cancelled(event) and (own or ical.public(event)):
+                    found.append(self.line(event, day, calendar))
+        found = list(filter(None, found))
         return sorted(found, key=lambda line: (line["start"] or "", line["title"]))
+
+    def line(self, event, day, calendar):
+        try:
+            return on_day(event, day, self.config.timezone)
+        except (ValueError, OverflowError):
+            self.missing.append(f"one entry of calendar {calendar}")
+            return None
 
     def attempt(self, name, read, otherwise):
         try:
             return read()
         except DailyError:
             self.missing.append(name)
+            self.failed += 1
             return otherwise
 
     def ahead(self, calendar, *, own=False):
@@ -140,7 +152,7 @@ class Day:
         today, tomorrow = self.now.date(), self.now.date() + timedelta(days=1)
         events = []
         for calendar in self.config.shared_calendars:
-            events += self.attempt(f"calendar {calendar}", lambda name=calendar: self.ahead(name), [])
+            events += self.attempt(f"calendar {calendar}", partial(self.ahead, calendar), [])
         result = {
             "date": today.isoformat(),
             "weekday": today.strftime("%A"),
@@ -154,7 +166,7 @@ class Day:
         items, copied_at, *_rest = self.attempt("shopping", shopping.refresh, (None, None))
         result |= {"shopping": None if items is None else len(items), "shopping_copy_from": copied_at}
         result["missing"] = list(dict.fromkeys(self.missing))
-        if len(self.missing) == len(self.config.shared_calendars) + 5:
+        if self.failed == len(self.config.shared_calendars) + 5:
             raise DailyError("Neither the cloud nor the weather service answers.")
         return result
 
@@ -178,8 +190,8 @@ class Day:
             raise DailyError("The config has no person with that nickname.")
         events = []
         for calendar in person.calendars:
-            events += self.attempt(f"calendar {calendar}", lambda name=calendar: self.ahead(name, own=True), [])
-        if person.calendars and len(self.missing) == len(person.calendars):
+            events += self.attempt(f"calendar {calendar}", partial(self.ahead, calendar, own=True), [])
+        if person.calendars and self.failed == len(person.calendars):
             raise DailyError("The cloud does not answer.")
         day: date = self.now.date()
         return {"chat": person.chat, "date": day.isoformat(), "events": events, "missing": self.missing}

@@ -12,7 +12,7 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     main = Parser(prog="walle-guest")
-    main.add_argument("--config", required=True)
+    main.add_argument("--config", action="append", required=True)
     steps = main.add_subparsers(dest="step", required=True)
     steps.add_parser("on")
     steps.add_parser("off").add_argument("--sender", required=True)
@@ -21,21 +21,24 @@ def parser():
 
 
 def run(options):
-    settings = load(options.config)
+    settings = load(options.config[0])
     if options.step == "off":
         return guest.off(settings, options.sender)
     return guest.on(settings) if options.step == "on" else guest.status(settings)
 
 
 def main(arguments=None):
-    options = parser().parse_args(arguments)
+    words = parser()
+    options = words.parse_args(arguments)
+    if len(options.config) > 1:
+        words.error("give the config once; walle-guest names it already")
     try:
         print(run(options))
     except GuestError as error:
         print(error, file=sys.stderr)
         return 1
     except OSError as error:
-        print(f"{error.filename} cannot be used: {error.strerror}.", file=sys.stderr)
+        print(f"{error.filename} cannot be used: {error.strerror}; run this with sudo.", file=sys.stderr)
         return 1
     return 0
 

@@ -2,9 +2,9 @@
 
 Run these steps in the box of walle, in this order. First set it up as in [Daily life with walle](../../docs/guide/daily-life.md) and put a stand-in list and calendars or the real ones into the config. No step tells anybody anything outside of the household.
 
-1. `sudo ls /var/lib/docker/volumes/hermes_hermes_data/_data/skills/charter/home/*/SKILL.md`
+1. `sudo sh -c 'ls /var/lib/docker/volumes/hermes_hermes_data/_data/skills/charter/home/*/SKILL.md'`
 
-   Four files: film-night, guest-mode, morning-round, shopping-list. Your own list of skills names the same four.
+   Among them these four: film-night, guest-mode, morning-round, shopping-list. Your own list of skills names the same four.
 2. `sudo daily-life list add "2 test milk"; sudo daily-life list add "test milk"`
 
    `On the list: 2 test milk.`, then `On the list: 3 test milk.` The phone shows one entry.

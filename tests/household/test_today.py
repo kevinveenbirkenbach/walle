@@ -1,6 +1,5 @@
-import unittest
 from datetime import UTC, datetime, timedelta
-from unittest import mock
+from unittest import TestCase, mock
 from zoneinfo import ZoneInfo
 
 from daily_life import __main__ as program
@@ -10,14 +9,14 @@ from .case import ProgramCase
 
 ZONE = ZoneInfo("Europe/Berlin")
 MORNING = datetime(2026, 12, 22, 7, 0, tzinfo=ZONE)
-HOURS = 24
+HOURS = 25
 
 
-def forecast(rain_hours=(), chance=80):
+def forecast(rain_hours, chance):
     wet = [hour in rain_hours for hour in range(HOURS)]
     return {
         "hourly": {
-            "time": [f"2026-12-22T{hour:02}:00" for hour in range(HOURS)],
+            "time": [f"2026-12-22T{hour:02}:00" for hour in range(24)] + ["2026-12-23T00:00"],
             "temperature_2m": [hour / 2 for hour in range(HOURS)],
             "precipitation_probability": [chance if rain else 5 for rain in wet],
             "precipitation": [1.5 if rain else 0.0 for rain in wet],
@@ -39,7 +38,7 @@ def timed(start, end, title, *extra):
 class DayCase(ProgramCase):
     def setUp(self):
         super().setUp()
-        self.cloud.forecast = forecast()
+        self.cloud.forecast = forecast((), 80)
         self.clock(MORNING)
 
     def clock(self, now):
@@ -83,11 +82,28 @@ class TestShared(DayCase):
     def test_a_private_entry_is_never_shared(self):
         self.cloud.event("household", "secret", *timed("22T0900", "22T1000", "Doctor", "CLASS:PRIVATE"))
         self.cloud.event("household", "closed", *whole_day("20261222", "Interview", "CLASS:CONFIDENTIAL"))
+        self.cloud.event("household", "unknown", *whole_day("20261222", "Court", "CLASS:X-PERSONAL"))
+        self.cloud.event("household", "open", *whole_day("20261222", "Visit", "CLASS:PUBLIC"))
         self.cloud.event("nick-own", "own", *timed("22T0900", "22T1000", "Therapy"))
         output = self.works("today")
-        for title in ("Doctor", "Interview", "Therapy"):
+        self.assertIn("Visit", output)
+        for title in ("Doctor", "Interview", "Court", "Therapy"):
             self.assertNotIn(title, output)
         self.assertFalse([path for path in self.cloud.paths if "nick-own" in path])
+
+    def test_a_cancelled_entry_is_told_to_nobody(self):
+        self.cloud.event("household", "off", *timed("22T0900", "22T1000", "Trip", "STATUS:CANCELLED"))
+        self.cloud.event("nick-own", "off", *timed("22T0900", "22T1000", "Dentist", "STATUS:CANCELLED"))
+        self.assertEqual([], self.json("today")["events"])
+        self.assertEqual([], self.json("today", "--person", "nick")["events"])
+
+    def test_one_odd_entry_does_not_cost_the_day(self):
+        self.cloud.event("household", "mixed", "DTSTART:20261222T200000Z", "DTEND;VALUE=DATE:20261223", "SUMMARY:Party")
+        self.cloud.event("household", "broken", "DTSTART:tomorrow", "SUMMARY:Riddle")
+        self.cloud.event("household", "fine", *whole_day("20261222", "Visit"))
+        day = self.json("today")
+        self.assertEqual({"Party", "Visit"}, {line["title"] for line in day["events"]})
+        self.assertEqual(1, len(day["missing"]))
 
     def test_bins_and_birthdays(self):
         self.cloud.event("bins", "a", *whole_day("20261222", "Paper"))
@@ -138,12 +154,12 @@ class TestPerson(DayCase):
 
 class TestWeather(DayCase):
     def test_rain_later_today_means_umbrella(self):
-        self.cloud.forecast = forecast(rain_hours=(14, 15, 16))
+        self.cloud.forecast = forecast((14, 15, 16), 80)
         found = self.json("today")["weather"]
-        self.assertEqual((True, "14:00", "17:00", 4, 12), tuple(found[key] for key in ("umbrella", "rain_from", "rain_until", "low", "high")))
+        self.assertEqual((True, "13:00", "16:00", 4, 12), tuple(found[key] for key in ("umbrella", "rain_from", "rain_until", "low", "high")))
 
     def test_rain_that_is_over_or_unlikely_means_none(self):
-        for wet in (forecast(rain_hours=(3, 4)), forecast(rain_hours=(14,), chance=20)):
+        for wet in (forecast((3, 4), 80), forecast((7,), 80), forecast((14,), 20)):
             self.cloud.forecast = wet
             self.assertFalse(self.json("today")["weather"]["umbrella"])
 
@@ -154,7 +170,7 @@ class TestWeather(DayCase):
         self.assertEqual({"latitude", "longitude", "hourly", "timezone", "start_date", "end_date"}, set(sent))
 
 
-class TestCoarse(unittest.TestCase):
+class TestCoarse(TestCase):
     def test_a_cell_is_ten_kilometres_wide_everywhere(self):
         for latitude in range(-84, 85, 3):
             for longitude in (-179.9, -3.7, 0.0, 8.4, 151.2):

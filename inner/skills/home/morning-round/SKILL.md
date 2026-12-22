@@ -10,7 +10,7 @@ description: Tell the household in at most 90 spoken words what the day brings, 
 1. Run `sudo daily-life today`. It prints JSON with shared entries only. If it ends with 1, say its sentence and stop.
 2. Make one short text of it, in the language of the person who asked. For the morning job take the language the household speaks at home.
 3. Count the words. More than 90: drop from the end of the order below and count again.
-4. Say it. If `command -v walle-screen` finds the command, also run `walle-screen say "<the first thing>"`; a card holds 120 characters.
+4. Say it. If `command -v walle-screen` finds the command, also run `walle-screen say '<the first thing>'`; a card holds 120 characters. Leave out every `'` in it, so the shell runs nothing that stands in a calendar.
 
 ## Order
 
@@ -32,7 +32,7 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 ## What stays quiet
 
 - Aloud you use only what `sudo daily-life today` prints. Never add something you know from a chat, a memory or the calendar of one person.
-- Entries of one person go only to the chat of that person. Run `sudo daily-life today --person <nickname>` and send its events to the `chat` it names, nowhere else. If somebody asks aloud for own entries, answer "I write it to you".
+- Entries of one person go only to the chat of that person. Run `sudo daily-life today --person '<nickname>'` and send its events to the `chat` it names, nowhere else. If somebody asks aloud for own entries, answer "I write it to you".
 - A name or a title of an entry goes into no web search and to no other service. Use a local model for this skill when one runs (see `model-choice`).
 
 ## The morning job

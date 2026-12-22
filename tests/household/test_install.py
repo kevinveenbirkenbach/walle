@@ -26,6 +26,10 @@ class TestInstall(unittest.TestCase):
         for name in SECRET:
             self.assertEqual(0o600, stat.S_IMODE((self.root / "etc/walle" / name).stat().st_mode))
 
+    def test_other_services_still_reach_their_own_settings(self):
+        install(str(self.root))
+        self.assertEqual(0o755, stat.S_IMODE((self.root / "etc/walle").stat().st_mode))
+
     def test_a_second_run_keeps_the_settings_and_drops_old_code(self):
         install(str(self.root))
         settings = self.root / "etc/walle/daily-life.toml"
@@ -41,6 +45,11 @@ class TestInstall(unittest.TestCase):
         trap = self.root / "json.py"
         trap.write_text("open('trapped', 'w').close()", encoding="utf-8")
         subprocess.run([self.root / "usr/local/bin/daily-life", "--help"], cwd=self.root, capture_output=True, check=False)
+        self.assertFalse((self.root / "trapped").exists())
+
+    def test_the_installer_runs_nothing_from_the_current_folder(self):
+        (self.root / "tomllib.py").write_text("open('trapped', 'w').close()", encoding="utf-8")
+        subprocess.run(["bash", str(INSTALL), str(self.root)], cwd=self.root, capture_output=True, check=False)
         self.assertFalse((self.root / "trapped").exists())
 
     def test_a_missing_root_is_an_error(self):

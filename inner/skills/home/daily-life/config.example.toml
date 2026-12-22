@@ -1,5 +1,5 @@
 # Param: state_dir - folder for the waiting entries, the last copy of the list and the running vote
-state_dir = "/var/lib/walle/daily-life"
+state_dir = "/var/lib/walle-daily-life"
 # Param: timezone - time zone of the household, such as Europe/Berlin
 timezone = "<set: time zone>"
 # Param: dav_path - path of the calendars on the cloud, this one fits Nextcloud; {user} is filled in

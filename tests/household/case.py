@@ -3,15 +3,14 @@ import io
 import json
 import os
 import tempfile
-import unittest
-from unittest import mock
+from unittest import TestCase, mock
 
 from daily_life import __main__ as program
 
 from . import cloud
 
 
-class ProgramCase(unittest.TestCase):
+class ProgramCase(TestCase):
     def setUp(self):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         self.cloud = self.enterContext(cloud.running(folder))

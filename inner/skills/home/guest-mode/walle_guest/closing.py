@@ -1,13 +1,18 @@
+import contextlib
 import os
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 from .settings import GuestError
-from .shared import put
+from .shared import READABLE, put
 
 WRITE = 0o222
 SECONDS = 20
+PAUSE = 0.1
+DOWN = ("inactive", "failed")
+UP = ("active",)
 DROP_IN = "walle-guest.conf"
 
 
@@ -17,22 +22,42 @@ def systemctl(*words):
         words: words after systemctl.
 
     Returns:
-        True when it ended with 0.
+        What it printed.
 
     Raises:
         GuestError: systemctl is missing or hangs.
     """
     try:
-        done = subprocess.run(["systemctl", *words], capture_output=True, timeout=SECONDS, check=False)
+        return subprocess.run(["systemctl", *words], capture_output=True, text=True, timeout=SECONDS, check=False).stdout.strip()
     except FileNotFoundError as error:
         raise GuestError("systemctl is missing, so no service can be stopped.") from error
     except subprocess.TimeoutExpired as error:
         raise GuestError(f"systemctl {' '.join(words)} hangs.") from error
-    return done.returncode == 0
+
+
+def state(unit):
+    return systemctl("show", "--property=ActiveState", "--value", unit)
 
 
 def running(units):
-    return [unit for unit in units if systemctl("is-active", "--quiet", unit)]
+    return [unit for unit in units if state(unit) not in DOWN]
+
+
+def late(units, wanted):
+    """
+    Args:
+        units: the services to wait for.
+        wanted: states that end the wait.
+
+    Returns:
+        The services that are in no such state when the time is up.
+    """
+    end = time.monotonic() + SECONDS
+    while True:
+        waiting = [unit for unit in units if state(unit) not in wanted]
+        if not waiting or time.monotonic() > end:
+            return waiting
+        time.sleep(PAUSE)
 
 
 def condition(settings, unit):
@@ -47,27 +72,62 @@ def stop(settings):
     Raises:
         GuestError: a unit does not stop.
     """
+    if not settings.units:
+        return
     for unit in settings.units:
         path = condition(settings, unit)
         path.parent.mkdir(parents=True, exist_ok=True)
-        put(path, f"[Unit]\nConditionPathExists=!{settings.mute}\n")
-    if settings.units:
-        systemctl("daemon-reload")
-    stuck = [unit for unit in settings.units if not systemctl("stop", unit)]
-    if stuck:
+        put(path, f"[Unit]\nConditionPathExists=!{settings.mute}\n", READABLE)
+    systemctl("daemon-reload")
+    systemctl("stop", "--no-block", *settings.units)
+    if stuck := late(settings.units, DOWN):
         raise GuestError(f"The service {', '.join(stuck)} does not stop.")
 
 
 def start(settings, units):
-    for path in [condition(settings, unit) for unit in settings.units]:
+    """
+    Args:
+        settings: the Settings.
+        units: the services that ran before guest mode.
+
+    Raises:
+        GuestError: a service does not run again.
+    """
+    closed = list(dict.fromkeys([*settings.units, *units]))
+    for path in [condition(settings, unit) for unit in closed]:
         path.unlink(missing_ok=True)
         if path.parent.is_dir() and not any(path.parent.iterdir()):
             path.parent.rmdir()
-    if settings.units:
+    if closed:
         systemctl("daemon-reload")
-    dead = [unit for unit in units if not systemctl("start", unit)]
-    if dead:
-        raise GuestError(f"The service {', '.join(dead)} does not start again.")
+    if units:
+        systemctl("start", "--no-block", *units)
+    if dead := late(units, UP):
+        raise GuestError(f"The service {', '.join(dead)} does not run again yet.")
+
+
+def entries(folder):
+    """
+    Args:
+        folder: a memory folder.
+
+    Returns:
+        An iterator with path and open handle of the folder and of every folder and plain file in it.
+    """
+    for root, _folders, files, handle in os.fwalk(folder):
+        yield root, handle
+        for name in files:
+            # Exception: the folder belongs to another user, who could put a link to a file of root here.
+            with contextlib.suppress(OSError):
+                file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=handle)
+                try:
+                    yield os.path.join(root, name), file
+                finally:
+                    os.close(file)
+
+
+def mode_of(handle):
+    return stat.S_IMODE(os.fstat(handle).st_mode)
 
 
 def rights(folders):
@@ -76,24 +136,26 @@ def rights(folders):
         folders: the memory folders.
 
     Returns:
-        Folder to its rights; a missing folder is left out.
+        Path to its rights, for all that lies in the memory folders; a missing folder is left out.
     """
-    return {folder: stat.S_IMODE(os.stat(folder).st_mode) for folder in folders if Path(folder).is_dir()}
+    return {path: mode_of(handle) for folder in folders for path, handle in entries(folder)}
 
 
-def lock(folders):
-    missing = [folder for folder in folders if not Path(folder).is_dir()]
-    for folder, mode in rights(folders).items():
-        os.chmod(folder, mode & ~WRITE)
+def lock(settings):
+    for folder in settings.memory_dirs:
+        for _path, handle in entries(folder):
+            os.fchmod(handle, mode_of(handle) & ~WRITE)
+    missing = [folder for folder in settings.memory_dirs if not Path(folder).is_dir()]
     if missing:
         raise GuestError(f"The memory folder {', '.join(missing)} does not exist.")
 
 
-def unlock(kept):
-    for folder, mode in kept.items():
-        if Path(folder).is_dir():
-            os.chmod(folder, mode)
+def unlock(folders, kept):
+    for folder in folders:
+        for path, handle in entries(folder):
+            if path in kept:
+                os.fchmod(handle, kept[path])
 
 
-def writable(folders):
-    return [folder for folder, mode in rights(folders).items() if mode & WRITE]
+def writable(settings):
+    return [folder for folder in settings.memory_dirs if any(mode_of(handle) & WRITE for _path, handle in entries(folder))]

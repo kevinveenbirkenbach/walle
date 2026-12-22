@@ -28,17 +28,20 @@ def attempt(problems, step, *arguments):
 
 
 def remember(settings):
-    if settings.keep_file.exists():
-        # A second on would remember the closed rights as the open ones.
-        return
-    kept = {"rights": closing.rights(settings.memory_dirs), "units": closing.running(settings.units)}
+    # Exception: a second on finds closed rights, so what the first one wrote down wins.
+    folders, rights, units = recall(settings) if settings.keep_file.exists() else ([], {}, [])
+    kept = {
+        "folders": list(dict.fromkeys([*folders, *settings.memory_dirs])),
+        "rights": {**closing.rights(settings.memory_dirs), **rights},
+        "units": list(dict.fromkeys([*units, *closing.running(settings.units)])),
+    }
     shared.put(settings.keep_file, json.dumps(kept), 0o600)
 
 
 def recall(settings):
     try:
         kept = json.loads(settings.keep_file.read_text(encoding="utf-8"))
-        return dict(kept["rights"]), list(kept["units"])
+        return list(kept["folders"]), dict(kept["rights"]), list(kept["units"])
     except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         raise GuestError(f"{settings.keep_file} does not say what was open, so open services and memory folders by hand.") from error
 
@@ -46,12 +49,12 @@ def recall(settings):
 def close_memory(settings):
     if not settings.keep_file.exists():
         raise GuestError("The memory folders stay open, because their rights are not written down.")
-    closing.lock(settings.memory_dirs)
+    closing.lock(settings)
 
 
 def persist(settings):
     settings.boot_file.parent.mkdir(parents=True, exist_ok=True)
-    shared.put(settings.boot_file, shared.boot_rule(settings))
+    shared.put(settings.boot_file, shared.boot_rule(settings), shared.READABLE)
 
 
 def released(settings):
@@ -79,11 +82,10 @@ def leaks(settings, found, hidden):
     if not settings.mute.exists():
         problems.append(f"{settings.mute} is missing")
     if not shared.says_guest(settings):
-        state = shared.read_state(settings.state)
-        problems.append(f"{settings.state} says {state.get('state', 'nothing')}, written by {state.get('by', 'nobody')}")
+        problems.append(f"{settings.state} does not say guest, because {shared.writer(settings)} changed it")
     if not settings.boot_file.exists():
         problems.append("a restart would end it")
-    problems += [f"{folder} still takes new memories" for folder in closing.writable(settings.memory_dirs)]
+    problems += [f"{folder} still takes new memories" for folder in closing.writable(settings)]
     problems += [f"{unit} still runs" for unit in attempt(problems, closing.running, settings.units) or ()]
     return problems
 
@@ -100,7 +102,7 @@ def on(settings):
         GuestError: guest mode is on, but something is still open; the message names it.
     """
     problems = []
-    # Mute first, before the lock: another on or off can hold the lock for seconds.
+    # Exception: mute first, before the lock: another on or off can hold the lock for seconds.
     attempt([], shared.close_ears, settings)
     attempt([], shared.announce, settings)
     with shared.alone(settings):
@@ -150,11 +152,11 @@ def off(settings, sender):
 
 def reopen(settings):
     problems = []
-    rights, units = attempt(problems, recall, settings) or ({}, [])
-    attempt(problems, closing.unlock, rights)
+    folders, rights, units = attempt(problems, recall, settings) or ([], {}, [])  # nocheck: clean.default-value -- the missing file is named and the rest opens
+    attempt(problems, closing.unlock, folders, rights)
     attempt(problems, lambda: settings.boot_file.unlink(missing_ok=True))
     attempt(problems, shared.open_ears, settings)
-    attempt(problems, shared.put, settings.state, shared.state_text("muted" if settings.mute.exists() else "idle"))
+    attempt(problems, shared.put, settings.state, shared.state_text("muted" if settings.mute.exists() else "idle", shared.now()), shared.READABLE)
     attempt(problems, closing.start, settings, units)
     attempt(problems, lambda: settings.keep_file.unlink(missing_ok=True))
     if problems:
@@ -177,8 +179,8 @@ def status(settings):
     """
     found, hidden = holders.scan(settings.devices, PROC)
     if not is_on(settings):
-        holding = "; ".join(map(str, found)) or "no process holds microphone or camera"
+        holding = "; ".join(map(str, found)) if found else "no process holds microphone or camera"
         return f"Guest mode is off; {holding}."
     if problems := leaks(settings, found, hidden):
         raise GuestError(f"Guest mode is on, but not tight: {'; '.join(problems)}.")
-    return f"Guest mode is on since {shared.read_state(settings.state).get('since')} and no process holds microphone or camera."
+    return f"Guest mode is on since {shared.on_since(settings)} and no process holds microphone or camera."

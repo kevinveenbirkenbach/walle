@@ -11,5 +11,5 @@ if [ -r "$env_file" ]; then
   . "$env_file"
   set +a
 fi
-# Without -P Python would load a json.py from the current folder, and this runs as root.
+# Exception: without -P Python would load a json.py from the current folder, and this runs as root.
 exec env PYTHONPATH="$here" python3 -P -m "${name//-/_}" --config "/etc/walle/$name.toml" "$@"

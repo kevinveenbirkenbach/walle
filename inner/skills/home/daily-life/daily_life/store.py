@@ -22,7 +22,7 @@ def locked(folder, name, empty):
     folder = Path(folder)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / f"{name}.json"
-    # A lock on the data file itself is lost at the first rename, so the lock is a file of its own.
+    # Exception: a lock on the data file itself is lost at the first rename, so the lock is a file of its own.
     with open(folder / f"{name}.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield read(path, empty), lambda content: write(path, content)

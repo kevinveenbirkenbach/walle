@@ -5,9 +5,9 @@ from decimal import Decimal
 
 from . import DailyError
 
-MAX_COUNT = 999
+MAX_COUNT = {"": 999, "g": 99999, "kg": 999, "ml": 99999, "l": 999}
 MAX_NAME = 80
-UNITS = ("g", "kg", "ml", "l")
+UNITS = tuple(filter(None, MAX_COUNT))
 NUMBERS = {
     "a": 1,
     "an": 1,
@@ -40,8 +40,8 @@ NUMBERS = {
     "elf": 11,
     "zwölf": 12,
 }
-DIGITS = re.compile(r"(\d{1,6}(?:[.,]\d{1,3})?)[x×]?")
-GLUED = re.compile(rf"(\d{{1,6}}(?:[.,]\d{{1,3}})?)({'|'.join(UNITS)})", re.IGNORECASE)
+DIGITS = re.compile(r"(\d{1,9}(?:[.,]\d{1,3})?)[x×]?")
+GLUED = re.compile(rf"(\d{{1,9}}(?:[.,]\d{{1,3}})?)({'|'.join(UNITS)})", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,8 @@ class Item:
         return Item(count, self.unit, self.name)
 
     def __str__(self):
-        if self.count == 1 and not self.unit:
+        # Exception: "six pack" alone would be read as six times "pack", so its number stays even when it is one.
+        if self.count == 1 and not self.unit and split(self.name.split())[0] is None:
             return self.name
         return " ".join(part for part in (plain(self.count), self.unit, self.name) if part)
 
@@ -86,6 +87,27 @@ def split(words):
     return count, "", words[1:]
 
 
+def understand(text):
+    """
+    Args:
+        text: title of an entry, such as "2 milk" or "1500 g flour".
+
+    Returns:
+        The Item; counted tells whether there is a number.
+
+    Raises:
+        DailyError: there is no name or the number is zero.
+    """
+    clean = unicodedata.normalize("NFKC", text)
+    words = "".join(char if char.isprintable() else " " for char in clean).split()
+    if not words:
+        raise DailyError("The entry has no name.")
+    count, unit, rest = split(words)
+    if count == 0:
+        raise DailyError("The number must be more than 0.")
+    return Item(Decimal(1) if count is None else count, unit, " ".join(rest), count is not None)
+
+
 def parse(text):
     """
     Args:
@@ -95,16 +117,11 @@ def parse(text):
         The Item; counted tells whether a number was said.
 
     Raises:
-        DailyError: there is no name or the number makes no sense.
+        DailyError: there is no name, or the name or the number is too long or too large.
     """
-    clean = unicodedata.normalize("NFKC", text)
-    words = "".join(char if char.isprintable() else " " for char in clean).split()
-    if not words:
-        raise DailyError("The entry has no name.")
-    count, unit, rest = split(words)
-    name = " ".join(rest)
-    if len(name) > MAX_NAME:
+    item = understand(text)
+    if len(item.name) > MAX_NAME:
         raise DailyError(f"The entry is longer than {MAX_NAME} letters.")
-    if count is not None and not 0 < count <= MAX_COUNT:
-        raise DailyError(f"The number must be between 0 and {MAX_COUNT}.")
-    return Item(Decimal(1) if count is None else count, unit, name, count is not None)
+    if item.count > MAX_COUNT[item.unit]:
+        raise DailyError(f"The number must not be over {MAX_COUNT[item.unit]}{' ' * bool(item.unit)}{item.unit}.")
+    return item
