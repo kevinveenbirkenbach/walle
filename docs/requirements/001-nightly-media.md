@@ -30,6 +30,7 @@ Every decision here is a proposal until the owner confirms or changes it. A conf
 18. **The call to the outside model carries only the prompt** (proposal): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
 19. **A public link stops the night, a share with a person does not** (proposal): the owner may read the diary through a share.
 20. **The manifest holds the day, the title, sizes and sha256** (proposal): the length and the address of the video go into the list of all nights, `README.md` in the target folder. Rejected: model and voice in the manifest, because both are fixed.
+21. **Word and second ranges as in pull requests 15 and 16** (confirmed by the owner on 2026-12-22): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
 
 ## Approach
 
@@ -104,7 +105,7 @@ flowchart TD
 
 - [ ] The text model answers with plain text that begins with the title, and no other model answers in its place.
 - [ ] A cron job may run every command of the skills, and its message reaches the owner over Matrix.
-- [ ] The configured voice reads each piece to its last word and within its range of seconds. The word and second ranges of both pieces fit together only for a voice with 136 to 143 words per minute.
+- [ ] The configured voice reads each piece to its last word and within its range of seconds.
 - [ ] ffmpeg in the container of walle draws the title with a readable font.
 - [ ] Every file read back from Nextcloud has the size and sha256 of the manifest.
 - [ ] PeerTube reports the video as private and published, and answers 401, 403 or 404 without a sign-in.
