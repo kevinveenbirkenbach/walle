@@ -124,7 +124,7 @@ def tidy(repo: Repo, finished: bool) -> None:
         repo: the copies on this machine.
         finished: whether the last run came to its end, so that nothing half-written lies about.
     """
-    repo.restic("unlock", "--remove-all")
+    repo.unlock()
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
     if unfinished or not finished:
         repo.delete(unfinished)

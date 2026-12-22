@@ -12,6 +12,7 @@ ADMIN="${1:-}"
 public="$(ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.command \
   -a "cat /etc/walle-backup/second_key.pub" | grep -m1 '^ssh-ed25519 ')" ||
   fail "the Pi has no key for the second place yet; run make backup-install first"
+[[ "$public" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9._-]+)?$ ]] || fail "the Pi gave no clean public key"
 login=(-o "UserKnownHostsFile=$SYSTEM_KNOWN_HOSTS" -o StrictHostKeyChecking=yes)
 work="$(ssh -n "${login[@]}" -p "$BACKUP_SECOND_PORT" "$ADMIN" mktemp -d)" || fail "could not log in as $ADMIN"
 [[ "$work" =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "the server gave no temporary folder"

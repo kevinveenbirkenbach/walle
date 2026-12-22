@@ -18,7 +18,7 @@ def prepare(config: Config) -> str:
         config: the settings.
 
     Returns:
-        Whether the folder holds copies already or was set up now.
+        Whether the folder holds copies already or was set up now, and a warning when it lies on the system disk.
 
     Raises:
         Failure: when the folder is missing, can be seen by walle, holds other files or belongs to another key.
@@ -43,6 +43,8 @@ def prepare(config: Config) -> str:
     if copies:
         note({"newest": copies[-1].time.isoformat()})
     withdrawn.keep({}, folder)
+    if folder.stat().st_dev == Path("/").stat().st_dev:
+        done += f"\nWARNING: {folder} lies on the system disk of the Pi, so one broken disk takes walle and his copies"
     return done
 
 
@@ -78,6 +80,18 @@ def recover(config: Config) -> None:
         note({"stuck": ""})
 
 
+def settle(config: Config) -> None:
+    """Args:
+        config: the settings.
+
+    Raises:
+        Failure: when what a killed run left behind cannot be put in order.
+    """
+    recover(config)
+    if (Path(config.folder) / "config").is_file():
+        Repo(config.folder).unlock()
+
+
 def watch(config: Config) -> str:
     """Args:
         config: the settings.
@@ -90,7 +104,7 @@ def watch(config: Config) -> str:
     late = ""
     try:
         with single():
-            recover(config)
+            settle(config)
             if read_state()["second"]["why"]:
                 second.send(config)
     except Failure as error:
@@ -146,7 +160,7 @@ def run(config: Config, args: argparse.Namespace) -> str:
     if args.step in looks:
         return looks[args.step]()
     with single():
-        recover(config)
+        settle(config)
         return works[args.step]()
 
 

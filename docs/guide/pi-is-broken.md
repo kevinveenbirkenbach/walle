@@ -19,7 +19,7 @@ Every command runs on your own computer. `OK: ...` means the step worked. `FAIL:
 | 3 | Make your computer forget the old Pi: `ssh-keygen -R <PI_ADDRESS>`. | 1 min |
 | 4 | Run `make unlock` and type the disk passphrase. Compare the new fingerprint on the screen of the Pi, as in the set-up guide, then run `make hostkey-verify`. | 10 min |
 | 5 | Run `make deploy`. It builds the Pi and a new, empty walle. | 90 min |
-| 6 | Connect the data disk to the Pi, so that the folder above `BACKUP_DIR` is there again. | 10 min |
+| 6 | Connect the data disk to the Pi and open it as its guide says, so that the folder above `BACKUP_DIR` is there again. | 10 min |
 | 7 | Run `make backup-install`. When it says that `BACKUP_KEY` is missing, run `make backup-key`, type the key from your paper, and run it again. | 5 min |
 | 8 | Is the old data disk in the Pi? Then go to step 10. Otherwise let the server know the new Pi: `make backup-second ADMIN=<your login>@<server>`. This also locks out the key of the old Pi. | 5 min |
 | 9 | Bring the copies back from the server: `make backup-fetch MONTH=newest`. | 30 min |

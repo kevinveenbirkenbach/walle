@@ -102,6 +102,9 @@ class Repo:
         place = {"RESTIC_REPOSITORY": self.address, "RESTIC_PASSWORD_FILE": str(self.key)}
         return call(["restic", *args[:1], "--no-cache", *self.options, *args[1:]], env=place)
 
+    def unlock(self) -> None:
+        self.restic("unlock", "--remove-all")
+
     def copies(self) -> list[Copy]:
         return parse(self.restic("snapshots", "--no-lock", "--json"))
 

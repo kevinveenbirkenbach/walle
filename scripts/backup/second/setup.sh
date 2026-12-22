@@ -53,6 +53,10 @@ command -v rclone >/dev/null || apt-get install -y rclone || fail "could not ins
 id "$USER_NAME" >/dev/null 2>&1 || useradd --create-home --shell /bin/sh "$USER_NAME" || fail "could not create $USER_NAME"
 home="$(getent passwd "$USER_NAME" | cut -d: -f6)"
 [ -d "$home" ] || fail "$USER_NAME has no home folder"
+keys="$home/.ssh/authorized_keys"
+if [ -s "$keys" ] && grep -qvF "command=\"$PROGRAMS/serve.sh\"" "$keys"; then
+  fail "$USER_NAME has login keys of its own; choose a new user, only for the copies"
+fi
 files "$home/.ssh" || fail "could not write the files"
 install -d -o "$USER_NAME" -g "$USER_NAME" -m 700 "$home/walle-copies" || fail "could not create the folder of the copies"
 units || fail "could not start the timer that deletes old months"
