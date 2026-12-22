@@ -7,6 +7,7 @@ For developers: how the copies of the box are made, kept, tested and brought bac
 | Where | What |
 | --- | --- |
 | `make/backup.mk`, `scripts/backup/*.sh` | the targets on the control host; they talk to the Pi through Ansible |
+| `scripts/backup/account.sh` | asks for the token of the account that writes the messages, checks it and puts it into the vault, beside the name of the account. `install.yml` stops when that name is walle's own. |
 | `scripts/backup/install.yml` | puts the program, the settings, the keys and the timers on the Pi |
 | `scripts/backup/pi/walle_backup/` | the program on the Pi, packed as `/usr/local/lib/walle-backup.pyz` by `build.sh` |
 | `scripts/backup/pi/in_box/inside.py` | the checks that run inside the second box |

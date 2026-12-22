@@ -1,6 +1,6 @@
 # Backup on the real Pi
 
-Ten steps, about 90 minutes, most of it waiting. Steps 1 to 4 and 6 to 10 run on the owner's computer in the folder `walle`. Step 5 runs in walle's box. Before you start, do steps 1 to 4 of [Copies of walle](../../docs/guide/backup.md), so that `config.env` and the key are there.
+Ten steps, about 90 minutes, most of it waiting. Steps 1 to 4 and 6 to 10 run on the owner's computer in the folder `walle`. Step 5 runs in walle's box. Before you start, do steps 1 to 4 of [Copies of walle](../../docs/guide/backup.md), so that `config.env`, the key and the account for the messages are there.
 
 Every `OK` and `FAIL` below must come out, sometimes after a time stamp or more lines. Note the time of each step: the page [The Pi is broken](../../docs/guide/pi-is-broken.md) still holds estimates.
 
@@ -14,7 +14,7 @@ Every `OK` and `FAIL` below must come out, sometimes after a time stamp or more 
 | 6 | `make backup-test` | A table with `ok` in all five lines, then `OK: the copy of ... came to life`. walle answers in his chat meanwhile, once and not twice. |
 | 7 | Tell walle in his chat: "Remember that the test word is plumtree." Then `make backup-restore DATE=<today>` and type the date again | The plan, the table with five times `ok`, then `OK: ... is back as he was at ...` |
 | 8 | Ask walle in a new chat: "What is the test word?" | He does not know it |
-| 9 | `make backup-news`, only with a messenger | `OK: the test message was taken`, and the message arrives |
+| 9 | `make backup-news`, only with a messenger | `OK: the test message was taken`, and the message arrives from the account of step 3 of the guide, not from walle |
 | 10 | `make status` | The newest good copy is 0 to 2 hours old, in both places when you have two, and no line starts with `PROBLEM` |
 
 Something else came out? Keep the whole output and write it into the pull request without names, addresses and keys.

@@ -18,7 +18,7 @@ Every decision is a proposal until the owner merges it.
 | 6 | How does the second place get its copies? | The Pi sends them with a key that can only add | See below. |
 | 7 | Who deletes in the second place? | The server itself, one folder per month, seven months | It needs no key for that, and the Pi has no say. |
 | 8 | How is a deletion matched? | By the time of the consent, to the second | It is one of the two dates SOUL.md allows, and it names the folder of the person. |
-| 9 | Where does the news come from? | The Pi itself, not walle | An alarm must not depend on the thing it watches. |
+| 9 | Where does the news come from? | The Pi itself, with a chat account of its own, never walle's | An alarm must not depend on the thing it watches. walle's box knows his token and could end it. |
 | 10 | When? | Copy at 22:00 and again at 02:00 if there is no copy from this evening, test on the first day of the month at 04:30 | The house is quiet, and the owner hears of a failure in the morning. |
 
 ### Comparison
@@ -99,6 +99,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/backup/test_trial.py` | what counts as a passed test |
 | `tests/backup/test_inside.py` | what each check in the second box finds, and that a link spoils no copy |
 | `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour |
+| `tests/backup/test_account.py` | that the token of the message account is checked, locked and never shown, and that a wrong one changes nothing |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
 | `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |
 | `tests/on-pi/backup.md` | the whole way on the real Pi |

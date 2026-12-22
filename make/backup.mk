@@ -1,7 +1,10 @@
-.PHONY: backup-key backup-install backup-second backup-now backup-list backup-restore backup-test backup-fetch backup-news
+.PHONY: backup-key backup-account backup-install backup-second backup-now backup-list backup-restore backup-test backup-fetch backup-news
 
 backup-key:
 	bash scripts/backup/key.sh
+
+backup-account:
+	bash scripts/backup/account.sh
 
 backup-install:
 	bash scripts/backup/install.sh

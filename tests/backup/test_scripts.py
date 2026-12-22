@@ -155,6 +155,7 @@ class ControlTest(unittest.TestCase):
             "BACKUP_KEEP_DAILY": ("", "0", "many"),
             "BACKUP_SECOND": ("", "server", "u@s;id"),
             "BACKUP_NEWS": ("", "pigeon"),
+            "BACKUP_NEWS_SERVER": ("",),
         }
         for name, values in cases.items():
             for value in values:

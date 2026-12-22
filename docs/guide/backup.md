@@ -26,7 +26,20 @@ How much room do the copies need? On the data disk about as much as walle uses o
    ```
 
    It asks you to type the key from your paper, so that you know it is right.
-3. Do you want a message when something is wrong? Set `BACKUP_NEWS` to `matrix` or `telegram` and `BACKUP_NEWS_TO` to the id of the room or chat. walle's account for that messenger must be set up already, because the message comes from it.
+3. Do you want a message when something is wrong? It comes from a chat account of its own and never from walle's, because a broken walle must not be able to silence the alarm about himself. Set `BACKUP_NEWS` to the name of the messenger, then:
+
+   | Messenger | The account | `BACKUP_NEWS_SERVER` | `BACKUP_NEWS_TO` |
+   | --- | --- | --- | --- |
+   | `matrix` | Register a new user on your Matrix server. Make a room without encryption and invite only this user. | the address of the server, such as `https://matrix.example.org` | the internal room ID, which starts with `!`. Element shows it in the settings of the room under Advanced. |
+   | `telegram` | The next command tells you how to make a new bot. | `none` | your own Telegram number, the one in `allowed_users` when you set walle up for Telegram |
+
+   Give the backup the token of the account:
+
+   ```bash
+   make backup-account
+   ```
+
+   It checks the token, never shows it and locks it with your vault password.
 4. Do you have a server in another place? Write `<user>@<server>` into `BACKUP_SECOND`. The user is a new one, only for the copies. Use an address that your computer already knows from a login.
 5. Install it on the Pi:
 

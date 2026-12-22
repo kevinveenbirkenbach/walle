@@ -8,7 +8,9 @@
     folder: "{{ lookup('ansible.builtin.env', 'BACKUP_DIR') }}"
     news: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS') }}"
     agent: "{{ hostvars[lookup('ansible.builtin.env', 'INSTANCE_HOST')].applications['web-app-hermes'] }}"
-    token_name: "{{ {'matrix': 'matrix_access_token', 'telegram': 'telegram_bot_token'}[news] }}"
+    own_accounts:
+      matrix: "{{ agent.services.hermes.matrix.user | default('') }}"
+      telegram: "{{ (agent.secrets.credentials.telegram_bot_token | default('')).split(':')[0] }}"
     settings:
       box: "{{ lookup('ansible.builtin.env', 'INSTANCE_HOST') }}"
       project: "{{ lookup('ansible.builtin.env', 'INCUS_PROJECT') }}"
@@ -21,9 +23,15 @@
       second: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND') }}"
       second_port: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND_PORT') | int }}"
       news: "{{ news }}"
-      news_server: "{{ agent.services.hermes.matrix.homeserver if news == 'matrix' else 'none' }}"
+      news_server: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_SERVER') }}"
       news_to: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_TO') }}"
   tasks:
+    - name: "Stop when walle's own account would write the messages"
+      ansible.builtin.assert:
+        that: BACKUP_NEWS_ACCOUNT | string != own_accounts[news]
+        fail_msg: "BACKUP_NEWS_ACCOUNT is walle's own account; run make backup-account with another one"
+      when: news != 'none'
+
     - name: "Look for the place of the copies"
       ansible.builtin.stat:
         path: "{{ folder | dirname }}"
@@ -73,7 +81,7 @@
         - {name: config.json, content: "{{ settings | to_json }}"}
         - {name: key, content: "{{ BACKUP_KEY }}"}
         - {name: known_hosts, content: "{{ lookup('ansible.builtin.file', stage ~ '/known_hosts') }}"}
-        - {name: news_token, content: "{{ '' if news == 'none' else agent.secrets.credentials[token_name] }}"}
+        - {name: news_token, content: "{{ '' if news == 'none' else BACKUP_NEWS_TOKEN }}"}
       loop_control:
         label: "{{ item.name }}"
       no_log: true

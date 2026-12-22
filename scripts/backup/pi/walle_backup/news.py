@@ -127,7 +127,7 @@ def request(config: Config, text: str, token: str) -> urllib.request.Request:
     """Args:
         config: the settings.
         text: the message.
-        token: the token of walle's own account.
+        token: the token of the account that writes the messages.
 
     Returns:
         The request that sends the message.
