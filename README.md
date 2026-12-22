@@ -393,6 +393,7 @@ A leaked value stays in old logs and in the `--backup` copy of `host_vars`: dele
 
 | Document | Explains |
 | --- | --- |
+| [docs/guide/vpn.md](docs/guide/vpn.md) | how walle goes out through a VPN, with one downloaded file and one command |
 | [docs/architecture.md](docs/architecture.md) | the layers: Pi host, box, services, network and egress, model cascade |
 | [docs/inventories.md](docs/inventories.md) | the outer and the inner inventory, who merges what, how the agent's pull requests are judged |
 | [docs/channels.md](docs/channels.md) | how the agent is reached: API, Matrix, Telegram, Nextcloud, and which wizard sets up which |

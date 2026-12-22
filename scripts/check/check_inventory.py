@@ -34,6 +34,7 @@ KNOWN_INSTANCE_KEYS = {
     "snapshot_certificate",
 }
 KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy"}
+TUNNEL_PATH = ("applications", "svc-net-wireguard", "networks", "provider")
 
 
 class Report:
@@ -127,6 +128,28 @@ def check_pi(report, access, data, source, instance_host):
     check_devices(report, where, devices, access)
     check_reach(report, where, instance, access)
     check_shared_ipv4(report, source, dig(data, path[:-1], source), instance_host)
+    check_tunnel(report, source, data, access)
+
+
+def check_tunnel(report, source, data, access):
+    provider = data
+    for key in TUNNEL_PATH:
+        provider = provider.get(key) if isinstance(provider, dict) else None
+    if not isinstance(provider, dict) or not ansible_bool(provider.get("enabled")):
+        return
+    where = f"{source}: {'.'.join(TUNNEL_PATH)}"
+    for name in ("forwards", "lan_ports"):
+        if provider.get(name):
+            report.block(f"{where}.{name} opens the box; access.yml grants none")
+    granted = [
+        {"cidr": rule["address"], "proto": rule["protocol"], "port": rule["port"]}
+        for rule in provider.get("lan_egress") or []
+    ]
+    allowed = [
+        {**rule, "cidr": str(rule["cidr"]).removesuffix("/32")}
+        for rule in access["network"]["lan_egress"]
+    ]
+    compare_rules(report, f"{where}.lan_egress", granted, allowed, "lan_egress")
 
 
 def check_shared_ipv4(report, source, instances, instance_host):

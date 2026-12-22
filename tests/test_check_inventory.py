@@ -177,6 +177,32 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("instances.shadow shares the box ipv4", out)
 
+    def tunnel(self, **changes):
+        provider = {"enabled": True, "forwards": [], "lan_ports": [], "lan_egress": []}
+        roles = self.pi["applications"]
+        roles["svc-net-wireguard"] = {"networks": {"provider": {**provider, **changes}}}
+        return self.run_check()
+
+    def test_tunnel_that_matches_access_passes(self):
+        rule = {"cidr": "192.0.2.30/32", "proto": "tcp", "port": 8096}
+        self.access["network"]["lan_egress"] = [{**rule, "reason": "films"}]
+        instance_of(self.pi)["lan_egress"] = [rule]
+        device = {"address": "192.0.2.30", "protocol": "tcp", "port": 8096}
+        code, output, _ = self.tunnel(lan_egress=[device])
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("WARN", output)
+
+    def test_tunnel_that_opens_more_blocks_only_while_it_is_on(self):
+        device = {"address": "192.0.2.30", "protocol": "tcp", "port": 8096}
+        for change in (
+            {"lan_egress": [device]},
+            {"forwards": [{"port": 1}]},
+            {"lan_ports": [{"port": 1, "protocol": "tcp"}]},
+        ):
+            with self.subTest(change=change):
+                self.assertEqual(self.tunnel(**change)[0], 1)
+                self.assertEqual(self.tunnel(enabled=False, **change)[0], 0)
+
     def test_quoted_true_flag_blocks(self):
         instance_of(self.pi)["snapshot_certificate"] = "true"
         code, out, _ = self.run_check()
