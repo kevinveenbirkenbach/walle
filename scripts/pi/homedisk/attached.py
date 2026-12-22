@@ -152,9 +152,14 @@ def refuse_replaced(disk):
     Raises:
         RefusedError: lsblk says something else about it by now.
     """
-    if lsblk(disk["path"]) != [disk]:
+    try:
+        now = lsblk(disk["path"])
+    except RefusedError:
+        now = []
+    if now != [disk]:
         raise RefusedError(
-            f"{disk['path']} is not as it was a moment ago; run it again"
+            f"{disk['path']} is gone or not as it was a moment ago; nothing was "
+            "changed, run it again"
         )
 
 
