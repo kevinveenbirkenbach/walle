@@ -194,3 +194,21 @@ class Hub:
             text: its new content.
         """
         self._wait(self._send("save", name=name, text=text), ANSWER_SECONDS)
+
+    def upload(self, name: str, text: str) -> str:
+        """
+        Args:
+            name: the name of a file for a setup flow.
+            text: its content.
+
+        Returns:
+            The id the flow expects.
+        """
+        return self._wait(self._send("upload", name=name, text=text), ANSWER_SECONDS)
+
+    def integrations(self) -> list[dict[str, Any]]:
+        """
+        Returns:
+            What Home Assistant can recognise in the home network.
+        """
+        return self._wait(self._send("integrations"), ANSWER_SECONDS)

@@ -5,11 +5,14 @@ import sys
 from pathlib import Path
 
 import aiohttp
+import homeassistant
+from homeassistant.generated.zeroconf import ZEROCONF
 
 BASE = "http://127.0.0.1:8123"
 CLIENT = f"{BASE}/"
 FOLDER = Path("/config/walle_home")
 FILES = ("policy.yml", "secrets.yml")
+INTEGRATIONS = Path(homeassistant.__file__).parent / "components"
 
 
 def tell(number: int, **values: object) -> None:
@@ -96,6 +99,15 @@ class Bridge:
         else:
             tell(number, error=f"{path} answered {status}: {answer}")
 
+    async def upload(self, number: int, name: str, text: str) -> None:
+        form = aiohttp.FormData()
+        form.add_field("file", text, filename=name, content_type="application/json")
+        status, answer = await self._http("POST", "/api/file_upload", data=form)
+        if status == 200:
+            tell(number, answer=answer["file_id"])
+        else:
+            tell(number, error=f"the upload was answered with {status}")
+
     async def take(self, line: str) -> None:
         """
         Args:
@@ -109,8 +121,11 @@ class Bridge:
             elif call == "save":
                 save(question["name"], question["text"])
                 tell(number, answer=None)
+            elif call == "integrations":
+                tell(number, answer=integrations())
             else:
-                await {"login": self.login, "rest": self.rest}[call](number, **question)
+                calls = {"login": self.login, "rest": self.rest, "upload": self.upload}
+                await calls[call](number, **question)
         except (aiohttp.ClientError, OSError, KeyError, AttributeError) as err:
             tell(number, error=f"{type(err).__name__}: {err}")
 
@@ -136,6 +151,17 @@ def save(name: str, text: str) -> None:
     fresh.touch(mode=0o600)
     fresh.write_text(text, encoding="utf-8")
     os.replace(fresh, FOLDER / name)
+
+
+def integrations() -> list[dict[str, object]]:
+    found = []
+    for kind, matchers in ZEROCONF.items():
+        for matcher in matchers:
+            path = INTEGRATIONS / matcher["domain"] / "manifest.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            about = {"title": manifest["name"], "class": manifest.get("iot_class")}
+            found.append({"kind": kind, **matcher, **about})
+    return found
 
 
 async def main() -> None:

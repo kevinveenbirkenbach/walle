@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 import yaml
-from homeassistant.components import persistent_notification
+from homeassistant.components import persistent_notification, websocket_api
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry, llm
 from homeassistant.helpers.event import async_track_time_interval
 
@@ -53,6 +56,7 @@ class Home:
     async def start(self) -> None:
         await self._guard.start()
         await self._reload()
+        websocket_api.async_register_command(self.hass, _list_units)
         self._undo = [
             async_track_time_interval(self.hass, self._reload, LOOK_AGAIN),
             llm.async_register_api(self.hass, WalleAPI(self)),
@@ -194,6 +198,18 @@ class Home:
 
     def _fine(self, topic: str) -> None:
         persistent_notification.async_dismiss(self.hass, f"{DOMAIN}_{topic}")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/units"})
+@callback
+def _list_units(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    message: dict[str, Any],
+) -> None:
+    found = [dataclasses.asdict(unit) for unit in devices.units(hass)]
+    connection.send_result(message["id"], found)
 
 
 def _there(name: str, text: str | None) -> str:

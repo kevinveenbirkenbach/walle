@@ -103,7 +103,8 @@ class Stand(unittest.TestCase):
     @classmethod
     def start_home(cls) -> str:
         volume = ["-v", f"{cls.config}:/config", *cls.mounts]
-        trust = ["-e", "REQUESTS_CA_BUNDLE=/config/ca.pem"]
+        known = (cls.config / "ca.pem").exists()
+        trust = ["-e", "REQUESTS_CA_BUNDLE=/config/ca.pem"] if known else []
         home = cls.run_box("home", [*volume, *trust], [])
         cls.wait_for_home(home)
         return home
