@@ -125,3 +125,5 @@ home:
         connect: tcp:127.0.0.1:8092
         reason: the tools for walle, on the loopback of the Pi only; no other door of this box
     lan_egress: []
+  token:
+    reason: walle's box holds /etc/walle/home-token, made by make deploy-home; it opens the three tools of the policy and no account

@@ -1,0 +1,77 @@
+# Smart home, how it is built
+
+The story, the decisions and the acceptance criteria are in [requirement 007](../requirements/007-smart-home.md). The steps for the owner are in the [guide](../guide/smart-home.md).
+
+## Who can do what
+
+| Part | Where | What it can do |
+|---|---|---|
+| skill `smart-home` | walle's box, he is root there | call three tools with his own token |
+| `walle_home` | Home Assistant, box `home` | read the policy, switch, ask, ring |
+| policy, secrets, saved network | `inventory/live/home/` on the control host | the only place where rules change |
+
+- walle's token is no Home Assistant token. Every Home Assistant token, even one of an account without any group, lists all devices over the websocket. So `door.py` opens a port of its own (8092), compares the SHA-256 of the token and hands the request to Home Assistant's own MCP server. Login, webhooks and the websocket are not on that port.
+- A device on `never` and a device that does not exist get the same answer.
+- The floor in `things.py` and `policy.py` cannot be raised by the policy file: locks, alarm panels, thermostats, water heaters and everything whose name or plugged-in device sounds hot.
+- The question for a device on ask is written by Home Assistant. Its code stands only in the chat; walle gets another number, with which he can ask how it went.
+- `guard.py` does not need the policy, the chat or the MCP server. A broken policy closes the door for walle and leaves smoke, gas and water running with the names from Home Assistant.
+
+## Memory
+
+Measured in an Incus container on x86-64 with Home Assistant 2026.7, not on the Pi:
+
+| What | MiB |
+|---|---|
+| Home Assistant after the start | 289 |
+| with ZHA, the MCP server and `walle_home` | 426 |
+| Docker in the box | 152 |
+| the whole box, highest value, file cache included | 713 |
+
+Core's web server in the box is not in these numbers; core reserves 1 GB for it and 1 GB for Home Assistant.
+
+| Split of 8 GB | today | proposal |
+|---|---|---|
+| walle's box | 6 GiB | 5 GiB |
+| box `home` | none | 2 GiB |
+| left to the Pi | 2 GiB | about 1 GiB |
+
+A limit is no reservation: the boxes take only what they use. But walle's local model server alone may take 4 GiB, and when both boxes grow, the kernel of the Pi has to kill something. `make deploy-home` therefore refuses a split that leaves the Pi less than `HOME_PI_RESERVE_MB`. `make home-memory` prints the real numbers of the Pi.
+
+## The change in core
+
+walle's box reaches nothing on the Pi and no other box, and that stays. The smallest opening is one Incus `proxy` device in his box that listens inside of it:
+
+```yaml
+- listen: tcp:127.0.0.1:8123
+  connect: tcp:127.0.0.1:18123
+  bind: instance
+```
+
+Core renders `devices.proxy` always with the port on the host. It needs one optional key, `bind: host` or `bind: instance`, in `roles/svc-virt-incus/filter_plugins/incus_proxy.py`. To keep it narrow, core refuses `bind: instance` unless `connect` is the loopback end of another box's proxy. The tested patch is in the pull request of this requirement.
+
+The way of a request: port 8123 on walle's own loopback, port 18123 on the loopback of the Pi, port 8092 on the loopback of `home`, `door.py`.
+
+Until core has it, the alarms, the lamps by hand and Home Assistant itself work; walle does not reach them. Afterwards:
+
+1. Add the entry above with a `reason` to `network.proxies` in `access.yml`.
+2. Add it without the reason to `devices.proxy` of walle's box in `inventory/live/host_vars/<Pi>.yml`.
+3. Run `make deploy-home`. It ends with "walle reaches his home".
+
+Do not add it earlier: today core ignores `bind` and would open the port on the Pi instead.
+
+## What the deploy adds to core's Home Assistant
+
+Core's role has no setting for a device or a second port. `scripts/home/remote/install.sh` writes `compose.override.yml` next to core's file, which core's compose wrapper reads: the devices of the box, the USB serial classes 188 and 166, and port 8092 on the loopback.
+
+Traps, all found by running it:
+
+- `/dev` is mounted with `rslave`. Without it a stick that was pulled out and plugged in again shows up in the container as an empty file.
+- There is no udev in the box. `walle-zigbee.path` watches `/dev` and points `/dev/zigbee` to the stick with the right serial number.
+- `incus exec ... | grep -q` hangs, because Incus does not notice that grep left.
+- ZHA answers with an error when a dead stick still counts as alive. The restore reloads it first.
+
+## Tests
+
+- `python -m unittest discover -s tests -t .` runs without Docker. The pairing events in `tests/home/recorded/` come from a real Home Assistant with an emulated radio. The USB names are the ones Home Assistant ships in its manifests; they were not read from a stick.
+- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 9 minutes.
+- [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md) is the test on the real Pi.

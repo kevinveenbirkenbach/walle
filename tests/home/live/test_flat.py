@@ -173,10 +173,9 @@ class WhatWalleMayDo(Flat):
 
 
 class WhenEverythingElseIsDown(Flat):
-    def test_smoke_rings_without_walle_and_without_network(self) -> None:
+    def test_smoke_rings_without_walle_and_network_and_the_message_follows(self) -> None:
         docker("stop", "-t", "0", self.walle_box)
         docker("network", "disconnect", self.mark, self.home)
-        self.addCleanup(docker, "network", "connect", self.mark, self.home)
         for key, wet in (("smoke-contact", "smoke"), ("water-contact", "water")):
             with self.subTest(wet):
                 begin = time.monotonic()
@@ -185,3 +184,34 @@ class WhenEverythingElseIsDown(Flat):
                 print(f"\n{wet}: siren on after {time.monotonic() - begin:.2f} s")
                 self.flat("show", key=key, state="off")
                 self.is_now("siren.siren", "off", 5)
+        with self.subTest("the messages wait for the network"):
+            self.assertEqual(self.warned("smoke detector"), [])
+            docker("network", "connect", self.mark, self.home)
+            until("the message", 90, lambda: self.warned("smoke detector"))
+            until("the message", 30, lambda: self.warned("leak sensor"))
+            print("\n" + "\n".join(self.heard()))
+
+    def warned(self, name: str) -> list[str]:
+        return [line for line in self.heard() if name in line]
+
+
+class WhenSomethingNeedsCare(Flat):
+    def test_an_open_fridge_and_a_low_battery_chirp_and_then_write(self) -> None:
+        self.rules(quiet={"from": "00:00", "to": "00:00"})
+        events = self.hub.follow("subscribe_events", event_type="state_changed")
+        self.flat("show", key="smoke-battery", state="5")
+        self.flat("show", key="fridge-contact", state="on")
+        for name, seconds in (("smoke detector", 90), ("fridge door", 270)):
+            with self.subTest(name):
+                self.assertEqual(self.siren(events, seconds), ["on", "off"])
+                found = [line for line in self.heard() if name in line]
+                print(f"\n{found}")
+                self.assertEqual(len(found), 1)
+
+    def siren(self, events: int, seconds: float) -> list[str]:
+        end, seen = time.monotonic() + seconds, []
+        while len(seen) < 2 and time.monotonic() < end:
+            event = self.hub.event(events, end - time.monotonic())
+            if event and event["data"]["entity_id"] == "siren.siren":
+                seen.append(event["data"]["new_state"]["state"])
+        return seen
