@@ -1,0 +1,120 @@
+import datetime
+import hashlib
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVER = ROOT / "scripts/backup/second"
+STUB = '#!/bin/sh\necho "$@" > "$HOME/asked"\n'
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.store = self.home / "walle-copies"
+        (self.home / "bin").mkdir()
+        rclone = self.home / "bin/rclone"
+        rclone.write_text(STUB, encoding="utf-8")
+        rclone.chmod(0o755)
+        self.now = datetime.date.today().strftime("%Y-%m")
+
+    def month(self, name, copies=1):
+        for part in ("data/ab", "index", "keys", "snapshots"):
+            (self.store / name / part).mkdir(parents=True)
+        (self.store / name / "config").write_text("x", encoding="utf-8")
+        for number in range(copies):
+            content = f"{name} {number}".encode()
+            (self.store / name / "snapshots" / hashlib.sha256(content).hexdigest()).write_bytes(content)
+
+    def run_script(self, script, *args, asked=None):
+        environment = {"HOME": str(self.home), "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}"}
+        if asked is not None:
+            environment["SSH_ORIGINAL_COMMAND"] = asked
+        command = ["bash", str(SERVER / script), *args]
+        return subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
+
+    def test_the_pi_opens_the_month_only_for_adding(self):
+        done = self.run_script("serve.sh", asked=f"month {self.now} serve restic --stdio --b2-hard-delete /")
+        self.assertEqual(done.returncode, 0)
+        words = (self.home / "asked").read_text(encoding="utf-8").split()
+        self.assertIn("--append-only", words)
+        self.assertEqual(words[-1], str(self.store / self.now))
+        self.assertNotIn("/", words)
+
+    def test_the_pi_gets_nothing_else(self):
+        asked = ("", "rm -rf walle-copies", "month ../x", "month 2099-01", "check", "months;id", f"month {self.now}/..", "sh")
+        for words in asked:
+            with self.subTest(words):
+                if words != "months;id":
+                    self.assertNotEqual(self.run_script("serve.sh", asked=words).returncode, 0)
+                else:
+                    self.assertNotIn("uid=", self.run_script("serve.sh", asked=words).stdout)
+                self.assertFalse((self.home / "asked").exists())
+
+    def test_the_server_finds_a_changed_byte(self):
+        self.month(self.now, copies=2)
+        self.assertEqual(self.run_script("serve.sh", asked=f"check {self.now}").stdout, "")
+        broken = sorted((self.store / self.now / "snapshots").iterdir())[0]
+        broken.write_bytes(b"other")
+        done = self.run_script("serve.sh", asked=f"check {self.now}")
+        self.assertEqual(done.stdout.split(), [f"snapshots/{broken.name}"])
+
+    def test_old_months_go_and_empty_ones_do_not_count(self):
+        for number in range(1, 10):
+            self.month(f"2026-{number:02d}")
+        self.month("2026-10", copies=0)
+        self.assertEqual(self.run_script("tidy.sh", "7").returncode, 0)
+        left = sorted(path.name for path in self.store.iterdir())
+        self.assertEqual(left, [f"2026-{number:02d}" for number in range(3, 11)])
+
+    def test_a_small_or_missing_number_deletes_nothing(self):
+        for number in range(1, 10):
+            self.month(f"2026-{number:02d}")
+        for args in ((), ("0",), ("6",), ("-7",), ("x",)):
+            with self.subTest(args):
+                self.assertNotEqual(self.run_script("tidy.sh", *args).returncode, 0)
+                self.assertEqual(len(list(self.store.iterdir())), 9)
+
+
+class ControlTest(unittest.TestCase):
+    def run_step(self, script, *args, **settings):
+        with tempfile.TemporaryDirectory() as root:
+            lines = [line for line in (ROOT / "config.env.example").read_text(encoding="utf-8").splitlines() if line[:1] != "#"]
+            values = dict(line.split("=", 1) for line in lines if "=" in line)
+            environment = {"HOME": root, "PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": root}
+            environment |= {name: value.strip('"') for name, value in values.items() if name.startswith("BACKUP_")}
+            environment |= {name: "x" for name in values if not name.startswith("BACKUP_")}
+            environment |= {"PI_HOST": "pi", "INSTANCE_HOST": "box", "INCUS_REMOTE": "pi", "PI_ADDRESS": "192.0.2.10"}
+            environment |= {"PI_ADMIN_USER": "admin", "LOG_DIR": root, "INVENTORY_DIR": root, **settings}
+            command = ["bash", str(ROOT / "scripts/backup" / script), *args]
+            return subprocess.run(command, env=environment, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+
+    def test_wrong_values_are_refused_before_the_pi_is_asked(self):
+        cases = {
+            "BACKUP_DIR": ("", "relative", "/a b"),
+            "BACKUP_KEEP_DAILY": ("", "0", "many"),
+            "BACKUP_SECOND": ("", "server", "u@s;id"),
+            "BACKUP_NEWS": ("", "pigeon"),
+        }
+        for name, values in cases.items():
+            for value in values:
+                with self.subTest(name=name, value=value):
+                    done = self.run_step("run.sh", "now", **{name: value})
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn(name, done.stderr)
+
+    def test_a_restore_without_a_real_day_is_refused(self):
+        for date in ((), ("",), ("yesterday",), ("2026-12-21; id",)):
+            with self.subTest(date):
+                done = self.run_step("restore.sh", *date)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("DATE", done.stderr)
+
+    def test_a_missing_month_and_a_missing_admin_are_named(self):
+        self.assertIn("MONTH", self.run_step("run.sh", "fetch", "").stderr)
+        self.assertIn("ADMIN", self.run_step("second.sh", "", BACKUP_SECOND="u@s").stderr)

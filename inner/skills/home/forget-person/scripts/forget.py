@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import gzip
 import json
 import os
 import re
@@ -19,7 +20,9 @@ LIST = "withdrawn.csv"
 CONSENT = re.compile(r"^\d{8}T\d{6}Z$")
 LINE = re.compile(r"^(\d{8}T\d{6}Z),(\d{4}-\d{2}-\d{2})$")
 SQLITE = b"SQLite format 3\x00"
-TEXT = (".md", ".txt", ".json", ".jsonl", ".yaml", ".yml", ".csv", ".log")
+GZIP = b"\x1f\x8b"
+HEAD = 8192
+PROGRAMS = ("skills", "plugins", "hooks", "installs", "runtime", "SOUL.md")
 ENTRY = "\n§\n"
 GONE = "[deleted]"
 CHATS = ("messages", "responses", "conversations")
@@ -71,33 +74,32 @@ def save_list(data: Path, entries: dict[str, str]) -> None:
     write_same_owner(target, "".join(lines))
 
 
-def words_of(record: Path) -> re.Pattern | None:
+def pattern(words: set[str]) -> re.Pattern | None:
+    if not words:
+        return None
+    both = sorted(words | {json.dumps(word)[1:-1] for word in words}, key=len, reverse=True)
+    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, both)) + r")(?!\w)", re.IGNORECASE)
+
+
+def words_of(record: Path) -> tuple[re.Pattern | None, re.Pattern | None]:
     """Args:
         record: the person.json of one person.
 
     Returns:
-        A pattern that finds each name and contact in it, None when it holds none.
+        A pattern for every name and contact in it, and one for those that are no common word:
+        contacts and names of two words. Each is None when there is nothing to find.
 
     Raises:
         Refused: when the record cannot be read.
     """
     if not record.is_file():
-        return None
+        return None, None
     try:
         values = json.loads(record.read_text(encoding="utf-8"))
-        words = [str(word).strip() for key in ("names", "contacts") for word in values.get(key, [])]
+        names, contacts = ({str(word).strip() for word in values.get(key, [])} - {""} for key in ("names", "contacts"))
     except (ValueError, AttributeError, TypeError) as error:
         raise Refused(f"{record} is no valid record, so nothing was deleted") from error
-    words = {word for word in words if word}
-    words = sorted(words | {json.dumps(word)[1:-1] for word in words}, key=len, reverse=True)
-    if not words:
-        return None
-    return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, words)) + r")(?!\w)", re.IGNORECASE)
-
-
-def is_database(path: Path) -> bool:
-    with path.open("rb") as source:
-        return source.read(len(SQLITE)) == SQLITE
+    return pattern(names | contacts), pattern(contacts | {name for name in names if " " in name})
 
 
 def names(value: object, words: re.Pattern) -> bool:
@@ -158,11 +160,35 @@ def clean_text(path: Path, words: re.Pattern) -> None:
         return
     if path.parent.name == "memories":
         text = ENTRY.join(entry for entry in text.split(ENTRY) if not words.search(entry))
-    elif path.suffix in FRAGILE or path.name == ".env":
-        text = words.sub(GONE, text)
     else:
-        text = stripped(text, words)
+        text = words.sub(GONE, text) if is_fragile(path) else stripped(text, words)
     write_same_owner(path, text)
+
+
+def clean_packed(path: Path, words: re.Pattern) -> None:
+    # Packed logs and exported chats are second copies, so one that names the person goes as a whole.
+    try:
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as lines:
+            named = any(words.search(line) for line in lines)
+    except (OSError, EOFError):
+        return
+    if named:
+        path.unlink()
+
+
+def is_fragile(path: Path) -> bool:
+    return path.suffix in FRAGILE or path.name == ".env"
+
+
+def clean_file(path: Path, words: re.Pattern) -> None:
+    with path.open("rb") as source:
+        head = source.read(HEAD)
+    if head.startswith(SQLITE):
+        clean_database(path, words)
+    elif head.startswith(GZIP):
+        clean_packed(path, words)
+    elif b"\0" not in head:
+        clean_text(path, words)
 
 
 def plain_tables(db: sqlite3.Connection) -> list[str]:
@@ -236,17 +262,14 @@ def forget(data: Path, consent: str) -> bool:
     folder = data / PEOPLE / consent
     if not folder.is_dir():
         return False
-    words = words_of(folder / RECORD)
-    if words:
-        for root, folders, files in os.walk(data, followlinks=False):
-            folders[:] = [name for name in folders if Path(root, name) != folder]
-            for path in (Path(root, name) for name in files):
-                if path.is_symlink() or not path.is_file():
-                    continue
-                if is_database(path):
-                    clean_database(path, words)
-                elif (path.suffix in TEXT or path.name == ".env") and path.name != LIST:
-                    clean_text(path, words)
+    every, sure = words_of(folder / RECORD)
+    for root, folders, files in os.walk(data, followlinks=False):
+        folders[:] = [name for name in folders if Path(root, name) != folder]
+        for path in (Path(root, name) for name in files):
+            careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
+            words = sure if careful else every
+            if words and path.is_file() and not path.is_symlink() and path != data / PEOPLE / LIST:
+                clean_file(path, words)
     clean_caches(data)
     shutil.rmtree(folder)
     return True
@@ -280,6 +303,7 @@ def withdraw(data: Path, consent: str) -> None:
         raise Refused(f"{consent} is no time of consent such as 20260814T193207Z")
     if not (data / PEOPLE / consent).is_dir():
         raise Refused(f"nobody in {data / PEOPLE} consented at {consent}")
+    words_of(data / PEOPLE / consent / RECORD)
     save_list(data, {consent: datetime.date.today().isoformat()})
     forget(data, consent)
 

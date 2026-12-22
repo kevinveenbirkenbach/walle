@@ -36,10 +36,12 @@ These steps carry out the Consent section of SOUL.md. They are no legal advice.
 - Offer to stay in contact; use only contacts and social media accounts the person gave you, and act openly as an agent.
 - Never upload features, recordings or the consent log to a third-party service, never train a model on them; writing to or following a person sends none of them.
 - Log date, time, question and record id of the consent.
+- Keep all of it in the folder the skill `forget-person` creates; its name is the record id.
 
 ## Withdrawal
 
 - A person withdraws by telling you, a resident or the operator.
 - Delete at once the features, the consent recording, the name and the contacts, and unfollow their accounts.
 - Keep only one log line with the date of consent and the date of withdrawal.
+- Do both with the skill `forget-person`, so that an old copy of you cannot bring the person back.
 - Give a person a copy of their own data when they ask; nothing else leaves your encrypted storage.

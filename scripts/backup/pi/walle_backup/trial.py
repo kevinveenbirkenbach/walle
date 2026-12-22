@@ -173,9 +173,20 @@ def examine(config: Config, box: Box) -> list[tuple[str, bool, str]]:
         raise Failure("the second box gave no readable answer") from error
 
 
-def table(lines: list[tuple[str, bool, str]]) -> str:
+def judge(copy: Copy, lines: list[tuple[str, bool, str]]) -> None:
+    """Args:
+        copy: the copy in the second box.
+        lines: the results of its checks, which are printed as a table.
+
+    Raises:
+        Failure: when one check did not pass.
+    """
     rows = [("Check", "Result", "Found"), *((name, "ok" if passed else "FAIL", found) for name, passed, found in lines)]
-    return "\n".join(f"{name:<10} {result:<7} {found}" for name, result, found in rows)
+    print(f"The copy of {copy.name} in a second box without network:")
+    print("\n".join(f"{name:<10} {result:<7} {found}" for name, result, found in rows), flush=True)
+    wrong = [found for _, passed, found in lines if not passed]
+    if wrong:
+        raise Failure(f"the copy of {copy.name} did not pass: {'; '.join(wrong)}")
 
 
 def trial(config: Config, day: str) -> str:
@@ -184,7 +195,7 @@ def trial(config: Config, day: str) -> str:
         day: newest or the day of a copy.
 
     Returns:
-        The table with the results.
+        A sentence with the result.
 
     Raises:
         Failure: when the copy does not come to life or one check fails.
@@ -195,13 +206,9 @@ def trial(config: Config, day: str) -> str:
         copy = pick(Repo(config.folder).copies(), day)
         with second_box(config, copy) as box:
             wake(box)
-            lines = examine(config, box)
-        shown = f"The copy of {copy.name} in a second box without network:\n{table(lines)}"
-        wrong = [found for _, passed, found in lines if not passed]
-        if wrong:
-            raise Failure(f"{shown}\nthe copy of {copy.name} did not pass: {'; '.join(wrong)}")
+            judge(copy, examine(config, box))
     except Failure as error:
-        note({"trial": {**before, "at": now, "ok": False, "why": str(error).splitlines()[-1]}})
+        note({"trial": {**before, "at": now, "ok": False, "why": error.short}})
         raise
     note({"trial": {"at": now, "ok": True, "why": "", "passed": now}})
-    return f"{shown}\nOK: the copy of {copy.name} came to life"
+    return f"OK: the copy of {copy.name} came to life"

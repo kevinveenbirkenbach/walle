@@ -101,7 +101,7 @@ def send(config: Config) -> None:
     try:
         result = deliver(config)
     except Failure as error:
-        note({"second": {**before, "why": str(error)}})
+        note({"second": {**before, "why": error.short}})
         raise
     note({"second": {**result, "reached": now, "why": ""}})
 

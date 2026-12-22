@@ -85,7 +85,7 @@ def collect(config: Config) -> str:
         text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST))
         keep(parse(text), Path(config.folder))
     except Failure as error:
-        why = str(error)
+        why = error.short
     note({"deletions": {"why": why}})
     return why
 

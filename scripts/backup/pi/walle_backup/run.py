@@ -9,10 +9,13 @@ from pathlib import Path
 
 LOCK = Path("/run/lock/walle-backup.lock")
 TAIL = 600
+SHORT = 240
 
 
 class Failure(Exception):
-    pass
+    @property
+    def short(self) -> str:
+        return (str(self).splitlines() or [""])[0][:SHORT]
 
 
 def call(

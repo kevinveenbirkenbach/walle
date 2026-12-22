@@ -9,7 +9,7 @@ from .config import Config, note
 from .night import attempt
 from .repo import SAFETY, Copy, Repo
 from .run import Failure, call
-from .trial import examine, pick, second_box, table, wake
+from .trial import examine, judge, pick, second_box, wake
 
 BEFORE = "walle-before-restore"
 CLEAN = "clean"
@@ -46,13 +46,14 @@ def plan(config: Config, day: str) -> str:
     )
 
 
-def prepare(config: Config, second: Box) -> str:
+def prepare(config: Config, copy: Copy, second: Box) -> str:
     """Args:
         config: the settings.
-        second: the second box, filled from the copy.
+        copy: the copy to bring back.
+        second: the second box, filled from it.
 
     Returns:
-        The table of the checks. The box is stopped and its snapshot holds the state to bring back.
+        How many people had to be deleted again. The box is stopped, its snapshot holds the state to bring back.
 
     Raises:
         Failure: when a check fails, so nothing is replaced.
@@ -60,12 +61,9 @@ def prepare(config: Config, second: Box) -> str:
     wake(second)
     gone = withdrawn.apply(config, second)
     second.incus("snapshot", "create", second.name, CLEAN)
-    lines = examine(config, second)
-    wrong = [found for _, passed, found in lines if not passed]
-    if wrong:
-        raise Failure(f"{table(lines)}\nthe copy did not pass, so nothing was replaced: {'; '.join(wrong)}")
+    judge(copy, examine(config, second))
     second.incus("stop", second.name, "--force")
-    return f"{table(lines)}\nPeople on the list of deletions, {gone}"
+    return f"People on the list of deletions, {gone}"
 
 
 def swap(own: Box, source: Path, owners: str) -> None:
@@ -152,13 +150,13 @@ def restore(config: Config, day: str, typed: str) -> str:
     Raises:
         Failure: when the typed date is another one, the copy does not pass or a step fails.
     """
-    copy: Copy = pick(Repo(config.folder).copies(), day)
+    copy = pick(Repo(config.folder).copies(), day)
     if typed != copy.day:
         raise Failure(f"the date {typed} is not {copy.day}, so nothing was replaced")
     undo(config)
     warning = withdrawn.collect(config)
     with second_box(config, copy) as second:
-        checked = prepare(config, second)
+        checked = prepare(config, copy, second)
         replace(config, second)
     note({"cut": ""})
     said = f"\nWARNING: the newest list of deletions could not be read: {warning}" if warning else ""

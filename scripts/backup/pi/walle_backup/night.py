@@ -217,7 +217,7 @@ def attempt(config: Config, kind: str, again: bool = True) -> str:
         else:
             said = "OK: tonight's copy is there already"
     except Failure as error:
-        note({"night": {"at": now.isoformat(), "ok": False, "why": str(error)}, **newest(repo)})
+        note({"night": {"at": now.isoformat(), "ok": False, "why": error.short}, **newest(repo)})
         with contextlib.suppress(Failure):
             tidy(repo, read_state())
         raise

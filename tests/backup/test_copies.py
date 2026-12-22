@@ -1,0 +1,195 @@
+import dataclasses
+import datetime
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.backup.pi.walle_backup import config, night, repo, run, second, trial, withdrawn
+from scripts.backup.pi.walle_backup.run import Failure
+
+VALUES = {
+    "box": "box", "project": "p", "folder": "/f", "agent_data": "/d", "database_container": "postgres",
+    "keep_daily": 7, "keep_weekly": 4, "keep_monthly": 6, "second": "none", "second_port": 22,
+    "news": "none", "news_server": "none", "news_to": "none",
+}  # fmt: skip
+
+
+def entry(name: str, moment: str, *tags: str) -> dict:
+    return {"id": name, "time": moment, "tags": list(tags), "paths": ["/box"]}
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+
+class ParseTest(unittest.TestCase):
+    def test_copies_come_oldest_first_without_the_saved_lists(self):
+        text = json.dumps([
+            entry("b", "2026-12-21T22:00:00.123456789Z", "good", "night"),
+            entry("list", "2026-12-21T23:00:00Z", "withdrawn"),
+            entry("a", "2026-12-20T22:00:00+01:00", "unchecked", "night"),
+        ])  # fmt: skip
+        self.assertEqual([(copy.id, copy.good) for copy in repo.parse(text)], [("a", False), ("b", True)])
+
+    def test_an_empty_place_has_no_copies(self):
+        self.assertEqual(repo.parse("[]"), [])
+
+
+class PickTest(unittest.TestCase):
+    def setUp(self):
+        self.copies = repo.parse(json.dumps([
+            entry("early", "2026-12-20T02:00:00+00:00", "good", "night"),
+            entry("late", "2026-12-20T12:00:00+00:00", "good", "night"),
+            entry("saved", "2026-12-21T09:00:00+00:00", "good", "before-restore"),
+            entry("bad", "2026-12-21T12:00:00+00:00", "damaged", "night"),
+        ]))  # fmt: skip
+
+    def test_a_day_gives_its_newest_good_night(self):
+        self.assertEqual(trial.pick(self.copies, self.copies[1].day).id, "late")
+        self.assertEqual(trial.pick(self.copies, "newest").id, "late")
+
+    def test_a_saved_state_needs_its_time(self):
+        self.assertEqual(trial.pick(self.copies, self.copies[2].name).id, "saved")
+        with self.assertRaises(Failure):
+            trial.pick(self.copies, self.copies[2].day)
+
+    def test_a_damaged_copy_is_never_chosen(self):
+        with self.assertRaises(Failure):
+            trial.pick(self.copies, self.copies[3].name)
+
+
+class ChangedTest(Folder):
+    def put(self, part, content):
+        name = hashlib.sha256(content).hexdigest()
+        path = self.folder / part / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        return path
+
+    def test_one_changed_byte_is_found_in_every_part(self):
+        (self.folder / "config").write_bytes(b"x")
+        paths = [self.put(part, part.encode() * 1000) for part in ("data/ab", "index", "keys", "snapshots")]
+        self.assertEqual(repo.changed(repo.stored(self.folder)), [])
+        for path in paths:
+            with self.subTest(path.parent.name):
+                good = path.read_bytes()
+                path.write_bytes(good[:500] + bytes([good[500] ^ 1]) + good[501:])
+                self.assertEqual(repo.changed(repo.stored(self.folder)), [path])
+                path.write_bytes(good)
+
+    def test_a_missing_disk_is_an_error_and_not_an_empty_place(self):
+        with self.assertRaises(Failure):
+            repo.stored(self.folder)
+
+
+class SpaceTest(Folder):
+    def test_a_disk_without_room_stops_the_run(self):
+        usage = mock.Mock(free=3 << 30)
+        with mock.patch.object(night.shutil, "disk_usage", return_value=usage):
+            night.need_space(self.folder, 20 << 30, first=False)
+            with self.assertRaises(Failure):
+                night.need_space(self.folder, 20 << 30, first=True)
+            with self.assertRaises(Failure):
+                night.need_space(self.folder, 40 << 30, first=False)
+
+    def test_the_reserve_is_given_back_when_a_run_fails(self):
+        with mock.patch.object(night, "RESERVE_BYTES", 4096):
+            with night.reserve(self.folder):
+                self.assertEqual((self.folder / night.RESERVE).stat().st_size, 4096)
+            self.assertTrue((self.folder / night.RESERVE).exists())
+            with self.assertRaises(Failure), night.reserve(self.folder):
+                raise Failure("full")
+            self.assertFalse((self.folder / night.RESERVE).exists())
+
+
+class SettingsTest(Folder):
+    def load(self, values):
+        path = self.folder / "config.json"
+        path.write_text(json.dumps(values), encoding="utf-8")
+        return config.load(path)
+
+    def test_every_missing_or_wrong_value_is_named(self):
+        self.assertEqual(self.load(VALUES).keep_daily, 7)
+        for name in VALUES:
+            for values in ({key: value for key, value in VALUES.items() if key != name}, VALUES | {name: ""}):
+                with self.subTest(name), self.assertRaises(Failure) as caught:
+                    self.load(values)
+                self.assertIn(name, str(caught.exception))
+
+    def test_notes_add_up(self):
+        path = self.folder / "state.json"
+        config.note({"a": 1, "b": 1}, path)
+        self.assertEqual(config.note({"b": 2}, path), {"a": 1, "b": 2})
+        self.assertEqual(config.read_state(path), {"a": 1, "b": 2})
+
+
+class SingleTest(Folder):
+    def test_a_second_run_stops_and_the_lock_is_free_afterwards(self):
+        lock = self.folder / "lock"
+        with run.single(lock), self.assertRaises(Failure), run.single(lock):
+            self.fail("two runs at once")
+        with run.single(lock):
+            pass
+
+
+class DeletionListTest(Folder):
+    LINES = {"20260814T193207Z": "2026-10-01", "20260901T080000Z": "2026-11-01"}
+
+    def test_the_list_only_grows(self):
+        kept, copies = self.folder / "kept.csv", self.folder / "copies"
+        copies.mkdir()
+        withdrawn.keep(self.LINES, copies, kept)
+        self.assertFalse(withdrawn.keep({}, copies, kept))
+        kept.unlink()
+        withdrawn.keep({}, copies, kept)
+        self.assertEqual(withdrawn.known(kept), self.LINES)
+
+    def test_anything_but_two_dates_is_refused(self):
+        for line in ("20260814T193207Z,2026-10-01,Name", "Name,2026-10-01", "20260814,2026-10-01"):
+            with self.subTest(line), self.assertRaises(Failure):
+                withdrawn.parse(f"{line}\n")
+
+
+class SecondPlaceTest(unittest.TestCase):
+    def test_a_new_month_starts_with_the_newest_good_copy(self):
+        copies = repo.parse(json.dumps([
+            entry("a", "2026-11-29T22:00:00+00:00", "good"),
+            entry("b", "2026-11-30T12:00:00+00:00", "good"),
+            entry("c", "2026-12-01T12:00:00+00:00", "damaged"),
+        ]))  # fmt: skip
+        self.assertEqual(second.chosen(copies, "2026-12"), ["b"])
+        self.assertEqual(second.chosen(copies, "2026-11"), ["a", "b"])
+        self.assertEqual(second.chosen([], "2026-11"), [])
+
+    def test_a_missing_second_place_is_an_error_only_when_it_is_asked(self):
+        alone = config.Config(**VALUES)
+        second.send(alone)
+        with self.assertRaises(Failure):
+            second.fetch(alone, "newest")
+
+    def test_a_failure_keeps_the_time_of_the_last_success(self):
+        state = {"second": {"reached": "then", "newest": "then", "damaged": [], "why": ""}}
+        away = dataclasses.replace(config.Config(**VALUES), second="u@s")
+        with (
+            mock.patch.object(second, "read_state", return_value=state),
+            mock.patch.object(second, "note", side_effect=state.update),
+            mock.patch.object(second, "deliver", side_effect=Failure("away")),
+            self.assertRaises(Failure),
+        ):
+            second.send(away)
+        self.assertEqual((state["second"]["reached"], state["second"]["why"]), ("then", "away"))
+
+
+class ClockTest(unittest.TestCase):
+    def test_tonight_is_not_yesterday(self):
+        now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.timezone.utc)
+        for hours, enough in ((4, True), (28, False)):
+            stamp = (now - datetime.timedelta(hours=hours)).isoformat()
+            place = mock.Mock(copies=lambda stamp=stamp: repo.parse(json.dumps([entry("a", stamp, "good", "night")])))
+            self.assertEqual(night.fresh_enough(place, now), enough)
