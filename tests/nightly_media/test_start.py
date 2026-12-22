@@ -3,9 +3,9 @@ import os
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from .support import DAY, NAMES, NightCase, step
-
 import run_folder
+
+from .support import DAY, NAMES, NightCase, step
 
 
 class StartTest(NightCase):

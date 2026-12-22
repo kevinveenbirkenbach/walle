@@ -83,7 +83,15 @@ class TextTest(NightCase):
                 self.assertNotIn(secret, errors)
 
     def test_markup_is_found_in_its_line(self):
-        for line in ("# Night", "a *soft* light", "- one", "1. one", "---", "<b>", "`x`"):
+        for line in (
+            "# Night",
+            "a *soft* light",
+            "- one",
+            "1. one",
+            "---",
+            "<b>",
+            "`x`",
+        ):
             with self.subTest(line=line):
                 self.assert_refused(4, body=f"{BODY}\n{line}")
 
@@ -122,7 +130,9 @@ class FactsTest(NightCase):
         )
 
     def test_neutral_facts_pass(self):
-        code, _output, errors = self.facts("The snapshot at 03:10 worked.\nOne test ran.\n")
+        code, _output, errors = self.facts(
+            "The snapshot at 03:10 worked.\nOne test ran.\n"
+        )
         self.assertEqual((0, ""), (code, errors))
 
     def test_names_and_private_data_never_reach_the_outside_model(self):

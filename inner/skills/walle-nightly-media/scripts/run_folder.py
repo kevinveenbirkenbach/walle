@@ -203,8 +203,8 @@ def read_file(path):
 
 def discard(run, suffixes):
     """Args:
-        run: the open run.
-        suffixes: endings of the results that are no longer valid.
+    run: the open run.
+    suffixes: endings of the results that are no longer valid.
     """
     run.manifest.unlink(missing_ok=True)
     for suffix in suffixes:

@@ -2,18 +2,15 @@ import contextlib
 import io
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-SKILL = ROOT / "inner" / "skills" / "walle-nightly-media"
-TEMPLATE = SKILL / "templates" / "living-room.svg"
-sys.path.insert(0, str(SKILL / "scripts"))
-
 import nightly
 
+from . import SKILL
+
+TEMPLATE = SKILL / "templates" / "living-room.svg"
 DAY = "2020-02-29"
 NAMES = ("Quillon", "Zéphyra Wrenfield", "Tamsin")
 WORDS = ("10", "40")
@@ -38,9 +35,9 @@ def step(*arguments):
 
 def tone(path, seconds, *encoding):
     """Args:
-        path: path of the new sound file.
-        seconds: its length.
-        encoding: ffmpeg options for its format.
+    path: path of the new sound file.
+    seconds: its length.
+    encoding: ffmpeg options for its format.
     """
     source = f"sine=frequency=220:duration={seconds}"
     command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source]

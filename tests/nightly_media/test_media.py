@@ -4,10 +4,10 @@ import os
 import unittest
 from unittest import mock
 
-from .support import DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, step
-
 import media_check
 import render
+
+from .support import DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, step
 
 
 @NEEDS_FFMPEG

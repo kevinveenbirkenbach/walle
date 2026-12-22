@@ -2,11 +2,10 @@ import re
 import shlex
 import unittest
 
+import nightly
 from ruamel.yaml import YAML
 
-from .support import ROOT
-
-import nightly
+from . import SKILL
 
 SKILLS = ("walle-nightly-media", "walle-good-night-story", "walle-daily-reflection")
 PIECES = SKILLS[1:]
@@ -20,7 +19,7 @@ def read_skill(name):
     Returns:
         The header as a dict and the text below it.
     """
-    path = ROOT / "inner" / "skills" / name / "SKILL.md"
+    path = SKILL.parent / name / "SKILL.md"
     _empty, header, body = path.read_text(encoding="utf-8").split("---\n", 2)
     return YAML(typ="safe").load(header), body
 
