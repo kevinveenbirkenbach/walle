@@ -34,7 +34,8 @@ class Disk:
         self.written.clear()
         self.watching = True
         try:
-            yield self.written
+            with mock.patch.object(sys, "dont_write_bytecode", True):
+                yield self.written
         finally:
             self.watching = False
 

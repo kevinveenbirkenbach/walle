@@ -12,7 +12,7 @@ from .answers import Answer
 
 USAGE = 'walle-cozmo status | look | say "<text>" | face <name> | drive <mm> | turn <degrees> | go-home | stop'
 SOCKET = "/run/walle-cozmo/orders.sock"
-MEMORY = "/dev/shm"
+MEMORY = "/dev/shm"  # nocheck: security.temp-path -- a picture may only go into memory
 SECONDS = 600.0
 STOP_SECONDS = 5.0
 

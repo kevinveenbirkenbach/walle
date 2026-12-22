@@ -52,7 +52,7 @@ install_library() {
   fi
   python3 -m venv --clear "$HOME_DIR/venv" || fail "python3 cannot create $HOME_DIR/venv"
   "${pip[@]}" --only-binary :all: -r "$SOURCE/requirements/build.txt" || fail "the build tool does not match its pin"
-  "${pip[@]}" --no-build-isolation -r "$SOURCE/requirements/run.txt" || fail "a library does not match its pin"
+  "${pip[@]}" --no-deps --no-build-isolation -r "$SOURCE/requirements/run.txt" || fail "a library does not match its pin"
   printf '%s\n' "$wanted" >"$HOME_DIR/venv/pins" || fail "$HOME_DIR/venv/pins cannot be written"
 }
 
