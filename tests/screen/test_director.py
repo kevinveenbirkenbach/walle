@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import io
-import os
 import tempfile
 import unittest
-import unittest.mock
 from dataclasses import replace
 from pathlib import Path
 
@@ -138,13 +135,9 @@ class Projector(Stage):
 
     def test_folder_that_another_program_keeps_locked_never_ends_the_director(self) -> None:
         self.put(run="other.service")
-        holder = os.open(self.box.run_dir, os.O_RDONLY)
-        self.addCleanup(os.close, holder)
-        fcntl.flock(holder, fcntl.LOCK_EX)
-        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.1):
+        with bench.held(self.box.run_dir):
             self.steps(2)
-        self.assertEqual(self.on().run, "other.service")
-        fcntl.flock(holder, fcntl.LOCK_UN)
+            self.assertEqual(self.on().run, "other.service")
         self.steps(2)
         self.assertEqual((self.on().run, self.on().show), ("", "face"))
 
@@ -280,12 +273,8 @@ class NativeProgram(Stage):
         self.put(run=MENU)
         self.steps(director.GRACE_SECONDS + 1)
         self.machine.alive.discard(MENU)
-        holder = os.open(self.box.run_dir, os.O_RDONLY)
-        self.addCleanup(os.close, holder)
-        fcntl.flock(holder, fcntl.LOCK_EX)
-        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.1):
+        with bench.held(self.box.run_dir):
             self.steps(2)
-        fcntl.flock(holder, fcntl.LOCK_UN)
         self.steps(4)
         self.assertEqual((self.machine.count(("start", MENU)), self.on().run), (1, ""))
         self.assertIn(KIOSK, self.machine.alive)

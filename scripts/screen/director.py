@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
 import sys
 import threading
@@ -11,7 +9,7 @@ from dataclasses import dataclass
 
 from scripts.screen import config as settings
 from scripts.screen import control as controls
-from scripts.screen import projector
+from scripts.screen import projector, service
 
 ALIVE = ("active", "activating", "reloading")
 TICK = 1.0
@@ -189,15 +187,7 @@ def main() -> int:
     """Returns:
         0 after a stop signal, 1 after an error; walle-screen.service starts the director again.
     """
-    stop = threading.Event()
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, lambda *_: stop.set())
-    try:
-        _loop(settings.from_environment(os.environ), stop)
-    except (settings.ConfigError, controls.ControlError, OSError) as error:
-        sys.stderr.write(f"walle-screen director: {error}\n")
-        return 1
-    return 0
+    return service.run("director", _loop)
 
 
 if __name__ == "__main__":

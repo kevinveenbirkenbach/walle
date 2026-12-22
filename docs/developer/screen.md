@@ -24,6 +24,7 @@ The browser never runs as root. The director never draws. The command starts not
 | `scripts/screen/state.py` | the reader of `/run/walle/state.json` |
 | `scripts/screen/cli.py` | the command |
 | `scripts/screen/director.py` | plug, kiosk, native program, HDMI-CEC |
+| `scripts/screen/service.py` | the start that the director and the session share: stop signals, settings, one error line |
 | `scripts/screen/projector.py`, `reach.py` | the connector's status file, `cec-ctl`, "does this address answer" and "where does it send the browser" |
 | `scripts/screen/kiosk/session.py` | starts the browser and brings the face back |
 | `scripts/screen/kiosk/server.py`, `frame.py`, `photos.py` | the page server, the black rule, the photo list |

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-import signal
 import subprocess
 import sys
 import threading
@@ -12,7 +10,7 @@ from fnmatch import fnmatchcase
 
 from scripts.screen import config as settings
 from scripts.screen import control as controls
-from scripts.screen import reach
+from scripts.screen import reach, service
 from scripts.screen.kiosk import server
 
 FLAGS = (
@@ -257,15 +255,7 @@ def main() -> int:
     """Returns:
         0 after a stop signal, 1 after an error; the kiosk unit starts the session again.
     """
-    stop = threading.Event()
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, lambda *_: stop.set())
-    try:
-        _loop(settings.from_environment(os.environ), stop)
-    except (settings.ConfigError, controls.ControlError, OSError) as error:
-        sys.stderr.write(f"walle-screen session: {error}\n")
-        return 1
-    return 0
+    return service.run("session", _loop)
 
 
 if __name__ == "__main__":

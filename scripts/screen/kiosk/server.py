@@ -26,14 +26,13 @@ BEAT = 15.0
 
 
 class Site:
-    def __init__(self, config: Config, clock: Callable[[], float]) -> None:
+    def __init__(self, framer: Framer) -> None:
         """Args:
-            config: the settings of the screen.
-            clock: answers the time in seconds.
+            framer: decides what the page draws, and holds the settings and the clock.
         """
-        self.config = config
-        self.clock = clock
-        self.framer = Framer(config, clock)
+        self.framer = framer
+        self.config = framer.config
+        self.clock = framer.clock
         self.lock = threading.Lock()
         self.closing = threading.Event()
         self.viewers = 0
@@ -160,7 +159,7 @@ def serve(config: Config, clock: Callable[[], float]) -> ThreadingHTTPServer:
     """
     server = ThreadingHTTPServer((HOST, config.port), Handler)
     server.daemon_threads = True
-    server.site = Site(config, clock)
+    server.site = Site(Framer(config, clock))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

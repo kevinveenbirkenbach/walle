@@ -30,10 +30,8 @@ def here(host: str) -> bool:
 
 class Reach(unittest.TestCase):
     def setUp(self) -> None:
-        self.web = bench.Web(200)
-        self.addCleanup(self.web.close)
-        self.other = bench.Web(200)
-        self.addCleanup(self.other.close)
+        self.web = bench.web(self, 200)
+        self.other = bench.web(self, 200)
 
     def answers(self, url: str) -> bool:
         return reach.visit(url, 2, anywhere)[0]

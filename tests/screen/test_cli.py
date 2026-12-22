@@ -17,8 +17,7 @@ class Command(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
-        self.web = bench.Web(200)
-        self.addCleanup(self.web.close)
+        self.web = bench.web(self, 200)
         self.box = bench.box(self.folder, {"SCREEN_FILMS_URL": self.web.url})
         self.environment = {config.VARIABLE: str(self.folder / "screen.env")}
 
@@ -107,8 +106,7 @@ class Show(Command):
         self.assertEqual((self.on().show, self.on().card), ("films", ""))
 
     def test_address_that_sends_the_browser_to_a_host_it_may_not_find_is_refused(self) -> None:
-        other = bench.Web(200)
-        self.addCleanup(other.close)
+        other = bench.web(self, 200)
         self.web.forward(f"http://localhost:{other.port}/sign-in")
         code, _, err = self.call("show", "films")
         self.assertEqual(code, 1)
@@ -146,8 +144,7 @@ class Show(Command):
 
     def test_photos_that_the_kiosk_user_cannot_read_are_refused(self) -> None:
         (self.box.photos_dir / "one.png").write_bytes(b"x")
-        pages = bench.Web(200)
-        self.addCleanup(pages.close)
+        pages = bench.web(self, 200)
         pages.server.body = b"[]"
         bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_PORT": str(pages.port)})
         self.assertEqual(self.call("show", "photos")[0], 1)

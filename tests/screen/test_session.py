@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import contextlib
-import io
 import os
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 
 from scripts.screen import control
 from scripts.screen.kiosk import session
@@ -43,10 +39,7 @@ class Browser:
 
 class Stage(unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.box = bench.box(Path(scratch.name), {"SCREEN_FILMS_URL": FILMS, "SCREEN_GAMES_URL": GAMES, "SCREEN_HOSTS": "login.example,*.cdn.example"})
+        self.box = bench.stage(self, {"SCREEN_FILMS_URL": FILMS, "SCREEN_GAMES_URL": GAMES, "SCREEN_HOSTS": "login.example,*.cdn.example"})
         self.now = 1000.0
         self.opened: list[list[str]] = []
         self.asked: list[str] = []
@@ -262,14 +255,9 @@ class Reach(Stage):
 
 class Question(unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.web = bench.Web(200)
-        self.addCleanup(self.web.close)
-        self.other = bench.Web(200)
-        self.addCleanup(self.other.close)
-        self.box = bench.box(Path(scratch.name), {"SCREEN_FILMS_URL": self.web.url})
+        self.web = bench.web(self, 200)
+        self.other = bench.web(self, 200)
+        self.box = bench.stage(self, {"SCREEN_FILMS_URL": self.web.url})
 
     def heard(self) -> bool | None:
         answer = session.asker(self.box)(self.web.url, 2)
@@ -295,10 +283,7 @@ class Question(unittest.TestCase):
 
 class RealProcess(unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.box = bench.box(Path(scratch.name), {})
+        self.box = bench.stage(self, {})
         self.started: list[subprocess.Popen] = []
         hands = session.Hands(spawn=self.spawn, ask=lambda url, seconds: lambda: True, viewers=lambda: 1, clock=time.monotonic)
         self.session = session.Session(self.box, hands)

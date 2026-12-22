@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import http.server
+import io
 import json
+import os
 import socket
+import tempfile
 import threading
 import time
+import unittest
+import unittest.mock
+from collections.abc import Iterator
 from pathlib import Path
 
 from scripts.screen import config, control
@@ -81,6 +89,47 @@ def box(folder: Path, changes: dict[str, str]) -> config.Config:
     loaded = config.load(write(folder, {**pairs(folder), **changes}))
     control.reset(loaded.run_dir, 0.0)
     return loaded
+
+
+def stage(case: unittest.TestCase, changes: dict[str, str]) -> config.Config:
+    """Args:
+        case: the test that runs.
+        changes: settings that differ from the scratch values.
+
+    Returns:
+        The settings of a scratch box that is removed after the test. What the code under test prints stays off the terminal.
+    """
+    scratch = tempfile.TemporaryDirectory()
+    case.addCleanup(scratch.cleanup)
+    case.enterContext(contextlib.redirect_stdout(io.StringIO()))
+    return box(Path(scratch.name), changes)
+
+
+def web(case: unittest.TestCase, status: int) -> Web:
+    """Args:
+        case: the test that runs.
+        status: the HTTP status the loopback web server answers every request with.
+
+    Returns:
+        That web server, closed after the test.
+    """
+    served = Web(status)
+    case.addCleanup(served.close)
+    return served
+
+
+@contextlib.contextmanager
+def held(folder: Path) -> Iterator[None]:
+    """Args:
+        folder: the run folder of a scratch box, which another program keeps locked for the time of the block.
+    """
+    holder = os.open(folder, os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.1):
+            yield
+    finally:
+        os.close(holder)
 
 
 def plug(folder: Path, status: str) -> None:
