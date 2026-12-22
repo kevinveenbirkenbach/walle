@@ -120,6 +120,15 @@ class TextTest(NightCase):
             with self.subTest(count=count):
                 self.assertEqual(code, self.text(TITLE, "word " * count)[0])
 
+    def test_notices_of_hermes_above_the_title_are_never_spoken(self):
+        notice = "  ⚠ scanner enabled but not available"
+        self.assertEqual(0, self.text(f"{notice}\n{notice}\n{TITLE}", BODY)[0])
+        spoken = self.result(".md").read_text(encoding="utf-8")
+        self.assertEqual(f"{TITLE}\n\n{BODY}\n", spoken)
+
+    def test_a_draft_with_notices_alone_is_refused(self):
+        self.assertEqual(1, self.text("⚠ scanner enabled but not available", "")[0])
+
     def test_a_new_text_replaces_everything_made_from_the_old_one(self):
         self.text(TITLE, BODY)
         for suffix in (".ogg", ".png", ".mp4"):

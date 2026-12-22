@@ -31,7 +31,7 @@ Every decision here was a proposal. The owner confirmed all of them on 2026-12-2
 19. **A public link stops the night, a share with a person does not** (confirmed): the owner may read the diary through a share.
 20. **The manifest holds the day, the title, sizes and sha256** (confirmed): the length and the address of the video go into the list of all nights, `README.md` in the target folder. The text model that was asked stands there too. Rejected: the voice in the manifest, because it is fixed.
 21. **Word and second ranges as in pull requests 15 and 16** (confirmed): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
-22. **Order of the text models** (confirmed): Astra, then Fable, then Opus, then the rest. The next one is asked when one does not answer. This replaces the rule of the order that no other model may write the text. The voice still has no replacement.
+22. **Order of the text models** (confirmed): Astra, then Fable, then Opus, then the rest. The next one is asked when one does not answer. Astra runs through Codex with the subscription of the owner, the others run through LiteLLM. So every call names its provider. This replaces the rule of the order that no other model may write the text. The voice still has no replacement.
 
 ## Approach
 
@@ -89,6 +89,7 @@ flowchart TD
 - [x] A listed name stops the text in any case, with or without accents, in the title and in the body, and the message holds the line but not the name (`test_text.py`).
 - [x] Markdown, a handle, a mail address, a web address, an IP address or a token-like string stops the text and its line is named (`test_text.py`).
 - [x] A number of words outside the range stops the text (`test_text.py`).
+- [x] A notice of Hermes above the title never becomes a part of the piece (`test_text.py`).
 - [x] A prompt with a listed name or private data is refused before the outside call (`test_text.py`).
 
 ### Picture, sound and video
@@ -105,7 +106,8 @@ flowchart TD
 
 ### Live night
 
-- [ ] LiteLLM knows the names of the three text models, has a key for each and keeps the same order.
+- [ ] Hermes reaches Astra through Codex with the subscription of the owner.
+- [ ] LiteLLM knows Fable and Opus, has a key for them and takes Opus as the first replacement of Fable.
 - [ ] Each text model answers with plain text that begins with the title.
 - [ ] When a text model does not answer, the next one writes the text of the same night.
 - [ ] A cron job may run every command of the skills, and its message reaches the owner over Matrix.

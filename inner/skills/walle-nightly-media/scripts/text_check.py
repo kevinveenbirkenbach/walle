@@ -7,6 +7,7 @@ from name_list import find_names, fold
 from run_folder import LANGUAGE, TEXT, place, read_file
 
 TITLE_LIMIT = 60
+HERMES_NOTICES = re.compile(r"\A(?:\s*⚠.*\n)+\s*")
 MARKUP = re.compile(
     r"[*`#<>_~|\\\[\]]|&#?\w+;|^\s*(?:[-+•]|\d{1,3}[.)])\s|^\s*(?:-{3,}|={3,})\s*$"
 )
@@ -141,7 +142,7 @@ def check_title(lines):
 def check_text(run, text, names, words):
     """Args:
         run: the open run.
-        text: the draft, with the title in its first line.
+        text: the draft, with the title in its first line below the notices of Hermes.
         names: patterns from read_names.
         words: lowest and highest allowed number of words below the title.
 
@@ -151,7 +152,7 @@ def check_text(run, text, names, words):
     Raises:
         Failure: the text breaks a rule.
     """
-    text = text.rstrip() + "\n"
+    text = HERMES_NOTICES.sub("", text).rstrip() + "\n"
     lines = text.split("\n")
     markup = ("markup", lines_with(MARKUP.search, lines))
     problems = check_title(lines) + describe([*find_private(text, names), markup])

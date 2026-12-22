@@ -26,10 +26,10 @@ The three nightly skills are yours alone and stay in your own repository.
 
 1. Make the folder: `mkdir -p -m 700 /opt/data/nightly-media`.
 2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line and nothing else in that line. Give first name, last name, nickname and account name a line each, and every spelling too. The list never leaves the box.
-3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`.
+3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`, and the name of LiteLLM among the providers of your Hermes into `/opt/data/nightly-media/litellm.txt`.
 4. Create both `TARGET` folders in your Nextcloud, with the folders above them, and an empty `README.md` in each.
-5. Ask each text model from the step "Text" once for one harmless sentence, with the command from there. Tell the owner which name fails: LiteLLM does not know it, or it has no key for it.
-6. Ask the owner to give LiteLLM the same order for these models. It has its own list of replacements, so otherwise a free or local model may answer before you can ask the next one.
+5. Ask each text model from the step "Text" once for one harmless sentence, with the command from there. Tell the owner which one fails: the provider does not know the name, or it has no access to the model.
+6. Ask the owner to give LiteLLM the same order: Opus as the first replacement of Fable. It has its own list of replacements, so otherwise a free or local model may answer before you can ask Opus.
 7. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
 
 ## Values
@@ -40,6 +40,7 @@ The three nightly skills are yours alone and stay in your own repository.
 | `SKILL` | the folder of this file |
 | `NAMES` | `/opt/data/nightly-media/names.txt` |
 | `PEERTUBE` | the address in `/opt/data/nightly-media/peertube.txt` |
+| `LITELLM` | the provider name in `/opt/data/nightly-media/litellm.txt` |
 | `SOUND` | the second path in the answer of the step `text` |
 | `RUN`, `SCENE`, `TARGET` | from the table of the piece |
 | `MIN_WORDS`, `MAX_WORDS`, `MIN_SECONDS`, `MAX_SECONDS` | from the table of the piece |
@@ -74,20 +75,22 @@ Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look fo
    Here you may write the line it tells you anew, without the private part, and check again. After the second refusal the night fails.
 3. Ask the text models in this order, until one answers:
 
-   | Turn | `MODEL` |
-   | --- | --- |
-   | 1 | `openai/gpt-6.3-astra` |
-   | 2 | `anthropic/claude-fable-5.2` |
-   | 3 | `anthropic/claude-opus-5.6` |
-   | 4 | the model configured for you in Hermes, with the replacements of LiteLLM behind it |
+   | Turn | `PROVIDER` | `MODEL` |
+   | --- | --- | --- |
+   | 1 | `openai-codex` | `gpt-6.3-astra` |
+   | 2 | `$LITELLM` | `anthropic/claude-fable-5.2` |
+   | 3 | `$LITELLM` | `anthropic/claude-opus-5.6` |
+   | 4 | `$LITELLM` | every other model it knows, the strongest first, the local ones last |
+
+   The first one runs with the subscription of the owner and needs no key. Always name the provider: without it Hermes sends every name to its default, Codex, and Fable and Opus never answer.
 
    ```bash
-   cd "$RUN/scratch" && hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m "$MODEL" > "$RUN/scratch/draft.txt"
+   cd "$RUN/scratch" && hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" --provider "$PROVIDER" -m "$MODEL" > "$RUN/scratch/draft.txt"
    ```
 
-   A model did not answer when the command ends with another code than 0 or the draft is empty. Then ask the next one with the same prompt; this is not a second text. When none of them answers, the night fails.
+   A model did not answer when the command ends with another code than 0, even with text in the draft, or when the draft is empty. Then ask the next one with the same prompt; this is not a second text. When none of them answers, the night fails.
 
-   Change nothing else in this command. The folder keeps the Git history of a project out of the call, `--ignore-rules` keeps your charter and your memory at home, and `-t todo` keeps files, terminal and web away from it. A model pinned in the cron job is not enough, so it is named here.
+   Use this command and no other form of it. The folder keeps the Git history of a project out of the call, `--ignore-rules` keeps your charter and your memory at home, and `-t todo` keeps files, terminal and web away from it. A model pinned in the cron job is not enough, so it is named here.
 4. Check the draft:
 
    ```bash
