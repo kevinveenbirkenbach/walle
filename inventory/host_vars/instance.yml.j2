@@ -47,6 +47,8 @@ applications:
             required: {{ access.rights.terminal_snapshot_required.value | bool | to_json }}
             api: "{{ HERMES_SNAPSHOT_API }}"
             server_certificate: "{{ HERMES_SNAPSHOT_SERVER_CERTIFICATE }}"
+        bot_desktop:
+          location: gateway
 {% endif %}
 {% endif %}
 {% if HERMES_VAULT_URL %}
