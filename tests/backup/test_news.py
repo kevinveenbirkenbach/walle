@@ -9,9 +9,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-from scripts.backup.pi.walle_backup import news
+from scripts.backup.pi.walle_backup import cli, config, news, run
 from scripts.backup.pi.walle_backup.config import FIRST, Config
 from scripts.backup.pi.walle_backup.run import Failure
+from tests.backup.bench import Bench
 
 NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.UTC)
 CONFIG = Config(
@@ -201,3 +202,23 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(path.startswith("/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/"))
         self.assertEqual((authorization, body["body"]), ("Bearer invented-token", "hello"))
         self.assertEqual((other_path, other), ("/botinvented-token/sendMessage", {"chat_id": "42", "text": "hello"}))
+
+
+class WatchTest(Bench):
+    def test_a_messenger_or_a_restore_in_trouble_keeps_nothing_else_from_its_work(self):
+        away = dataclasses.replace(self.config, second="u@s")
+        self.swap(run, "LOCK", self.place / "lock")
+        send = self.swap(cli.second, "send", mock.Mock())
+        report = self.swap(cli.news, "report", mock.Mock(side_effect=Failure("matrix was not reached")))
+        self.swap(cli, "settle", mock.Mock(side_effect=Failure("no space")))
+        config.note({"unsent": True})
+        said = cli.watch(away)
+        self.assertEqual((report.called, send.called), (True, True))
+        self.assertIn("matrix was not reached", said)
+        config.note({"unsent": False})
+        send.reset_mock()
+        cli.watch(away)
+        send.assert_not_called()
+
+
+del Bench

@@ -118,18 +118,38 @@ def watch(config: Config) -> str:
         What the hourly look found.
     """
     withdrawn.collect(config)
-    late = ""
-    try:
-        with single(0):
-            settle(config)
-    except Failure as error:
-        late = f"; {error}"
-    said = news.report(config, read_state(), datetime.datetime.now().astimezone()) + late
+    said = []
+    for step in (lambda: tend(config), lambda: tell(config), lambda: resend(config)):
+        # Exception: one step that fails, such as a messenger that is away, must not keep the others from their work.
+        try:
+            said.append(step())
+        except Failure as error:
+            said.append(f"{error}")
+    return "\n".join(filter(None, said))
+
+
+def tend(config: Config) -> str:
+    with single(0):
+        settle(config)
+    return ""
+
+
+def tell(config: Config) -> str:
+    return news.report(config, read_state(), datetime.datetime.now().astimezone())
+
+
+def resend(config: Config) -> str:
+    """Args:
+        config: the settings.
+
+    Returns:
+        Nothing. When the last try failed or the list of deletions grew, the second place gets its copies now.
+    """
     state = read_state()
     if config.second != second.NONE and (state["second"]["why"] or state["unsent"]):
         with single(0):
             second.send(config, second.HOURLY)
-    return said
+    return ""
 
 
 def monthly(config: Config) -> str:
