@@ -52,9 +52,36 @@
   display: none;
 }
 
+[data-state="guest"].carded .guest-sign {
+  top: calc(var(--u) * 3);
+  bottom: auto;
+  left: calc(var(--u) * 9);
+  right: calc(var(--u) * 9);
+  width: auto;
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  flex-direction: row;
+  gap: calc(var(--u) * 4);
+  text-align: left;
+}
+
 .guest-icons {
   display: flex;
   gap: calc(var(--u) * 6);
+}
+
+[data-state="guest"].carded .guest-icons {
+  gap: calc(var(--u) * 1.5);
+}
+
+[data-state="guest"].carded .guest-icons svg {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+}
+
+[data-state="guest"].carded .guest-title,
+[data-state="guest"].carded .guest-text {
+  margin: 0;
+  font-size: var(--text-floor);
 }
 
 .guest-icons svg {
@@ -117,6 +144,7 @@
 }
 
 .photo-date:empty,
+.carded .photo-date,
 .photo-none {
   display: none;
 }
@@ -221,6 +249,20 @@
 .card[data-alarm="water"] .card-words,
 .card[data-alarm="smoke"] .card-words {
   text-align: left;
+}
+
+.card.long .card-icon {
+  width: calc(var(--u) * 30);
+  height: calc(var(--u) * 30);
+}
+
+.card.long .card-title {
+  margin: 0 0 calc(var(--u) * 1.5);
+  font-size: calc(var(--u) * 9);
+}
+
+.card.long .card-text {
+  font-size: var(--text-floor);
 }
 
 @media (prefers-reduced-motion: reduce) {

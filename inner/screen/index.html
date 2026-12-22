@@ -12,7 +12,7 @@
 <script src="screen.js" defer></script>
 </head>
 <body data-show="face" data-state="idle">
-<main class="stage">
+<main class="stage" id="stage">
   <svg class="face" viewBox="0 0 1600 900" role="img" aria-label="walle's face">
     <g class="waves waves-left">
       <path class="wave wave-1" d="M 262 268 A 150 150 0 0 0 262 452"/>
@@ -75,14 +75,14 @@
       <path d="M 536 196 C 536 196 508 238 508 258 A 28 28 0 0 0 564 258 C 564 238 536 196 536 196 Z"/>
       <path d="M 1076 262 C 1076 262 1056 292 1056 306 A 20 20 0 0 0 1096 306 C 1096 292 1076 262 1076 262 Z"/>
     </g>
-    <g class="badge badge-muted">
+    <g class="badge badge-muted" transform="translate(0 34)">
       <circle class="badge-disc" cx="1150" cy="128" r="112"/>
       <rect class="icon-fill" x="1122" y="58" width="56" height="92" rx="28"/>
       <path class="icon-line" d="M 1098 118 V 126 A 52 52 0 0 0 1202 126 V 118 M 1150 178 V 204 M 1118 204 H 1182"/>
       <path class="slash-back" d="M 1082 60 L 1218 196"/>
       <path class="slash" d="M 1082 60 L 1218 196"/>
     </g>
-    <g class="badge badge-hot">
+    <g class="badge badge-hot" transform="translate(0 34)">
       <circle class="badge-disc" cx="1150" cy="128" r="112"/>
       <path class="icon-line" d="M 1130 76 A 20 20 0 0 1 1170 76 V 138 A 40 40 0 1 1 1130 138 Z"/>
       <circle class="icon-fill" cx="1150" cy="170" r="24"/>
@@ -96,7 +96,7 @@
   <p class="label label-muted">I am muted. I do not listen.</p>
   <p class="label label-hot">I am too hot. I am cooling down.</p>
 
-  <section class="guest-sign" aria-label="Guest mode">
+  <section class="guest-sign" id="guest-sign" aria-label="Guest mode">
     <div class="guest-icons">
       <svg viewBox="0 0 240 240" aria-hidden="true">
         <rect class="icon-line" x="34" y="72" width="172" height="118" rx="22"/>
@@ -112,8 +112,10 @@
         <path class="slash" d="M 30 30 L 210 210"/>
       </svg>
     </div>
-    <p class="guest-title">Guest mode</p>
-    <p class="guest-text">Camera and microphone are off</p>
+    <div class="guest-words">
+      <p class="guest-title">Guest mode</p>
+      <p class="guest-text">Camera and microphone are off</p>
+    </div>
   </section>
 
   <div class="photos">

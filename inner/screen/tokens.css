@@ -11,10 +11,10 @@
   --white: #ffffff;
   --blush: #f2857d;
   --drop: #9fd8ff;
-  --alarm: #8b0000;
+  --alarm: #7a0000;
   --line: 15;
   --line-thick: 22;
-  --text-floor: calc(var(--u) * 4.5);
+  --text-floor: calc(var(--u) * 6.3);
   --text-label: calc(var(--u) * 7);
   --text-card: calc(var(--u) * 6.5);
   --text-sign: calc(var(--u) * 9.5);

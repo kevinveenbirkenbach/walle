@@ -16,6 +16,8 @@ body {
 }
 
 .stage {
+  --free-top: 0;
+  --free-bottom: 100;
   position: relative;
   width: calc(var(--u) * 177.7778);
   height: calc(var(--u) * 100);
@@ -35,7 +37,9 @@ body {
 }
 
 .carded .face {
-  transform: translateY(-8%) scale(0.86);
+  --span: calc(var(--free-bottom) - var(--free-top));
+  --fit: max(0.2, min(0.86, calc((var(--span) - 4) / 71.2)));
+  transform: translateY(calc((var(--free-top) + var(--span) / 2 - 50 + 10 * var(--fit)) * var(--u))) scale(var(--fit));
 }
 
 [data-show="photos"] .face,
@@ -252,8 +256,7 @@ body {
   display: inline;
 }
 
-[data-state="guest"] .face,
-[data-state="guest"].carded .face {
+[data-state="guest"]:not(.carded) .face {
   transform: translateX(-27%) scale(0.62);
 }
 
