@@ -58,8 +58,8 @@ def parse(text: str) -> list[Copy]:
         The copies of the box, oldest first, without the saved deletion lists.
     """
     copies = []
-    for entry in json.loads(text or "[]"):
-        tags = tuple(entry.get("tags") or ())
+    for entry in json.loads(text):
+        tags = tuple(entry["tags"]) if "tags" in entry else ()
         if LIST in tags:
             continue
         stamp = re.sub(r"(\.\d{6})\d+", r"\1", entry["time"])
@@ -69,10 +69,10 @@ def parse(text: str) -> list[Copy]:
 
 
 class Repo:
-    def __init__(self, address: str, options: tuple[str, ...] = (), key: Path = HOME / "key"):
+    def __init__(self, address: str, *options: str):
         self.address = address
         self.options = options
-        self.key = key
+        self.key = HOME / "key"
 
     def restic(self, *args: str) -> str:
         """Args:
@@ -130,7 +130,7 @@ class Repo:
 def _hash_of(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
-        # The page cache would answer with what was written, not with what the disk holds.
+        # Exception: the page cache would answer with what was written, not with what the disk holds.
         os.posix_fadvise(source.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
         while chunk := source.read(CHUNK):
             digest.update(chunk)

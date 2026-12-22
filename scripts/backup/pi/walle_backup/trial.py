@@ -9,7 +9,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from .box import PLAIN, Box, unpack_owners
+from .box import OWNER, QUICK, Box, unpack_owners
 from .config import Config, note, read_state
 from .repo import OWNERS, Copy, Repo
 from .run import Failure, call
@@ -103,13 +103,15 @@ def build(repo: Repo, copy: Copy, pool: str, settings: dict[str, str]) -> Box:
     """
     walls = [part for key, value in WALLS.items() for part in ("-c", f"{key}={value}")]
     call(["incus", "project", "create", NAME, *walls])
-    owners = next((unpack_owners(tag.removeprefix(OWNERS)) for tag in copy.tags if tag.startswith(OWNERS)), PLAIN)
+    owners = [unpack_owners(tag.removeprefix(OWNERS)) for tag in copy.tags if tag.startswith(OWNERS)]
+    if not owners:
+        raise Failure(f"the copy of {copy.name} does not say whom its files belong to")
     chosen = {key: settings[key] for key in KEYS if key in settings}
     chosen |= {"boot.autostart": "false", "limits.memory": str(MEMORY), "raw.lxc": f"lxc.init.cmd = {INIT}"}
     options = [part for key, value in chosen.items() for part in ("-c", f"{key}={value}")]
     box = Box(NAME, NAME)
     box.incus("create", "--empty", NAME, "--storage", pool, "--no-profiles", *options)
-    box.incus("config", "set", NAME, f"volatile.last_state.idmap={owners}")
+    box.incus("config", "set", NAME, f"{OWNER}={owners[0]}")
     root = box.root()
     root.mkdir(exist_ok=True)
     try:
@@ -150,7 +152,7 @@ def wake(box: Box) -> None:
     box.incus("start", box.name)
     for _ in range(WAKING):
         with contextlib.suppress(Failure):
-            box.run("systemctl", "is-active", "--quiet", BASE)
+            box.run("systemctl", "is-active", "--quiet", BASE, timeout=QUICK)
             return
         time.sleep(1)
     raise Failure(f"the base system of the copy did not start within {WAKING} seconds")
@@ -201,7 +203,7 @@ def trial(config: Config, day: str) -> str:
         Failure: when the copy does not come to life or one check fails.
     """
     now = datetime.datetime.now().astimezone().isoformat()
-    before = read_state().get("trial", {})
+    before = read_state()["trial"]
     try:
         copy = pick(Repo(config.folder).copies(), day)
         with second_box(config, copy) as box:

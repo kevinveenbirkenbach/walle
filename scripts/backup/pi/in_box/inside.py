@@ -27,12 +27,12 @@ class Wrong(Exception):
 def run(*args: str) -> str:
     done = subprocess.run(args, capture_output=True, text=True, check=False)
     if done.returncode != 0:
-        raise Wrong((done.stderr or done.stdout).strip()[-200:])
+        raise Wrong(" ".join((done.stderr or done.stdout).split())[-200:])
     return done.stdout.strip()
 
 
 def hold_containers() -> None:
-    # A restart policy would start the whole of walle together with Docker.
+    # Exception: a restart policy would start the whole of walle together with Docker.
     for path in glob.glob("/var/lib/docker/containers/*/hostconfig.json"):
         with open(path, encoding="utf-8") as source:
             settings = json.load(source)
@@ -43,7 +43,7 @@ def hold_containers() -> None:
 
 def start_docker() -> None:
     hold_containers()
-    # Without a network the normal start waits minutes for network-online.target.
+    # Exception: without a network the normal start waits minutes for network-online.target.
     for unit in ("containerd.service", "docker.socket", "docker.service"):
         run("systemctl", "start", "--job-mode=ignore-dependencies", unit)
     for _ in range(READY):
@@ -60,8 +60,10 @@ def postgres(container: str) -> str:
         raise Wrong(f"the copy holds no database container {container}")
     run("docker", "start", container)
     psql = ("docker", "exec", container, "psql", "-U", "postgres", "-At", "-F", " ")
+    # Exception: an empty database folder would first start a server on the socket only, which goes away again.
+    ready = ("docker", "exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres")
     for _ in range(READY):
-        if subprocess.run([*psql, "-c", "SELECT 1"], capture_output=True, check=False).returncode == 0:
+        if subprocess.run(ready, capture_output=True, check=False).returncode == 0:
             break
         time.sleep(1)
     else:

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.backup.pi.walle_backup import news
-from scripts.backup.pi.walle_backup.config import Config
+from scripts.backup.pi.walle_backup.config import FIRST, Config
 from scripts.backup.pi.walle_backup.run import Failure
 
 NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.timezone.utc)
@@ -20,18 +20,27 @@ def ago(**span: float) -> str:
     return (NOW - datetime.timedelta(**span)).isoformat()
 
 
+def there(**span: float) -> dict:
+    return {"reached": ago(**span), "newest": ago(**span), "damaged": [], "why": ""}
+
+
+def trial(**span: float) -> dict:
+    return {"at": ago(**span), "passed": ago(**span), "ok": True, "why": ""}
+
+
 def healthy() -> dict:
-    return {
+    return FIRST | {
         "installed": ago(days=300),
         "newest": ago(hours=12),
-        "second": {"reached": ago(hours=12), "newest": ago(hours=12), "damaged": [], "why": ""},
-        "trial": {"ok": True, "passed": ago(days=20), "why": ""},
+        "second": there(hours=12),
+        "trial": trial(days=20),
+        "night": {"at": ago(hours=12), "ok": True, "why": ""},
     }
 
 
 class ProblemsTest(unittest.TestCase):
-    def names(self, state, free=0.5, config=CONFIG):
-        return set(news.problems(config, state, free, NOW))
+    def names(self, state):
+        return set(news.problems(CONFIG, state, 0.5, NOW))
 
     def test_a_healthy_backup_is_silent(self):
         self.assertEqual(self.names(healthy()), set())
@@ -39,8 +48,8 @@ class ProblemsTest(unittest.TestCase):
     def test_each_limit_is_told_only_when_it_is_passed(self):
         cases = {
             "copy": ({"newest": ago(hours=35)}, {"newest": ago(hours=37)}),
-            "second": ({"second": {"reached": ago(hours=71)}}, {"second": {"reached": ago(hours=73), "why": "x"}}),
-            "trial": ({"trial": {"ok": True, "passed": ago(days=39)}}, {"trial": {"ok": True, "passed": ago(days=41)}}),
+            "second": ({"second": there(hours=71)}, {"second": there(hours=73)}),
+            "trial": ({"trial": trial(days=39)}, {"trial": trial(days=41)}),
         }
         for name, (fine, late) in cases.items():
             with self.subTest(name):
@@ -48,18 +57,19 @@ class ProblemsTest(unittest.TestCase):
                 self.assertEqual(self.names(healthy() | late), {name})
 
     def test_a_failed_test_a_full_disk_and_damage_there_are_told(self):
-        self.assertEqual(self.names(healthy() | {"trial": {"ok": False, "why": "x", "passed": ago(days=1)}}), {"trial"})
-        self.assertEqual(self.names(healthy(), free=0.09), {"disk"})
-        damaged = {"second": {"reached": ago(hours=1), "damaged": ["data/ab"]}}
-        self.assertEqual(self.names(healthy() | damaged), {"second-damaged"})
+        self.assertEqual(self.names(healthy() | {"trial": trial(days=1) | {"ok": False}}), {"trial"})
+        self.assertEqual(set(news.problems(CONFIG, healthy(), 0.09, NOW)), {"disk"})
+        self.assertEqual(self.names(healthy() | {"second": there(hours=1) | {"damaged": ["data/ab"]}}), {"second-damaged"})
+        self.assertEqual(self.names(healthy() | {"cut": ago(hours=1)}), {"cut"})
 
     def test_a_backup_that_never_ran_is_told_after_the_same_time(self):
-        self.assertEqual(self.names({"installed": ago(hours=35)}), set())
-        self.assertEqual(self.names({"installed": ago(days=50)}), {"copy", "second", "trial"})
+        self.assertEqual(self.names(FIRST | {"installed": ago(hours=35)}), set())
+        self.assertEqual(self.names(FIRST | {"installed": ago(days=50)}), {"copy", "second", "trial"})
 
     def test_no_second_place_means_no_word_about_it(self):
         alone = dataclasses.replace(CONFIG, second="none")
-        self.assertEqual(self.names({"installed": ago(days=50)}, config=alone), {"copy", "trial"})
+        old = FIRST | {"installed": ago(days=50)}
+        self.assertEqual(set(news.problems(alone, old, 0.5, NOW)), {"copy", "trial"})
 
 
 class Taker(BaseHTTPRequestHandler):
@@ -89,7 +99,7 @@ class ReportTest(unittest.TestCase):
         (Path(home.name) / "news_token").write_text("invented-token\n", encoding="utf-8")
         address = f"http://127.0.0.1:{self.server.server_port}"
         self.config = dataclasses.replace(CONFIG, folder=home.name, news_server=address)
-        self.state = healthy() | {"newest": ago(hours=50), "night": {"why": "no room"}}
+        self.state = healthy() | {"newest": ago(hours=50)}
         for target in (
             mock.patch.object(news, "HOME", Path(home.name)),
             mock.patch.object(news, "TELEGRAM", address),

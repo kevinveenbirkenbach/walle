@@ -36,7 +36,7 @@ def prepare(config: Config) -> str:
         copies = []
         repo.restic("init")
         done = f"OK: {folder} is ready for the first copy"
-    if "installed" not in read_state():
+    if not read_state()["installed"]:
         note({"installed": datetime.datetime.now().astimezone().isoformat()})
     if copies:
         note({"newest": copies[-1].time.isoformat()})
@@ -72,7 +72,7 @@ def watch(config: Config) -> str:
         with single():
             if restore.undo(config):
                 note({"cut": now.isoformat()})
-            if read_state().get("second", {}).get("why"):
+            if read_state()["second"]["why"]:
                 second.send(config)
     except Failure as error:
         late = f"; {error}"

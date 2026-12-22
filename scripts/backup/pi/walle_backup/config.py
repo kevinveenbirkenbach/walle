@@ -11,6 +11,16 @@ from .run import Failure
 
 HOME = Path("/etc/walle-backup")
 STATE = Path("/var/lib/walle-backup/state.json")
+FIRST = {
+    "installed": "",
+    "newest": "",
+    "night": {"at": "", "ok": True, "why": "no run took place"},
+    "second": {"newest": "", "reached": "", "damaged": [], "why": ""},
+    "trial": {"at": "", "passed": "", "ok": True, "why": ""},
+    "deletions": {"why": ""},
+    "cut": "",
+    "told": [],
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -30,16 +40,14 @@ class Config:
     news_to: str
 
 
-def load(path: Path = HOME / "config.json") -> Config:
-    """Args:
-        path: the settings file make backup-install writes.
-
-    Returns:
+def load() -> Config:
+    """Returns:
         The settings.
 
     Raises:
         Failure: when the file or one of its values is missing or has the wrong type.
     """
+    path = HOME / "config.json"
     try:
         values = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
@@ -55,38 +63,29 @@ def load(path: Path = HOME / "config.json") -> Config:
     return Config(**{field.name: values[field.name] for field in dataclasses.fields(Config)})
 
 
-def read_state(path: Path = STATE) -> dict:
-    """Args:
-        path: the file the runs keep their results in.
-
-    Returns:
-        What earlier runs noted, empty before the first run.
+def read_state() -> dict:
+    """Returns:
+        What earlier runs noted, with the starting value of everything they did not note yet.
 
     Raises:
         Failure: when the file is damaged.
     """
-    if not path.exists():
-        return {}
+    if not STATE.exists():
+        return dict(FIRST)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as error:
-        raise Failure(f"{path} is damaged; delete it, the next run writes a new one") from error
+        return {**FIRST, **json.loads(STATE.read_text(encoding="utf-8"))}
+    except (ValueError, TypeError) as error:
+        raise Failure(f"{STATE} is damaged; delete it and run make backup-install") from error
 
 
-def note(changes: dict, path: Path = STATE) -> dict:
+def note(changes: dict) -> None:
     """Args:
-        changes: the values to add or replace.
-        path: the state file.
-
-    Returns:
-        The whole state after the change.
+        changes: the values to replace in the state file.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with (path.parent / ".lock").open("w", encoding="ascii") as lock:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    with (STATE.parent / ".lock").open("w", encoding="ascii") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        state = {**read_state(path), **changes}
-        write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
-    return state
+        write_atomic(STATE, json.dumps({**read_state(), **changes}, indent=2, sort_keys=True) + "\n")
 
 
 def write_atomic(path: Path, text: str) -> None:

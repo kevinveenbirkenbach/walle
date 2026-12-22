@@ -15,25 +15,25 @@ LONG = 6 * 3600
 
 
 class Place:
-    def __init__(self, config: Config, home: Path = HOME):
+    def __init__(self, config: Config):
         if config.second == NONE:
             raise Failure("no second place is set; fill in BACKUP_SECOND and run make backup-install")
         self.command = [
-            "ssh", "-i", str(home / "second_key"), "-p", str(config.second_port),
+            "ssh", "-i", str(HOME / "second_key"), "-p", str(config.second_port),
             "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
-            "-o", f"UserKnownHostsFile={home / 'known_hosts'}", "-o", "ConnectTimeout=20",
+            "-o", f"UserKnownHostsFile={HOME / 'known_hosts'}", "-o", "ConnectTimeout=20",
             "-o", "ServerAliveInterval=30", config.second,
         ]  # fmt: skip
 
-    def ask(self, *words: str, timeout: float = SHORT) -> str:
-        return call([*self.command, *words], timeout=timeout)
+    def damaged(self, month: str) -> list[str]:
+        return call([*self.command, "check", month], timeout=LONG).split()
 
     def months(self) -> list[str]:
-        return self.ask("months").split()
+        return call([*self.command, "months"], timeout=SHORT).split()
 
     def repo(self, month: str) -> Repo:
         program = shlex.join([*self.command, "month", month])
-        return Repo("rclone:", ("-o", f"rclone.program={program}"))
+        return Repo("rclone:", "-o", f"rclone.program={program}")
 
 
 def chosen(copies: list[Copy], month: str) -> list[str]:
@@ -71,8 +71,7 @@ def deliver(config: Config) -> dict:
     if entries and read_list(repo) != entries:
         repo.restic("backup", "--tag", LIST, str(withdrawn.KEPT))
     there = [copy.time for copy in repo.copies() if copy.good]
-    damaged = place.ask("check", month, timeout=LONG).split()
-    return {"newest": max(there).isoformat() if there else "", "damaged": damaged}
+    return {"newest": max(there).isoformat() if there else "", "damaged": place.damaged(month)}
 
 
 def read_list(repo: Repo) -> dict[str, str]:
@@ -97,7 +96,7 @@ def send(config: Config) -> None:
     if config.second == NONE:
         return
     now = datetime.datetime.now().astimezone().isoformat()
-    before = read_state().get("second", {})
+    before = read_state()["second"]
     try:
         result = deliver(config)
     except Failure as error:
@@ -122,11 +121,11 @@ def fetch(config: Config, month: str) -> str:
     if month == "newest" and months:
         month = max(months)
     if month not in months:
-        raise Failure(f"the second place holds no month {month}; it holds: {' '.join(months) or 'nothing'}")
+        raise Failure(f"the second place holds no month {month}; the months there: {' '.join(months)}")
     far = place.repo(month)
     ids = [copy.id for copy in far.copies() if copy.good]
     if ids:
         origin = ("--from-repo", far.address, "--from-password-file", str(far.key))
-        Repo(config.folder, far.options).restic("copy", *origin, *ids)
+        Repo(config.folder, *far.options).restic("copy", *origin, *ids)
     withdrawn.keep(read_list(far), Path(config.folder))
     return f"OK: {len(ids)} copies of {month} are on the data disk now"

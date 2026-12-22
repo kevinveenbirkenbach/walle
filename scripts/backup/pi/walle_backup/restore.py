@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 from . import withdrawn
-from .box import PLAIN, Box
+from .box import OWNER, QUICK, Box
 from .config import Config, note
 from .night import attempt
 from .repo import SAFETY, Copy, Repo
@@ -13,7 +13,6 @@ from .trial import examine, judge, pick, second_box, wake
 
 BEFORE = "walle-before-restore"
 CLEAN = "clean"
-OWNER = "volatile.last_state.idmap"
 START = "boot.autostart"
 FRESH = "rootfs.new"
 OLD = "rootfs.old"
@@ -98,7 +97,8 @@ def undo(config: Config) -> bool:
         Whether a restore had been cut off or had failed, so that the state before it is back.
     """
     own = Box(config.box, config.project)
-    before = own.query()["config"].get(MARK, "")
+    noted = own.query()["config"]
+    before = noted[MARK] if MARK in noted else ""
     saved = BEFORE in own.snapshots()
     if before and saved:
         halt(own)
@@ -120,17 +120,18 @@ def replace(config: Config, second: Box) -> None:
         Failure: when a step failed; the state before is back then.
     """
     own = Box(config.box, config.project)
-    owners = second.query()["config"].get(OWNER, PLAIN)
+    owners = second.owners()
     own.incus("config", "set", own.name, f"{MARK}={RUNNING if own.running() else 'stopped'}")
     try:
         halt(own)
-        attempt(config, SAFETY)
+        attempt(config, SAFETY, again=True)
         own.incus("snapshot", "create", own.name, BEFORE)
-        started = own.query()["config"].get(START, "")
+        noted = own.query()["config"]
+        started = noted[START] if START in noted else ""
         own.incus("config", "set", own.name, f"{START}=false")
         swap(own, second.saved(CLEAN), owners)
         own.incus("start", own.name)
-        own.run("true")
+        own.run("true", timeout=QUICK)
         own.incus("config", "set", own.name, f"{START}={started}", f"{MARK}=")
     except (Failure, OSError) as error:
         undo(config)

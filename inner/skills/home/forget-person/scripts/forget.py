@@ -166,7 +166,7 @@ def clean_text(path: Path, words: re.Pattern) -> None:
 
 
 def clean_packed(path: Path, words: re.Pattern) -> None:
-    # Packed logs and exported chats are second copies, so one that names the person goes as a whole.
+    # Exception: packed logs and exported chats are second copies, so one that names the person goes as a whole.
     try:
         with gzip.open(path, "rt", encoding="utf-8", errors="replace") as lines:
             named = any(words.search(line) for line in lines)

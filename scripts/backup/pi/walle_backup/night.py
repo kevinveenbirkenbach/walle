@@ -91,14 +91,14 @@ def reserve(folder: Path):
         raise
 
 
-def tidy(repo: Repo, state: dict) -> None:
+def tidy(repo: Repo, finished: bool) -> None:
     """Args:
         repo: the copies on this machine.
-        state: what the last run noted.
+        finished: whether the last run came to its end, so that nothing half-written lies about.
     """
     repo.restic("unlock", "--remove-all")
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
-    if unfinished or not state.get("night", {}).get("ok", True):
+    if unfinished or not finished:
         repo.delete(unfinished)
 
 
@@ -141,7 +141,7 @@ def make(config: Config, repo: Repo, kind: str) -> str:
     Returns:
         The id of the new copy, not yet marked good.
     """
-    # A copy with lost pieces would pass its unchanged files on to the next one, with the same hole.
+    # Exception: a copy with lost pieces would pass its unchanged files on to the next one, with the same hole.
     afresh = any(DAMAGED in copy.tags for copy in repo.copies())
     with Box(config.box, config.project).frozen() as (path, owners):
         return repo.add(str(path), (kind, FRESH, OWNERS + pack_owners(owners)), afresh)
@@ -192,7 +192,7 @@ def fresh_enough(repo: Repo, now: datetime.datetime) -> bool:
     return bool(good) and now - good[-1].time < TONIGHT
 
 
-def attempt(config: Config, kind: str, again: bool = True) -> str:
+def attempt(config: Config, kind: str, again: bool) -> str:
     """Args:
         config: the settings.
         kind: night or before-restore.
@@ -206,12 +206,12 @@ def attempt(config: Config, kind: str, again: bool = True) -> str:
     """
     now = datetime.datetime.now().astimezone()
     repo = Repo(config.folder)
-    before = read_state()
+    finished = read_state()["night"]["ok"]
     note({"night": {"at": now.isoformat(), "ok": False, "why": "the run was cut off"}})
     said = "OK: the copy is made, read back and marked good"
     try:
         stored(Path(config.folder))
-        tidy(repo, before)
+        tidy(repo, finished)
         if again or not fresh_enough(repo, now):
             save(config, kind, now)
         else:
@@ -219,7 +219,7 @@ def attempt(config: Config, kind: str, again: bool = True) -> str:
     except Failure as error:
         note({"night": {"at": now.isoformat(), "ok": False, "why": error.short}, **newest(repo)})
         with contextlib.suppress(Failure):
-            tidy(repo, read_state())
+            tidy(repo, finished=False)
         raise
     note({"night": {"at": now.isoformat(), "ok": True, "why": ""}, **newest(repo)})
     return said

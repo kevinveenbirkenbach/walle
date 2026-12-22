@@ -35,7 +35,7 @@ def spell(span: datetime.timedelta) -> str:
 def problems(config: Config, state: dict, free: float, now: datetime.datetime) -> dict[str, str]:
     """Args:
         config: the settings.
-        state: what the runs noted; installed is always in it.
+        state: what the runs noted.
         free: the free share of the data disk, 0 to 1.
         now: the present moment.
 
@@ -43,26 +43,25 @@ def problems(config: Config, state: dict, free: float, now: datetime.datetime) -
         One sentence per problem, under a name that stays the same while the problem lasts.
     """
     found = {}
-    begin = state["installed"]
-    copied = age(state.get("newest") or begin, now)
-    if copied > COPY_AGE:
-        why = state.get("night", {}).get("why") or "no run took place"
-        found["copy"] = f"No good copy for {spell(copied)}: {why}"
+    second, trial = state["second"], state["trial"]
+
+    def since(moment: str) -> datetime.timedelta:
+        return age(moment if moment else state["installed"], now)
+
+    if since(state["newest"]) > COPY_AGE:
+        found["copy"] = f"No good copy for {spell(since(state['newest']))}. {state['night']['why']}"
     if config.second != NONE:
-        second = state.get("second", {})
-        reached = age(second.get("reached") or begin, now)
-        if reached > SECOND_AGE:
-            found["second"] = f"The second place was not reached for {spell(reached)}: {second.get('why', '')}"
-        if second.get("damaged"):
+        if since(second["reached"]) > SECOND_AGE:
+            found["second"] = f"The second place was not reached for {spell(since(second['reached']))}. {second['why']}"
+        if second["damaged"]:
             found["second-damaged"] = f"The second place holds {len(second['damaged'])} damaged files"
-    trial = state.get("trial", {})
-    if trial and not trial["ok"]:
+    if not trial["ok"]:
         found["trial"] = f"The monthly test failed: {trial['why']}"
-    elif age(trial.get("passed") or begin, now) > TRIAL_AGE:
-        found["trial"] = f"No copy was tested for {spell(age(trial.get('passed') or begin, now))}"
+    elif since(trial["passed"]) > TRIAL_AGE:
+        found["trial"] = f"No copy was tested for {spell(since(trial['passed']))}"
     if free < FULL:
         found["disk"] = f"The data disk is nearly full, {free:.0%} are free"
-    if state.get("cut") and age(state["cut"], now) < CUT_AGE:
+    if state["cut"] and age(state["cut"], now) < CUT_AGE:
         found["cut"] = "A restore was cut off; walle is back as he was before it"
     return found
 
@@ -129,16 +128,16 @@ def report(config: Config, state: dict, now: datetime.datetime) -> str:
         What was sent. Each problem is told once, and again only after it was gone.
     """
     current = problems(config, state, free_share(config), now)
-    told = [name for name in state.get("told", []) if name in current]
+    told = [name for name in state["told"] if name in current]
     new = [name for name in current if name not in told]
     if new and config.news != NONE:
         if now.hour not in AWAKE:
             return "a problem waits for the morning"
         tell(config, "\n".join(["Backup of walle:", *(current[name] for name in new), "make status shows more."]))
         told += new
-    if told != state.get("told", []):
+    if told != state["told"]:
         note({"told": told})
-    return "; ".join(current[name] for name in new) or "nothing new"
+    return "\n".join([f"{len(new)} new problems", *(current[name] for name in new)])
 
 
 def status(config: Config, state: dict, now: datetime.datetime) -> str:
@@ -157,13 +156,12 @@ def status(config: Config, state: dict, now: datetime.datetime) -> str:
         when = datetime.datetime.fromisoformat(moment)
         return f"{place}: newest good copy {when:%Y-%m-%d %H:%M}, {spell(age(moment, now))} old"
 
-    lines = [line("backup on the data disk", state.get("newest", ""))]
+    lines = [line("backup on the data disk", state["newest"])]
     if config.second == NONE:
         lines.append("backup in the second place: not set up")
     else:
-        lines.append(line("backup in the second place", state.get("second", {}).get("newest", "")))
+        lines.append(line("backup in the second place", state["second"]["newest"]))
     lines += [f"PROBLEM: {text}" for text in problems(config, state, free_share(config), now).values()]
-    why = state.get("deletions", {}).get("why")
-    if why:
-        lines.append(f"PROBLEM: the list of deletions could not be read: {why}")
+    if state["deletions"]["why"]:
+        lines.append(f"PROBLEM: the list of deletions could not be read: {state['deletions']['why']}")
     return "\n".join(lines)

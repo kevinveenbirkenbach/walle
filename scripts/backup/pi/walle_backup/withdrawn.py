@@ -4,7 +4,7 @@ import pkgutil
 import re
 from pathlib import Path
 
-from .box import Box
+from .box import QUICK, Box
 from .config import STATE, Config, note, write_atomic
 from .run import Failure
 
@@ -52,21 +52,15 @@ def known(*places: Path) -> dict[str, str]:
     return found
 
 
-def keep(entries: dict[str, str], folder: Path, kept: Path = KEPT) -> bool:
+def keep(entries: dict[str, str], folder: Path) -> None:
     """Args:
-        entries: entries to add.
-        folder: the folder of the copies, which holds a second list.
-        kept: the list on the system disk.
-
-    Returns:
-        Whether the list grew.
+        entries: entries to add to the list on the system disk and to the one beside the copies.
+        folder: the folder of the copies.
     """
-    before = known(kept)
-    whole = {**before, **known(folder / NAME), **entries}
-    for place in (kept, folder / NAME):
+    whole = {**known(KEPT, folder / NAME), **entries}
+    for place in (KEPT, folder / NAME):
         if known(place) != whole:
             write_atomic(place, write(whole))
-    return whole != before
 
 
 def collect(config: Config) -> str:
@@ -82,7 +76,7 @@ def collect(config: Config) -> str:
     try:
         if not box.running():
             return f"{config.box} is not running"
-        text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST))
+        text = box.run("sh", "-c", 'if [ -e "$1" ]; then head -c "$2" "$1"; fi', "sh", path, str(MOST), timeout=QUICK)
         keep(parse(text), Path(config.folder))
     except Failure as error:
         why = error.short

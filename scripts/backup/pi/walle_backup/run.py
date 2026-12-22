@@ -15,7 +15,7 @@ SHORT = 240
 class Failure(Exception):
     @property
     def short(self) -> str:
-        return (str(self).splitlines() or [""])[0][:SHORT]
+        return str(self).partition("\n")[0][:SHORT]
 
 
 def call(
@@ -59,14 +59,11 @@ def call(
 
 
 @contextlib.contextmanager
-def single(path: Path = LOCK) -> Iterator[None]:
-    """Args:
-        path: the lock file.
-
-    Raises:
+def single() -> Iterator[None]:
+    """Raises:
         Failure: when another run holds the lock.
     """
-    handle = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    handle = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

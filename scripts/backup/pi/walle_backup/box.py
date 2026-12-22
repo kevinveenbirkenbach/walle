@@ -10,7 +10,7 @@ from .run import Failure, call
 POOLS = Path("/var/lib/incus/storage-pools")
 FROZEN = "walle-backup"
 QUICK = 60
-PLAIN = "[]"
+OWNER = "volatile.last_state.idmap"
 
 
 class Box:
@@ -55,6 +55,18 @@ class Box:
     def root(self) -> Path:
         return self._place("containers") / "rootfs"
 
+    def owners(self) -> str:
+        """Returns:
+            The owner map of the files on the disk.
+
+        Raises:
+            Failure: when the box never ran, because Incus notes the map at the first start.
+        """
+        noted = self.query()["config"]
+        if OWNER not in noted:
+            raise Failure(f"{self.name} never ran, so nobody knows whom its files belong to; start it once")
+        return noted[OWNER]
+
     def saved(self, snapshot: str) -> Path:
         return self._place("containers-snapshots") / snapshot / "rootfs"
 
@@ -77,16 +89,15 @@ class Box:
         self.drop_snapshot(FROZEN)
         self.incus("snapshot", "create", self.name, FROZEN)
         try:
-            owners = self.query()["config"].get("volatile.last_state.idmap", PLAIN)
-            yield self.saved(FROZEN), owners
+            yield self.saved(FROZEN), self.owners()
         finally:
             self.drop_snapshot(FROZEN)
 
-    def run(self, *args: str, stdin: bytes | None = None, timeout: float = QUICK) -> str:
+    def run(self, *args: str, timeout: float, stdin: bytes | None = None) -> str:
         """Args:
             args: a command inside the box.
-            stdin: what it reads.
             timeout: seconds after which it is stopped.
+            stdin: what it reads.
 
         Returns:
             What it prints.

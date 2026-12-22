@@ -110,9 +110,9 @@ class SpaceTest(Folder):
 
 class SettingsTest(Folder):
     def load(self, values):
-        path = self.folder / "config.json"
-        path.write_text(json.dumps(values), encoding="utf-8")
-        return config.load(path)
+        (self.folder / "config.json").write_text(json.dumps(values), encoding="utf-8")
+        with mock.patch.object(config, "HOME", self.folder):
+            return config.load()
 
     def test_every_missing_or_wrong_value_is_named(self):
         self.assertEqual(self.load(VALUES).keep_daily, 7)
@@ -123,32 +123,33 @@ class SettingsTest(Folder):
                 self.assertIn(name, str(caught.exception))
 
     def test_notes_add_up(self):
-        path = self.folder / "state.json"
-        config.note({"a": 1, "b": 1}, path)
-        self.assertEqual(config.note({"b": 2}, path), {"a": 1, "b": 2})
-        self.assertEqual(config.read_state(path), {"a": 1, "b": 2})
+        with mock.patch.object(config, "STATE", self.folder / "state.json"):
+            self.assertEqual(config.read_state(), config.FIRST)
+            config.note({"newest": "a", "cut": "b"})
+            config.note({"cut": "c"})
+            self.assertEqual(config.read_state(), config.FIRST | {"newest": "a", "cut": "c"})
 
 
 class SingleTest(Folder):
     def test_a_second_run_stops_and_the_lock_is_free_afterwards(self):
-        lock = self.folder / "lock"
-        with run.single(lock), self.assertRaises(Failure), run.single(lock):
-            self.fail("two runs at once")
-        with run.single(lock):
-            pass
+        with mock.patch.object(run, "LOCK", self.folder / "lock"):
+            with run.single(), self.assertRaises(Failure), run.single():
+                self.fail("two runs at once")
+            with run.single():
+                pass
 
 
 class DeletionListTest(Folder):
     LINES = {"20260814T193207Z": "2026-10-01", "20260901T080000Z": "2026-11-01"}
 
     def test_the_list_only_grows(self):
-        kept, copies = self.folder / "kept.csv", self.folder / "copies"
-        copies.mkdir()
-        withdrawn.keep(self.LINES, copies, kept)
-        self.assertFalse(withdrawn.keep({}, copies, kept))
-        kept.unlink()
-        withdrawn.keep({}, copies, kept)
-        self.assertEqual(withdrawn.known(kept), self.LINES)
+        kept, beside = self.folder / "kept.csv", self.folder / withdrawn.NAME
+        with mock.patch.object(withdrawn, "KEPT", kept):
+            for lost in (None, kept, beside):
+                if lost:
+                    lost.unlink()
+                withdrawn.keep({} if lost else self.LINES, self.folder)
+                self.assertEqual([withdrawn.known(place) for place in (kept, beside)], [self.LINES] * 2)
 
     def test_anything_but_two_dates_is_refused(self):
         for line in ("20260814T193207Z,2026-10-01,Name", "Name,2026-10-01", "20260814,2026-10-01"):
@@ -191,5 +192,6 @@ class ClockTest(unittest.TestCase):
         now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.timezone.utc)
         for hours, enough in ((4, True), (28, False)):
             stamp = (now - datetime.timedelta(hours=hours)).isoformat()
-            place = mock.Mock(copies=lambda stamp=stamp: repo.parse(json.dumps([entry("a", stamp, "good", "night")])))
+            place = mock.Mock()
+            place.copies.return_value = repo.parse(json.dumps([entry("a", stamp, "good", "night")]))
             self.assertEqual(night.fresh_enough(place, now), enough)
