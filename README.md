@@ -8,8 +8,8 @@
 It runs on your hardware, inside a locked box, and only touches what you allow.</p>
 
 <p align="center">
-  <a href="docs/setup.md">🛠️ Build one</a> ·
-  <a href="docs/troubleshooting.md">🩺 Help</a> ·
+  <a href="docs/guide/setup.md">🛠️ Build one</a> ·
+  <a href="docs/guide/troubleshooting.md">🩺 Help</a> ·
   <a href="#-for-developers">👩‍💻 Developers</a>
 </p>
 
@@ -31,8 +31,8 @@ look things up, keep notes, or watch a camera or sensor you connect.
 | Where | What you need |
 | --- | --- |
 | 🌐 In your web browser | Nothing extra: walle brings its own chat page. |
-| 📱 On your phone, in Matrix | A Matrix account for the bot ([extras](docs/extras.md)). |
-| ✈️ On your phone, in Telegram | A Telegram bot ([extras](docs/extras.md)). |
+| 📱 On your phone, in Matrix | A Matrix account for the bot ([extras](docs/guide/extras.md)). |
+| ✈️ On your phone, in Telegram | A Telegram bot ([extras](docs/guide/extras.md)). |
 
 ## ⚙️ How does walle work?
 
@@ -65,23 +65,24 @@ The guide walks you through every step, one command at a time.
 
 | Step | Guide |
 | --- | --- |
-| 1️⃣ Shopping list and the big picture | [Build your own walle](docs/setup.md) |
-| 2️⃣ Words you will meet on the way | [Glossary](docs/glossary.md) |
-| 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/extras.md) |
-| 🩺 Something does not work | [If something goes wrong](docs/troubleshooting.md) |
-| 🚨 A password or key leaked | [Revoking credentials](docs/revoking.md) |
+| 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
+| 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
+| 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
+| 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 
 ## 👩‍💻 For developers
 
 | Topic | Page |
 | --- | --- |
-| Layers, SSH tunnel, when a deploy is green | [Connection](docs/connection.md) |
-| How the pieces fit together | [Architecture](docs/architecture.md) |
-| Settings files, `access.yml`, placeholders, upcoming options | [Configuration](docs/configuration.md) |
-| Inventories and vault | [Inventories](docs/inventories.md) |
-| Matrix and Telegram channels | [Channels](docs/channels.md) |
-| Checks every change passes | [Quality](docs/quality.md) |
-| Avatar and images | [Look](docs/look/README.md) |
+| Layers, SSH tunnel, when a deploy is green | [Connection](docs/developer/connection.md) |
+| How the pieces fit together | [Architecture](docs/developer/architecture.md) |
+| Settings files, `access.yml`, placeholders, upcoming options | [Configuration](docs/developer/configuration.md) |
+| Inventories and vault | [Inventories](docs/developer/inventories.md) |
+| Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
+| Checks every change passes | [Quality](docs/developer/quality.md) |
+| Avatar, images and 3D model | [Look](docs/look/README.md) |
+| walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |
 
 ## 📄 License
 

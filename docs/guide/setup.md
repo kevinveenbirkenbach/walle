@@ -76,9 +76,9 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
    cp inventory/vars.example.yml inventory/vars.yml
    ```
 
-6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [config.env.example](../config.env.example) explains every value of `config.env` and holds a working value for each; every script stops with the name of a missing one. Git ignores both files, so your values never end up online.
+6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [config.env.example](../../config.env.example) explains every value of `config.env` and holds a working value for each; every script stops with the name of a missing one. Git ignores both files, so your values never end up online.
 
-   What the box may reach (its size, devices, ports, LAN access and terminal rights) is not in these files: [access.yml](../access.yml) lists it, each access with its reason. Change it only to grant or take away an access.
+   What the box may reach (its size, devices, ports, LAN access and terminal rights) is not in these files: [access.yml](../../access.yml) lists it, each access with its reason. Change it only to grant or take away an access.
 
    walle talks to Anthropic by default. To use another provider instead, set in `inventory/vars.yml`: `API_ANTHROPIC: false`, `API_OPENAI: true` (or `API_OPENROUTER: true`) and a `HERMES_MODEL` of that provider, for example `openai/gpt-5.4-mini` or `openrouter/auto`.
 

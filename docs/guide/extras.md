@@ -18,7 +18,7 @@ Two wizards walk you through it, one question at a time. They check every token 
 4. Run `make deploy-instance`.
 5. Write to the bot in your chat app.
 
-The printed `matrix` and `telegram` keys need a core checkout whose `web-app-hermes` role reads them; [docs/channels.md](channels.md) has the details.
+The printed `matrix` and `telegram` keys need a core checkout whose `web-app-hermes` role reads them; [Channels](../developer/channels.md) has the details.
 
 ## 8. Optional: let the agent work on GitHub
 

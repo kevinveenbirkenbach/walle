@@ -6,7 +6,7 @@ For developers: every settings file, the access list and the placeholders.
 
 | File | Holds | Read by |
 | --- | --- | --- |
-| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../config.env.example); a value set in the environment wins over the file | every script |
+| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../../config.env.example); a value set in the environment wins over the file | every script |
 | `access.yml` | every access of the box, each with its reason: type, image, limits, nesting, devices, ports, LAN egress, volumes, terminal rights, accounts and secrets | `make render`, `make check-inventory` |
 | `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
@@ -18,7 +18,7 @@ For developers: every settings file, the access list and the placeholders.
 
 ## access.yml and make check-inventory
 
-[access.yml](../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
+[access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
 
 `make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
 
