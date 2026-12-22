@@ -24,7 +24,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 6. **Proposal: no open-ended motion.** The robot only gets short paths with an end: at most 80 mm or 60 degrees at a time, at most 60 mm/s, at most 500 mm or 180 degrees per order. `go-home` may use 4 m and eight full turns in all, in the same short paths. When the link is cut, the last short path ends by itself.
 7. **Proposal: backwards only over known ground.** The cliff sensor looks down at the front only. So the robot backs up at most 60 mm, and only over ground it has driven over within the last minute. A turn, a lift or a push makes it forget that ground. The one other way back is the last piece onto the charger, right after the camera has seen it. After the first 80 mm of it the robot must lean on the ramp. If it stands flat, the charger is gone and it stops.
 8. **Proposal: the way down from the charger is known ground.** The lip of the charger looks like a cliff to the sensor. While the robot leans on the ramp, it drives without the sensor until it is 80 mm in front of the marker. If the sensor still sees an edge then, the robot stops there. The owner keeps 30 cm free in front of the charger.
-9. **Proposal: a low battery goes home by itself.** 3.75 V over 20 seconds counts as low. In quiet hours the robot stays where it is and only says so in `status`. Quiet hours that begin on the way stop it too, even on the last piece onto its charger.
+9. **Proposal: a low battery goes home by itself.** 3.75 V over 20 seconds counts as low. In quiet hours the robot stays where it is and only says so in `status`. Quiet hours that begin on the way stop it too. Only a docking that has begun is finished, so that the robot does not stand next to its charger with an empty battery. When it fails, no new one begins.
 10. **Proposal: `stop` needs no turn.** `stop` and `status` never wait for a running order. A second order gets a clear answer at once and is not kept for later.
 
 ### Privacy
@@ -41,7 +41,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 
 ### Table
 
-17. **Proposal: the table gets a rim.** The one cliff sensor sees an edge the robot drives straight at, but not one it comes to at a flat angle. The stop at an edge cannot make up for that. So the guide asks for a rim about 1 cm high all around. Without one, somebody stands next to the table while the robot drives.
+17. **Proposal: a rim around the table is advice, not a condition.** The robot stops by itself when its cliff sensor reports an edge, and no code counts on a rim. The one sensor can miss an edge the robot comes to at a flat angle. So the guide advises a rim about 1 cm high.
 
 ## Out of scope
 
@@ -90,7 +90,7 @@ flowchart TD
 - [ ] A cut connection ends the wheel motion too.
 - [ ] Speed, distance per order and turn per order are capped in code.
 - [ ] A low battery sends the robot home.
-- [ ] In quiet hours there is no sound and no driving.
+- [ ] In quiet hours there is no sound and no driving. Only a docking that has begun is finished.
 - [ ] In state `guest`, in state `muted` and under `/run/walle/mute`, `look` refuses and a running camera stream ends.
 - [ ] A light and a sign on the robot show that its camera is on.
 

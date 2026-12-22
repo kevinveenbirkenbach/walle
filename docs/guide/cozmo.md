@@ -6,8 +6,8 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 
 - Cozmo with its charger. The light cubes stay in the box, walle does not use them.
 - A WiFi stick for 2.4 GHz in a USB port of the Pi, for example an Edimax EW-7811Un. Linux must know it without an extra driver. Cozmo opens its own WiFi, and the stick joins it. The way of your walle to the internet stays as it is.
-- A table with a rim all around, about 1 cm high. Strips of wood or a big tray do it. Cozmo has one sensor in the middle of its front: it sees an edge it drives straight at, but not one it comes to at a flat angle. Without a rim it can fall, so somebody has to stand next to the table whenever it drives. With a low battery it drives home by itself, so lift it off such a table when you leave.
-- 30 cm of free space in front of the charger.
+- A table with 30 cm of free space in front of the charger. Cozmo stops by itself when its sensor reports an edge.
+- Our advice: a rim about 1 cm high around the table, for example strips of wood. Cozmo has one sensor in the middle of its front. It can miss an edge it comes to at a flat angle, and then it can fall.
 - A walle that runs, as [Build your own walle](setup.md) shows.
 - For the voice of Cozmo: the role `svc-ai-speech` on the box. Open `inventory/live/servers.yml`, copy the block `svc-ai-robot`, name the copy `svc-ai-speech` and run `make deploy-instance`. Without it Cozmo drives and shows faces, but `say` fails. The voice of that role speaks English only for now.
 
@@ -47,7 +47,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 
 - Leave the WiFi stick in its port. The box of walle only starts while the stick is there.
 - When Cozmo has switched itself off, lift it off its charger and put it back to wake it up. walle finds it again within a minute.
-- In the quiet hours it makes no sound and does not drive. To change them, run `make setup-cozmo` again and type `keep` when it asks about your Cozmo, then run `make deploy-cozmo`.
+- In the quiet hours it makes no sound and does not drive. Only when it is already backing onto its charger, it finishes that. To change them, run `make setup-cozmo` again and type `keep` when it asks about your Cozmo, then run `make deploy-cozmo`.
 - A red light on its back and a camera sign on its face mean that its camera is on. It is on for a picture, and while Cozmo looks for its charger. While guests are here, or while walle is muted, the camera stays off.
 - When you lift it, its wheels stop. When you say stop, walle stops it.
 - When its battery gets low it drives home by itself, but not in the quiet hours.

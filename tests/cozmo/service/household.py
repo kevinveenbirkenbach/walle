@@ -207,6 +207,12 @@ class Household(unittest.TestCase):
         code, sentence, _ = self.order("drive", "300")
         self.assertEqual(code, 0, sentence)
 
+    def stop_on_the_ramp(self) -> None:
+        order = self.roll("drive", "200")
+        self.wait_for(lambda: self.world.edge)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertFalse(order.result().ok)
+
 
 class Background(threading.Thread):
     def __init__(self, path: str, command: str, argument: str) -> None:

@@ -1,10 +1,12 @@
 import time
+from collections.abc import Callable
 
 from walle_cozmo import house
 from walle_cozmo.answers import Halted
 from walle_cozmo.body import battery, limits, motion
 
 from .household import Household
+from .robot.world import Charger
 
 SOON = 0.2
 
@@ -131,12 +133,15 @@ class TestCaps(Household):
         self.assertEqual(self.order("turn", "90")[0], 0)
         self.assertEqual(self.order("drive", "-30")[0], 1)
 
-    def test_a_push_or_a_minute_makes_the_ground_unknown(self) -> None:
+    def assert_forgets_the_ground(self, change: Callable[[], None]) -> None:
         self.leave_charger()
-        self.cozmo.push(-60.0, 0.0, noticed=True)
+        change()
         self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
         self.assertEqual(self.order("drive", "100")[0], 0)
+
+    def test_a_push_or_a_minute_makes_the_ground_unknown(self) -> None:
+        self.assert_forgets_the_ground(lambda: self.cozmo.push(-60.0, 0.0, noticed=True))
         self.change(limits, "GROUND_SECONDS", 0.0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
         self.change(limits, "GROUND_SECONDS", 1.0)
@@ -161,11 +166,7 @@ class TestCaps(Household):
         self.wait_within(SOON, lambda: not self.world.rolling)
 
     def test_known_ground_lies_behind_it_only(self) -> None:
-        self.leave_charger()
-        self.world.place(self.world.x, self.world.y, 20.0)
-        self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
-        self.assertEqual(self.order("drive", "-50")[0], 1)
-        self.assertEqual(self.order("drive", "100")[0], 0)
+        self.assert_forgets_the_ground(lambda: self.world.place(self.world.x, self.world.y, 20.0))
         for _ in range(3):
             self.assertEqual(self.order("turn", "2")[0], 0)
             self.assertEqual(self.order("drive", "2")[0], 0)
@@ -190,10 +191,7 @@ class TestLeaving(Household):
         self.assertFalse(self.world.fell)
 
     def test_it_sees_an_edge_after_it_slid_off_the_ramp(self) -> None:
-        order = self.roll("drive", "200")
-        self.wait_for(lambda: self.world.edge)
-        self.assertEqual(self.order("stop")[0], 0)
-        self.assertFalse(order.result().ok)
+        self.stop_on_the_ramp()
         self.cozmo.push(self.world.size[0] - 20.0 - self.world.x, 0.0, noticed=False)
         travelled = self.world.travelled
         self.wait_for(lambda: not self.robot.leaning)
@@ -231,10 +229,38 @@ class TestQuietHoursBegin(Household):
         self.wait_within(SOON, lambda: not self.world.rolling)
         self.assertLess(self.world.travelled, 200.0)
 
-    def test_the_way_onto_the_charger_ends_too(self) -> None:
+    def test_a_docking_that_has_begun_is_finished(self) -> None:
         self.leave_charger()
         order = self.order_in_background("go-home", "")
         self.wait_for(self.docks)
+        self.change(house.House, "quiet", lambda _: True)
+        answer = order.result()
+        self.assertTrue(answer.ok, answer.sentence)
+        self.assertTrue(self.world.on_charger)
+        self.assertEqual(self.order("drive", "200")[0], 1)
+        self.assertTrue(self.world.on_charger)
+
+    def test_no_second_docking_follows_one_that_failed(self) -> None:
+        self.leave_charger()
+        order = self.order_in_background("go-home", "")
+        self.wait_for(self.docks)
+        self.change(house.House, "quiet", lambda _: True)
+        travelled = self.world.travelled
+        self.world.charger = Charger(5000.0, 350.0, 0.0)
+        self.assertFalse(order.result().ok)
+        self.assertLess(self.world.travelled - travelled, limits.STEP_MM + 5.0)
+        self.assertFalse(self.world.rolling)
+
+    def test_no_new_docking_begins(self) -> None:
+        guard = self.robot.guard
+        guard.begin()
+        self.change(house.House, "quiet", lambda _: True)
+        with self.assertRaises(Halted), guard.docking():
+            self.fail("the docking began")
+
+    def test_the_search_for_the_charger_ends(self) -> None:
+        self.put(380.0, 330.0, 150.0)
+        order = self.roll("go-home", "")
         self.change(house.House, "quiet", lambda _: True)
         self.wait_within(SOON, lambda: not self.world.rolling)
         self.assertFalse(order.result().ok or self.world.on_charger)

@@ -9,7 +9,18 @@ from .household import Household
 from .robot.world import Charger
 
 
-class TestHome(Household):
+class Homeward(Household):
+    def assert_waits_in_front(self) -> None:
+        self.set_state("guest")
+        self.assertEqual(self.order("go-home")[0], 1)
+        self.assertEqual(self.cozmo.pictures, 0)
+        self.assertFalse(self.world.on_charger or self.world.rolling)
+        along, left = self.world.charger.seen_from(self.world.x, self.world.y)
+        self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
+        self.assertAlmostEqual(left, 0.0, delta=25.0)
+
+
+class TestHome(Homeward):
     def test_it_finds_its_charger_from_somewhere_else(self) -> None:
         self.put(380.0, 330.0, 150.0)
         self.assertIsNone(self.robot.charger.pose)
@@ -37,13 +48,7 @@ class TestHome(Household):
         x, y, heading = self.world.charger.dock()
         self.put(x, y, math.degrees(heading))
         self.leave_charger()
-        self.set_state("guest")
-        self.assertEqual(self.order("go-home")[0], 1)
-        self.assertEqual(self.cozmo.pictures, 0)
-        self.assertFalse(self.world.on_charger or self.world.rolling)
-        along, left = self.world.charger.seen_from(self.world.x, self.world.y)
-        self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
-        self.assertAlmostEqual(left, 0.0, delta=25.0)
+        self.assert_waits_in_front()
 
     def test_guests_who_come_on_the_way_end_the_search(self) -> None:
         self.put(420.0, 300.0, 120.0)
@@ -56,10 +61,7 @@ class TestHome(Household):
         self.assertFalse(self.cozmo.streaming)
 
     def test_it_gets_off_the_ramp_it_was_stopped_on(self) -> None:
-        order = self.roll("drive", "200")
-        self.wait_for(lambda: self.world.edge)
-        self.assertEqual(self.order("stop")[0], 0)
-        self.assertFalse(order.result().ok)
+        self.stop_on_the_ramp()
         self.assertTrue(self.world.edge)
         code, sentence, _ = self.order("go-home")
         self.assertEqual(code, 0, sentence)
@@ -97,17 +99,13 @@ class TestBehindTheCharger(Household):
         self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
 
 
-class TestInANarrowPlace(Household):
+class TestInANarrowPlace(Homeward):
     charger = Charger(60.0, 110.0, 0.0)
 
     def test_it_waits_in_front_without_going_around(self) -> None:
         self.world.size = (900.0, 220.0)
         self.assertEqual(self.order("drive", "100")[0], 0)
-        self.set_state("guest")
-        self.assertEqual(self.order("go-home")[0], 1)
-        along, left = self.world.charger.seen_from(self.world.x, self.world.y)
-        self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
-        self.assertAlmostEqual(left, 0.0, delta=25.0)
+        self.assert_waits_in_front()
 
     def test_it_does_not_trust_its_charger_after_a_push(self) -> None:
         self.assertEqual(self.order("drive", "200")[0], 0)

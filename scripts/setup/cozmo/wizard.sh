@@ -111,7 +111,7 @@ vaulted=""
 chosen=(--keep-network)
 if ! knows_cozmo; then
   step "2 of 5: wake Cozmo"
-  tell "  1. Put the charger on a table with a rim and plug it in. Keep 30 cm of free table in front of it." \
+  tell "  1. Put the charger on a table and plug it in. Keep 30 cm of free table in front of it." \
     "  2. Put Cozmo on the charger. Its face lights up." \
     "  3. Move its lift up and down once, slowly, by hand." \
     "Now its face shows the name of its WiFi and the password."

@@ -30,11 +30,13 @@ The robot never gets an open-ended order to turn its wheels. It gets paths of at
 - **Onto the charger:** `body/backing.py` cuts the last piece into short paths. After the first one the robot must lean on the ramp. If it stands flat, somebody took the charger away and it stops.
 - **After a lift:** the robot starts a new frame of coordinates. No order runs before the first report in that frame.
 
+Quiet hours stop the wheels too. The guard makes one exception: a docking that has begun is finished. It is the turn in front of the charger and the way back onto it. When it fails, no new one begins before the morning.
+
 `go-home` has its own budget, 4 m and eight full turns in all, in the same short paths.
 
 Three things it cannot see, so the owner has to know them:
 
-- **An edge beside it.** The sensor sits in the middle of the front. A robot that comes to an edge at less than about 30 degrees can have one track over it before the sensor sees it, or swing its back over it in the next turn. In 133 ways home on a table without a rim the simulated robot fell three times, each time like this. That is why the guide asks for a rim.
+- **An edge beside it.** The sensor sits in the middle of the front. A robot that comes to an edge at less than about 30 degrees can have one track over it before the sensor sees it, or swing its back over it in the next turn. In 133 ways home on a table without a rim the simulated robot fell three times, each time like this. That is why the guide advises a rim. The drive does not count on one: the tests run on a table without it.
 - **Tracks that slip.** Against a mug the robot counts a way it never went, and takes the ground behind it for known. With its back to an edge, 60 mm are enough to fall.
 - **An edge right behind the ramp of its charger.** It drives off the ramp without the sensor. That is why the charger needs 30 cm of free table in front of it.
 
@@ -65,7 +67,7 @@ The service reads `/run/walle/state.json` and `/run/walle/mute` and never writes
 
 ## The library
 
-pycozmo comes from the fork [Kurtisone/pycozmo](https://github.com/Kurtisone/pycozmo) (MIT), pinned by commit and sha256 in `scripts/agent/cozmo/requirements/`. The Python packages are pinned for Python 3.13 on arm64 and amd64, the one Debian 13 ships.
+pycozmo comes from the fork [Kurtisone/pycozmo](https://github.com/Kurtisone/pycozmo) (MIT), pinned by commit and sha256 in `scripts/agent/cozmo/requirements/`. The Python packages are pinned for Python 3.13 on arm64 and amd64, the one Debian 13 ships. pip takes that list as it is (`--no-deps`): pycozmo asks for a Pillow below 13, and those versions have known weaknesses. When you change a pin, run the tests with it.
 
 - walle uses its protocol, its image and sound coding and its search for the charger. It loads no animation of the old app: `pycozmo_resources.py`, which downloads them, is never called.
 - The package brings pictures of the markers on the light cubes, with a copyright line of the old maker. walle neither uses nor copies them.
@@ -76,7 +78,7 @@ pycozmo comes from the fork [Kurtisone/pycozmo](https://github.com/Kurtisone/pyc
 ```bash
 python3 -m venv /tmp/walle-tests
 /tmp/walle-tests/bin/pip install --require-hashes -r scripts/agent/cozmo/requirements/build.txt
-/tmp/walle-tests/bin/pip install --require-hashes --no-build-isolation -r scripts/agent/cozmo/requirements/run.txt
+/tmp/walle-tests/bin/pip install --require-hashes --no-deps --no-build-isolation -r scripts/agent/cozmo/requirements/run.txt
 /tmp/walle-tests/bin/pip install ruamel.yaml PyYAML ansible-core
 /tmp/walle-tests/bin/python -m unittest discover -s tests -t .
 ```

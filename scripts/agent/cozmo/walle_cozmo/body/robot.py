@@ -16,7 +16,6 @@ from pycozmo.util import Angle, Distance, Pose
 
 from .. import faces
 from ..answers import Reason
-from ..house import House
 from ..settings import Settings
 from . import limits
 from .backing import Backing
@@ -31,10 +30,10 @@ class PathEnd:
 
 
 class Robot(pycozmo.Client):
-    def __init__(self, settings: Settings, guard: Guard, house: House) -> None:
+    def __init__(self, settings: Settings, guard: Guard) -> None:
         super().__init__(robot_addr=(settings.robot_host, settings.robot_port), enable_procedural_face=False)
         self.guard = guard
-        self.motion = Motion(self, guard, house)
+        self.motion = Motion(self, guard)
         self._backing = Backing(self, guard)
         self.ready = threading.Event()
         self.lost = threading.Event()

@@ -54,7 +54,7 @@ class Service:
     def _meet(self) -> None:
         library = logging.getLogger("pycozmo")
         library.setLevel(logging.CRITICAL)
-        robot = Robot(self._settings, self._guard, self._house)
+        robot = Robot(self._settings, self._guard)
         robot.start()
         try:
             robot.connect()
@@ -84,8 +84,8 @@ class Service:
     def _watch(self, robot: Robot) -> None:
         if self._guard.wheels and robot.silent:
             self._guard.halt(Reason.LOST)
-        if self._guard.wheels and self._house.quiet():
-            self._guard.halt(Reason.QUIET)
+        if self._guard.wheels:
+            self._guard.keep_quiet_hours()
         if self._guard.camera_on and self._house.camera_refusal():
             self._guard.close_camera()
         self._watch_battery(robot)

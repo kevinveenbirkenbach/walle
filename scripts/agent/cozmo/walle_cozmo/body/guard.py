@@ -48,6 +48,7 @@ class Guard:
         self._reason: Reason | None = None
         self._left_mm = 0.0
         self._left_radians = 0.0
+        self._docking = False
         self._blind_allowed = False
         self._camera_wanted = False
         self.halted = threading.Event()
@@ -69,7 +70,7 @@ class Guard:
         with self._lock:
             self._out = out
             self.wheels = self.blind = self.camera_on = False
-            self._blind_allowed = self._camera_wanted = False
+            self._docking = self._blind_allowed = self._camera_wanted = False
 
     def send(self, packet: wire.Packet) -> None:
         """Args:
@@ -189,16 +190,25 @@ class Guard:
                 self.send(wire.EnableStopOnCliff(enable=True))
                 self._blind_allowed = False
 
+    def keep_quiet_hours(self) -> None:
+        if self._house.quiet() and not self._docking:
+            self.halt(Reason.QUIET)
+
     @contextmanager
     def docking(self) -> Iterator[None]:
+        """Raises:
+            Halted: the order was stopped, or the quiet hours are here before the docking began.
+        """
         with self._lock:
-            self._blind_allowed = True
+            self.keep_quiet_hours()
+            self.check()
+            self._docking = self._blind_allowed = True
         try:
             yield
         finally:
             with self._lock:
                 self.send(wire.EnableStopOnCliff(enable=True))
-                self._blind_allowed = False
+                self._docking = self._blind_allowed = False
 
     @contextmanager
     def camera(self) -> Iterator[None]:

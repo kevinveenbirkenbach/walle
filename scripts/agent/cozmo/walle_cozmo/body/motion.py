@@ -7,7 +7,6 @@ from functools import partial
 from typing import Any
 
 from ..answers import Reason
-from ..house import House
 from . import limits
 from .guard import Guard
 
@@ -26,10 +25,9 @@ def wrap(angle: float) -> float:
 
 
 class Motion:
-    def __init__(self, robot: Any, guard: Guard, house: House) -> None:
+    def __init__(self, robot: Any, guard: Guard) -> None:
         self._robot = robot
         self._guard = guard
-        self._house = house
         self._trail: list[tuple[int, float, float, float]] = []
         self._backs_up = False
 
@@ -187,8 +185,7 @@ class Motion:
         self._path(partial(self._guard.line, start, end, speed), math.dist(start, end) / abs(speed))
 
     def _path(self, send: Callable[[int], None], seconds: float) -> None:
-        if self._house.quiet():
-            self._guard.halt(Reason.QUIET)
+        self._guard.keep_quiet_hours()
         self._guard.check()
         event_id, ended = self._robot.expect_path()
         send(event_id)
