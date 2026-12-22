@@ -5,7 +5,6 @@ from functools import partial
 
 import numpy as np
 from pycozmo import protocol_encoder as wire
-from pycozmo.image_encoder import ImageDecoder
 from walle_cozmo import faces, voice
 from walle_cozmo.answers import Refused
 from walle_cozmo.body import guard
@@ -99,10 +98,7 @@ class TestOrders(Household):
         for name in faces.FACES:
             with self.subTest(face=name):
                 self.assertEqual(self.order("face", name)[0], 0)
-                self.wait_for(partial(self.shows, [int(pixel > 0) for pixel in faces.draw(name).getdata()]))
-
-    def shows(self, pixels: list[int]) -> bool:
-        return list(ImageDecoder(self.cozmo.screen).decode()) == pixels
+                self.wait_for(partial(self.shows, name))
 
 
 class TestStrangers(Household):

@@ -115,8 +115,18 @@ def _dinner(pen: Pen) -> None:
     _box(pen, 106, 46, (3, 14), LIT)
 
 
+def _camera(pen: Pen) -> None:
+    _box(pen, 64, 12, (14, 7), LIT)
+    _box(pen, 64, 36, (40, 22), LIT)
+    _disc(pen, 64, 36, (17, 17), DARK)
+    _disc(pen, 64, 36, (10, 10), LIT)
+    _disc(pen, 95, 23, (4, 4), DARK)
+
+
+NEUTRAL = "neutral"
+CAMERA = "camera"
 FACES: dict[str, Callable[[Pen], None]] = {
-    "neutral": _neutral,
+    NEUTRAL: _neutral,
     "happy": _happy,
     "laughing": _laughing,
     "love": _love,
@@ -127,16 +137,17 @@ FACES: dict[str, Callable[[Pen], None]] = {
     "confused": _confused,
     "dinner": _dinner,
 }
+SCREENS = {**FACES, CAMERA: _camera}
 
 
 def draw(name: str) -> Image.Image:
     """Args:
-        name: one of FACES.
+        name: one of FACES, or CAMERA for the sign that says the camera is on.
 
     Returns:
         The face in black and white, 128 wide and 32 high: the screen has 64 rows and shows every other one.
     """
     fine = Image.new("L", (WIDTH * FINE, HEIGHT * FINE), 0)
-    FACES[name](ImageDraw.Draw(fine))
+    SCREENS[name](ImageDraw.Draw(fine))
     small = fine.resize((WIDTH, ROWS), Image.Resampling.BOX)
     return small.point(lambda value: LIT if value >= 128 else DARK).convert("1")

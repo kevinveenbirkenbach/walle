@@ -146,7 +146,7 @@ class Orders:
     def _show(self, robot: Robot, argument: str) -> Answer:
         if argument not in faces.FACES:
             raise Refused(f"face needs one of these names: {', '.join(faces.FACES)}.")
-        robot.display_image(faces.draw(argument))
+        robot.show(argument)
         return Answer(True, f"Cozmo shows the face {argument}.")
 
     def _drive(self, robot: Robot, argument: str) -> Answer:

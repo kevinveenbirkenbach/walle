@@ -6,6 +6,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
+from pycozmo import lights
 from pycozmo import protocol_encoder as wire
 from pycozmo import robot as body
 
@@ -97,11 +98,16 @@ class Guard:
     def _camera(self, packet: wire.EnableCamera) -> wire.Packet | None:
         if packet.image_send_mode == wire.ImageSendMode.Off:
             self.camera_on = False
+            self._light(lights.off_light)
             return packet
         if not self._camera_wanted or self._house.camera_refusal():
             return None
         self.camera_on = True
+        self._light(lights.red_light)
         return packet
+
+    def _light(self, light: wire.LightState) -> None:
+        self._put(wire.LightStateCenter(states=(light, light, light)))
 
     def _cliff_stop(self, packet: wire.EnableStopOnCliff) -> wire.Packet | None:
         if not packet.enable and not self._blind_allowed:

@@ -3,6 +3,8 @@ from __future__ import annotations
 import math
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import pycozmo
@@ -11,6 +13,7 @@ from pycozmo import protocol_encoder as wire
 from pycozmo.robot import RobotStatusFlag as Flag
 from pycozmo.util import Angle, Distance, Pose
 
+from .. import faces
 from ..answers import Reason
 from ..house import House
 from ..settings import Settings
@@ -35,6 +38,7 @@ class Robot(pycozmo.Client):
         self.audio_done = threading.Event()
         self.last_report = 0.0
         self.last_lifted = 0.0
+        self._face = faces.NEUTRAL
         self._tipped = 0
         self._paths: dict[int, PathEnd] = {}
         guard.attach(self.conn.send)
@@ -53,6 +57,22 @@ class Robot(pycozmo.Client):
         self.disconnect()
         time.sleep(0.05)
         self.stop()
+
+    def show(self, face: str) -> None:
+        """Args:
+            face: the name of the face that stays on the screen.
+        """
+        self._face = face
+        self.display_image(faces.draw(face))
+
+    @contextmanager
+    def seeing(self) -> Iterator[None]:
+        self.display_image(faces.draw(faces.CAMERA))
+        try:
+            with self.guard.camera():
+                yield
+        finally:
+            self.show(self._face)
 
     @property
     def on_charger(self) -> bool:

@@ -17,8 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 from pycozmo import charger_handling
+from pycozmo.image_encoder import ImageDecoder
 from walle_cozmo import __main__ as command_line
-from walle_cozmo import service, settings
+from walle_cozmo import faces, service, settings
 from walle_cozmo.answers import Answer
 from walle_cozmo.body.robot import Robot
 
@@ -190,6 +191,10 @@ class Household(unittest.TestCase):
         order = self.order_in_background(command, argument)
         self.wait_for(lambda: self.world.rolling)
         return order
+
+    def shows(self, face: str) -> bool:
+        pixels = [int(pixel > 0) for pixel in faces.draw(face).getdata()]
+        return list(ImageDecoder(self.cozmo.screen).decode()) == pixels
 
     def leave_charger(self) -> None:
         code, sentence, _ = self.order("drive", "300")

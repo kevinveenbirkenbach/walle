@@ -37,7 +37,7 @@ def look(robot: Robot, guard: Guard, house: House) -> bytes:
     handler = robot.add_handler(event.EvtNewRawCameraImage, lambda _, image: pictures.put(image))
     try:
         robot.set_head_angle(HEAD_ANGLE)
-        with guard.camera():
+        with robot.seeing():
             robot.enable_camera(True, color=False)
             picture = _settled(pictures, guard, house)
     finally:

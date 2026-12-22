@@ -73,7 +73,7 @@ class Home:
 
     def _try(self, step: Callable[[], bool]) -> bool:
         try:
-            with self._guard.camera():
+            with self._robot.seeing():
                 return step()
         except (Halted, Cancelled):
             with self._guard.without_cliff_stop():

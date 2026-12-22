@@ -7,6 +7,7 @@ from unittest import mock
 
 from PIL import Image
 from walle_cozmo import __main__ as command_line
+from walle_cozmo import faces
 from walle_cozmo.body import eye
 
 from .household import Household
@@ -59,6 +60,21 @@ class TestLook(Household):
             self.assertEqual(command_line.main(["look"], str(self.path)), 1)
         terminal.buffer.write.assert_not_called()
         self.assertEqual(self.cozmo.pictures, 0)
+
+
+class TestSign(Household):
+    def test_a_light_and_a_sign_show_that_the_camera_is_on(self) -> None:
+        self.change(eye, "SETTLE_PICTURES", 40)
+        self.assertEqual(self.order("face", "happy")[0], 0)
+        self.assertFalse(self.cozmo.light)
+        order = self.order_in_background("look", "")
+        self.wait_for(lambda: self.cozmo.streaming)
+        self.assertTrue(self.cozmo.light)
+        self.wait_for(lambda: self.shows(faces.CAMERA))
+        self.assertTrue(order.result().ok)
+        self.wait_for(lambda: not self.cozmo.streaming and not self.cozmo.light)
+        self.wait_for(lambda: self.shows("happy"))
+        self.assertEqual(self.order("face", faces.CAMERA)[0], 1)
 
 
 class TestPrivacy(Household):

@@ -34,7 +34,7 @@ class SimulatedCozmo:
         self.world = world
         self.voltage = 4.0
         self.head = 0.0
-        self.streaming = False
+        self.streaming = self.light = False
         self.pictures = 0
         self.last_picture = 0.0
         self.sound = bytearray()
@@ -87,6 +87,7 @@ class SimulatedCozmo:
             wire.AppendPathSegPointTurn: self._on_turn,
             wire.ExecutePath: self._on_execute,
             wire.EnableCamera: self._on_camera,
+            wire.LightStateCenter: self._on_light,
             wire.SetHeadAngle: self._on_head,
             wire.NvStorageOp: self._on_storage,
             wire.OutputAudio: lambda packet: self.sound.extend(packet.samples),
@@ -98,7 +99,7 @@ class SimulatedCozmo:
             self._conn.add_handler(kind, partial(_without_connection, handler))
 
     def _on_connect(self, _: wire.Packet) -> None:
-        self._enabled, self._reporting, self.streaming = 0, False, False
+        self._enabled, self._reporting, self.streaming, self.light = 0, False, False, False
         self._conn.send(wire.HardwareInfo())
         self._conn.send(wire.FirmwareSignature(signature=json.dumps(FIRMWARE)))
 
@@ -118,6 +119,9 @@ class SimulatedCozmo:
 
     def _on_sync(self, _: wire.Packet) -> None:
         self._reporting = True
+
+    def _on_light(self, packet: wire.LightStateCenter) -> None:
+        self.light = any(state.on_color for state in packet.states)
 
     def _on_cliff_stop(self, packet: wire.EnableStopOnCliff) -> None:
         self.world.stop_on_edge = packet.enable

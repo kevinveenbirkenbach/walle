@@ -70,7 +70,7 @@ class Service:
         LOG.info("Cozmo is awake")
         robot.enable_stop_on_cliff(True)
         self._guard.close_camera()
-        robot.display_image(faces.draw("neutral"))
+        robot.show(faces.NEUTRAL)
         self.orders.robot = robot
         while not self._quit.wait(TICK) and not robot.lost.is_set():
             self._watch(robot)

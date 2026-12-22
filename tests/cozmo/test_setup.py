@@ -23,10 +23,10 @@ class TestWizard(Desk):
 
     def test_it_writes_every_line_and_shows_the_password_nowhere(self) -> None:
         typed = " ".join(PASSWORD.lower())
-        answers = [*ANSWERS[:4], "O123456789AB", typed, *ANSWERS[5:]]
+        answers = [*ANSWERS[:4], "00000O111111", typed, *ANSWERS[5:]]
         code, shown = self.talk("setup/cozmo/wizard.sh", answers, ONE)
         self.assertEqual(code, 0, shown)
-        for secret in (PASSWORD, PASSWORD.lower(), typed, "O123456789AB"):
+        for secret in (PASSWORD, PASSWORD.lower(), typed, "00000O111111"):
             self.assertNotIn(secret, shown)
             self.assertNotIn(secret, self.everything_written())
         self.assertEqual(load(self.access)["devices"]["wifi"]["value"], "wlan1")
