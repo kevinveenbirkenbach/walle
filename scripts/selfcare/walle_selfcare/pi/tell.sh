@@ -26,6 +26,9 @@ field() {
 
 mkdir -p "$DIR" || exit 1
 put selfcare.json "$VALUES" || exit 1
+if [ -e "$DIR/mute" ] || [ -L "$DIR/mute" ]; then
+  exit 0
+fi
 now="$(field state)"
 case "$STATE:$now" in
   hot: | hot:idle) put state.json "{\"state\": \"hot\", \"since\": \"$SINCE\", \"by\": \"$BY\"}" ;;

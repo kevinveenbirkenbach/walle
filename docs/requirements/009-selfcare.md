@@ -57,37 +57,40 @@ flowchart TD
 
 ## Acceptance Criteria
 
+A tick means: proven with stand-in sensors and commands, or on containers. Nothing was tried on the real Pi yet, so what only the Pi can prove stays open.
+
 ### Watcher
 
 - [ ] `make setup-selfcare` installs the program and its timers on the Pi and ends with an error that names the missing file, key or tool.
-- [ ] A warm day with stand-in sensors goes up and down through all three steps and leaves nothing paused.
-- [ ] A temperature that jumps around a limit causes one action and one message.
-- [ ] With `act = false` no container is paused, restarted or unloaded and no shutdown happens.
-- [ ] A container on the `never` list is never paused, and nothing is paused while a backup runs.
-- [ ] A watcher killed in the middle of a step leaves nothing paused forever: the next run goes on.
-- [ ] An ill container is restarted three times with growing waits, then one message follows.
-- [ ] No topic is told twice within one hour.
-- [ ] The value file holds seven days and stays readable after a kill in the middle of a write.
+- [x] A warm day with stand-in sensors goes up and down through all three steps and leaves nothing paused.
+- [x] A temperature that jumps around a limit causes one action and one message.
+- [x] With `act = false` no container is paused, restarted or unloaded and no shutdown happens.
+- [x] A full or broken disk and a box that hangs keep neither the messages nor the shutdown.
+- [x] A container on the `never` list is never paused, and nothing is paused while a backup runs.
+- [x] A watcher killed in the middle of a step leaves nothing paused forever: the next run goes on.
+- [x] An ill container is restarted three times with growing waits, then one message follows.
+- [x] No topic is told twice within one hour.
+- [x] The value file holds seven days and stays readable after a kill in the middle of a write.
 
 ### Sign of life
 
-- [ ] After 15 silent minutes the owner gets exactly one message, and exactly one when he is back.
-- [ ] The message tells passphrase, power and network apart and names the next step.
-- [ ] The keys of the Pi can do nothing on the second machine but leave a sign.
-- [ ] A router that does not carry him leads to "I am fine, the router is not" over a way that still works.
+- [x] After 15 silent minutes the owner gets exactly one message, and exactly one when he is back.
+- [x] The message tells passphrase, power and network apart and names the next step.
+- [x] The keys of the Pi can do nothing on the second machine but leave a sign.
+- [x] A router that does not carry him leads to "I am fine, the router is not" over a way that still works.
 
 ### Why
 
-- [ ] `make why` names heat, voltage, power cut, crash, planned restart and network from recorded data, in five sentences.
-- [ ] `make why` answers unknown for a log that says nothing.
+- [x] `make why` names heat, voltage, power cut, crash, planned restart and network from recorded data, in five sentences.
+- [x] `make why` answers unknown for a log that says nothing.
 
 ### Skill
 
-- [ ] `inner/skills/home/selfcare/SKILL.md` is found by the skill scan of Hermes.
-- [ ] Its script gives real values and refuses values that are missing or old.
+- [x] `inner/skills/home/selfcare/SKILL.md` is found by the skill scan of Hermes.
+- [x] Its script gives real values and refuses values that are missing or old.
 
 ### Tests
 
-- [ ] **Unit**: heat steps, topics, restarts, why and the judgement of the second machine, in `tests/selfcare/`.
-- [ ] **Integration**: the whole program against stand-in sensor files and stand-in commands, including a kill in the middle of a step.
+- [x] **Unit**: heat steps, topics, restarts, why and the judgement of the second machine, in `tests/selfcare/`.
+- [x] **Integration**: the whole program against stand-in sensor files and stand-in commands, including a kill in the middle of a step.
 - [ ] **E2E**: [tests/on-pi/selfcare.md](../../tests/on-pi/selfcare.md), run by hand on the real Pi.

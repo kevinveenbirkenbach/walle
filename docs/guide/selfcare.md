@@ -67,7 +67,7 @@ From then on he tells the second machine at every start, before the disk is open
 
 ## 4. After two weeks, let him act
 
-At first he only warns. When his messages make sense to you, set `act = true` in `inventory/live/selfcare/pi.toml` and run `make setup-selfcare` again. An empty token keeps the old one.
+At first he only warns. When his messages make sense to you, set `act = true` in `inventory/live/selfcare/pi.toml` and run `make setup-selfcare` again. An empty token keeps the old one. When you ever change the token, give the new one to both commands of step 2.
 
 ## When he is silent
 

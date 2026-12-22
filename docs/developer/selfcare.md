@@ -48,6 +48,7 @@ Every minute the watcher writes two files into `/run/walle`, each replaced by re
 ```
 
 - `muted` and `guest` win, and `listening`, `thinking` and `speaking` stay visible: the watcher writes `hot` only over `idle` or a missing file, and shows it in the minute after they end.
+- While `/run/walle/mute` exists, it writes no state at all. The guest mode and the voice service set that file.
 - It takes back only a `hot` it wrote itself, and leaves `idle` behind.
 - There is no lock. A service that writes `muted` within the same few milliseconds can lose, so whoever sets `muted` reads the file again after writing.
 
@@ -142,6 +143,6 @@ Measured on 2026-12-22 in a cloud container with an Intel Xeon at 2.1 GHz, with 
 | Run | Processor time with all commands | Largest process |
 | --- | --- | --- |
 | cool | 0.12 seconds | 26 MiB |
-| hot, pauses and unloads | 0.19 seconds | 26 MiB |
+| hot, pauses and unloads | 0.18 seconds | 26 MiB |
 
 Nothing stays in memory between two runs. Seven days of values need 1.2 MiB.

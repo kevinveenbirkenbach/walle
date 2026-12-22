@@ -44,7 +44,7 @@ TRY="$(mktemp -d)" || fail "could not make a folder for the trial"
 trap 'rm -rf "$TRY"' EXIT
 install -D -m 0600 "$LOCKED/known_hosts" "$TRY/.ssh/known_hosts" || fail "could not prepare the trial"
 HOME="$TRY" timeout -k 1 30 dbclient -T -I 30 -i "$LOCKED/key" -p "$port" "${login%@*}@$address" locked </dev/null >"$TRY/said" 2>&1 ||
-  fail "the second machine does not take the boot sign: $(tr -cd '[:print:]\n' <"$TRY/said" | head -n 3 | cut -c 1-200)"
+  fail "the second machine does not take the boot sign: $(tr -cd '[:print:]\n' <"$TRY/said" | grep . | head -n 4 | cut -c 1-200)"
 
 install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" || undo "could not install the boot hook"
 install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" || undo "could not install the boot script"

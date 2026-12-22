@@ -263,6 +263,15 @@ class SharedState(Rig):
             self.minute(75)
             self.assertEqual(self.shown()["state"], state)
 
+    def test_nothing_is_written_while_the_mute_file_exists(self):
+        self.write("run/walle/state.json", json.dumps({"state": "idle"}))
+        self.write("run/walle/mute", "guest-mode")
+        self.minute(75)
+        self.assertEqual(self.shown()["state"], "idle")
+        (self.root / "run/walle/mute").unlink()
+        self.minute(75)
+        self.assertEqual(self.shown()["state"], "hot")
+
     def test_what_he_does_with_people_stays_visible_while_he_is_hot(self):
         for state in ("listening", "thinking", "speaking"):
             self.write("run/walle/state.json", json.dumps({"state": state}))
