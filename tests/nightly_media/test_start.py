@@ -86,7 +86,7 @@ class StartTest(NightCase):
 
     def test_the_age_of_a_leftover_run_is_told(self):
         self.start()
-        marker = self.run_path / "scratch" / run_folder.MARKER
+        marker = self.run_path / run_folder.MARKER
         past = time.time() - (27 * 60 + 5) * 60
         for content in (DAY, ""):
             with self.subTest(content=content):
@@ -105,6 +105,13 @@ class StartTest(NightCase):
         self.assertEqual(0, done.returncode)
         self.assertEqual(["names.txt"], os.listdir(self.base))
         self.assertEqual(0, self.start()[0])
+
+    def test_an_emptied_scratch_folder_does_not_lose_the_lock(self):
+        self.start()
+        for path in (self.run_path / "scratch").iterdir():
+            path.unlink()
+        self.assertEqual(1, self.start()[0])
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
 
     def test_a_foreign_folder_is_never_cleared(self):
         self.run_path.mkdir()

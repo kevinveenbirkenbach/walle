@@ -36,6 +36,7 @@ class TextTest(NightCase):
             "It was 1984. The rug (e.g. the red one) cost 1,200 coins at 12:30:15",
             "“Wait… what?” said the half-asleep, not-quite-convinced houseplant",
             "On 2020-02-29 the internationalisation of cushions took 1/2 an hour",
+            "Note:: the lamp said nothing to std::add",
             "An early-20th-century lamp met a late-1980s-style chair",
         ):
             with self.subTest(body=body):
@@ -124,7 +125,7 @@ class TextTest(NightCase):
         (self.run_path / f"{DAY}-manifest.json").write_text("{}", encoding="utf-8")
         self.assertEqual(0, self.text(title="The Second Lamp")[0])
         names = {path.name for path in self.run_path.iterdir()}
-        self.assertEqual({"scratch", f"{DAY}-the-second-lamp-en.md"}, names)
+        self.assertEqual({".run", "scratch", f"{DAY}-the-second-lamp-en.md"}, names)
 
 
 class PromptTest(NightCase):

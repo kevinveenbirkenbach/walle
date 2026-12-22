@@ -34,12 +34,13 @@ def is_ipv6(value):
         value: a string of hex digits and colons.
 
     Returns:
-        True when it is an IPv6 address with at least one digit.
+        True when it is an IPv6 address with at least one digit from 0 to 9.
     """
     try:
-        return ipaddress.IPv6Address(value) != ipaddress.IPv6Address("::")
+        ipaddress.IPv6Address(value)
     except ValueError:
         return False
+    return re.search(r"\d", value) is not None
 
 
 def has_ip_address(line):

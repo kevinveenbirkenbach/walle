@@ -33,7 +33,7 @@ class MediaTest(NightCase):
         manifest = json.loads(self.result("manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((DAY, "Salt & Pepper"), (manifest["date"], manifest["title"]))
         names = {path.name for path in self.run_path.iterdir()}
-        expected = names - {"scratch", f"{DAY}-manifest.json"}
+        expected = names - {".run", "scratch", f"{DAY}-manifest.json"}
         self.assertEqual(expected, set(manifest["files"]))
         self.assertEqual(4, len(expected))
         for name, entry in manifest["files"].items():

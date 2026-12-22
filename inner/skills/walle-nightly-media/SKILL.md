@@ -42,7 +42,7 @@ The three nightly skills are yours alone and stay in your own repository.
 | `RUN`, `SCENE`, `TARGET` | from the table of the piece |
 | `MIN_WORDS`, `MAX_WORDS`, `MIN_SECONDS`, `MAX_SECONDS` | from the table of the piece |
 
-Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; everything next to that folder goes to the cloud.
+Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; everything next to that folder goes to the cloud. Never touch the hidden file `.run`: it is the lock.
 
 ## 1. Start
 
@@ -73,10 +73,10 @@ Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look fo
 3. Make one call to the text model:
 
    ```bash
-   hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m anthropic/claude-fable-5.2 > "$RUN/scratch/draft.txt"
+   cd "$RUN/scratch" && hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m anthropic/claude-fable-5.2 > "$RUN/scratch/draft.txt"
    ```
 
-   Change nothing in this command. `--ignore-rules` keeps your charter and your memory at home, `-t todo` keeps files, terminal and web away from the call. A model pinned in the cron job is not enough, so it is named here.
+   Change nothing in this command. The folder keeps the Git history of a project out of the call, `--ignore-rules` keeps your charter and your memory at home, and `-t todo` keeps files, terminal and web away from it. A model pinned in the cron job is not enough, so it is named here.
 4. Check the draft:
 
    ```bash
@@ -91,7 +91,7 @@ The answer of the check names two paths: the transcript to speak and the sound f
 
 ## 3. Sound
 
-1. Speak the transcript, unchanged and complete, with the voice configured for you in Hermes. Write the result to `$RUN/scratch/speech.wav`.
+1. Speak the transcript, unchanged and complete, with the voice configured for you in Hermes. Write the result to `$RUN/scratch/speech.wav`. The speech tool cuts a text that is too long for the voice and only logs it. So speak a longer transcript in whole paragraphs, one after the other, and join the parts in their order.
 2. Turn it into the sound file:
 
    ```bash
@@ -149,4 +149,4 @@ When the video is ever anything but private, set it to private at once, or delet
 
 - Send the owner one message over Matrix: the day, the piece, the step and the sentence of the step. Never paste the text of the piece.
 - Say what is already in the cloud, what of it you checked as private, and what you did not check.
-- Leave the run folder as it is. The next start tells its age and clears it.
+- Leave the run folder as it is. The next start tells its age and how to clear it.

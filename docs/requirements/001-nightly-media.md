@@ -17,7 +17,7 @@ Every decision here is a proposal. The owner confirms or changes it.
 5. **One run folder for each piece** (proposal): a failed story does not block the reflection of the same night. The start times keep the two apart.
 6. **Start times 00:00 and 03:00 UTC** (proposal): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
 7. **Private name list outside the repository** (proposal): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
-8. **Names match without case and accents** (proposal): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with more than one name in it stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
+8. **Names match without case and accents** (proposal): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
 9. **The title is the first line of the transcript** (proposal): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.
 10. **`<` and `>` count as markup** (proposal): the text check refuses them, also in the title. The picture step still escapes every title, so `&` is fine and nothing can break the picture.
 11. **The sound is checked before the video is made** (proposal): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The manifest repeats that check, so a changed result never gets one.
@@ -27,7 +27,7 @@ Every decision here is a proposal. The owner confirms or changes it.
 15. **Sources of the reflection** (proposal): own cron results with their failures, own commits and pull requests, and records of snapshots, deploys and rollbacks. Rejected: gateway logs and chat logs, because they carry messages of people.
 16. **More days until a story seed repeats** (proposal): object and theme are picked apart from each other, so a pair comes back after 64 nights. Rejected: the picks of pull request 15, because they repeat every eighth night.
 17. **No server address in the skills** (proposal): the address of the PeerTube server holds a family name, so it lives in a file on the data volume, next to the name list.
-18. **The call to the outside model carries only the prompt** (proposal): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`.
+18. **The call to the outside model carries only the prompt** (proposal): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
 19. **A public link stops the night, a share with a person does not** (proposal): the owner may read the diary through a share.
 20. **The manifest holds the day, the title, sizes and sha256** (proposal): the length and the address of the video go into the list of all nights, `README.md` in the target folder. Rejected: model and voice in the manifest, because both are fixed.
 
@@ -40,20 +40,23 @@ flowchart TD
     end
     subgraph T["✍️ 1 · Text"]
         T1{"🧾 prompt: nothing private in it?"} -- "✅ yes" --> T2["🤖 One call to the text model"]
+        T1 -- "✏️ no, first time" --> T1
         T2 --> T3{"🔍 text: all rules kept?"}
         T3 -- "🔁 no, first time" --> T1
     end
     subgraph M["🎬 2 · Sound and video"]
         M1["🗣️ Speak the transcript"] --> M2{"🖼️ render: sound fits, video made?"}
         M2 -- "✅ yes" --> M3{"📏 check: formats and lengths fit?"}
-        M3 -- "✅ yes" --> M4["🧮 manifest"]
+        M3 -- "✅ yes" --> M4{"🧮 manifest: still the same?"}
     end
     subgraph U["☁️ 3 · Private archive"]
-        U1["📤 Nextcloud, then PeerTube as private"] --> U2{"👀 Read back: same and private?"}
+        U0{"🔗 No public link on the folder?"} -- "✅ none" --> U1["📤 Nextcloud, then PeerTube as private"]
+        U1 --> U2{"👀 Read back: same and private?"}
         U2 -- "✅ yes" --> U3["🏁 Upload the manifest last, clear the run folder"]
     end
     P2 -- "🌱 no" --> T1
-    P2 -- "🛑 yes" --> X1["🧹 Clear the run folder, nothing to do"]
+    P2 -- "🧩 partly" --> X2
+    P2 -- "🛑 yes, complete" --> X1["🧹 Clear the run folder, nothing to do"]
     P1 -- "❌ no" --> X2["📣 One clear message to the owner"]
     T1 -- "❌ no, second time" --> X2
     T3 -- "✅ yes" --> M1
@@ -61,7 +64,9 @@ flowchart TD
     M2 -- "🔁 wrong length, first time" --> T1
     M2 -- "❌ no" --> X2
     M3 -- "❌ no" --> X2
-    M4 --> U1
+    M4 -- "✅ yes" --> U0
+    M4 -- "❌ no" --> X2
+    U0 -- "❌ one found" --> X2
     U2 -- "❌ no" --> X2
 ```
 
@@ -99,7 +104,7 @@ flowchart TD
 
 - [ ] The text model answers with plain text that begins with the title, and no other model answers in its place.
 - [ ] A cron job may run every command of the skills, and its message reaches the owner over Matrix.
-- [ ] The configured voice reads each piece within its range of seconds.
+- [ ] The configured voice reads each piece to its last word and within its range of seconds. The word and second ranges of both pieces fit together only for a voice with 136 to 143 words per minute.
 - [ ] ffmpeg in the container of walle draws the title with a readable font.
 - [ ] Every file read back from Nextcloud has the size and sha256 of the manifest.
 - [ ] PeerTube reports the video as private and published, and answers 401, 403 or 404 without a sign-in.

@@ -6,11 +6,12 @@ import tempfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 from failure import Failure
 
 SCRATCH = "scratch"
-MARKER = "day.txt"
+MARKER = ".run"
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 LANGUAGE = "en"
 TEXT, SOUND, PICTURE, VIDEO = ".md", ".ogg", ".png", ".mp4"
@@ -25,6 +26,10 @@ class Run:
     @property
     def scratch(self):
         return self.folder / SCRATCH
+
+    @property
+    def marker(self):
+        return self.folder / MARKER
 
     @property
     def manifest(self):
@@ -71,7 +76,7 @@ def create(folder, day, now):
     staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
     try:
         (staging / SCRATCH).mkdir()
-        (staging / SCRATCH / MARKER).write_text(day, encoding="utf-8")
+        (staging / MARKER).write_text(day, encoding="utf-8")
         os.rename(staging, folder)
     except OSError as error:
         shutil.rmtree(staging)
@@ -110,7 +115,7 @@ def marker_of(folder):
     Raises:
         Failure: the path is not a run folder.
     """
-    marker = folder / SCRATCH / MARKER
+    marker = folder / MARKER
     if folder.is_symlink() or not marker.is_file():
         raise Failure(f"The path {folder} is not an open run folder.")
     return marker
@@ -128,7 +133,7 @@ def clear(folder):
     """
     folder = Path(folder).absolute()
     marker_of(folder)
-    waste = tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent)
+    waste = folder.with_name(f".{folder.name}-{uuid4().hex}")
     os.rename(folder, waste)
     shutil.rmtree(waste)
     return folder

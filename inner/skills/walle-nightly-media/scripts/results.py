@@ -5,7 +5,6 @@ from failure import Failure
 from media_check import check_sound, check_video, probe
 from run_folder import (
     PICTURE,
-    SCRATCH,
     SOUND,
     TEXT,
     VIDEO,
@@ -30,7 +29,7 @@ def files_of(run):
     """
     for suffix in (TEXT, SOUND, PICTURE, VIDEO):
         need_file(product(run, suffix))
-    paths = {path for path in run.folder.iterdir() if path.name != SCRATCH}
+    paths = {path for path in run.folder.iterdir()} - {run.scratch, run.marker}
     for path in sorted(paths):
         if not path.name.startswith(f"{run.day}-"):
             raise Failure(f"The name of {path} does not begin with {run.day}.")
