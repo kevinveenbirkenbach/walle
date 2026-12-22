@@ -6,8 +6,8 @@ import unicodedata
 WORD = re.compile(r"[^\W\d_]+")
 BEFORE = r"\W*(?:(?:[^\W\d_]+[^\w.!?]+)?[^\W\d_]+[.!?…]+\W+)?"
 GREETING = r"(?:hey|hei|hej|hay|hai|hi|he|ei|ai|ay|ey|eh)[ ,-]+|k[., ]+"
-NAME = r"walle|wall?y|walli|walley|wallie|wallee|warly|valle|wall[ -]e|wall?[ ,-]+(?:lee|le|li)"
-JOINED = r"(?:hey|hei|hai|hi)(?:wall?e|wally|walli)"
+NAME = r"walle|wall?y|walli|walley|wallie|wallee|warle?y|valle|wall[ -]e|wall?[ ,-]+(?:lee|le|li)"
+JOINED = r"(?:hey|hei|hai|hi|ei|ai|kai|pai)(?:[wv]all?e|wally|walli)"
 WHOLE = r"(?![\w'’]|-\w)"
 # Exception: these two are also plain words, such as in "Hi, Wale sind groß", so they count only as a name that is called.
 CALLED = r"(?:wall|wale)(?= *(?:[,.!?;:…]|$))"

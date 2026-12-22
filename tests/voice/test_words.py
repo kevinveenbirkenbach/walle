@@ -7,7 +7,7 @@ from scripts.voice.sound.speaker import softer
 
 class WakePhrase(unittest.TestCase):
     def test_finds_the_question_behind_every_spelling(self):
-        for spelling in ("Hey Walle, ", "Hey, Wall-E, ", "Hey Wally. ", "Hi, Walle! ", "Hei, Walle, ", "Heiwalle, ", "Hey, Wal, Lee, ", "K. Wally, ", "Hey Wall, "):
+        for spelling in ("Hey Walle, ", "Hey, Wall-E, ", "Hey Wally. ", "Hi, Walle! ", "Hei, Walle, ", "Heiwalle, ", "Eivalle, ", "Kaiwale ", "Hey Warley, ", "Hey, Wal, Lee, ", "K. Wally, ", "Hey Wall, "):
             with self.subTest(spelling):
                 self.assertEqual(phrase.request(spelling + "was gibt es heute?"), "was gibt es heute?")
 
