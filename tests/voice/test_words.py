@@ -14,7 +14,7 @@ class Engine:
         self.chunks = chunks
         self.times = times
 
-    def create_stream(self):
+    def create_stream(self, _stream=None):
         return mock.Mock()
 
     def is_ready(self, _stream):
@@ -29,13 +29,13 @@ class Engine:
 
 class Began(unittest.TestCase):
     def test_knows_when_the_phrase_began_also_at_the_border_of_a_chunk(self):
-        for times, behind in (([0.6, 0.9], 0.68), ([0.6, 0.96], 0.68), ([0.6, 1.0], 0.68)):
+        for times, behind in (([0.6, 0.88], 0.68), ([0.6, 0.96], 0.68), ([0.6, 1.0], 0.68)):
             with self.subTest(times), mock.patch("scripts.voice.wake.spotter.samples"):
                 spotter = Spotter.__new__(Spotter)
                 spotter.model = Engine(3 if times[1] < 0.96 else 4, times)
                 spotter.forget()
                 self.assertEqual(spotter.feed(bytes(2 * round(1.28 * RATE))), "wake")
-                self.assertAlmostEqual(spotter.behind, behind, delta=0.03)
+                self.assertAlmostEqual(spotter.behind, behind, delta=0.001)
 
 
 class WakePhrase(unittest.TestCase):
