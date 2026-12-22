@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import contextlib
+import datetime
+import os
+import shutil
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
+from . import second, withdrawn
+from .box import Box, pack_owners
+from .config import Config, note, read_state
+from .repo import DAMAGED, FRESH, GOOD, NIGHT, OWNERS, SAFETY, Copy, Repo, changed, mend, stored
+from .run import Failure
+
+RESERVE = ".reserve"
+RESERVE_BYTES = 256 << 20
+FLOOR = 2 << 30
+EXTRA_DAYS = 14
+TONIGHT = datetime.timedelta(hours=20)
+GIB = 1 << 30
+
+
+def newest_per(copies: Iterable[Copy], period: Callable[[Copy], object], count: int) -> set[str]:
+    """Args:
+        copies: good copies.
+        period: gives the day, week or month of a copy.
+        count: how many periods to keep.
+
+    Returns:
+        The ids of the newest copy of each of the newest periods.
+    """
+    latest: dict[object, str] = {}
+    for copy in sorted(copies, key=lambda copy: copy.time, reverse=True):
+        latest.setdefault(period(copy), copy.id)
+    return set(list(latest.values())[: max(count, 0)])
+
+
+def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.datetime) -> list[Copy]:
+    """Args:
+        copies: every copy of one place.
+        keep: how many daily, weekly and monthly copies stay.
+        now: the present moment.
+
+    Returns:
+        The copies to delete. The newest good copy is never one of them.
+    """
+    good = [copy for copy in copies if copy.good]
+    if not good:
+        return []
+    newest = max(good, key=lambda copy: copy.time)
+    nightly = [copy for copy in good if copy.kind == NIGHT]
+    daily, weekly, monthly = keep
+    stay = {newest.id}
+    stay |= newest_per(nightly, lambda copy: copy.time.date(), daily)
+    stay |= newest_per(nightly, lambda copy: tuple(copy.time.isocalendar())[:2], weekly)
+    stay |= newest_per(nightly, lambda copy: (copy.time.year, copy.time.month), monthly)
+    young = now - datetime.timedelta(days=EXTRA_DAYS)
+    extra = {copy.id for copy in copies if copy not in nightly and (copy.time > young or copy.time > newest.time)}
+    return [copy for copy in copies if copy.id not in stay | extra]
+
+
+def need_space(folder: Path, box_bytes: int, first: bool) -> None:
+    """Args:
+        folder: the folder of the copies.
+        box_bytes: what the box uses on its disk.
+        first: whether no copy exists yet, so nothing is shared.
+
+    Raises:
+        Failure: when the copy may not fit.
+    """
+    free = shutil.disk_usage(folder).free
+    needed = box_bytes if first else max(FLOOR, box_bytes // 10)
+    if free < needed:
+        raise Failure(f"the data disk has {free / GIB:.1f} GiB free and the copy may need {needed / GIB:.1f} GiB")
+
+
+@contextlib.contextmanager
+def reserve(folder: Path):
+    """Args:
+        folder: the folder of the copies, where a file keeps room to clean up on a full disk.
+    """
+    path = folder / RESERVE
+    if not path.exists():
+        with contextlib.suppress(OSError), path.open("wb") as out:
+            os.posix_fallocate(out.fileno(), 0, RESERVE_BYTES)
+    try:
+        yield
+    except Failure:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def tidy(repo: Repo, state: dict) -> None:
+    """Args:
+        repo: the copies on this machine.
+        state: what the last run noted.
+    """
+    repo.restic("unlock")
+    unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
+    if unfinished or not state.get("night", {}).get("ok", True):
+        repo.delete(unfinished)
+
+
+def examine(repo: Repo, folder: Path) -> set[Path]:
+    """Args:
+        repo: the copies on this machine.
+        folder: their folder.
+
+    Returns:
+        The files that were read back and are in order. Copies that lost a piece are marked damaged.
+    """
+    files = stored(folder)
+    broken = changed(files)
+    if broken:
+        mend(repo, broken)
+        judge(repo, [copy for copy in repo.copies() if copy.good])
+        files = stored(folder)
+    return files
+
+
+def judge(repo: Repo, copies: list[Copy]) -> None:
+    """Args:
+        repo: the copies on this machine.
+        copies: those whose mark may no longer be true.
+    """
+    for copy in copies:
+        whole = repo.whole(copy.id)
+        if whole and not copy.good:
+            repo.mark(copy.id, GOOD, DAMAGED)
+        elif copy.good and not whole:
+            repo.mark(copy.id, DAMAGED, GOOD)
+
+
+def make(config: Config, repo: Repo, kind: str) -> str:
+    """Args:
+        config: the settings.
+        repo: the copies on this machine.
+        kind: night or before-restore.
+
+    Returns:
+        The id of the new copy, not yet marked good.
+    """
+    with Box(config.box, config.project).frozen() as (path, owners):
+        return repo.add(str(path), (kind, FRESH, OWNERS + pack_owners(owners)))
+
+
+def save(config: Config, kind: str, now: datetime.datetime) -> None:
+    """Args:
+        config: the settings.
+        kind: night or before-restore.
+        now: the present moment.
+
+    Raises:
+        Failure: when the copy could not be made or read back.
+    """
+    folder = Path(config.folder)
+    repo = Repo(config.folder)
+    with reserve(folder):
+        read = examine(repo, folder)
+        copies = repo.copies()
+        if copies and copies[-1].time > now:
+            raise Failure(f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from {copies[-1].name} exists")
+        need_space(folder, Box(config.box, config.project).used(), not copies)
+        fresh = make(config, repo, kind)
+        if changed(stored(folder) - read) or not repo.whole(fresh):
+            raise Failure("the data disk gave back other bytes than were written")
+        repo.mark(fresh, GOOD, FRESH)
+        judge(repo, [copy for copy in repo.copies() if DAMAGED in copy.tags])
+        keep = (config.keep_daily, config.keep_weekly, config.keep_monthly)
+        repo.delete([copy.id for copy in expired(repo.copies(), keep, now)])
+
+
+def attempt(config: Config, kind: str) -> None:
+    """Args:
+        config: the settings.
+        kind: night or before-restore.
+
+    Raises:
+        Failure: when no good copy came out; the reason is noted for the news.
+    """
+    now = datetime.datetime.now().astimezone()
+    repo = Repo(config.folder)
+    stored(Path(config.folder))
+    tidy(repo, read_state())
+    note({"night": {"at": now.isoformat(), "ok": False, "why": "the run was cut off"}})
+    try:
+        save(config, kind, now)
+    except Failure as error:
+        note({"night": {"at": now.isoformat(), "ok": False, "why": str(error)}})
+        with contextlib.suppress(Failure):
+            tidy(repo, read_state())
+        raise
+    note({"night": {"at": now.isoformat(), "ok": True, "why": ""}, "newest": now.isoformat()})
+
+
+def night(config: Config, again: bool) -> str:
+    """Args:
+        config: the settings.
+        again: whether to copy even when tonight's copy is there.
+
+    Returns:
+        A sentence with the result.
+    """
+    newest = [copy for copy in Repo(config.folder).copies() if copy.good and copy.kind == NIGHT][-1:]
+    if newest and not again and datetime.datetime.now().astimezone() - newest[0].time < TONIGHT:
+        return f"OK: the copy of {newest[0].name} is there already"
+    with contextlib.suppress(Failure):
+        withdrawn.collect(config)
+    attempt(config, NIGHT)
+    second.send(config)
+    return "OK: the copy is made, read back and marked good"
+
+
+__all__ = ["SAFETY", "attempt", "expired", "need_space", "night"]
