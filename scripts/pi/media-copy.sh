@@ -45,6 +45,7 @@ case "$copy_status" in
   0 | "$SOME_FILES_FAILED") ;;
   *) fail "the copy stopped; run the same command again, it goes on where it stopped" ;;
 esac
+ssh_pi sync --file-system "$HOME_DISK/shared/$kind" || fail "the disk did not take all files; run the same command again, and look at its health with make disk-look"
 say "$(count_matches ' item <f' "$copied") files copied; comparing the checksums of all files"
 
 rsync --recursive --checksum --dry-run --exclude="$partial" \

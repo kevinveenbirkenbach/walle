@@ -41,6 +41,7 @@ class MediaCopyTest(unittest.TestCase):
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))
         shutil.copy(HERE / "fake_ssh.sh", self.programs / "ssh")
         shutil.copy(HERE / "slow_rsync.sh", self.programs / "rsync")
+        (self.programs / "sync").write_text('#!/bin/sh\nexit "$SYNC_STATUS"\n')
         for program in self.programs.iterdir():
             program.chmod(0o755)
         self.environment = {
@@ -50,6 +51,7 @@ class MediaCopyTest(unittest.TestCase):
             "REAL_RSYNC": shutil.which("rsync"),
             "RSYNC_STATUS": "0",
             "COMPARE_STATUS": "0",
+            "SYNC_STATUS": "0",
             "HOME_DISK_ROOT": str(root / "disk"),
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
@@ -174,8 +176,15 @@ class MediaCopyTest(unittest.TestCase):
     def test_the_pi_is_told_to_flush_every_film_to_the_disk(self):
         self.copy(self.source)
         commands = (self.source.parent / "commands").read_text(encoding="utf-8")
-        receiver = [line for line in commands.splitlines() if "--server" in line][0]
-        self.assertIn("--fsync", receiver.split())
+        words = [line.split() for line in commands.splitlines()]
+        programs = [line[0] for line in words]
+        receiver = [number for number, line in enumerate(words) if "--server" in line]
+        self.assertIn("--fsync", words[receiver[0]])
+        self.assertIn("sync", programs[receiver[0] : receiver[1]])
+
+    def test_a_disk_that_does_not_take_the_films_is_no_success(self):
+        self.environment["SYNC_STATUS"] = "1"
+        self.assertNotEqual(self.copy(self.source)[0], 0)
 
     def test_make_runs_nothing_that_stands_in_a_folder_name(self):
         project = self.source.parent / "walle"

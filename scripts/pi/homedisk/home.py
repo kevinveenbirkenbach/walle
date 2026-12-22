@@ -157,8 +157,8 @@ def refuse_folders(root):
     others = len(names.difference(KINDS))
     if others:
         raise RefusedError(
-            f"the folder shared on the disk holds {others} other things, which the "
-            f"box would see; docs/guide/disk.md says how to move them"
+            f"the folder shared on the disk holds {others} more than the media "
+            "folders, and the box would see it; docs/guide/disk.md says how to move it"
         )
 
 
