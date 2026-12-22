@@ -107,9 +107,10 @@ class Booth:
             senses = Senses(cast(Any, tape), self, partial(_ear, self.config), light, display)
             listener = Listener(senses, tools, board, time.monotonic)
             self.heard, self.tape = heard, tape
-            while tape.played <= len(tape.frames) or listener.turn is not None:
+            while tape.played <= len(tape.frames):
                 listener.step()
-                if listener.turn is not None and not listener.turn.is_alive():
+                if listener.turn is not None:
+                    listener.turn.join()
                     listener.turn = None
                 if mute.on():
                     break

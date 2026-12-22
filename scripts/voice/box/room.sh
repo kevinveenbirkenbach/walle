@@ -37,6 +37,15 @@ platform_toolsets.api_server ["web","no_mcp"]
 platform_toolsets.cron []
 EOT
 
+# Exception: walle names only these groups when the service asks what the room may use. A server of tools or a group of groups would stay hidden.
+plain="no_mcp web browser terminal file code_execution vision video image_gen video_gen x_search tts stt skills todo kanban memory context_engine session_search connections clarify delegation cronjob discord discord_admin computer_use"
+list="$("${in_walle[@]}" hermes -p "$profile" config get platform_toolsets.api_server </dev/null)" || fail "cannot read platform_toolsets.api_server in the profile $profile"
+read -ra names <<<"$(tr -cs 'A-Za-z0-9_*' ' ' <<<"$list")"
+[[ " ${names[*]} " == *" no_mcp "* ]] || fail "platform_toolsets.api_server in the profile $profile needs no_mcp; without it the room gets tools that nobody checks"
+for name in "${names[@]}"; do
+  [[ " $plain " == *" $name "* ]] || fail "platform_toolsets.api_server in the profile $profile names $name, and nobody can check which tools that brings; take it away"
+done
+
 if [ ! -s "$header" ]; then
   key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" && [ "${#key}" -eq 64 ] || fail "cannot make a key"
   (umask 0077 && printf 'Authorization: Bearer %s\n' "$key" >"$header") || fail "cannot write $header"

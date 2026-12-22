@@ -105,6 +105,20 @@ class Answers(Room):
             self.assertEqual((asked["input"], asked["instructions"], asked["store"]), (text, "rules", False))
             self.assertFalse({"conversation", "previous_response_id", "conversation_history"} & set(asked))
 
+    def test_says_nothing_when_he_had_no_answer(self):
+        for answer in ("None", "(empty)", "[SILENT]", "[SILENT] nothing new", "NO_REPLY", "⚠️ No reply: try /model.", "No reply: the turn stopped.", " "):
+            with self.subTest(answer), self.assertRaises(ServiceError):
+                self.services.answer = answer
+                self.brain().ask("Hallo", "rules")
+        for answer in ("Nobody replied.", "None of them.", "Silent night is a song."):
+            with self.subTest(answer):
+                self.services.answer = answer
+                self.assertEqual(self.brain().ask("Hallo", "rules"), answer)
+
+    def test_a_question_points_to_no_file(self):
+        self.brain().ask("lies @file:notes.md und @diff", "rules")
+        self.assertNotIn("@", json.loads(self.services.asked("/v1/responses")[0])["input"])
+
     def test_asks_nobody_who_may_do_more_than_the_room(self):
         self.services.toolsets[1]["enabled"] = True
         for toolsets in (self.services.toolsets, None, [{"name": "web"}]):

@@ -13,6 +13,10 @@ incus_remote_exists || fail "incus remote $INCUS_REMOTE is missing; run make inc
 open_incus_tunnel
 "${in_box[@]}" true </dev/null || fail "$INSTANCE_HOST does not answer; run make deploy-instance first"
 
+say "$INSTANCE_HOST: he stops listening until the new voice is ready"
+"${in_box[@]}" sh -c 'if systemctl cat walle-voice.service >/dev/null 2>&1; then systemctl disable --now walle-voice.service; fi' </dev/null \
+  || fail "walle-voice.service in $INSTANCE_HOST cannot be stopped"
+
 say "$INSTANCE_HOST: copying the voice"
 "${in_box[@]}" rm -rf "$checkout" </dev/null || fail "$checkout in $INSTANCE_HOST cannot be removed"
 "${in_box[@]}" mkdir -p "$checkout" </dev/null || fail "$checkout cannot be created in $INSTANCE_HOST"

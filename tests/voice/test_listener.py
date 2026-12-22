@@ -46,6 +46,7 @@ class Round(Talking):
         asked = json.loads(self.services.asked("/v1/responses")[0])
         self.assertTrue(asked["input"].endswith("was gibt es heute zu essen?"))
         self.assertIn("German", asked["instructions"])
+        self.assertIn("Saturday, 31 January 2026, 12:00", asked["instructions"])
 
     def test_answers_an_english_question_in_english(self):
         self.services.text, self.services.language = "Hey Wally, what is for dinner?", "english"

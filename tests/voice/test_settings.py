@@ -189,6 +189,33 @@ class Start(Room):
         path.write_text(f"#!/bin/sh\n{text}\n")
         path.chmod(0o755)
 
+    def run_with_programs(self, *command, more):
+        places = {**os.environ, "PATH": f"{self.path / 'bin'}{os.pathsep}{os.environ['PATH']}", **more}
+        return subprocess.run(command, env=places, input="fresh\n", capture_output=True, text=True, timeout=20, check=False)
+
+    def test_the_old_voice_stops_before_anything_can_fail(self):
+        (self.path / "service").write_text("on")
+        self.program("id", "echo 0")
+        self.program("apt-get", "exit 1")
+        self.program("systemctl", f'[ "$1" != disable ] || echo off > "{self.path}/service"')
+        done = self.run_with_programs("bash", str(BOX / "install.sh"), more={})
+        self.assertEqual((done.returncode, (self.path / "service").read_text().strip()), (1, "off"))
+
+    def test_the_room_gets_no_tools_that_nobody_can_check(self):
+        self.program("docker", 'case "$*" in *"get platform_toolsets.api_server"*) printf "%s\\n" "$LIST" ;; *"config get"*) echo x ;; *"sh -c"*) cat >/dev/null ;; esac')
+        for names, code in (("  - web\n  - no_mcp", 0), ('["web","vision","no_mcp"]', 0), ("  - web", 1), ("  - all\n  - no_mcp", 1), ("  - web\n  - door\n  - no_mcp", 1), ("  - '*'\n  - no_mcp", 1), ("", 1)):
+            with self.subTest(names):
+                header = self.path / "room.header"
+                header.unlink(missing_ok=True)
+                done = self.run_with_programs("bash", str(BOX / "room.sh"), str(header), more={"LIST": names})
+                self.assertEqual((done.returncode, header.exists()), (code, not code), done.stderr)
+
+    def test_a_new_key_keeps_the_other_lines_of_the_profile(self):
+        (self.path / ".env").write_text("SEARCH_KEY=mine\nAPI_SERVER_KEY=old\nOLLAMA_API_KEY=old\n")
+        done = self.run_with_programs("sh", str(BOX / "key.sh"), str(self.path), more={"OLLAMA_API_KEY": "new", "OLLAMA_BASE_URL": "http://m"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted((self.path / ".env").read_text().split()), ["API_SERVER_KEY=fresh", "OLLAMA_API_KEY=new", "OLLAMA_BASE_URL=http://m", "SEARCH_KEY=mine"])
+
     def start_with(self, broken):
         (self.path / "service").write_text("on")
         self.program("walle-voice", f'[ "$1" != "{broken}" ]')

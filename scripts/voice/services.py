@@ -4,6 +4,7 @@ import http.client
 import io
 import ipaddress
 import json
+import re
 import secrets
 import urllib.error
 import urllib.request
@@ -227,6 +228,10 @@ class Gateway:
             raise ServiceError(f"{self.speech.speak_model} answers no WAV file") from error
 
 
+# Exception: he calls a turn complete although his model said nothing, and then these words stand where the answer should be.
+NO_ANSWER = re.compile(r"\s*(?:None|\(empty\)|\W*(?:SILENT|NO[ _]REPLY)\b.*|⚠.*|No reply:.*)?\s*", re.DOTALL)
+
+
 class Brain:
     def __init__(self, agent: Agent) -> None:
         """Args:
@@ -262,7 +267,9 @@ class Brain:
             ServiceError: he does not answer, or he may do more than the room may ask for.
         """
         self.may_only()
-        data = self.client.json("/responses", {"model": "hermes-agent", "input": text, "store": False, "instructions": instructions})
+        # Exception: an @ in front of a word makes him read files or run git before his model sees the question.
+        plain = text.replace("@", " at ")
+        data = self.client.json("/responses", {"model": "hermes-agent", "input": plain, "store": False, "instructions": instructions})
         try:
             if data["status"] != "completed":
                 raise ServiceError("walle could not finish his answer")
@@ -270,6 +277,6 @@ class Brain:
             answer = "\n".join(part["text"] for item in messages for part in item["content"] if "text" in part).strip()
         except (KeyError, TypeError) as error:
             raise ServiceError("walle answers without a message") from error
-        if not answer:
+        if NO_ANSWER.fullmatch(answer):
             raise ServiceError("walle answers without words")
         return answer

@@ -10,7 +10,7 @@ NAME = r"walle|wall?y|walli|walley|wallie|wallee|warle?y|valle|wall[ -]e|wall?[ 
 JOINED = r"(?:hey|hei|hai|hi|ei|ai|kai|pai)(?:[wv]all?e|wally|walli)"
 WHOLE = r"(?![\w'’]|-\w)"
 # Exception: these are also plain words, such as in "Hi, Wale sind groß", so they count only as a name that is called.
-CALLED = r"(?:wall|wale|wal)(?= *(?:[,.!?;:…]|$))"
+CALLED = r"(?:wall|wale|wal)(?= *(?:[,.]|$))"
 PHRASE = re.compile(f"{BEFORE}(?:(?:{GREETING})(?:(?:{NAME}){WHOLE}|{CALLED})|(?:{JOINED}){WHOLE})")
 SENTENCE = re.compile(r"[.!?]")
 MUTE = {"mute", "stumm", "mjut", "mut", "mikro aus", "mikrofon aus", "sei taub", "hor weg", "mute yourself", "microphone off", "stop listening"}

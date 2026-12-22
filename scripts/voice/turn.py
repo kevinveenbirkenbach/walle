@@ -41,16 +41,17 @@ def is_quiet(quiet: Quiet, minute: int) -> bool:
     return start <= minute < end if start <= end else minute >= start or minute < end
 
 
-def instructions(language: str, text_only: bool) -> str:
+def instructions(language: str, text_only: bool, now: datetime) -> str:
     """Args:
         language: code of the language of the question.
         text_only: True when the answer is shown and not spoken.
+        now: the time in the flat; he has no other clock.
 
     Returns:
         How he answers in the room.
     """
     name = LANGUAGES[language].capitalize() if language in LANGUAGES else f"the language with the code {language}"
-    return f"{ROOM} {SHOWN if text_only else ALOUD} Answer in {name}."
+    return f"{ROOM} In the flat it is {now:%A, %d %B %Y, %H:%M}. {SHOWN if text_only else ALOUD} Answer in {name}."
 
 
 @dataclass(frozen=True)
@@ -63,11 +64,17 @@ class Tools:
     log: Callable[[str], None]
     now: Callable[[ZoneInfo], datetime]
 
+    def time(self) -> datetime:
+        """Returns:
+            The time in the flat.
+        """
+        return self.now(ZoneInfo(self.config.quiet.timezone))
+
     def hushed(self) -> bool:
         """Returns:
             True during the quiet hours.
         """
-        time = self.now(ZoneInfo(self.config.quiet.timezone))
+        time = self.time()
         return is_quiet(self.config.quiet, time.hour * 60 + time.minute)
 
     def volume(self) -> float:
@@ -133,7 +140,7 @@ class Turn(threading.Thread):
 
     def _reply(self, request: str, language: str) -> None:
         try:
-            answer = self.tools.brain.ask(MARK + request, instructions(language, not self.tools.volume()))
+            answer = self.tools.brain.ask(MARK + request, instructions(language, not self.tools.volume(), self.tools.time()))
         except ServiceError as error:
             self.tools.log(str(error))
             answer = self.tools.config.voice[language].sorry

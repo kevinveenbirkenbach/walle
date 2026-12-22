@@ -11,7 +11,7 @@ JOINER = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
 PATHS = 32
 TRAILING_BLANKS = 0
 WINDOW = 512
-CHUNK_SECONDS = 0.32
+CHUNK_SECONDS, CHUNK_TOKENS, TOKEN_SECONDS = 0.32, 8, 0.04
 
 
 class ModelError(Exception):
@@ -87,7 +87,7 @@ class Spotter:
 
     def _began(self, times: list[float]) -> float:
         # Exception: the engine restarts its clock without a word, but only between two chunks. The last sound always lies in the newest chunk.
-        last = (self.chunks - 1) * CHUNK_SECONDS + times[-1] % CHUNK_SECONDS
+        last = (self.chunks - 1) * CHUNK_SECONDS + round(times[-1] / TOKEN_SECONDS) % CHUNK_TOKENS * TOKEN_SECONDS
         return self.given / RATE - last + times[-1] - times[0]
 
 

@@ -1,8 +1,41 @@
 import unittest
+from unittest import mock
 
 from scripts.voice import phrase
+from scripts.voice.sound.microphone import RATE
 from scripts.voice.sound.mouth import MOST, speakable
 from scripts.voice.sound.speaker import softer
+from scripts.voice.wake.spotter import Spotter
+
+
+class Engine:
+    def __init__(self, chunks, times):
+        self.keyword_spotter = self
+        self.chunks = chunks
+        self.times = times
+
+    def create_stream(self):
+        return mock.Mock()
+
+    def is_ready(self, _stream):
+        self.chunks -= 1
+        return self.chunks >= 0
+
+    def get_result(self, _stream):
+        return mock.Mock(keyword="" if self.chunks else "wake", timestamps=self.times)
+
+    decode_stream = reset_stream = create_stream
+
+
+class Began(unittest.TestCase):
+    def test_knows_when_the_phrase_began_also_at_the_border_of_a_chunk(self):
+        for times, behind in (([0.6, 0.9], 0.68), ([0.6, 0.96], 0.68), ([0.6, 1.0], 0.68)):
+            with self.subTest(times), mock.patch("scripts.voice.wake.spotter.samples"):
+                spotter = Spotter.__new__(Spotter)
+                spotter.model = Engine(3 if times[1] < 0.96 else 4, times)
+                spotter.forget()
+                self.assertEqual(spotter.feed(bytes(2 * round(1.28 * RATE))), "wake")
+                self.assertAlmostEqual(spotter.behind, behind, delta=0.03)
 
 
 class WakePhrase(unittest.TestCase):
@@ -64,6 +97,8 @@ class WakePhrase(unittest.TestCase):
             "Ich sagte hey Walle zu ihm.",
             "Er rief: hey Walle, komm!",
             "Hey Walle-Express ist da.",
+            "Hey, Wale! Da drüben!",
+            "Hey, wall? What wall?",
             "",
         ):
             with self.subTest(text):

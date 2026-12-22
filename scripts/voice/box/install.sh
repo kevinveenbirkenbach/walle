@@ -40,6 +40,10 @@ header() {
   protect "$1"
 }
 
+if systemctl cat "$service" >/dev/null 2>&1; then
+  systemctl disable --now "$service" || fail "cannot stop $service"
+fi
+
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends alsa-utils gpiod python3-venv curl bzip2 ca-certificates tzdata \
   || fail "apt-get could not install the packages; read its output above"
 
