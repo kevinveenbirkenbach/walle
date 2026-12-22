@@ -1,6 +1,7 @@
 import io
 import os
 import pty
+import shlex
 import shutil
 import signal
 import subprocess
@@ -45,6 +46,74 @@ class TerminalTest(unittest.TestCase):
                 )
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse(self.called.exists())
+
+    def on_the_pi(self, ssh, **environment):
+        """
+        Args:
+            ssh: shell lines in place of ssh, with the remote command in $last.
+            environment: variables of the Pi.
+
+        Returns:
+            The exit status of terminal.sh, run in a terminal of its own.
+        """
+        programs = self.root / "bin"
+        first = '#!/bin/bash\nlast="${!#}"\n'
+        (programs / "ssh").write_text(first + ssh, encoding="utf-8")
+        (programs / "sudo").write_text(f"#!/bin/sh\npwd >'{self.called}'\n")
+        (programs / "sudo").chmod(0o755)
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        done = subprocess.run(
+            ["bash", str(self.root / "walle/scripts/pi/terminal.sh"), "homedisk", "x"],
+            env={
+                **os.environ,
+                "PATH": f"{programs}:{os.environ['PATH']}",
+                "XDG_RUNTIME_DIR": str(self.root),
+                **environment,
+            },
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        os.close(slave)
+        return done.returncode
+
+    def test_only_the_folder_of_this_run_is_removed(self):
+        for name in ("data", "data files"):
+            (self.root / name).mkdir()
+            (self.root / name / "mine").touch()
+        status = self.on_the_pi('sh -c "$last"', TMPDIR=str(self.root / "data files"))
+        self.assertEqual(status, 0)
+        self.assertFalse(Path(self.called.read_text().strip()).exists())
+        for name in ("data", "data files"):
+            self.assertEqual(
+                list((self.root / name).iterdir()), [self.root / name / "mine"]
+            )
+
+    def test_an_answer_that_is_no_folder_of_ours_runs_nothing(self):
+        ran = self.root / "ran"
+        temporary = Path("/", "tmp")
+        ours = temporary / "homedisk.abcdefghij"
+        for answer in (
+            "",
+            "/",
+            str(temporary),
+            f"{temporary}/homedisk.a b",
+            f"{ours}/..",
+            f"{ours}; touch '{ran}'",
+            f"Welcome\n{ours}",
+        ):
+            ssh = f"""
+                case "$last" in
+                  *mktemp*) cat >/dev/null; printf %s {shlex.quote(answer)} ;;
+                  true) ;;
+                  *) touch '{ran}' ;;
+                esac
+            """
+            with self.subTest(answer=answer):
+                self.assertNotEqual(self.on_the_pi(ssh), 0)
+                self.assertFalse(ran.exists())
 
     def python(self, code, **options):
         return subprocess.Popen(

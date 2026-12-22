@@ -8,6 +8,7 @@ set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 HOME_DISK=/srv/homedisk
+HOME_DEVICE=/dev/mapper/homedisk
 from="${1:-}"
 kind="${2:-}"
 [ -n "$from" ] || fail "FROM is missing; name the folder to copy, e.g. FROM=/home/you/Videos"
@@ -17,17 +18,19 @@ case "$kind" in
   "") fail "KIND is missing; it is films, music, games or photos" ;;
   *) fail "KIND is '$kind'; it must be films, music, games or photos" ;;
 esac
-from="$(realpath -- "$from")" || fail "FROM cannot be resolved: $from"
+resolved="$(realpath -- "$from" && printf x)" || fail "FROM cannot be resolved: $from"
+from="${resolved%$'\n'x}"
 command -v rsync >/dev/null || fail "rsync is not installed on this computer"
 [[ "$(rsync --help)" == *--fsync* ]] || fail "rsync on this computer is older than 3.2.4 and cannot make sure that a film is on the disk"
 require_trusted_pi
 ssh_pi command -v rsync >/dev/null || fail "rsync is not installed on $PI_HOST"
-ssh_pi mountpoint -q "$HOME_DISK" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
+mounts="$(ssh_pi findmnt -Rrnvo SOURCE,TARGET "$HOME_DISK")" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
+[ "$mounts" = "$HOME_DEVICE $HOME_DISK" ] || fail "something else is mounted at or below $HOME_DISK of $PI_HOST and could lead the copy elsewhere; unmount it first: $(printf '%q' "$mounts")"
 links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -xtype d -print -quit)" || fail "a folder or link in $HOME_DISK/shared/$kind of $PI_HOST cannot be read; its name stands above"
 [ -z "$links" ] || fail "a link to a folder in $kind on the disk could lead the copy elsewhere; remove it first: $(printf '%q' "$links")"
 
 target="$PI_TARGET:$HOME_DISK/shared/$kind/"
-partial=.media-copy-partial
+partial=.media-copy-partial-2f5c2a2dc13849b69e9a0a8516141563
 shell="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o UserKnownHostsFile='$SYSTEM_KNOWN_HOSTS'"
 
 copied="$(mktemp)"

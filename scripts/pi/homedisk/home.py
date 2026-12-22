@@ -4,6 +4,7 @@ import os
 import pwd
 import re
 import secrets
+import stat
 from pathlib import Path
 from string import Template
 
@@ -15,6 +16,7 @@ KEYS = Path("/etc/homedisk")
 UNITS = Path("/etc/systemd/system")
 MOUNT_UNIT = "srv-homedisk.mount"
 UNLOCK_UNIT = "homedisk-unlock.service"
+MARK = "[X-Homedisk]"
 UUID = re.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 KINDS = ("films", "music", "games", "photos")
 KEY_COST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"]
@@ -23,19 +25,69 @@ KEY_COST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"]
 def refuse_unready():
     """
     Raises:
-        RefusedError: a home disk is in use already, or the system disk that
-            would hold the key is not encrypted.
+        RefusedError: a home disk is in use already, or something on the
+            system disk is in the way of the key, the units or the folders.
     """
     if MAPPER.exists() or MOUNT.is_mount():
         raise RefusedError(
             "a home disk is open already, and there is one home for films; "
             "docs/guide/disk.md says how to change it"
         )
-    source = run(["findmnt", "-nvo", "SOURCE", "--target", "/etc"]).strip()
-    if "crypt" not in run(["lsblk", "-nso", "TYPE", source]).split():
+    refuse_key_place()
+    for unit in (UNLOCK_UNIT, MOUNT_UNIT):
+        refuse_foreign_unit(UNITS / unit)
+    refuse_fallback()
+
+
+def refuse_untrusted(folder):
+    """
+    Args:
+        folder: a folder on the system disk.
+
+    Raises:
+        RefusedError: it is a link or no folder, or others than root change it.
+    """
+    about = folder.lstat()
+    if (
+        not stat.S_ISDIR(about.st_mode)
+        or about.st_uid != os.geteuid()
+        or about.st_mode & 0o022
+    ):
         raise RefusedError(
-            "the system disk is not encrypted, so the key would lie there in the open"
+            f"{folder} is not a plain folder that only root can change; "
+            "look what it is and move it away first"
         )
+
+
+def refuse_key_place():
+    """
+    Raises:
+        RefusedError: the key would not lie on an encrypted disk.
+    """
+    place = KEYS.parent
+    if os.path.lexists(KEYS):
+        refuse_untrusted(KEYS)
+        place = KEYS
+    source = run(["findmnt", "-nvo", "SOURCE", "--target", str(place)]).strip()
+    if "crypt" not in run(["lsblk", "-nso", "TYPE", source]).split():
+        raise RefusedError(f"{place} is not encrypted, so the key would lie there open")
+
+
+def refuse_fallback():
+    """
+    Raises:
+        RefusedError: while the disk is missing, the box would see something
+            of the system disk in its place.
+    """
+    for folder, expected in ((MOUNT, {"shared"}), (MOUNT / "shared", set())):
+        if not os.path.lexists(folder):
+            return
+        refuse_untrusted(folder)
+        if {path.name for path in folder.iterdir()} - expected:
+            raise RefusedError(
+                f"{folder} on the system disk is not empty; the disk would hide what "
+                "is in it, and the box could see it without the disk; move it away first"
+            )
 
 
 def box_root(box, project):
@@ -85,10 +137,12 @@ def write_key(uuid):
 
     Returns:
         The file with a new random key, readable by root only.
+
+    Raises:
+        FileExistsError: there is one already, which is never replaced.
     """
     KEYS.mkdir(mode=0o700, exist_ok=True)
     key = key_of(uuid)
-    key.unlink(missing_ok=True)
     handle = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
     with os.fdopen(handle, "wb") as file:
         file.write(secrets.token_bytes(64))
@@ -102,30 +156,61 @@ def close():
     attempt(["systemctl", "stop", MOUNT_UNIT, UNLOCK_UNIT])
 
 
+def is_foreign(unit):
+    """
+    Args:
+        unit: a unit file.
+
+    Returns:
+        True when it is there and was not written by these commands.
+    """
+    if unit.is_symlink():
+        return True
+    if not unit.exists():
+        return False
+    return MARK not in unit.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def refuse_foreign_unit(unit):
+    if is_foreign(unit):
+        raise RefusedError(
+            f"{unit} was not written by this command; look what it is for and move "
+            "it away first"
+        )
+
+
 def write_units(uuid, fstype):
     """
     Args:
         uuid: UUID of the encrypted disk.
         fstype: file system inside it.
+
+    Raises:
+        RefusedError: a unit file of somebody else has the same name.
     """
     escape = ["systemd-escape", "--path", "--suffix=device"]
     key = key_of(uuid)
     device = run([*escape, f"/dev/disk/by-uuid/{uuid}"]).strip()
     values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key}
-    close()
-    for old in UNITS.glob("*.device.d/homedisk.conf"):
-        old.unlink()
     targets = {
         UNLOCK_UNIT: UNITS / UNLOCK_UNIT,
         MOUNT_UNIT: UNITS / MOUNT_UNIT,
         "wait.conf": UNITS / f"{device}.d" / "homedisk.conf",
     }
+    for target in targets.values():
+        refuse_foreign_unit(target)
+    close()
+    for old in UNITS.glob("*.device.d/homedisk.conf"):
+        if not is_foreign(old):
+            old.unlink()
     for name, target in targets.items():
         template = Path(__file__).parent / "units" / name
         target.parent.mkdir(exist_ok=True)
         text = Template(template.read_text(encoding="utf-8")).substitute(values)
-        target.write_text(text, encoding="utf-8")
-        target.chmod(0o644)
+        fresh = target.with_suffix(".new")
+        fresh.write_text(text, encoding="utf-8")
+        fresh.chmod(0o644)
+        fresh.replace(target)
     run(["systemctl", "daemon-reload"])
 
 
@@ -134,6 +219,7 @@ def start():
     Raises:
         RefusedError: the disk does not open and mount the way it will at boot.
     """
+    refuse_fallback()
     (MOUNT / "shared").mkdir(mode=0o755, parents=True, exist_ok=True)
     run(["udevadm", "settle"])
     run(["systemctl", "enable", MOUNT_UNIT])
@@ -168,6 +254,21 @@ def refuse_no_folder(path):
         raise RefusedError(f"{path.name} on the disk is no folder; rename it first")
 
 
+def top_rights(about, group):
+    """
+    Args:
+        about: what stat says about the top folder of the disk.
+        group: group of the login that copies media to the disk.
+
+    Returns:
+        Its group and mode from now on. Whoever could not pass it before still
+        cannot; only that login gets a way through to the media.
+    """
+    if about.st_mode & 0o011 == 0o011:
+        return about.st_gid, about.st_mode & 0o755
+    return group, 0o710
+
+
 def make_folders(owner, admin):
     """
     Args:
@@ -177,7 +278,7 @@ def make_folders(owner, admin):
     group = grp.getgrgid(pwd.getpwnam(admin).pw_gid).gr_gid
     shared, backup = MOUNT / "shared", MOUNT / "backup"
     for folder, uid, gid, mode in (
-        (MOUNT, 0, 0, 0o755),
+        (MOUNT, 0, *top_rights(MOUNT.stat(), group)),
         (shared, 0, 0, 0o755),
         *((shared / kind, owner, group, 0o2775) for kind in KINDS),
         (backup, 0, 0, 0o700),

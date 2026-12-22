@@ -1,10 +1,16 @@
 import json
-from pathlib import Path
 
+from .attached import BLOCK
 from .host import RefusedError, attempt, human, told
 
 COUNTERS = {5: "replaced sectors", 197: "waiting sectors", 198: "unreadable sectors"}
-BLOCK = Path("/sys/block")
+USB_KEYS = {
+    "vendorid": "idVendor",
+    "productid": "idProduct",
+    "serial": "serial",
+    "busnum": "busnum",
+    "devnum": "devnum",
+}
 CHIP = "ASM1352R"
 SEPARATE = "separate, every bay is a disk of its own"
 JOINED = "joined to one big disk, so one broken disk loses everything"
@@ -63,6 +69,52 @@ def text(path):
     return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
 
 
+def usb_folder(name, block):
+    """
+    Args:
+        name: kernel name of a disk.
+        block: folder with one entry per block device.
+
+    Returns:
+        The folder of the USB device the disk hangs on, or None.
+    """
+    for folder in (block / name / "device").resolve().parents:
+        if (folder / "idVendor").is_file():
+            return folder
+    return None
+
+
+def usb_of(name, block):
+    """
+    Args:
+        name: kernel name of a disk.
+        block: folder with one entry per block device.
+
+    Returns:
+        What the USB device of the disk is called, by the keys Incus uses for
+        it, or None when it hangs on no USB device.
+    """
+    folder = usb_folder(name, block)
+    if folder is None:
+        return None
+    return {key: text(folder / file).lower() for key, file in USB_KEYS.items()}
+
+
+def side_doors(name, block):
+    """
+    Args:
+        name: kernel name of a disk.
+        block: folder with one entry per block device.
+
+    Returns:
+        Path and numbers of the SCSI device that leads to the same disk.
+    """
+    doors = set()
+    for generic in (block / name / "device" / "scsi_generic").glob("sg*"):
+        doors |= {f"/dev/{generic.name}", text(generic / "dev")}
+    return doors
+
+
 def case_of(name, block):
     """
     Args:
@@ -73,13 +125,12 @@ def case_of(name, block):
         The USB device folder and the name the case gives itself, or None when
         the disk sits in no case with this chip.
     """
-    device = (block / name / "device").resolve()
-    model = text(device / "model")
-    for folder in device.parents:
-        if (folder / "idVendor").is_file():
-            title = model if CHIP in model else text(folder / "product")
-            return (folder, title) if CHIP in title else None
-    return None
+    folder = usb_folder(name, block)
+    if folder is None:
+        return None
+    model = text(block / name / "device" / "model")
+    title = model if CHIP in model else text(folder / "product")
+    return (folder, title) if CHIP in title else None
 
 
 def mode(shown, bays):

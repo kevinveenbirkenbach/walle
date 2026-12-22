@@ -1,8 +1,11 @@
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from homedisk import adopt, attached, choose
+from homedisk import adopt, attached, choose, hardware, host
 from homedisk.host import RefusedError
 
 from .disks import device, system_disk
@@ -99,9 +102,73 @@ class ChooseTest(unittest.TestCase):
 
     def test_a_pool_incus_names_by_its_lvm_group_is_refused(self):
         self.free["children"] = [device("sda1", type="part", fstype="LVM2_member")]
-        pools = [{"name": "big", "config": {"source": "group"}}]
-        with mock.patch.object(choose.shutil, "which", return_value="/sbin/pvs"):
-            self.assert_refused("FREE", "big", pools=pools)
+        for key in ("source", "lvm.vg_name"):
+            pools = [{"name": "big", "config": {key: "group"}}]
+            with self.subTest(key=key):
+                self.assert_refused("FREE", "big", pools=pools)
+
+    def test_lvm_that_nothing_here_can_read_is_refused(self):
+        self.free["children"] = [device("sda1", type="part", fstype="LVM2_member")]
+
+        def run(command):
+            return host.run(command) if command[0] == "pvs" else "[]"
+
+        with (
+            mock.patch.object(choose, "run", run),
+            mock.patch.dict(os.environ, {"PATH": "/nowhere"}),
+            self.assertRaises(RefusedError) as caught,
+        ):
+            choose.choose("FREE")
+        self.assertIn("pvs", str(caught.exception))
+
+    def test_a_dataset_in_a_zfs_pool_counts_as_the_pool(self):
+        self.free["children"] = [device("sda1", type="part", label="tank")]
+        for name in ("tank", "tank/incus"):
+            pools = [{"name": "big", "config": {"source": name}}]
+            with self.subTest(name=name):
+                self.assert_refused("FREE", "big", pools=pools)
+
+    def test_a_disk_a_box_gets_by_its_numbers_is_refused(self):
+        part = device("sda1", type="part", **{"maj:min": "8:1"})
+        self.free.update({"maj:min": "8:0", "children": [part]})
+        for minor, given in (("0", True), ("1", True), ("16", False)):
+            numbers = {"type": "unix-block", "major": "8", "minor": minor}
+            devices = {"data": {**numbers, "path": "/dev/data"}}
+            boxes = [{"name": "big", "expanded_devices": devices}]
+            with self.subTest(minor=minor):
+                if given:
+                    self.assert_refused("FREE", "big", boxes=boxes)
+                else:
+                    with incus(boxes=boxes):
+                        self.assertEqual(choose.choose("FREE"), self.free)
+
+    def test_the_scsi_device_and_the_usb_case_of_a_disk_lead_to_it_too(self):
+        case = Path(self.enterContext(tempfile.TemporaryDirectory()), "usb1", "1-1")
+        inner = case / "1-1:1.0" / "0:0:0:0"
+        (inner / "scsi_generic" / "sg3").mkdir(parents=True)
+        (inner / "scsi_generic" / "sg3" / "dev").write_text("21:3\n")
+        for name, text in (("idVendor", "174c"), ("idProduct", "1352")):
+            (case / name).write_text(f"{text}\n")
+        block = case.parents[1] / "block"
+        (block / "sda").mkdir(parents=True)
+        (block / "sda" / "device").symlink_to(inner)
+        self.enterContext(mock.patch.object(attached, "BLOCK", block))
+        self.assertEqual(hardware.usb_of("sda", block)["vendorid"], "174c")
+        for rule, given in (
+            ({"type": "unix-char", "source": "/dev/sg3"}, True),
+            ({"type": "unix-char", "major": "21", "minor": "3", "path": "/x"}, True),
+            ({"type": "usb", "vendorid": "174C", "productid": "1352"}, True),
+            ({"type": "usb"}, True),
+            ({"type": "usb", "vendorid": "046d"}, False),
+            ({"type": "unix-hotplug", "vendorid": "174c"}, True),
+            ({"type": "unix-hotplug", "subsystem": "tty"}, False),
+            ({"type": "nic", "source": "/dev/sda"}, False),
+        ):
+            names = choose.names_of(self.free)
+            with self.subTest(rule=rule):
+                self.assertEqual(
+                    choose.is_given(rule, names, hardware.usb_of("sda", block)), given
+                )
 
     def test_a_copy_of_the_disk_next_to_it_is_refused(self):
         self.free["uuid"] = "1234"

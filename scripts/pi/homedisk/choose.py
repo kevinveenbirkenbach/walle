@@ -1,33 +1,82 @@
 import json
 import os
-import shutil
 
-from . import attached
+from . import attached, hardware
 from .host import RefusedError, run, told
 
-INCUS_DISKS = ("disk", "unix-block")
+POOL_KEYS = ("source", "volatile.initial_source", "lvm.vg_name", "zfs.pool_name")
+DEVICE_KEYS = ("source", "path")
+NAMED = ("disk", "unix-block", "unix-char")
+USB = ("usb", "unix-hotplug")
 
 
-def incus_sources():
+def incus_users():
     """
     Returns:
-        Every place Incus takes storage from, as pool or instance name by path,
-        UUID or label.
+        A pair for each pool and each device of an instance: who uses it, and
+        what Incus writes down about it.
 
     Raises:
         RefusedError: Incus does not answer.
     """
-    sources = {}
-    for pool in json.loads(run(["incus", "storage", "list", "--format", "json"])):
-        for key in ("source", "volatile.initial_source"):
-            sources[pool["config"].get(key)] = f"the storage pool {pool['name']}"
+    pools = json.loads(run(["incus", "storage", "list", "--format", "json"]))
+    found = [(f"the storage pool {pool['name']}", pool["config"]) for pool in pools]
     boxes = run(["incus", "list", "--all-projects", "--format", "json"])
     for box in json.loads(boxes):
         for device in box["expanded_devices"].values():
-            if device["type"] in INCUS_DISKS:
-                for key in ("source", "path"):
-                    sources[device.get(key)] = f"the instance {box['name']}"
-    return {source: user for source, user in sources.items() if source}
+            found.append((f"the instance {box['name']}", device))
+    return found
+
+
+def is_usb_given(device, usb):
+    """
+    Args:
+        device: a USB device of an instance. Without any number it means every
+            USB device.
+        usb: what hardware.usb_of returned for the disk.
+
+    Returns:
+        True when the rule fits the USB device the disk hangs on.
+    """
+    if usb is None or device.get("subsystem") not in (None, "block"):
+        return False
+    rule = {key: device[key].lower() for key in hardware.USB_KEYS if device.get(key)}
+    return rule.items() <= usb.items()
+
+
+def names_given(device):
+    """
+    Args:
+        device: what Incus writes down about a pool, or about a device that is
+            no USB device.
+
+    Returns:
+        Every name of a disk in it.
+    """
+    kind = device.get("type")
+    if kind is None:
+        names = {device[key] for key in POOL_KEYS if device.get(key)}
+        return names | {name.split("/")[0] for name in names}
+    if kind not in NAMED:
+        return set()
+    names = {device[key] for key in DEVICE_KEYS if device.get(key)}
+    return names | {f"{device.get('major')}:{device.get('minor')}"}
+
+
+def is_given(device, names, usb):
+    """
+    Args:
+        device: what Incus writes down about a pool or a device.
+        names: what names_of returned for the disk.
+        usb: what hardware.usb_of returned for it.
+
+    Returns:
+        True when it means the disk or a part of it.
+    """
+    if device.get("type") in USB:
+        return is_usb_given(device, usb)
+    given = names_given(device)
+    return not names.isdisjoint(given | set(map(os.path.realpath, given)))
 
 
 def volume_groups(disk):
@@ -37,11 +86,14 @@ def volume_groups(disk):
 
     Returns:
         The names of the LVM groups on it; Incus names a pool by them.
+
+    Raises:
+        RefusedError: it holds LVM, and nothing here can read its groups.
     """
     members = [
         node["path"] for node in attached.nodes(disk) if node["fstype"] == "LVM2_member"
     ]
-    if not members or not shutil.which("pvs"):
+    if not members:
         return set()
     return set(run(["pvs", "--noheadings", "--options", "vg_name", *members]).split())
 
@@ -54,19 +106,21 @@ def names_of(disk):
     Returns:
         Every name something can address the disk or a part of it by.
     """
-    return volume_groups(disk) | {
+    names = {
         node[key]
         for node in attached.nodes(disk)
-        for key in ("path", "uuid", "label")
+        for key in ("path", "uuid", "label", "maj:min")
         if node[key]
     }
+    doors = hardware.side_doors(disk["name"], attached.BLOCK)
+    return names | doors | volume_groups(disk)
 
 
-def refuse_in_use(disk, sources):
+def refuse_in_use(disk, users):
     """
     Args:
         disk: a disk of lsblk.
-        sources: what incus_sources returned.
+        users: what incus_users returned.
 
     Raises:
         RefusedError: the system, Incus or anything else uses the disk.
@@ -74,9 +128,9 @@ def refuse_in_use(disk, sources):
     path = disk["path"]
     if attached.is_system(disk):
         raise RefusedError(f"{path} is the system disk")
-    names = names_of(disk)
-    for source, user in sources.items():
-        if source in names or os.path.realpath(source) in names:
+    names, usb = names_of(disk), hardware.usb_of(disk["name"], attached.BLOCK)
+    for user, device in users:
+        if is_given(device, names, usb):
             raise RefusedError(f"{path} is in use by Incus, by {user}")
     places = attached.mountpoints(disk)
     if places:
@@ -124,5 +178,5 @@ def choose(serial):
         RefusedError: there is no such disk or something uses it.
     """
     disk = by_serial(serial, attached.disks())
-    refuse_in_use(disk, incus_sources())
+    refuse_in_use(disk, incus_users())
     return disk

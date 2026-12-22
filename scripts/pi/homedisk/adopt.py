@@ -1,10 +1,11 @@
 import getpass
+import os
 from pathlib import Path
 
 from . import attached, home
 from .choose import choose
 from .contents import LUKS, frozen, mounted, opened
-from .host import RefusedError, attempt, run, told
+from .host import RefusedError, attempt, reason_of, told, undisturbed
 
 OWNERS_KEPT = ("ext4", "xfs", "btrfs")
 
@@ -70,6 +71,48 @@ def refuse_unfit(volume, secret):
         return inner["fstype"]
 
 
+def is_known(key, path):
+    """
+    Args:
+        key: the file a key for this disk has.
+        path: the encrypted part of the disk.
+
+    Returns:
+        True when the key is there and opens the disk, False without a key.
+
+    Raises:
+        RefusedError: the key is there and does not open the disk.
+    """
+    if not os.path.lexists(key):
+        return False
+    test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]
+    if attempt(test).returncode != 0:
+        raise RefusedError(
+            f"{key} does not open {path}, so it may be the only key of another disk "
+            "with the same UUID; move it to a safe place first"
+        )
+    return True
+
+
+def add_key(identity, path, secret):
+    """
+    Args:
+        identity: UUID of the encrypted part.
+        path: the encrypted part of the disk.
+        secret: its passphrase as bytes.
+
+    Raises:
+        RefusedError: the disk does not take a new key.
+    """
+    with undisturbed():
+        key = home.write_key(identity)
+        adding = ["cryptsetup", "luksAddKey", "--batch-mode", *home.KEY_COST]
+        result = attempt([*adding, "--key-file", "-", path, str(key)], secret)
+        if result.returncode != 0:
+            key.unlink()
+            raise RefusedError(f"{path} takes no new key: {reason_of(result)}")
+
+
 def adopt(serial, owner, admin):
     """
     Args:
@@ -78,22 +121,21 @@ def adopt(serial, owner, admin):
         admin: login that copies media to the disk.
     """
     disk = choose(serial)
-    volume = encrypted_volume(disk)
-    path, identity = volume["path"], volume["uuid"]
-    key = home.key_of(identity)
-    refuse_twin(volume)
-    test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]
-    known = key.exists() and attempt(test).returncode == 0
-    print(
-        "Its content stays. This computer", "has" if known else "gets", "its own key."
-    )
-    secret = key.read_bytes() if known else ask(path)
-    with frozen(disk):
-        fstype = refuse_unfit(volume, secret)
-    if not known:
-        key = home.write_key(identity)
-        adding = ["cryptsetup", "luksAddKey", "--batch-mode", *home.KEY_COST]
-        run([*adding, "--key-file", "-", path, str(key)], secret)
+    with attached.held(disk) as refuse_changed:
+        volume = encrypted_volume(disk)
+        path, identity = volume["path"], volume["uuid"]
+        key = home.key_of(identity)
+        refuse_twin(volume)
+        known = is_known(key, path)
+        word = "has" if known else "gets"
+        print(f"Its content stays. This computer {word} its own key.")
+        secret = key.read_bytes() if known else ask(path)
+        refuse_changed()
+        refuse_twin(volume)
+        with frozen(disk):
+            fstype = refuse_unfit(volume, secret)
+        if not known:
+            add_key(identity, path, secret)
     home.finish(identity, fstype, owner, admin)
 
 

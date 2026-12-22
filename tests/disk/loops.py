@@ -58,13 +58,12 @@ class LoopCase(unittest.TestCase):
 
         def lsblk(*paths):
             found = real(*paths)
-            if paths:
-                return found
-            return [
+            ours = [
                 {**node, "type": "disk", "serial": self.serials[node["path"]]}
                 for node in found
                 if node["path"] in self.serials
             ]
+            return found if paths and not ours else ours
 
         self.enterContext(mock.patch.object(attached, "lsblk", lsblk))
         self.enterContext(

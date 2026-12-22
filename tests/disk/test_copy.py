@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -55,6 +56,7 @@ class MediaCopyTest(unittest.TestCase):
             "COMPARE_STATUS": "0",
             "SYNC_STATUS": "0",
             "HOME_DISK_ROOT": str(root / "disk"),
+            "HOME_DISK_MOUNTS": "/dev/mapper/homedisk /srv/homedisk",
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
 
@@ -76,7 +78,8 @@ class MediaCopyTest(unittest.TestCase):
         return process.returncode, output
 
     def partial(self):
-        return self.films / ".media-copy-partial" / "big film.mkv"
+        (folder,) = self.films.glob(".media-copy-partial*")
+        return folder / "big film.mkv"
 
     def test_every_file_arrives_with_its_checksum_and_readable_for_the_box(self):
         self.source.joinpath("big film.mkv").chmod(0o600)
@@ -160,8 +163,46 @@ class MediaCopyTest(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertIn("big film.mkv", output)
 
+    def test_a_mount_inside_the_library_stops_the_copy(self):
+        home = "/dev/mapper/homedisk /srv/homedisk"
+        for mounts in (
+            f"{home}\\n/dev/vda2 /srv/homedisk/shared/films/Season",
+            f"{home}\\n/dev/sdb1 /srv/homedisk",
+            "/dev/sdb1 /srv/homedisk",
+        ):
+            with (
+                self.subTest(mounts=mounts),
+                mock.patch.dict(self.environment, {"HOME_DISK_MOUNTS": mounts}),
+            ):
+                self.assertNotEqual(self.copy(self.source, "films")[0], 0)
+                self.assertEqual(checksums(self.films), {})
+
+    def test_a_folder_whose_name_ends_with_a_new_line_is_copied_itself(self):
+        for name in ("\n", "holidays\n\n"):
+            with self.subTest(name=name):
+                folder = self.source / name
+                folder.mkdir()
+                (folder / f"{len(name)}.mkv").write_bytes(b"film")
+                status, output = self.copy(f"{self.source}/{name}", "films")
+                self.assertEqual(status, 0, output)
+                self.assertIn(f"{len(name)}.mkv", checksums(self.films))
+                self.assertNotIn("big film.mkv", checksums(self.films))
+
+    def test_a_folder_that_only_looks_like_ours_stays(self):
+        for folder in (self.films, self.films / "series one"):
+            old = folder / ".media-copy-partial"
+            old.mkdir(parents=True)
+            for name in ("big film.mkv", "a.mkv"):
+                (old / name).write_bytes(b"the only copy")
+        status, output = self.copy(self.source, "films")
+        self.assertEqual(status, 0, output)
+        kept = [path.read_bytes() for path in self.films.rglob(".media-*/*.mkv")]
+        self.assertEqual(kept, [b"the only copy"] * 4)
+
     def test_a_folder_with_our_own_name_is_no_success(self):
-        hidden = self.source / "Season 1" / ".media-copy-partial"
+        script = self.script.read_text(encoding="utf-8")
+        name = re.search(r"^partial=(\S+)$", script, re.MULTILINE)[1]
+        hidden = self.source / "Season 1" / name
         hidden.mkdir(parents=True, exist_ok=True)
         (hidden / "film.mkv").write_bytes(b"left out")
         self.assertNotEqual(self.copy(self.source, "films")[0], 0)

@@ -38,24 +38,17 @@ def ask(prompt):
     return input(prompt)
 
 
-def confirmed(serial, disk):
+def confirm(serial):
     """
     Args:
-        serial: serial of the disk.
-        disk: the disk the owner was shown.
-
-    Returns:
-        The same disk, checked again after the owner typed its serial.
+        serial: serial of the disk the owner was shown.
 
     Raises:
-        RefusedError: the typed serial differs or the disk changed meanwhile.
+        RefusedError: the typed serial differs, or something uses the disk now.
     """
     if ask("Type the serial of this disk to erase it: ").strip() != serial:
         raise RefusedError("the typed serial differs; nothing was changed")
-    again = choose(serial)
-    if (again["path"], again["size"]) != (disk["path"], disk["size"]):
-        raise RefusedError("the disk was plugged in anew; nothing was changed")
-    return again
+    choose(serial)
 
 
 def show_once(passphrase):
@@ -107,17 +100,27 @@ def encrypt(path, passphrase):
     run([*command, *naming, *home.KEY_COST, path])
     adding = ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", key, path, "-"]
     run(adding, passphrase.encode())
-    opening = ["cryptsetup", "open", "--type", "luks", "--key-file", key, path]
+    return identity
+
+
+def make_file_system(path, key):
+    """
+    Args:
+        path: the encrypted disk.
+        key: file of the key that opens it.
+    """
+    opening = ["cryptsetup", "open", "--type", "luks", "--key-file", str(key), path]
+    ours = False
     try:
         with undisturbed():
             run([*opening, home.MAPPER.name])
+            ours = True
         run(["mkfs.ext4", "-q", "-L", LABEL, "-m", "0", str(home.MAPPER)])
     finally:
         with undisturbed():
-            run(["udevadm", "settle"])
-            if home.MAPPER.exists():
+            if ours:
+                run(["udevadm", "settle"])
                 run(["cryptsetup", "close", home.MAPPER.name])
-    return identity
 
 
 def prepare(serial, owner, admin):
@@ -128,11 +131,15 @@ def prepare(serial, owner, admin):
         admin: login that copies media to the disk.
     """
     disk = choose(serial)
-    show_loss(disk)
-    disk = confirmed(serial, disk)
-    passphrase = new_passphrase()
-    print("Encrypting and formatting.", flush=True)
-    erase(disk)
-    identity = encrypt(disk["path"], passphrase)
-    show_once(passphrase)
+    with attached.held(disk) as refuse_changed:
+        show_loss(disk)
+        confirm(serial)
+        refuse_changed()
+        print("Encrypting.", flush=True)
+        erase(disk)
+        passphrase = new_passphrase()
+        identity = encrypt(disk["path"], passphrase)
+        show_once(passphrase)
+        print("Formatting.", flush=True)
+        make_file_system(disk["path"], home.key_of(identity))
     home.finish(identity, "ext4", owner, admin)

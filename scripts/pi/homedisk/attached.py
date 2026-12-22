@@ -1,11 +1,17 @@
 import errno
+import hashlib
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 from .host import RefusedError, run, told
 
-COLUMNS = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS"
+COLUMNS = (
+    "NAME,PATH,MAJ:MIN,TYPE,SIZE,MODEL,SERIAL,TRAN,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS"
+)
+BLOCK = Path("/sys/block")
+EDGE = 1024**2
 SYSTEM_FOLDERS = ("/", "/boot", "/efi", "/etc", "/home", "/usr", "/var", "[SWAP]")
 
 
@@ -23,7 +29,7 @@ def lsblk(*paths):
 
 
 def is_physical(name):
-    return Path("/sys/block", name, "device").exists()
+    return (BLOCK / name / "device").exists()
 
 
 def disks():
@@ -117,3 +123,78 @@ def is_claimed(path):
             return True
         raise RefusedError(f"{path} cannot be read: {error.strerror}") from None
     return False
+
+
+def edges(path, size):
+    """
+    Args:
+        path: a disk or partition.
+        size: its size in bytes.
+
+    Returns:
+        A checksum of its first and last MiB, read anew from the disk. Every
+        encryption, partition table and file system leaves its mark there.
+    """
+    run(["blockdev", "--flushbufs", path])
+    found = hashlib.sha256()
+    with open(path, "rb") as device:
+        for start in (0, max(0, size - EDGE)):
+            device.seek(start)
+            found.update(device.read(EDGE))
+    return found.hexdigest()
+
+
+def refuse_replaced(disk):
+    """
+    Args:
+        disk: a disk of lsblk, whose file is kept open.
+
+    Raises:
+        RefusedError: lsblk says something else about it by now.
+    """
+    if lsblk(disk["path"]) != [disk]:
+        raise RefusedError(
+            f"{disk['path']} is not as it was a moment ago; run it again"
+        )
+
+
+def fingerprint(disk):
+    """
+    Args:
+        disk: a disk of lsblk.
+
+    Returns:
+        The number the kernel gives to each disk and medium only once, and the
+        edges of the disk and its partitions.
+    """
+    number = (BLOCK / disk["name"] / "diskseq").read_text(encoding="utf-8")
+    return number, [edges(node["path"], int(node["size"])) for node in nodes(disk)]
+
+
+@contextmanager
+def held(disk):
+    """
+    Args:
+        disk: a disk of lsblk, as its owner is shown it.
+
+    Returns:
+        A context with a function that raises RefusedError once another disk or
+        other content is in its place. The open file keeps the kernel from
+        giving its name to another disk meanwhile.
+
+    Raises:
+        RefusedError: it is not the disk of lsblk any more.
+    """
+    with open(disk["path"], "rb"):
+        before = fingerprint(disk)
+
+        def refuse_changed():
+            refuse_replaced(disk)
+            if fingerprint(disk) != before:
+                raise RefusedError(
+                    f"{disk['path']} is another disk now, or has other content; "
+                    "nothing was changed"
+                )
+
+        refuse_replaced(disk)
+        yield refuse_changed

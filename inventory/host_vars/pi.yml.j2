@@ -35,7 +35,7 @@ applications:
               unix_char: {{ access.devices.unix_char | map(attribute='path') | list | to_json }}
               usb: {{ access.devices.usb | map(attribute='id') | list | to_json }}
               proxy: {{ access.network.proxies | map('dict2items') | map('rejectattr', 'key', 'eq', 'reason') | map('items2dict') | list | to_json }}
-            shared_directory: {{ (access.storage.shared_directory | dict2items | rejectattr('key', 'eq', 'reason') | items2dict if HOME_DISK | bool else none) | to_json }}
+            shared_directory: {{ (access.storage.shared_directory | dict2items | rejectattr('key', 'eq', 'reason') | items2dict if HOME_DISK | mandatory('inventory/vars.yml has no HOME_DISK yet, add this line: HOME_DISK: false') | bool else none) | to_json }}
             autostart: {{ access.box.autostart | bool | to_json }}
             nesting: {{ access.box.nesting.enabled | bool | to_json }}
             lan_egress: {{ access.network.lan_egress | map('dict2items') | map('rejectattr', 'key', 'eq', 'reason') | map('items2dict') | list | to_json }}

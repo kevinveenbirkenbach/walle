@@ -3,7 +3,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from .attached import lsblk, nodes
+from .attached import lsblk, nodes, refuse_replaced
 from .host import (
     RefusedError,
     attempt,
@@ -42,18 +42,25 @@ def frozen(disk):
         disk: a disk of lsblk that nothing uses.
 
     Returns:
-        A context in which the kernel refuses every write to the disk.
+        A context in which the kernel refuses every write to the disk, and
+        gives its name to no other one.
+
+    Raises:
+        RefusedError: another disk is in its place by now.
     """
     paths = [node["path"] for node in nodes(disk)]
-    writable = [path for path in paths if run(["blockdev", "--getro", path]) == "0\n"]
-    try:
-        for path in writable:
-            run(["blockdev", "--setro", path])
-        yield
-    finally:
-        with undisturbed():
+    with open(disk["path"], "rb"):
+        refuse_replaced(disk)
+        asked = {path: run(["blockdev", "--getro", path]) for path in paths}
+        writable = [path for path, answer in asked.items() if answer == "0\n"]
+        try:
             for path in writable:
-                run(["blockdev", "--setrw", path])
+                run(["blockdev", "--setro", path])
+            yield
+        finally:
+            with undisturbed():
+                for path in writable:
+                    run(["blockdev", "--setrw", path])
 
 
 @contextmanager
@@ -72,9 +79,11 @@ def opened(path, secret):
     """
     name = f"homedisk-look-{os.path.basename(path)}"
     command = ["cryptsetup", "open", "--type", "luks", "--readonly", "--key-file", "-"]
+    ours = False
     try:
         with undisturbed():
             result = attempt([*command, path, name], secret)
+            ours = result.returncode == 0
         if result.returncode == WRONG_PASSPHRASE:
             yield None
             return
@@ -83,7 +92,7 @@ def opened(path, secret):
         yield lsblk(MAPPINGS / name)[0]
     finally:
         with undisturbed():
-            if (MAPPINGS / name).exists():
+            if ours:
                 close(name)
 
 

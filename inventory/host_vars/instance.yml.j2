@@ -75,7 +75,7 @@ applications:
     services:
       jellyfin:
         mem_reservation: 256m
-        mem_limit: "{{ JELLYFIN_MEM_LIMIT }}"
+        mem_limit: "{{ JELLYFIN_MEM_LIMIT | mandatory('inventory/vars.yml has no JELLYFIN_MEM_LIMIT yet, add this line: JELLYFIN_MEM_LIMIT: 1g') }}"
 {% endif %}
   svc-ai-ollama:
     services:

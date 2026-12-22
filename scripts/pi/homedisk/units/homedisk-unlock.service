@@ -11,3 +11,5 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/cryptsetup open --type luks --key-file $key /dev/disk/by-uuid/$uuid homedisk
 ExecStop=/usr/sbin/dmsetup remove --deferred homedisk
+
+[X-Homedisk]

@@ -8,6 +8,7 @@ EMPTY = {
     "label": None,
     "uuid": None,
     "mountpoints": [None],
+    "maj:min": None,
 }
 
 

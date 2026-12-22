@@ -19,11 +19,11 @@ require_trusted_pi
 ship() {
   tar -C "$WALLE_ROOT/scripts/pi" --exclude=__pycache__ -cf - "$tool" | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" "$PI_TARGET" \
-    'folder="$(mktemp -d)" && tar -xf - -C "$folder" && printf "%s" "$folder"'
+    'folder="$(mktemp -d /tmp/homedisk.XXXXXXXXXX)" && tar -xf - -C "$folder" && printf "%s" "$folder"'
 }
 
 folder="$(ship)" || fail "could not copy $tool to $PI_HOST"
-[ -n "$folder" ] || fail "$PI_HOST named no folder for $tool"
+[[ "$folder" =~ ^/tmp/homedisk\.[A-Za-z0-9]{10}$ ]] || fail "$PI_HOST answered with something else than the folder of $tool: $(printf '%q' "$folder")"
 printf -v arguments '%q ' "$INSTANCE_HOST" "$INCUS_PROJECT" "$@"
 ssh -t -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" \
   "$PI_TARGET" "trap 'rm -rf $folder' EXIT HUP INT TERM; cd $folder && sudo python3 -B -m $tool $arguments"
