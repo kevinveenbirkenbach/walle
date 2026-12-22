@@ -22,6 +22,16 @@ CARD_MICROSECONDS = 200000
 WITH_ME = ["setpriv", "--pdeathsig", "KILL"]
 
 
+def waiting(pipe: int) -> float:
+    """Args:
+        pipe: bytes that fit into the pipe of the recorder.
+
+    Returns:
+        Seconds of sound that can wait outside the list of the listener: in the pipe, in one half read frame and in the sound card.
+    """
+    return (pipe + RAW_BYTES) / RAW_WIDTH / RATE + CARD_MICROSECONDS / 1_000_000
+
+
 def upper(raw: bytes) -> bytes:
     """Args:
         raw: samples of 32 bits, little endian.
@@ -69,7 +79,7 @@ class Microphone:
         self.recorder = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert self.recorder.stdout is not None
         pipe = fcntl.fcntl(self.recorder.stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
-        self.behind = (pipe + RAW_BYTES) / RAW_WIDTH / RATE + CARD_MICROSECONDS / 1_000_000
+        self.behind = waiting(pipe)
         self.rest = b""
 
     def read(self, seconds: float) -> bytes | None:

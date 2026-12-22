@@ -10,15 +10,14 @@ from statistics import median
 
 from scripts.voice import config as settings
 from scripts.voice import phrase
-from scripts.voice.listener import MUTE, WAKE
+from scripts.voice.listener import MUTE, WAKE, kept
 from scripts.voice.services import Gateway
-from scripts.voice.sound.microphone import FRAME_BYTES, RATE, WIDTH
+from scripts.voice.sound.microphone import FRAME_BYTES, PIPE_BYTES, RATE, WIDTH, waiting
 from scripts.voice.wake.spotter import Spotter, samples
 
 LEAD = bytes(RATE)
 TAIL = bytes(RATE * 3)
 FLOOR = 0.02
-PI_FRAMES = 15
 WORDS_ALONE = "alone"
 
 
@@ -47,7 +46,7 @@ def _spot(spotter: Spotter, sound: bytes, word: str) -> int | None:
 
 def _question(sound: bytes, found: int, silence: float) -> bytes:
     end = int((_end_of_speech(sound) + silence) * RATE) * WIDTH
-    return sound[max(0, found - PI_FRAMES * FRAME_BYTES) : max(end, found)]
+    return sound[max(0, found - kept(waiting(PIPE_BYTES)) * FRAME_BYTES) : max(end, found)]
 
 
 def _group(folder: Path, spotter: Spotter, gateway: Gateway, silence: float) -> Row:

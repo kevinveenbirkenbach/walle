@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 WORD = re.compile(r"[^\W\d_]+")
-GREETING = r"(?:h?e[ijy]|[hpt]?ai|[hp]?ay|hi|high|he|eh)"
+GREETING = r"(?:h?e[ijy]|[hpt]?ai|[hp]?ay|hi|high|he|eh|k)"
 NAME = r"[wv](?:a{1,2}r?l{1,2}(?:e|a|i|y|u|ey|ie|ee|er|et)?|ol{1,2}(?:e|i|y))"
 PHRASE = re.compile(f"{GREETING}{NAME}|awally|awalle")
 ENDINGS = ("li", "le", "lee")

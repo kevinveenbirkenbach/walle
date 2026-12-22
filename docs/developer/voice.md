@@ -21,9 +21,11 @@ One Python program runs as `walle-voice.service` directly in the box, not in Doc
 ## Rules the code keeps
 
 - **Closed means closed.** Mute kills `arecord`, so the kernel closes the device. The loop looks at the mute file with every piece of sound, every 80 ms.
-- **Two seconds.** The list, the pipe and the buffer of the sound card together. A pipe holds at least one memory page, which is four times larger on a Raspberry Pi 5, so the list gets what is left: about 1.2 s there. A new speech detector is made for every question, because it keeps the sound it heard.
+- **Two seconds.** The list, the pipe and the buffer of the sound card together. A pipe holds at least one memory page, and that is 16 KB on a Raspberry Pi 5. Samples of 32 bits fill it in a quarter of a second, so 1.4 s are left for the list. The upper half of each sample is kept. A new speech detector is made for every question, because it keeps the sound it heard.
+- **Nothing outlives the listener.** `arecord` and `gpioset` start through `setpriv --pdeathsig KILL`, so the kernel ends them with it.
 - **The light is a process.** `gpioset` holds the line while the kernel reports an open microphone. The pin keeps its level after the process, so a second call writes the 0, also after a crash. The same call runs before every opening: when it fails, the microphone stays closed.
-- **Files of others are not trusted.** No link is followed in `/run/walle`, and only a plain name is copied from the mute file.
+- **A guest sign is never lost.** The state file is swapped, not overwritten. When the old file turns out to be `guest`, it is swapped back.
+- **Files of others are not trusted.** No link is followed in `/run/walle`, and only a plain name is copied from the mute file. A state file that cannot be read keeps him deaf until `walle-voice unmute`.
 - **No transcript in the log.** The log says what happened, never what was said.
 - **Main loop never waits for a service.** Network, piper and playback run in the thread of the turn, a card for the screen in its own. systemd kills the service when the loop is silent for ten seconds.
 
@@ -32,7 +34,7 @@ One Python program runs as `walle-voice.service` directly in the box, not in Doc
 | File | Written by | Rule |
 | --- | --- | --- |
 | `/run/walle/state.json` | this service: `idle`, `listening`, `thinking`, `speaking`, `muted` | replaced by rename. `guest` of another service stays and closes the microphone. `hot` stays while he is only idle; a question replaces it |
-| `/run/walle/mute` | anybody | while it exists nobody records. It holds the name of the service that made it, or nothing when a person did. The button and `unmute` remove only one without a name |
+| `/run/walle/mute` | this service and every service that runs as root | while it exists nobody records. It holds the name of the service that made it, or nothing when a person did. The button and `unmute` remove only one without a name |
 | `/var/lib/walle-voice/keep/mute` | this service | the copy that brings the mute file back after a restart, before any service starts |
 
 `muted` means that he cannot hear, also when the microphone is unplugged. Every other state than `muted` and `guest` means that he hears. While the microphone is closed, an answer that has begun may still end; the state stays `muted` then.
@@ -64,6 +66,6 @@ Each line of the plan holds group, file name, piper voice, speaker number and te
 
 ## Who may do what
 
-- The service user `walle-voice` may use sound, GPIO, the shared folder and cards on the screen. The camera is hidden from it. systemd lets it reach only the loopback, where the kernel supports that. Does `speech.url` lead somewhere else, because the owner set `speech.cloud`? Then `systemctl edit walle-voice` has to allow the address with `IPAddressAllow=`.
-- The command `walle-voice` needs root, because the settings are closed. A service in the group `walle` can create the mute file itself.
+- The service user `walle-voice` may use sound, GPIO, the shared folder and cards on the screen. It sees no other device, so no camera. systemd lets it reach only the loopback, where the kernel supports that. Does `speech.url` lead somewhere else, because the owner set `speech.cloud`? Then `systemctl edit walle-voice` has to allow the address with `IPAddressAllow=`.
+- The command `walle-voice` needs root, because the settings are closed. `/run/walle` belongs to `walle-voice`; root may write there too, everybody else only reads.
 - The text of a question goes to the agent, so a cloud model may read it. The sound does not.

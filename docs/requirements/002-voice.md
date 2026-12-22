@@ -34,7 +34,7 @@ Facts behind the table, read in the source of Hermes v1.0.8 and tried in its ima
 6. **Proposal: `muted` means that the device is closed,** whatever the reason: mute file, button, spoken word, pulled plug, broken light or stopped service. So the sign on the screen cannot lie.
 7. **Proposal: the state `guest` closes the microphone too,** and the button does not end it. Only who set `guest` or wrote its name into the mute file ends it. An answer that has begun may end, so a guest is welcomed aloud.
 8. **Proposal: a voice proves nothing.** Every question from the room carries the mark `[spoken in the room, speaker unknown]`. His instructions say what needs a chat account, and that nothing from the room goes into his memory.
-9. **Proposal: "walle, mute" works at any time,** also while he speaks. Inside a question it counts when silence follows or when it is said twice, because "Hey walle, mach bitte ..." sounds close to it.
+9. **Proposal: "walle, mute" works at any time,** also while he speaks. In 339 recordings with "Hey walle, mach bitte ..." and other questions it was never heard by mistake.
 10. **Proposal: no sign, no hearing.** Without a light and without a screen the service refuses to start.
 
 Left out: the German streaming model of Kroko heard German best, but its licence is unclear and some sources call it non-commercial. Also left out: follow-up questions without the wake phrase, and recognising who speaks.
@@ -70,7 +70,7 @@ Every recording was made with piper voices. The sentences and most speakers of t
 
 | Recordings | Clips | Wake phrase found | Reached the agent | Delay after the phrase, median |
 | --- | --- | --- | --- | --- |
-| "Hey walle", English voices | 20 | 20 | 10 of 10 questions | 0.15 s |
+| "Hey walle", English voices | 20 | 20 | 9 of 10 questions | 0.15 s |
 | "Hey walle", German voices | 20 | 16 | 6 of 10 questions | 0.34 s |
 | "Hey walle" with German sounds, 20 more speakers | 20 | 18 | | 0.36 s |
 | Something close: "Hey Alexa", "Wally ...", "Hey Walter" | 40 | 4 false alarms | 0 | |
@@ -84,15 +84,15 @@ A false alarm means that he looks up and the recogniser in the box gets the sent
 | What | Result |
 | --- | --- |
 | Processor while waiting | 4 percent of one core, with 88 seconds of television talk in real time |
-| Memory | 98 MB |
+| Memory | 99 MB |
 | Packets while waiting | 0 in 92 seconds, captured on every interface, loopback included |
-| Mute by file, command, spoken word | device closed after 0.01 s, before the command ended, 0.42 s after the last sound |
+| Mute by file, command, spoken word | device closed after 0.05 s, before the command ended, 0.1 s after the phrase |
 | Restart of the box while muted | the device is never opened, the sign says `muted` |
 | Unplugged for 15 seconds | one line in the log, no restart of the service; back under another card number after at most 2 s |
 | Service killed or frozen | the recorder ends with it, the sign says `muted`, back after 10 to 20 s |
-| Full round, German and English, twice each | from the last word to the first sound of the answer 1.9 to 2.6 s, with a stand-in for his API |
+| Full round, three times German and twice English | from the last word to the first sound of the answer 2.0 to 2.6 s, with a stand-in for his API |
 
-Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. German is the weaker language. The four German calls he missed came from three voices of low quality, two of them women, so try it with high voices too. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
+Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** about one German question in three has to be said again. The four German calls he missed came from three voices of low quality, two of them women. So test it with high voices. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
 
 ## Acceptance criteria
 

@@ -23,6 +23,16 @@ SILENT_RETRY_SECONDS = 10.0
 LIGHT_RETRY_SECONDS = 60.0
 
 
+def kept(waiting: float) -> int:
+    """Args:
+        waiting: seconds of sound that can wait outside the list.
+
+    Returns:
+        How many frames the list may hold, so that never more than MEMORY_SECONDS exist.
+    """
+    return int((MEMORY_SECONDS - waiting) / FRAME_SECONDS)
+
+
 class Spotting(Protocol):
     def feed(self, frame: bytes) -> str: ...
 
@@ -125,7 +135,7 @@ class Listener:
             self._lost(str(error), RETRY_SECONDS)
             return
         self.senses.spotter.forget()
-        self.before = deque(maxlen=int((MEMORY_SECONDS - self.senses.microphone.behind) / FRAME_SECONDS))
+        self.before = deque(maxlen=kept(self.senses.microphone.behind))
         self.last_sound = self.clock()
 
     def _lost(self, trouble: str, wait: float) -> None:
