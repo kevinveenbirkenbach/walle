@@ -105,12 +105,13 @@ def add_key(identity, path, secret):
         RefusedError: the disk does not take a new key.
     """
     with undisturbed():
-        key = home.write_key(identity)
+        fresh = home.new_key(identity)
         adding = ["cryptsetup", "luksAddKey", "--batch-mode", *home.KEY_COST]
-        result = attempt([*adding, "--key-file", "-", path, str(key)], secret)
+        result = attempt([*adding, "--key-file", "-", path, str(fresh)], secret)
         if result.returncode != 0:
-            key.unlink()
+            fresh.unlink()
             raise RefusedError(f"{path} takes no new key: {reason_of(result)}")
+        home.keep_key(fresh)
 
 
 def adopt(serial, owner, admin):

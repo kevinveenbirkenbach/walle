@@ -110,7 +110,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] Another disk that takes the place of the chosen one while the owner types is not touched.
 - [ ] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
 - [ ] While the disk is missing, the box sees an empty folder and nothing of the system disk.
-- [ ] `make disk-adopt` keeps every file and formats nothing. Nobody gets to read more of the old files than before, outside of `shared/`. It refuses a disk with a copy of itself next to it.
+- [ ] `make disk-adopt` keeps every file and formats nothing. Outside of `shared/` nobody but the owner's login gets to read more of the old files than before. It refuses a disk with a copy of itself next to it.
 - [ ] A second Ctrl-C, a lost connection or a damaged file system leaves no disk open and hides no other disk.
 - [ ] The box reads `shared/`, cannot write it, and does not see `backup/`.
 
@@ -124,7 +124,9 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 | Test | Shows |
 | --- | --- |
 | `tests/disk/test_choose.py` | every refusal about a disk |
-| `tests/disk/test_home.py`, `tests/disk/test_terminal.py` | nothing depends on the disk, who owns which folder, only the same serial erases, no run without a terminal |
+| `tests/disk/test_home.py` | nothing depends on the disk, who gets into which folder, where the key may lie, what is never replaced |
+| `tests/disk/test_change.py` | only the same serial on the same disk erases, the passphrase is shown in time, keys stay |
+| `tests/disk/test_terminal.py` | no run without a terminal, only the own folder is removed |
 | `tests/disk/test_case_and_health.py` | the mode of the case, the verdict on a disk, names that cannot steer the terminal |
 | `tests/disk/test_on_loop.py` | look, prepare and adopt on loop devices, sha256 before and after; needs root and the device mapper |
 | `tests/disk/test_templates.py`, `tests/test_check_inventory.py` | the box gets `shared/` read-only and nothing above it |

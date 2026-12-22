@@ -42,8 +42,8 @@ class MediaCopyTest(unittest.TestCase):
         self.script = root / "walle" / "scripts" / "pi" / "media-copy.sh"
         (self.source / "big film.mkv").write_bytes(os.urandom(FILM_SIZE))
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))
-        shutil.copy(HERE / "fake_ssh.sh", self.programs / "ssh")
-        shutil.copy(HERE / "slow_rsync.sh", self.programs / "rsync")
+        shutil.copy(HERE / "programs" / "ssh.sh", self.programs / "ssh")
+        shutil.copy(HERE / "programs" / "rsync.sh", self.programs / "rsync")
         (self.programs / "sync").write_text('#!/bin/sh\nexit "$SYNC_STATUS"\n')
         for program in self.programs.iterdir():
             program.chmod(0o755)

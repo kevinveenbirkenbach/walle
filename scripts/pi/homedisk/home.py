@@ -17,8 +17,10 @@ UNITS = Path("/etc/systemd/system")
 MOUNT_UNIT = "srv-homedisk.mount"
 UNLOCK_UNIT = "homedisk-unlock.service"
 MARK = "[X-Homedisk]"
+PASS_ONLY = 0o710
 UUID = re.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 KINDS = ("films", "music", "games", "photos")
+ACLS = ("system.posix_acl_access", "system.posix_acl_default")
 KEY_COST = ["--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000"]
 
 
@@ -130,24 +132,51 @@ def key_of(uuid):
     return KEYS / f"{uuid}.key"
 
 
-def write_key(uuid):
+def store(path, content, mode):
+    """
+    Args:
+        path: a file that is not there yet.
+        content: its bytes, which are on the disk when this returns.
+        mode: who may read and write it.
+    """
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    with os.fdopen(handle, "wb") as file:
+        os.fchmod(file.fileno(), mode)
+        file.write(content)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def new_key(uuid):
     """
     Args:
         uuid: UUID of the encrypted disk the key opens.
 
     Returns:
-        The file with a new random key, readable by root only.
+        A file with a new random key, readable by root only. It counts only
+        after keep_key; one that an interrupted run left behind is replaced.
+    """
+    KEYS.mkdir(mode=0o700, exist_ok=True)
+    fresh = key_of(uuid).with_suffix(".new")
+    fresh.unlink(missing_ok=True)
+    store(fresh, secrets.token_bytes(64), 0o400)
+    return fresh
+
+
+def keep_key(fresh):
+    """
+    Args:
+        fresh: what new_key returned, once the disk opens with it.
+
+    Returns:
+        The file of the key from now on.
 
     Raises:
         FileExistsError: there is one already, which is never replaced.
     """
-    KEYS.mkdir(mode=0o700, exist_ok=True)
-    key = key_of(uuid)
-    handle = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
-    with os.fdopen(handle, "wb") as file:
-        file.write(secrets.token_bytes(64))
-        file.flush()
-        os.fsync(file.fileno())
+    key = fresh.with_suffix(".key")
+    os.link(fresh, key)
+    fresh.unlink()
     return key
 
 
@@ -208,8 +237,8 @@ def write_units(uuid, fstype):
         target.parent.mkdir(exist_ok=True)
         text = Template(template.read_text(encoding="utf-8")).substitute(values)
         fresh = target.with_suffix(".new")
-        fresh.write_text(text, encoding="utf-8")
-        fresh.chmod(0o644)
+        fresh.unlink(missing_ok=True)
+        store(fresh, text.encode(), 0o644)
         fresh.replace(target)
     run(["systemctl", "daemon-reload"])
 
@@ -266,7 +295,17 @@ def top_rights(about, group):
     """
     if about.st_mode & 0o011 == 0o011:
         return about.st_gid, about.st_mode & 0o755
-    return group, 0o710
+    return group, PASS_ONLY
+
+
+def drop_acls(folder):
+    """
+    Args:
+        folder: a folder whose mode alone decides from now on. With an ACL the
+            mode would let in whoever the ACL names, and new files inherit it.
+    """
+    for name in {*ACLS}.intersection(os.listxattr(folder)):
+        os.removexattr(folder, name)
 
 
 def make_folders(owner, admin):
@@ -276,14 +315,17 @@ def make_folders(owner, admin):
         admin: login that copies media to the disk.
     """
     group = grp.getgrgid(pwd.getpwnam(admin).pw_gid).gr_gid
+    top_group, top_mode = top_rights(MOUNT.stat(), group)
     shared, backup = MOUNT / "shared", MOUNT / "backup"
     for folder, uid, gid, mode in (
-        (MOUNT, 0, *top_rights(MOUNT.stat(), group)),
+        (MOUNT, 0, top_group, top_mode),
         (shared, 0, 0, 0o755),
         *((shared / kind, owner, group, 0o2775) for kind in KINDS),
         (backup, 0, 0, 0o700),
     ):
         folder.mkdir(exist_ok=True)
+        if folder != MOUNT or top_mode == PASS_ONLY:
+            drop_acls(folder)
         os.chown(folder, uid, gid)
         folder.chmod(mode)
 
@@ -312,6 +354,7 @@ def finish(uuid, fstype, owner, admin):
     for kind in KINDS:
         if any((MOUNT / "shared" / kind).iterdir()):
             print(f"The box will see what is in shared/{kind} already.")
+    os.sync()
     space = os.statvfs(MOUNT)
     print(f"Ready: {human(space.f_bavail * space.f_frsize)} free at {MOUNT}.")
     print("It opens by itself after the system disk is unlocked.")

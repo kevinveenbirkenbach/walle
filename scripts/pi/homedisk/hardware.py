@@ -107,12 +107,13 @@ def side_doors(name, block):
         block: folder with one entry per block device.
 
     Returns:
-        Path and numbers of the SCSI device that leads to the same disk.
+        Paths and numbers of the SCSI or NVMe devices that lead to it, too.
     """
-    doors = set()
-    for generic in (block / name / "device" / "scsi_generic").glob("sg*"):
-        doors |= {f"/dev/{generic.name}", text(generic / "dev")}
-    return doors
+    device = (block / name / "device").resolve()
+    generic = (*(device / "scsi_generic").glob("sg*"), *device.glob("ng*"))
+    doors = [door for door in (device, *generic) if (door / "dev").is_file()]
+    numbers = {text(door / "dev") for door in doors}
+    return numbers | {f"/dev/{door.name}" for door in doors}
 
 
 def case_of(name, block):

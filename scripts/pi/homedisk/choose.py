@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 from . import attached, hardware
 from .host import RefusedError, run, told
@@ -8,6 +9,9 @@ POOL_KEYS = ("source", "volatile.initial_source", "lvm.vg_name", "zfs.pool_name"
 DEVICE_KEYS = ("source", "path")
 NAMED = ("disk", "unix-block", "unix-char")
 USB = ("usb", "unix-hotplug")
+VOLUME = re.compile(
+    "/dev/(mapper/(?P<escaped>([^-]|--)+)-([^-]|--)+|(?P<group>[^/]+)/[^/]+)"
+)
 
 
 def incus_users():
@@ -44,6 +48,21 @@ def is_usb_given(device, usb):
     return rule.items() <= usb.items()
 
 
+def group_in(path):
+    """
+    Args:
+        path: a path Incus takes a disk from.
+
+    Returns:
+        The LVM group in it when it can be the path of an LVM volume, which is
+        /dev/<group>/<volume> or /dev/mapper/<group>-<volume>, else None.
+    """
+    found = VOLUME.fullmatch(path)
+    if found is None:
+        return None
+    return found["group"] or found["escaped"].replace("--", "-")
+
+
 def names_given(device):
     """
     Args:
@@ -60,7 +79,8 @@ def names_given(device):
     if kind not in NAMED:
         return set()
     names = {device[key] for key in DEVICE_KEYS if device.get(key)}
-    return names | {f"{device.get('major')}:{device.get('minor')}"}
+    groups = set(filter(None, map(group_in, names)))
+    return names | groups | {f"{device.get('major')}:{device.get('minor')}"}
 
 
 def is_given(device, names, usb):

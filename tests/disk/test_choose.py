@@ -142,6 +142,47 @@ class ChooseTest(unittest.TestCase):
                     with incus(boxes=boxes):
                         self.assertEqual(choose.choose("FREE"), self.free)
 
+    def test_a_volume_in_an_lvm_group_counts_as_the_group(self):
+        self.free["children"] = [device("sda1", type="part", fstype="LVM2_member")]
+        for source, given in (
+            ("/dev/group/films", True),
+            ("/dev/mapper/group-old--films", True),
+            ("/dev/mapper/my--group-films", False),
+            ("/dev/sdx", False),
+        ):
+            raw = {"type": "unix-block", "source": source, "path": "/dev/data"}
+            boxes = [{"name": "big", "expanded_devices": {"raw": raw}}]
+            with self.subTest(source=source), incus(boxes=boxes):
+                if given:
+                    self.assertRaises(RefusedError, choose.choose, "FREE")
+                else:
+                    self.assertEqual(choose.choose("FREE"), self.free)
+
+    def test_a_link_to_the_disk_and_a_box_in_another_project_count(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "by-id").symlink_to("/dev/sda")
+        raw = {"type": "unix-block", "source": str(folder / "by-id")}
+        boxes = [{"name": "big", "expanded_devices": {"raw": raw}}]
+
+        def run(command):
+            return json.dumps(boxes if "--all-projects" in command else [])
+
+        with mock.patch.object(choose, "run", run):
+            self.assertRaises(RefusedError, choose.choose, "FREE")
+
+    def test_the_other_devices_of_an_nvme_disk_lead_to_it_too(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        control = folder / "nvme0"
+        for place, numbers in ((control, "237:0"), (control / "ng0n1", "236:0")):
+            place.mkdir()
+            (place / "dev").write_text(f"{numbers}\n")
+        (folder / "block" / "nvme0n1").mkdir(parents=True)
+        (folder / "block" / "nvme0n1" / "device").symlink_to(control)
+        self.assertEqual(
+            hardware.side_doors("nvme0n1", folder / "block"),
+            {"/dev/nvme0", "237:0", "/dev/ng0n1", "236:0"},
+        )
+
     def test_the_scsi_device_and_the_usb_case_of_a_disk_lead_to_it_too(self):
         case = Path(self.enterContext(tempfile.TemporaryDirectory()), "usb1", "1-1")
         inner = case / "1-1:1.0" / "0:0:0:0"

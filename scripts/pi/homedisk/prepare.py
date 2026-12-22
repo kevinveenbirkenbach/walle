@@ -94,10 +94,11 @@ def encrypt(path, passphrase):
         UUID of the encrypted disk.
     """
     identity = str(uuid.uuid4())
-    key = str(home.write_key(identity))
-    naming = ["--uuid", identity, "--label", LOCKED_LABEL, "--key-file", key]
+    fresh = home.new_key(identity)
+    naming = ["--uuid", identity, "--label", LOCKED_LABEL, "--key-file", str(fresh)]
     command = ["cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2"]
     run([*command, *naming, *home.KEY_COST, path])
+    key = str(home.keep_key(fresh))
     adding = ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", key, path, "-"]
     run(adding, passphrase.encode())
     return identity

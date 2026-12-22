@@ -1,95 +1,16 @@
 import configparser
-import contextlib
 import getpass
-import io
 import os
-import subprocess
-import tempfile
+import struct
 import unittest
-from pathlib import Path
 from unittest import mock
 
-from homedisk import adopt, attached, contents, home, prepare
+from homedisk import home
 from homedisk.host import RefusedError
 
-from .disks import device
+from .disks import BOX_ROOT, IDENTITY, HomeCase
 
 DEVICE = "dev-disk-by\\x2duuid-1234.device"
-BOX_ROOT = 1000000
-IDENTITY = "3298b700-e11f-4e60-8c80-0de0feeae57b"
-
-
-class HomeCase(unittest.TestCase):
-    def setUp(self):
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("MOUNT", "UNITS", "KEYS"):
-            place = self.folder / name
-            place.mkdir(mode=0o755)
-            self.enterContext(mock.patch.object(home, name, place))
-        self.enterContext(mock.patch.object(home, "MAPPER", self.folder / "mapper"))
-        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-
-    def plug(self, **fields):
-        """
-        Args:
-            fields: what lsblk says about the disk.
-
-        Returns:
-            A disk of 3 MiB in a file; self.listed is what lsblk says about it
-            from then on, self.number is the file with its number.
-        """
-        path = self.folder / "sda"
-        path.write_bytes(bytes(3 * attached.EDGE))
-        self.number = self.folder / "block" / "sda" / "diskseq"
-        self.number.parent.mkdir(parents=True)
-        self.number.write_text("7\n")
-        disk = device("sda", path=str(path), size=3 * attached.EDGE, **fields)
-        self.listed = {**disk}
-        for name, stand_in in (
-            ("BLOCK", self.folder / "block"),
-            ("lsblk", lambda *_paths: [{**self.listed}]),
-            ("run", mock.Mock()),
-        ):
-            self.enterContext(mock.patch.object(attached, name, stand_in))
-        return disk
-
-    def after(self, change, answer):
-        """
-        Args:
-            change: function that runs while the owner types.
-            answer: what the owner types.
-
-        Returns:
-            A stand-in for the function that asks.
-        """
-
-        def typed(_prompt):
-            change()
-            return answer
-
-        return typed
-
-    def swaps(self, disk):
-        """
-        Args:
-            disk: what plug returned.
-
-        Returns:
-            Ways another disk can take its place, by their names.
-        """
-
-        def write(offset):
-            with open(disk["path"], "r+b") as file:
-                file.seek(offset)
-                file.write(b"another")
-
-        return {
-            "its number": lambda: self.number.write_text("8\n"),
-            "its label": lambda: self.listed.update(label="Photos"),
-            "its UUID": lambda: self.listed.update(uuid="1234"),
-            "its beginning": lambda: write(4096),
-            "its end": lambda: write(3 * attached.EDGE - 512),
-        }
 
 
 class UnitsTest(HomeCase):
@@ -118,6 +39,17 @@ class UnitsTest(HomeCase):
             mount["Install"]["WantedBy"].split(), ["multi-user.target", DEVICE]
         )
         self.assertIn("incus.service", mount["Unit"]["Before"].split())
+
+    def test_a_unit_is_on_the_disk_before_it_takes_its_name(self):
+        flushed = []
+        with mock.patch.object(home.os, "fsync") as fsync:
+            fsync.side_effect = lambda _handle: flushed.append(
+                {path.suffix for path in home.UNITS.rglob("*") if path.is_file()}
+            )
+            home.write_units(IDENTITY, "ext4")
+        self.assertEqual(
+            flushed, [{".new"}, {".new", ".service"}, {".new", ".service", ".mount"}]
+        )
 
     def test_the_wait_for_a_missing_disk_ends(self):
         home.write_units(IDENTITY, "ext4")
@@ -190,6 +122,35 @@ class FoldersTest(HomeCase):
         for name, mode in ((".", 0o755), ("shared", 0o755), ("backup", 0o700)):
             with self.subTest(name=name):
                 self.assertEqual((home.MOUNT / name).stat().st_mode & 0o7777, mode)
+
+    def test_an_access_list_of_an_old_disk_lets_nobody_in(self):
+        someone, nobody, everything = 1002, 0xFFFFFFFF, 7
+        owner, user, group, mask, others = 1, 2, 4, 16, 32
+        rules = struct.pack("<I", 2) + b"".join(
+            struct.pack("<HHI", kind, rights, who)
+            for kind, rights, who in (
+                (owner, everything, nobody),
+                (user, everything, someone),
+                (group, 0, nobody),
+                (mask, 0, nobody),
+                (others, 0, nobody),
+            )
+        )
+        films = home.MOUNT / "shared" / "films"
+        films.mkdir(parents=True)
+        for folder, name in (
+            (home.MOUNT, "access"),
+            (films, "access"),
+            (home.MOUNT, "default"),
+            (films, "default"),
+        ):
+            os.setxattr(folder, f"system.posix_acl_{name}", rules)
+        with mock.patch("os.chown"):
+            home.make_folders(BOX_ROOT, getpass.getuser())
+        for folder in (home.MOUNT, *home.MOUNT.rglob("*")):
+            with self.subTest(folder=folder.name):
+                self.assertFalse(set(home.ACLS).intersection(os.listxattr(folder)))
+        self.assertEqual(home.MOUNT.stat().st_mode & 0o7777, 0o710)
 
     def test_who_was_kept_out_of_an_old_disk_stays_out(self):
         admin = home.pwd.getpwnam(getpass.getuser()).pw_gid
@@ -309,167 +270,6 @@ class ForeignDiskTest(HomeCase):
             )
         close.assert_called_once()
         chown.assert_not_called()
-
-
-class AdoptTest(HomeCase):
-    def setUp(self):
-        super().setUp()
-        self.disk = self.plug(serial="OLD", fstype="crypto_LUKS", uuid=IDENTITY)
-        self.disks = [self.disk]
-        self.attempt = mock.Mock(return_value=self.ended(0))
-        self.finish = mock.Mock()
-        self.typed = mock.Mock(return_value="passphrase")
-        for place, name, stand_in in (
-            (adopt, "choose", lambda _serial: self.disk),
-            (adopt, "frozen", contextlib.nullcontext),
-            (adopt, "refuse_unfit", mock.Mock(return_value="ext4")),
-            (adopt, "attempt", self.attempt),
-            (attached, "disks", lambda: self.disks),
-            (home, "finish", self.finish),
-            (getpass, "getpass", self.typed),
-        ):
-            self.enterContext(mock.patch.object(place, name, stand_in))
-
-    def ended(self, status):
-        return subprocess.CompletedProcess([], status, b"", b"no")
-
-    def adopt(self):
-        adopt.adopt("OLD", BOX_ROOT, "admin")
-
-    def test_a_disk_without_a_key_here_gets_one(self):
-        self.adopt()
-        self.assertIn("luksAddKey", self.attempt.call_args.args[0])
-        self.assertEqual(len(home.key_of(IDENTITY).read_bytes()), 64)
-        self.finish.assert_called_once()
-
-    def test_a_key_that_opens_another_disk_is_never_replaced(self):
-        key = home.key_of(IDENTITY)
-        key.write_bytes(b"the only key of the other disk")
-        self.attempt.return_value = self.ended(2)
-        self.assertRaises(RefusedError, self.adopt)
-        self.assertEqual(key.read_bytes(), b"the only key of the other disk")
-        self.typed.assert_not_called()
-        self.assertRaises(FileExistsError, home.write_key, IDENTITY)
-        self.assertEqual(key.read_bytes(), b"the only key of the other disk")
-
-    def test_a_key_the_disk_did_not_take_does_not_stay(self):
-        self.attempt.return_value = self.ended(1)
-        self.assertRaises(RefusedError, self.adopt)
-        self.assertFalse(home.key_of(IDENTITY).exists())
-        self.finish.assert_not_called()
-
-    def test_another_disk_in_its_place_gets_no_key(self):
-        for name, swap in self.swaps(self.disk).items():
-            with self.subTest(name=name):
-                self.typed.side_effect = self.after(swap, "passphrase")
-                self.assertRaises(RefusedError, self.adopt)
-                self.attempt.assert_not_called()
-                self.listed = {**self.disk}
-
-    def test_a_copy_of_the_disk_is_refused_before_any_question(self):
-        self.disks.append(device("sdb", fstype="crypto_LUKS", uuid=IDENTITY))
-        self.assertRaises(RefusedError, self.adopt)
-        self.typed.assert_not_called()
-
-    def test_a_copy_plugged_in_during_the_question_is_refused(self):
-        copy = device("sdb", fstype="crypto_LUKS", uuid=IDENTITY)
-        self.typed.side_effect = self.after(lambda: self.disks.append(copy), "x")
-        self.assertRaises(RefusedError, self.adopt)
-        self.attempt.assert_not_called()
-
-
-class OpenedTest(HomeCase):
-    def test_only_what_this_run_opened_is_closed_again(self):
-        self.enterContext(mock.patch.object(contents, "MAPPINGS", self.folder))
-        name = "homedisk-look-sdb"
-        (self.folder / name).touch()
-        self.enterContext(mock.patch.object(contents, "lsblk", lambda _path: [{}]))
-        for status, closed in ((0, 1), (5, 0), (contents.WRONG_PASSPHRASE, 0)):
-            ended = subprocess.CompletedProcess([], status, b"", b"")
-            with (
-                self.subTest(status=status),
-                mock.patch.object(contents, "attempt", return_value=ended),
-                mock.patch.object(contents, "close") as close,
-                contextlib.suppress(RefusedError),
-                contents.opened("/dev/sdb", b"passphrase"),
-            ):
-                pass
-            self.assertEqual(close.call_count, closed)
-
-    def test_a_disk_that_was_replaced_is_not_even_looked_at(self):
-        disk = self.plug(serial="OLD", label="Photos")
-        self.enterContext(mock.patch.object(contents, "run", return_value="1\n"))
-        with contents.frozen(disk):
-            pass
-        self.listed["serial"] = "NEW"
-        with self.assertRaises(RefusedError), contents.frozen(disk):
-            self.fail("it was opened")
-
-
-class PrepareTest(HomeCase):
-    def setUp(self):
-        super().setUp()
-        self.disk = self.plug(serial="BIG")
-        self.failing = None
-        self.commands = []
-        for name, stand_in in (
-            ("choose", mock.Mock(return_value=self.disk)),
-            ("erase", mock.Mock()),
-            ("run", self.run_or_fail),
-            ("new_passphrase", lambda: "aa-bb"),
-        ):
-            self.enterContext(mock.patch.object(prepare, name, stand_in))
-        self.finish = self.enterContext(mock.patch.object(home, "finish"))
-        self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
-
-    def run_or_fail(self, command, _secret=b""):
-        self.commands.append(command)
-        if self.failing in command:
-            raise RefusedError(f"{self.failing} failed")
-        return ""
-
-    def prepare(self, *typed):
-        with mock.patch("builtins.input", side_effect=typed):
-            prepare.prepare("BIG", BOX_ROOT, "admin")
-
-    def test_only_the_same_serial_typed_again_erases(self):
-        for typed in ("", "yes", "big", "BIG BIG"):
-            with self.subTest(typed=typed):
-                self.assertRaises(RefusedError, self.prepare, typed)
-        prepare.erase.assert_not_called()
-        self.prepare("BIG", "")
-        prepare.erase.assert_called_once()
-
-    def test_a_disk_that_changed_while_the_owner_typed_is_not_erased(self):
-        for name, swap in self.swaps(self.disk).items():
-            with (
-                self.subTest(name=name),
-                mock.patch("builtins.input", self.after(swap, "BIG")),
-                self.assertRaises(RefusedError),
-            ):
-                prepare.prepare("BIG", BOX_ROOT, "admin")
-            prepare.erase.assert_not_called()
-            self.assertEqual(self.commands, [])
-            self.listed = {**self.disk}
-
-    def test_the_passphrase_is_shown_once_the_disk_takes_it(self):
-        self.finish.side_effect = RefusedError("no mount")
-        for failing in ("open", "mkfs.ext4", "close", None):
-            self.failing = failing
-            self.output.truncate(0)
-            with self.subTest(failing=failing):
-                self.assertRaises(RefusedError, self.prepare, "BIG", "")
-                self.assertIn("aa-bb", self.output.getvalue())
-
-    def test_a_model_cannot_steer_the_terminal(self):
-        prepare.show_loss(device("sda", model="\x1b[2JDisk"))
-        self.assertNotIn("\x1b", self.output.getvalue())
-
-    def test_a_home_somebody_else_opened_is_not_closed(self):
-        home.MAPPER.touch()
-        self.failing = "open"
-        self.assertRaises(RefusedError, self.prepare, "BIG", "")
-        self.assertNotIn("close", [word for line in self.commands for word in line])
 
 
 if __name__ == "__main__":
