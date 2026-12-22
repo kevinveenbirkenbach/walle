@@ -14,6 +14,7 @@ from scripts.screen.kiosk import photos, server, session
 
 UNPLUGGED = "unplugged"
 PAGE_SECONDS = 2
+PRESS_POLL = 0.1
 SLOW = ("films", "games", "photos")
 
 
@@ -182,18 +183,26 @@ def _run(arguments: argparse.Namespace, config: settings.Config) -> int:
     return 0
 
 
+def _waiting(current: control.Control) -> bool:
+    return bool(current.keys) and time.time() - current.keys_at <= session.KEY_SECONDS
+
+
 def _press(arguments: argparse.Namespace, config: settings.Config) -> int:
     keys = arguments.keys
     if len(keys) > control.KEY_LIMIT:
         raise Refusal(f"press: one command takes at most {control.KEY_LIMIT} keys, these are {len(keys)}; send them in parts")
     if not projector.connected(config.connector):
         raise Refusal("press: no projector is plugged in, so no page is open; plug it in and show the films first")
+    while _waiting(control.read(config.run_dir)):
+        time.sleep(PRESS_POLL)
     now = time.time()
 
     def change(current: control.Control) -> control.Control:
         _calm(current, now, "press")
         if current.run or current.show not in control.REMOTE:
             raise Refusal("press: keys go to the film page or the games page only; run 'walle-screen show films' first")
+        if _waiting(current):
+            raise Refusal("press: other keys were sent at the same moment and are not pressed yet; send these again")
         return replace(current, keys=" ".join(keys), keys_at=now)
 
     _store(config, arguments.began, change)

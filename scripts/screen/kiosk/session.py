@@ -45,6 +45,7 @@ STEADY_SECONDS = 10
 PAUSES = (0.0, 0.5, 1.0, 2.0, 2.0, 2.0, 4.0, 8.0, 16.0, 30.0)
 LOST_SECONDS = 40
 KEY_SECONDS = 10
+SETTLE_SECONDS = 4
 STEADY = ("face", "off")
 
 
@@ -97,14 +98,14 @@ class Hands:
     ask: Callable[[str, int], Callable[[], bool | None]]
     viewers: Callable[[], int]
     clock: Callable[[], float]
-    press: Callable[[list[str]], None]
+    press: Callable[[list[str]], subprocess.Popen | None]
 
 
 class Session:
     def __init__(self, config: settings.Config, hands: Hands) -> None:
         """Args:
             config: the settings of the screen.
-            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether the browser will get an answer there within the seconds), counts the pages that listen to the page server, answers a steady time in seconds, and runs the command of the virtual keyboard.
+            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether the browser will get an answer there within the seconds), counts the pages that listen to the page server, answers a steady time in seconds, and starts the command of the virtual keyboard (it returns the running keyboard, or nothing when it could not start).
         """
         self.config = config
         self.hands = hands
@@ -119,6 +120,7 @@ class Session:
         self.misses = 0
         self.asked: tuple[str, Callable[[], bool | None]] | None = None
         self.pressed: float | None = None
+        self.typing: subprocess.Popen | None = None
 
     def _target(self, control: controls.Control) -> str:
         remote = {"films": self.config.films_url, "games": self.config.games_url}
@@ -145,11 +147,25 @@ class Session:
         now = time.time()
 
         def change(control: controls.Control) -> controls.Control:
-            return replace(control, show=kept, news=now) if control.show == failed else control
+            return replace(control, show=kept, news=now, keys="") if control.show == failed else control
+
+        controls.update(self.config.run_dir, change)
+
+    def _hush(self) -> None:
+        typing, self.typing = self.typing, None
+        if typing is not None and typing.poll() is None:
+            typing.terminate()
+
+    def _taken(self, at: float) -> None:
+        self.pressed = at
+
+        def change(control: controls.Control) -> controls.Control:
+            return replace(control, keys="") if control.keys and control.keys_at == at else control
 
         controls.update(self.config.run_dir, change)
 
     def close(self) -> None:
+        self._hush()
         browser, self.browser = self.browser, None
         if browser is None or browser.poll() is not None:
             return
@@ -199,14 +215,18 @@ class Session:
             _log(f"{control.show} do not answer; the face stays")
             self._to_face(f"The {control.show} do not answer.", control.show)
 
-    def _press(self, control: controls.Control) -> None:
-        if control.keys_at == self.pressed:
+    def _press(self, control: controls.Control, now: float) -> None:
+        if not control.keys or control.keys_at == self.pressed:
             return
-        self.pressed = control.keys_at
-        if control.keys and self._playing() == control.show and time.time() - control.keys_at <= KEY_SECONDS:
+        busy = self.typing is not None and self.typing.poll() is None
+        if time.time() - control.keys_at > KEY_SECONDS:
+            _log("keys that waited too long are dropped")
+            self._taken(control.keys_at)
+        elif self._playing() == control.show and now - self.opened >= SETTLE_SECONDS and not busy:
             words = control.keys.split(" ")
             _log(f"{len(words)} keys go to the {control.show}")
-            self.hands.press(keys.command(words))
+            self.typing = self.hands.press(keys.command(words))
+            self._taken(control.keys_at)
 
     def _watch(self, control: controls.Control, now: float) -> None:
         if control.show not in controls.REMOTE or (self.asked is None and now - self.checked < CHECK_SECONDS):
@@ -228,7 +248,7 @@ class Session:
         now = self.hands.clock()
         control = controls.read(self.config.run_dir)
         if self.pressed is None:
-            self.pressed = control.keys_at
+            self._taken(control.keys_at)
         if self.browser is not None and self.browser.poll() is not None:
             self._died(control, now)
             return
@@ -240,7 +260,7 @@ class Session:
             _log("the page stopped listening; the browser starts again")
             self._open(target, now)
         else:
-            self._press(control)
+            self._press(control, now)
             self._watch(control, now)
 
 
@@ -272,11 +292,12 @@ def _spawn(command_line: list[str]) -> subprocess.Popen:
     return subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
 
 
-def _type(command_line: list[str]) -> None:
+def _type(command_line: list[str]) -> subprocess.Popen | None:
     try:
-        subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
+        return subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
     except OSError as error:
         _log(f"the virtual keyboard {command_line[0]} cannot start ({error.strerror}); run make screen-install, which installs it")
+        return None
 
 
 def _loop(config: settings.Config, stop: threading.Event) -> None:

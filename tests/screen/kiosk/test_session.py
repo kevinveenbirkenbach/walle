@@ -137,12 +137,44 @@ class ReturnToTheFace(Stage):
     def press(self, keys: str, age: float) -> None:
         control.update(self.box.run_dir, lambda current: replace(current, keys=keys, keys_at=time.time() - age))
 
+    def test_keys_wait_until_the_page_had_time_to_load(self) -> None:
+        self.show("films")
+        self.steps(1)
+        self.press("enter", 0.0)
+        self.steps(2)
+        self.assertEqual((self.typed, self.on().keys), ([], "enter"))
+        self.steps(session.SETTLE_SECONDS)
+        self.assertEqual((len(self.typed), self.on().keys), (1, ""))
+
+    def test_second_request_waits_for_the_keyboard_and_a_page_switch_stops_it(self) -> None:
+        keyboard = Browser()
+        self.session.hands = replace(self.session.hands, press=lambda command: self.typed.append(command) or keyboard)
+        self.show("films")
+        self.steps(5)
+        self.press("down down", 0.0)
+        self.steps(2)
+        self.press("enter", 0.0)
+        self.steps(2)
+        self.assertEqual((len(self.typed), self.on().keys), (1, "enter"))
+        self.show("face")
+        self.steps(2)
+        self.assertEqual((keyboard.signals, len(self.typed)), (["terminate"], 1))
+
+    def test_keys_for_a_page_that_did_not_open_never_reach_the_film(self) -> None:
+        self.show("films")
+        self.steps(5)
+        self.ups[GAMES] = False
+        self.show("games")
+        self.press("enter", 0.0)
+        self.steps(10)
+        self.assertEqual((self.typed, self.on().show, self.on().keys), ([], "films", ""))
+
     def test_keys_asked_for_on_the_film_page_are_pressed_once(self) -> None:
         self.show("films")
         self.steps(5)
         self.press("tab back enter", 0.0)
         self.steps(30)
-        self.assertEqual(len(self.typed), 1)
+        self.assertEqual((len(self.typed), self.on().keys), (1, ""))
         self.assertEqual(self.typed[0][0], "wtype")
         self.assertEqual([word for word in self.typed[0] if word in ("Tab", "Return")], ["Tab", "Tab", "Return"])
         self.press("enter", 0.0)

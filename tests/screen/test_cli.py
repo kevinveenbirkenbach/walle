@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from scripts.screen import cli, config, control
+from scripts.screen.kiosk import session
 from tests.screen import bench
 
 
@@ -359,9 +360,26 @@ class Press(Command):
         self.put(show="films")
         self.call("press", "enter")
         first = self.on().keys_at
+        self.put(keys="")
         time.sleep(0.01)
         self.call("press", "enter")
         self.assertGreater(self.on().keys_at, first)
+
+    def test_keys_wait_until_the_kiosk_took_the_keys_sent_before(self) -> None:
+        self.put(show="films")
+        self.assertEqual(self.call("press", "tab", "tab")[0], 0)
+        kiosk = threading.Timer(0.4, lambda: self.put(keys=""))
+        kiosk.start()
+        started = time.time()
+        code = self.call("press", "enter")[0]
+        kiosk.join()
+        self.assertEqual((code, self.on().keys), (0, "enter"))
+        self.assertGreaterEqual(time.time() - started, 0.3)
+
+    def test_keys_that_no_kiosk_took_give_way_once_they_are_too_old(self) -> None:
+        self.put(show="films", keys="tab", keys_at=time.time() - session.KEY_SECONDS + 0.4)
+        self.assertEqual(self.call("press", "enter")[0], 0)
+        self.assertEqual(self.on().keys, "enter")
 
     def test_keys_go_nowhere_but_to_a_web_page(self) -> None:
         for changes in ({"show": "face"}, {"show": "photos"}, {"show": "off"}, {"show": "films", "run": "menu.service"}):
