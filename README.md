@@ -34,6 +34,8 @@ look things up, keep notes, or watch a camera or sensor you connect.
 | 📱 On your phone, in Matrix | A Matrix account for the bot ([extras](docs/guide/extras.md)). |
 | ✈️ On your phone, in Telegram | A Telegram bot ([extras](docs/guide/extras.md)). |
 
+What you can say to him at home, from the shopping list to guest mode: [Daily life with walle](docs/guide/daily-life.md).
+
 ## ⚙️ How does walle work?
 
 ```mermaid
