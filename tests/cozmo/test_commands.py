@@ -1,17 +1,16 @@
 import io
 import unittest
 import wave
+from functools import partial
 
 import numpy as np
-
-from .household import KEY, Household, tone
-
+from pycozmo import protocol_encoder as wire
+from pycozmo.image_encoder import ImageDecoder
 from walle_cozmo import faces, voice
 from walle_cozmo.answers import Refused
 from walle_cozmo.body import guard
 
-from pycozmo.image_encoder import ImageDecoder
-from pycozmo import protocol_encoder as wire
+from .household import KEY, Household, tone
 
 
 class TestSleeping(Household):
@@ -100,8 +99,10 @@ class TestOrders(Household):
         for name in faces.FACES:
             with self.subTest(face=name):
                 self.assertEqual(self.order("face", name)[0], 0)
-                expected = [int(pixel > 0) for pixel in faces.draw(name).getdata()]
-                self.wait_for(lambda: list(ImageDecoder(self.cozmo.screen).decode()) == expected)
+                self.wait_for(partial(self.shows, [int(pixel > 0) for pixel in faces.draw(name).getdata()]))
+
+    def shows(self, pixels: list[int]) -> bool:
+        return list(ImageDecoder(self.cozmo.screen).decode()) == pixels
 
 
 class TestStrangers(Household):

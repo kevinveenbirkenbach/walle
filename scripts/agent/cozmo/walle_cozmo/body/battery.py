@@ -15,7 +15,7 @@ class Battery:
 
     def read(self, robot: Robot) -> None:
         """Args:
-        robot: the connected robot; its voltage says nothing while it sits on the charger.
+            robot: the connected robot; its voltage says nothing while it sits on the charger.
         """
         now = time.monotonic()
         if robot.on_charger:

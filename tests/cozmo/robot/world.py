@@ -129,7 +129,11 @@ class World:
             if left <= abs(step.speed) * seconds or passed * step.speed <= 0:
                 self._finish()
                 return
-            aim = math.atan2(step.y - self.y, step.x - self.x) if step.speed > 0 else math.atan2(self.y - step.y, self.x - step.x)
+            aim = (
+                math.atan2(step.y - self.y, step.x - self.x)
+                if step.speed > 0
+                else math.atan2(self.y - step.y, self.x - step.x)
+            )
             self._move(step.speed * seconds, max(-0.02, min(0.02, wrap(aim - self.heading))))
             return
         left = wrap(step.heading - self.heading)

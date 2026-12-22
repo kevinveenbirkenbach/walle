@@ -111,7 +111,7 @@ class Robot(pycozmo.Client):
 
     def expect_path(self) -> tuple[int, PathEnd]:
         """Returns:
-        The number of the next path and what tells its end.
+            The number of the next path and what tells its end.
         """
         self._path_event_id = self._path_event_id % 0xFFFF + 1
         end = PathEnd()
@@ -141,7 +141,7 @@ class Robot(pycozmo.Client):
         self.motion.go_to(pose.position.x, pose.position.y, pose.rotation.angle_z.radians)
         return True
 
-    def drive_straight(self, distance: Distance, speed: float, wait: bool = True, **_: Any) -> bool:
+    def drive_straight(self, distance: Distance, speed: float, wait: bool) -> bool:
         if wait:
             self.motion.drive(distance.mm)
             return True
@@ -151,4 +151,3 @@ class Robot(pycozmo.Client):
         event_id, _end = self.expect_path()
         self.guard.line(start, end, math.copysign(speed, distance.mm), event_id)
         return True
-

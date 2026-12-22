@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from ..answers import Reason
@@ -37,7 +39,7 @@ class Motion:
 
     def drive(self, distance: float) -> None:
         """Args:
-        distance: mm ahead, or back when negative.
+            distance: mm ahead, or back when negative.
 
         Raises:
             Halted: the wheels were stopped on the way.
@@ -79,7 +81,7 @@ class Motion:
 
     def back(self, distance: float) -> None:
         """Args:
-        distance: mm to back up over ground the robot has just driven over.
+            distance: mm to back up over ground the robot has just driven over.
 
         Raises:
             Halted: the wheels were stopped on the way, or the ground behind is not known.
@@ -98,7 +100,7 @@ class Motion:
 
     def leave_charger(self) -> float:
         """Returns:
-        How many mm the robot drove to get clear of the lip of its charger.
+            How many mm the robot drove to get clear of the lip of its charger.
 
         Raises:
             Halted: the wheels were stopped on the way, or an edge is where the ground should be.
@@ -115,7 +117,7 @@ class Motion:
 
     def turn(self, angle: float) -> None:
         """Args:
-        angle: radians to turn, to the left when positive.
+            angle: radians to turn, to the left when positive.
 
         Raises:
             Halted: the wheels were stopped on the way.
@@ -129,13 +131,8 @@ class Motion:
         for step in range(1, steps + 1):
             left = wrap(target - angle * (steps - step) / steps - self._heading())
             heading = self._heading() + left
-            place = self._place()
-            self._path(
-                lambda event_id, heading=heading, left=left, place=place: self._guard.point_turn(
-                    place, heading, left, event_id
-                ),
-                abs(left) / limits.TURN_SPEED,
-            )
+            send = partial(self._guard.point_turn, self._place(), heading, left)
+            self._path(send, abs(left) / limits.TURN_SPEED)
 
     def go_to(self, x: float, y: float, heading: float) -> None:
         """Args:
@@ -159,11 +156,9 @@ class Motion:
 
     def _line(self, end: tuple[float, float], speed: float) -> None:
         start = self._place()
-        self._path(
-            lambda event_id: self._guard.line(start, end, speed, event_id), math.dist(start, end) / abs(speed)
-        )
+        self._path(partial(self._guard.line, start, end, speed), math.dist(start, end) / abs(speed))
 
-    def _path(self, send: Any, seconds: float) -> None:
+    def _path(self, send: Callable[[int], None], seconds: float) -> None:
         if self._house.quiet():
             self._guard.halt(Reason.QUIET)
         self._guard.check()
@@ -174,4 +169,3 @@ class Motion:
             self._guard.check()
             self._guard.halt(Reason.BLOCKED)
         self._guard.check()
-

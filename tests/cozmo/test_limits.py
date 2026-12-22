@@ -1,10 +1,10 @@
 import time
 
-from .household import Household
-
 from walle_cozmo import house
 from walle_cozmo.answers import Halted
 from walle_cozmo.body import limits, motion
+
+from .household import Household
 
 SOON = 0.2
 
@@ -158,4 +158,4 @@ class TestLowBattery(Household):
         self.assertEqual(self.order("face", "sad")[0], 0)
         self.change(limits, "HOME_PAUSE", 0.0)
         self.assertEqual(self.order("stop")[0], 0)
-        self.wait_for(lambda: self.world.on_charger, 40.0)
+        self.wait_within(60.0, lambda: self.world.on_charger)

@@ -65,7 +65,7 @@ class Guard:
 
     def attach(self, out: Callable[[wire.Packet], None]) -> None:
         """Args:
-        out: what puts a packet on the way to the robot.
+            out: what puts a packet on the way to the robot.
         """
         with self._lock:
             self._out = out
@@ -74,7 +74,7 @@ class Guard:
 
     def send(self, packet: wire.Packet) -> None:
         """Args:
-        packet: a packet on its way to the robot; one that is not allowed is dropped.
+            packet: a packet on its way to the robot; one that is not allowed is dropped.
         """
         with self._lock:
             kind = type(packet)
@@ -125,7 +125,7 @@ class Guard:
 
     def halt(self, reason: Reason) -> None:
         """Args:
-        reason: why the wheels stop; an order to stop outranks every other reason.
+            reason: why the wheels stop; an order to stop outranks every other reason.
         """
         with self._lock:
             if self._reason is None or reason is Reason.ORDER:
@@ -136,7 +136,7 @@ class Guard:
 
     def check(self) -> None:
         """Raises:
-        Halted: the running order was stopped.
+            Halted: the running order was stopped.
         """
         with self._lock:
             if self.halted.is_set():
@@ -144,7 +144,7 @@ class Guard:
 
     def recover(self) -> None:
         """Raises:
-        Halted: the order was stopped for a reason that ends it.
+            Halted: the order was stopped for a reason that ends it.
         """
         with self._lock:
             if self.halted.is_set() and self._reason not in RECOVERABLE:
@@ -155,8 +155,8 @@ class Guard:
     @contextmanager
     def driving(self, most_mm: float, most_radians: float) -> Iterator[None]:
         """Args:
-        most_mm: how far the order may drive in all.
-        most_radians: how far the order may turn in all.
+            most_mm: how far the order may drive in all.
+            most_radians: how far the order may turn in all.
 
         Raises:
             Halted: the order was stopped before it began.

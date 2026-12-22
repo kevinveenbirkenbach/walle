@@ -54,7 +54,7 @@ class Home:
 
     def go(self) -> str:
         """Returns:
-        The sentence that says the robot is on its charger.
+            The sentence that says the robot is on its charger.
 
         Raises:
             Refused: it did not get there; the text says where it stands.
@@ -139,7 +139,7 @@ class Home:
 
     def whereabouts(self) -> str:
         """Returns:
-        The sentence that says where the robot stands.
+            The sentence that says where the robot stands.
         """
         here = self._robot.pose
         charger = self._robot.charger.pose

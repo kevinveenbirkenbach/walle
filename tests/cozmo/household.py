@@ -7,7 +7,6 @@ import json
 import logging
 import math
 import struct
-import sys
 import tempfile
 import threading
 import time
@@ -17,16 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "agent" / "cozmo"))
-
-try:
-    from pycozmo import charger_handling
-except ModuleNotFoundError as missing:
-    raise unittest.SkipTest(
-        f"{missing.name} is not installed; see docs/developer/cozmo.md for the pinned install"
-    ) from missing
-
+from pycozmo import charger_handling
 from walle_cozmo import __main__ as command_line
 from walle_cozmo import service, settings
 from walle_cozmo.answers import Answer
@@ -162,7 +152,10 @@ class Household(unittest.TestCase):
             self.cozmo.wake()
             self.wait_for(lambda: self.service.orders.robot is not None)
 
-    def wait_for(self, reached: Callable[[], bool], seconds: float = WAIT) -> float:
+    def wait_for(self, reached: Callable[[], bool]) -> float:
+        return self.wait_within(WAIT, reached)
+
+    def wait_within(self, seconds: float, reached: Callable[[], bool]) -> float:
         begin = time.perf_counter()
         while not reached():
             if time.perf_counter() - begin > seconds:

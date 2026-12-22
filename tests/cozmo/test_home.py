@@ -22,9 +22,7 @@ class TestHome(Household):
         self.world.firmware_stops_at_edge = False
         self.put(780.0, 350.0, 0.0)
         self.change(charger_handling, "SEARCH_STEP", math.radians(180.0))
-        with mock.patch.object(
-            charger_handling, "find_charger", wraps=charger_handling.find_charger
-        ) as search:
+        with mock.patch.object(charger_handling, "find_charger", wraps=charger_handling.find_charger) as search:
             code, sentence, _ = self.order("go-home")
         self.assertEqual(code, 1)
         self.assertEqual(search.call_count, 3)
@@ -48,6 +46,6 @@ class TestHome(Household):
         self.wait_for(lambda: self.cozmo.streaming)
         self.set_state("guest")
         self.assertLess(self.wait_for(lambda: not self.cozmo.streaming), 0.5)
-        self.wait_for(lambda: order.answer is not None, 6.0)
+        self.wait_within(6.0, lambda: order.answer is not None)
         self.assertFalse(order.answer.ok)
         self.assertFalse(self.cozmo.streaming)

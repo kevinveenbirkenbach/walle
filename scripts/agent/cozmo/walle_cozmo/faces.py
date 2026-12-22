@@ -6,6 +6,7 @@ from collections.abc import Callable
 from PIL import Image, ImageDraw
 
 WIDTH, HEIGHT = 128, 64
+LIT, DARK = 255, 0
 ROWS = 32
 FINE = 4
 LEFT, RIGHT, MIDDLE = 38, 90, 32
@@ -14,26 +15,26 @@ Pen = ImageDraw.ImageDraw
 Points = list[tuple[float, float]]
 
 
-def _box(pen: Pen, x: float, y: float, half: tuple[float, float], fill: int = 255) -> None:
+def _box(pen: Pen, x: float, y: float, half: tuple[float, float], fill: int) -> None:
     area = [(x - half[0]) * FINE, (y - half[1]) * FINE, (x + half[0]) * FINE, (y + half[1]) * FINE]
     pen.rounded_rectangle(area, radius=min(half) * 0.6 * FINE, fill=fill)
 
 
-def _disc(pen: Pen, x: float, y: float, half: tuple[float, float], fill: int = 255) -> None:
+def _disc(pen: Pen, x: float, y: float, half: tuple[float, float], fill: int) -> None:
     pen.ellipse([(x - half[0]) * FINE, (y - half[1]) * FINE, (x + half[0]) * FINE, (y + half[1]) * FINE], fill=fill)
 
 
-def _shape(pen: Pen, points: Points, fill: int = 255) -> None:
+def _shape(pen: Pen, points: Points, fill: int) -> None:
     pen.polygon([(x * FINE, y * FINE) for x, y in points], fill=fill)
 
 
 def _stroke(pen: Pen, points: Points, width: float) -> None:
-    pen.line([(x * FINE, y * FINE) for x, y in points], fill=255, width=round(width * FINE), joint="curve")
+    pen.line([(x * FINE, y * FINE) for x, y in points], fill=LIT, width=round(width * FINE), joint="curve")
 
 
 def _arch(pen: Pen, x: float, y: float, half: tuple[float, float]) -> None:
-    _disc(pen, x, y, half)
-    _disc(pen, x, y + 9, (half[0] - 1, half[1]), fill=0)
+    _disc(pen, x, y, half, LIT)
+    _disc(pen, x, y + 9, (half[0] - 1, half[1]), DARK)
 
 
 def _heart(pen: Pen, x: float, y: float, size: float) -> None:
@@ -45,12 +46,12 @@ def _heart(pen: Pen, x: float, y: float, size: float) -> None:
         )
         for t in turns
     ]
-    _shape(pen, points)
+    _shape(pen, points, LIT)
 
 
 def _neutral(pen: Pen) -> None:
-    _box(pen, LEFT, MIDDLE, (13, 20))
-    _box(pen, RIGHT, MIDDLE, (13, 20))
+    _box(pen, LEFT, MIDDLE, (13, 20), LIT)
+    _box(pen, RIGHT, MIDDLE, (13, 20), LIT)
 
 
 def _happy(pen: Pen) -> None:
@@ -61,8 +62,8 @@ def _happy(pen: Pen) -> None:
 def _laughing(pen: Pen) -> None:
     _stroke(pen, [(22, 10), (46, 20), (22, 30)], 5)
     _stroke(pen, [(106, 10), (82, 20), (106, 30)], 5)
-    _disc(pen, 64, 42, (22, 18))
-    _box(pen, 64, 32, (26, 10), fill=0)
+    _disc(pen, 64, 42, (22, 18), LIT)
+    _box(pen, 64, 32, (26, 10), DARK)
 
 
 def _love(pen: Pen) -> None:
@@ -71,47 +72,47 @@ def _love(pen: Pen) -> None:
 
 
 def _wink(pen: Pen) -> None:
-    _box(pen, LEFT, MIDDLE, (13, 20))
-    _box(pen, RIGHT, 38, (17, 4))
+    _box(pen, LEFT, MIDDLE, (13, 20), LIT)
+    _box(pen, RIGHT, 38, (17, 4), LIT)
 
 
 def _surprised(pen: Pen) -> None:
     for x in (LEFT, RIGHT):
-        _disc(pen, x, MIDDLE, (21, 28))
-        _disc(pen, x, MIDDLE, (9, 12), fill=0)
+        _disc(pen, x, MIDDLE, (21, 28), LIT)
+        _disc(pen, x, MIDDLE, (9, 12), DARK)
 
 
 def _sad(pen: Pen) -> None:
     _neutral(pen)
-    _shape(pen, [(20, 8), (54, 8), (54, 12), (20, 34)], fill=0)
-    _shape(pen, [(108, 8), (74, 8), (74, 12), (108, 34)], fill=0)
-    _disc(pen, 17, 49, (4, 9))
+    _shape(pen, [(20, 8), (54, 8), (54, 12), (20, 34)], DARK)
+    _shape(pen, [(108, 8), (74, 8), (74, 12), (108, 34)], DARK)
+    _disc(pen, 17, 49, (4, 9), LIT)
 
 
 def _sleepy(pen: Pen) -> None:
-    _box(pen, 30, 48, (16, 4))
-    _box(pen, 74, 48, (16, 4))
+    _box(pen, 30, 48, (16, 4), LIT)
+    _box(pen, 74, 48, (16, 4), LIT)
     _stroke(pen, [(98, 6), (118, 6), (98, 28), (118, 28)], 4)
     _stroke(pen, [(84, 22), (95, 22), (84, 36), (95, 36)], 3)
 
 
 def _confused(pen: Pen) -> None:
-    _box(pen, 30, MIDDLE, (13, 20))
-    _box(pen, 70, 40, (13, 8))
+    _box(pen, 30, MIDDLE, (13, 20), LIT)
+    _box(pen, 70, 40, (13, 8), LIT)
     _stroke(pen, [(98, 18), (100, 9), (109, 6), (118, 10), (118, 20), (109, 28), (108, 38)], 5)
-    _disc(pen, 108, 52, (4, 5))
+    _disc(pen, 108, 52, (4, 5), LIT)
 
 
 def _dinner(pen: Pen) -> None:
-    _disc(pen, 64, MIDDLE, (27, 27))
-    _disc(pen, 64, MIDDLE, (22, 22), fill=0)
-    _disc(pen, 64, MIDDLE, (14, 14))
+    _disc(pen, 64, MIDDLE, (27, 27), LIT)
+    _disc(pen, 64, MIDDLE, (22, 22), DARK)
+    _disc(pen, 64, MIDDLE, (14, 14), LIT)
     for x in (14, 21, 28):
         _stroke(pen, [(x, 5), (x, 22)], 3)
-    _box(pen, 21, 24, (8, 5))
-    _box(pen, 21, 42, (3, 18))
-    _shape(pen, [(102, 5), (112, 5), (116, 16), (116, 34), (102, 34)])
-    _box(pen, 106, 46, (3, 14))
+    _box(pen, 21, 24, (8, 5), LIT)
+    _box(pen, 21, 42, (3, 18), LIT)
+    _shape(pen, [(102, 5), (112, 5), (116, 16), (116, 34), (102, 34)], LIT)
+    _box(pen, 106, 46, (3, 14), LIT)
 
 
 FACES: dict[str, Callable[[Pen], None]] = {
@@ -138,4 +139,4 @@ def draw(name: str) -> Image.Image:
     fine = Image.new("L", (WIDTH * FINE, HEIGHT * FINE), 0)
     FACES[name](ImageDraw.Draw(fine))
     small = fine.resize((WIDTH, ROWS), Image.Resampling.BOX)
-    return small.point(lambda value: 255 if value >= 128 else 0).convert("1")
+    return small.point(lambda value: LIT if value >= 128 else DARK).convert("1")

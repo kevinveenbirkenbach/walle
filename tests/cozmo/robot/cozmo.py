@@ -5,6 +5,8 @@ import math
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
+from functools import partial
 
 from pycozmo import protocol_encoder as wire
 from pycozmo.conn import Connection
@@ -21,6 +23,10 @@ REPORTS = 1 / 30
 PICTURES = 1 / 15
 CHUNK = 1000
 FIRMWARE = {"version": 2381, "git-rev": "simulated", "build": "SIMULATED"}
+
+
+def _without_connection(handler: Callable[[wire.Packet], None], _: Connection, packet: wire.Packet) -> None:
+    handler(packet)
 
 
 class SimulatedCozmo:
@@ -89,7 +95,7 @@ class SimulatedCozmo:
         self._waiting: list[wire.Packet] = []
         self._conn.add_handler(EvtPacketReceived, lambda packet: self.received.update([type(packet).__name__]))
         for kind, handler in handlers.items():
-            self._conn.add_handler(kind, lambda _, packet, handler=handler: handler(packet))
+            self._conn.add_handler(kind, partial(_without_connection, handler))
 
     def _on_connect(self, _: wire.Packet) -> None:
         self._enabled, self._reporting, self.streaming = 0, False, False
@@ -224,4 +230,3 @@ class SimulatedCozmo:
                     data=tuple(chunk),
                 )
             )
-

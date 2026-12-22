@@ -215,4 +215,3 @@ def _number(command: str, unit: str, argument: str, most: int) -> int:
     if abs(value) > most:
         raise Refused(f"{command} takes at most {most} {unit} per order.")
     return value
-

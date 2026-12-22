@@ -19,7 +19,7 @@ class House:
 
     def quiet(self) -> bool:
         """Returns:
-        True within the quiet hours of the house.
+            True within the quiet hours of the house.
         """
         now = datetime.now(self._settings.timezone).time()
         begin, end = self._settings.quiet_from, self._settings.quiet_to
@@ -29,7 +29,7 @@ class House:
 
     def camera_refusal(self) -> str:
         """Returns:
-        The sentence that says why the camera stays off, or an empty text.
+            The sentence that says why the camera stays off, or an empty text.
         """
         mute, state_file = self._settings.mute_file, self._settings.state_file
         try:
