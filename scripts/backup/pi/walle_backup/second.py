@@ -122,6 +122,27 @@ def send(config: Config, seconds: float) -> None:
     note({"second": {**result, "reached": now, "why": ""}, "unsent": False})
 
 
+def broken(place: Place, month: str) -> bool:
+    """Args:
+        place: the second place.
+        month: a month it holds.
+
+    Returns:
+        Whether files of that month are missing. A line that drops for a moment is no reason, so it is asked twice.
+
+    Raises:
+        Failure: when the second place stops answering.
+    """
+    for _ in range(2):
+        try:
+            place.repo(month).restic("check", "--no-lock")
+            return False
+        except Failure:
+            if not place.answers():
+                raise
+    return True
+
+
 def survey(config: Config) -> None:
     """Args:
         config: the settings. The months whose copies lack a file in the second place are noted for the news.
@@ -132,15 +153,7 @@ def survey(config: Config) -> None:
     if config.second == NONE:
         return
     place = Place(config, HOURLY)
-    lost = []
-    for month in place.months():
-        try:
-            place.repo(month).restic("check", "--no-lock")
-        except Failure:
-            if not place.answers():
-                raise
-            lost.append(month)
-    note({"lost": lost})
+    note({"lost": [month for month in place.months() if broken(place, month)]})
 
 
 def gather(place: Place, months: list[str], folder: Path) -> list[str]:

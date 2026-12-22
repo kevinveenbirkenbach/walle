@@ -33,7 +33,7 @@ A file `.reserve` of 256 MiB lies in the folder of the copies. A failed run dele
 
 The Pi logs in with a key that is bound to `serve.sh`. The script knows three words: `months`, `check <month>` and `month <month>`. The last one starts `rclone serve restic --append-only`, so restic on the Pi can add files and read them, and the server refuses to change or delete one. Each month has its own repository. The server creates only the month of its own clock, and `tidy.sh` keeps the newest seven that hold a copy. It counts months and never reads dates that the Pi wrote. When a month is over, `serve.sh` takes away the right to write in it, so nothing can be added to it either. The keys of the running month are closed after its first copy.
 
-The first copy of a month is sent in full. Later ones send only what changed. The server reads back every file of the month after each copy. Once a month the Pi also runs `restic check` over all months, which finds files the server lost. A night may send for ten hours at most, the hourly look for three.
+The first copy of a month is sent in full. Later ones send only what changed. The server reads back every file of the month after each copy. Once a month the Pi also runs `restic check` over all months, which finds files the server lost, and after such a find again every night until they are back or the month runs out. A night may send for ten hours at most, the hourly look for three.
 
 ## The second box
 
@@ -49,7 +49,7 @@ The key `user.walle-backup.restore` on the box marks a restore at work: `halted`
 
 `people/<time of consent>/person.json` in walle's data holds the names and contacts of one person. `people/withdrawn.csv` holds two dates per deleted person and nothing else. The time of the consent, to the second, is the key: an old copy still holds a folder of that name, and the record in it says what to look for. The Pi reads the list every hour and before every restore, takes only lines of two dates, and keeps it on the system disk and beside the copies. When it grew, it goes to the second place within the hour. `make backup-fetch` reads the lists of all months there. The list only grows.
 
-`forget.py` deletes the folder, the direct chats, every memory entry, line, message and packed log that names the person, and the stored pictures and sounds. In programs and settings it takes out only contacts and full names, so that a first name that is also a common word breaks nothing. A name or contact that somebody else with a folder has too is left alone, and walle is told to look himself. A file that is named after the person goes as a whole. When one file cannot be searched, the others are done, the script names it and fails, and the folder of the person stays for the next try.
+`forget.py` deletes the folder, the direct chats, every memory entry, line, message and packed log that names the person, and the stored pictures and sounds. In programs and settings it takes out only contacts and full names, so that a first name that is also a common word breaks nothing. A name counts with an s at its end too, unless somebody else is called that, as Jens is beside Jen. A name or contact that somebody else with a folder has too is left alone, and walle is told to look himself. A file or folder that is named after the person goes as a whole. When one file cannot be searched, the others are done, the script names it and fails, and the folder of the person stays for the next try.
 
 ## Limits
 

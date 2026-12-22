@@ -95,9 +95,9 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/backup/test_retention.py` | which copies stay, and that the newest good one always does |
 | `tests/backup/test_night.py` | a whole night: cut-off runs, a full disk, damaged and lost files, a wrong clock. Two of them need restic and are skipped without it. |
 | `tests/backup/test_copies.py` | reading the list of copies, choosing one, free space, changed bytes, the lock, endless output, a box that sees the copies |
-| `tests/backup/test_restore.py` | the exchange of walle's disk, and the way back after a failure at each step |
+| `tests/backup/test_restore.py` | the order of a restore, the exchange of walle's disk, and the way back after a failure at each step |
 | `tests/backup/test_trial.py` | what counts as a passed test |
-| `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week |
+| `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
 | `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |
 | `tests/on-pi/backup.md` | the whole way on the real Pi |
@@ -112,7 +112,10 @@ The done check ran in nested containers with Incus 6, btrfs, Docker, PostgreSQL 
 | Disk full before and during a copy | Refused or stopped. No old file changed. |
 | Killed in the middle | Nothing looked like a good copy, and the next run cleaned up. |
 | Second run at the same time | Refused, nothing changed. |
-| Restore killed at six moments | The hourly look brought the state before back. |
+| Restore killed at seven moments | The hourly look brought the state before back. |
+| Restore while walle's disk has no room for two states, over 1500 nested folders and over a write-protected part of his disk | The old copy was there afterwards, nothing was left over. |
+| Somebody took back their consent while the copy was checked | The restore stopped, walle was back as before, and the next try deleted that person too. |
+| A finished month lost one file on the server | Found by the monthly run and told. |
 | Root in the box, 14 ways to the copies | None reached one. Their checksums stayed the same. |
 | Key of the Pi: forget, prune, new password, shell, another month, plain delete and overwrite requests | All refused. No old file changed. |
 | Second box, packet capture | No packet of it on any network of the Pi. |

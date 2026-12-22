@@ -97,7 +97,7 @@ def afar(state: dict, away: datetime.timedelta) -> Found:
     if second["damaged"]:
         found["second-damaged"] = (f"The second place holds {len(second['damaged'])} damaged files", "")
     if state["lost"]:
-        found["lost"] = ("The second place lost files of older copies", f"Months: {' '.join(state['lost'])}")
+        found["lost"] = ("The second place lost files of older copies", f"months: {' '.join(state['lost'])}")
     return found
 
 
@@ -170,6 +170,10 @@ def tell(config: Config, text: str) -> None:
         raise Failure(f"{config.news} was not reached: {type(error).__name__}") from None
 
 
+def worded(sentence: str, reason: str) -> str:
+    return f"{sentence} ({reason})" if reason else sentence
+
+
 def spoken(current: Found, told: dict[str, str]) -> list[str]:
     """Args:
         current: the present problems.
@@ -179,8 +183,8 @@ def spoken(current: Found, told: dict[str, str]) -> list[str]:
         The sentences of the others. The messenger never hears why the second place failed, because that names it.
     """
     return [
-        ". ".join(part for part in (texts[:1] if name == "second" else texts) if part)
-        for name, texts in current.items()
+        sentence if name == "second" else worded(sentence, reason)
+        for name, (sentence, reason) in current.items()
         if name not in told
     ]
 
@@ -236,5 +240,5 @@ def status(config: Config, state: dict, now: datetime.datetime) -> str:
     found = problems(config, state, now)
     if state["silent"]:
         found["silent"] = ("The last message did not reach you", state["silent"])
-    lines += [f"PROBLEM: {'. '.join(part for part in texts if part)}" for texts in found.values()]
+    lines += [f"PROBLEM: {worded(*texts)}" for texts in found.values()]
     return "\n".join(lines)

@@ -34,8 +34,9 @@ PLAIN = "deleted"
 CHATS = ("messages", "responses", "conversations")
 WHO = ("user_id", "chat_id", "session_key", "display_name", "origin_json")
 CACHES = ("audio_cache", "image_cache", "video_cache", "cache/audio", "cache/images", "cache/vision", "cache/videos")
-FRAGILE = (".yaml", ".yml")
+FRAGILE = re.compile(r".*\.ya?ml|\.env")
 SHORT = 3
+SEARCH_TABLES = "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'"
 SURE_LENGTH = 5
 BUSY = 60
 
@@ -133,10 +134,10 @@ def repair(record: Path) -> None:
     text = record.read_text(encoding="utf-8", errors="replace") if record.is_file() else ""
     try:
         values = json.loads(text)
-        lists = {key: values[key] if key in values else [] for key in ("names", "contacts")}
+        lists = {key: values.get(key, []) for key in ("names", "contacts")}
         lists = {key: words if isinstance(words, list) else [words] for key, words in lists.items()}
         fixed = {key: [str(word) for word in words if isinstance(word, (str, int))] for key, words in lists.items()}
-    except (ValueError, TypeError):
+    except (ValueError, AttributeError):
         fixed = {"names": sorted(set(QUOTED.findall(text)) - {"names", "contacts"}), "contacts": []}
     write_same_owner(record, json.dumps(fixed))
 
@@ -164,8 +165,7 @@ def names(value: object, words: re.Pattern) -> bool:
         words: the names and contacts of the person.
 
     Returns:
-        Whether it names the person. A number counts from five digits on, as account numbers have, and so does a word
-        in packed bytes that are no text, where a short one stands by chance.
+        Whether it names the person. Numbers, and words in bytes that are no text, count from five signs on.
     """
     if isinstance(value, bytes):
         try:
@@ -234,7 +234,7 @@ def clean_text(path: Path, words: re.Pattern) -> None:
     if path.parent.name == "memories":
         text = ENTRY.join(entry for entry in text.split(ENTRY) if not words.search(entry))
     else:
-        text = words.sub(PLAIN, text) if is_fragile(path) else stripped(text, words)
+        text = words.sub(PLAIN, text) if FRAGILE.fullmatch(path.name) else stripped(text, words)
     write_same_owner(path, text)
 
 
@@ -247,10 +247,6 @@ def clean_packed(path: Path, words: re.Pattern) -> None:
         named = True
     if named:
         path.unlink()
-
-
-def is_fragile(path: Path) -> bool:
-    return path.suffix in FRAGILE or path.name == ".env"
 
 
 def clean_file(path: Path, words: re.Pattern) -> None:
@@ -281,9 +277,8 @@ def clean_own_chats(db: sqlite3.Connection) -> None:
     """Args:
         db: a database; when it is the chat database, every message of a chat between the person and walle goes.
     """
-    if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(
-        db, "messages"
-    ):
+    known = columns_of(db, "sessions")
+    if not {*WHO, "id", "chat_type"} <= known or "session_id" not in columns_of(db, "messages"):
         return
     hit = " OR ".join(f"has_word({column})" for column in WHO)
     db.execute(f"DELETE FROM messages WHERE session_id IN (SELECT id FROM sessions WHERE chat_type = 'dm' AND ({hit}))")
@@ -314,10 +309,7 @@ def clean_database(path: Path, words: re.Pattern) -> None:
         for table in plain_tables(db):
             clean_table(db, table)
         db.execute("COMMIT")
-        search = db.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'"
-        ).fetchall()
-        for (name,) in search:
+        for (name,) in db.execute(SEARCH_TABLES).fetchall():
             db.execute(f"INSERT INTO {quoted(name)}({quoted(name)}) VALUES ('optimize')")
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally:
@@ -325,8 +317,7 @@ def clean_database(path: Path, words: re.Pattern) -> None:
 
 
 def clean_caches(data: Path) -> None:
-    for name in CACHES:
-        folder = data / name
+    for folder in (data / name for name in CACHES):
         if folder.is_dir() and not folder.is_symlink():
             for path in folder.iterdir():
                 shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
@@ -365,6 +356,20 @@ def clean_one(path: Path, data: Path, words: re.Pattern) -> None:
     clean_file(path, words)
 
 
+def searches(data: Path, consent: str) -> tuple[re.Pattern | None, re.Pattern | None]:
+    """Args:
+        data: the agent's data folder.
+        consent: the time of consent of a person who has a folder with a record.
+
+    Returns:
+        What finds the person in the texts of walle, and what is safe to use in settings and programs too.
+    """
+    names, contacts = words_of(data / PEOPLE / consent / RECORD)
+    others = words_of_others(data, consent)
+    own = {word for word in names | contacts if word.casefold() not in others}
+    return pattern(own, others), pattern({word for word in own if " " in word or word in contacts}, others)
+
+
 def forget(data: Path, consent: str) -> None:
     """Args:
         data: the agent's data folder.
@@ -374,15 +379,10 @@ def forget(data: Path, consent: str) -> None:
         Refused: when a file could not be searched. The others are done, and the folder stays for the next try.
     """
     folder = data / PEOPLE / consent
-    names, contacts = words_of(folder / RECORD)
-    others = words_of_others(data, consent)
-    own = {word for word in names | contacts if word.casefold() not in others}
-    every = pattern(own, others)
-    sure = pattern({word for word in own if " " in word or word in contacts}, others)
+    every, sure = searches(data, consent)
     failed = []
     for path in files_of(data, folder):
-        careful = is_fragile(path) or path.relative_to(data).parts[0] in PROGRAMS
-        words = sure if careful else every
+        words = sure if FRAGILE.fullmatch(path.name) or path.relative_to(data).parts[0] in PROGRAMS else every
         try:
             if words and path.exists():
                 clean_one(path, data, words)
