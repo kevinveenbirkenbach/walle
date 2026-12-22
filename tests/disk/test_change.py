@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from homedisk import adopt, attached, contents, home, prepare
+from homedisk import adopt, attached, choose, contents, home, prepare
 from homedisk.host import RefusedError
 
 from .disks import BOX_ROOT, IDENTITY, HomeCase, device
@@ -42,12 +42,13 @@ class AdoptTest(HomeCase):
     def setUp(self):
         super().setUp()
         self.disk = self.plug(serial="OLD", fstype="crypto_LUKS", uuid=IDENTITY)
+        self.choosing = mock.Mock(return_value=self.disk)
         self.disks = [self.disk]
         self.attempt = mock.Mock(return_value=self.ended(0))
         self.finish = mock.Mock()
         self.typed = mock.Mock(return_value="passphrase")
         for place, name, stand_in in (
-            (adopt, "choose", lambda _serial: self.disk),
+            (choose, "choose", self.choosing),
             (adopt, "frozen", contextlib.nullcontext),
             (adopt, "refuse_unfit", mock.Mock(return_value="ext4")),
             (adopt, "attempt", self.attempt),
@@ -108,6 +109,11 @@ class AdoptTest(HomeCase):
         self.assertRaises(RefusedError, self.adopt)
         self.typed.assert_not_called()
 
+    def test_a_disk_somebody_starts_to_use_during_the_question_is_refused(self):
+        self.choosing.side_effect = [self.disk, RefusedError("mounted")]
+        self.assertRaises(RefusedError, self.adopt)
+        self.attempt.assert_not_called()
+
     def test_a_copy_plugged_in_during_the_question_is_refused(self):
         copy = device("sdb", fstype="crypto_LUKS", uuid=IDENTITY)
         self.typed.side_effect = self.after(lambda: self.disks.append(copy), "x")
@@ -119,10 +125,11 @@ class PrepareTest(HomeCase):
     def setUp(self):
         super().setUp()
         self.disk = self.plug(serial="BIG")
+        self.choosing = mock.Mock(return_value=self.disk)
+        self.enterContext(mock.patch.object(choose, "choose", self.choosing))
         self.failing = None
         self.commands = []
         for name, stand_in in (
-            ("choose", mock.Mock(return_value=self.disk)),
             ("erase", mock.Mock()),
             ("run", self.run_or_fail),
             ("new_passphrase", lambda: "aa-bb"),
@@ -160,6 +167,11 @@ class PrepareTest(HomeCase):
             prepare.erase.assert_not_called()
             self.assertEqual(self.commands, [])
             self.listed = {**self.disk}
+
+    def test_a_disk_somebody_starts_to_use_meanwhile_is_not_erased(self):
+        self.choosing.side_effect = [self.disk, RefusedError("mounted")]
+        self.assertRaises(RefusedError, self.prepare, "BIG")
+        prepare.erase.assert_not_called()
 
     def test_the_passphrase_is_shown_once_the_disk_takes_it(self):
         self.finish.side_effect = RefusedError("no mount")

@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from contextlib import contextmanager
 
 from . import attached, hardware
 from .host import RefusedError, run, told
@@ -200,3 +201,24 @@ def choose(serial):
     disk = by_serial(serial, attached.disks())
     refuse_in_use(disk, incus_users())
     return disk
+
+
+@contextmanager
+def chosen(serial):
+    """
+    Args:
+        serial: what the owner typed after SERIAL=.
+
+    Returns:
+        A context with the one attached, unused disk with this serial, and a
+        function that raises RefusedError once something uses it or another
+        disk is in its place.
+    """
+    disk = choose(serial)
+    with attached.held(disk) as refuse_changed:
+
+        def refuse_taken():
+            choose(serial)
+            refuse_changed()
+
+        yield disk, refuse_taken

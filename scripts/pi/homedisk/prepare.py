@@ -4,7 +4,7 @@ import termios
 import uuid
 
 from . import attached, home
-from .choose import choose
+from .choose import chosen
 from .host import RefusedError, human, run, told, undisturbed
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -44,11 +44,10 @@ def confirm(serial):
         serial: serial of the disk the owner was shown.
 
     Raises:
-        RefusedError: the typed serial differs, or something uses the disk now.
+        RefusedError: the typed serial differs.
     """
     if ask("Type the serial of this disk to erase it: ").strip() != serial:
         raise RefusedError("the typed serial differs; nothing was changed")
-    choose(serial)
 
 
 def show_once(passphrase):
@@ -131,11 +130,10 @@ def prepare(serial, owner, admin):
         owner: user id of the box's root on this computer.
         admin: login that copies media to the disk.
     """
-    disk = choose(serial)
-    with attached.held(disk) as refuse_changed:
+    with chosen(serial) as (disk, refuse_taken):
         show_loss(disk)
         confirm(serial)
-        refuse_changed()
+        refuse_taken()
         print("Encrypting.", flush=True)
         erase(disk)
         passphrase = new_passphrase()

@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from . import attached, home
-from .choose import choose
+from .choose import chosen
 from .contents import LUKS, frozen, mounted, opened
 from .host import RefusedError, attempt, reason_of, told, undisturbed
 
@@ -121,8 +121,7 @@ def adopt(serial, owner, admin):
         owner: user id of the box's root on this computer.
         admin: login that copies media to the disk.
     """
-    disk = choose(serial)
-    with attached.held(disk) as refuse_changed:
+    with chosen(serial) as (disk, refuse_taken):
         volume = encrypted_volume(disk)
         path, identity = volume["path"], volume["uuid"]
         key = home.key_of(identity)
@@ -131,7 +130,7 @@ def adopt(serial, owner, admin):
         word = "has" if known else "gets"
         print(f"Its content stays. This computer {word} its own key.")
         secret = key.read_bytes() if known else ask(path)
-        refuse_changed()
+        refuse_taken()
         refuse_twin(volume)
         with frozen(disk):
             fstype = refuse_unfit(volume, secret)
