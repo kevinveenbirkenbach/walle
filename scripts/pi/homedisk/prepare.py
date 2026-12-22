@@ -123,12 +123,11 @@ def make_file_system(path, key):
                 run(["cryptsetup", "close", home.MAPPER.name])
 
 
-def prepare(serial, owner, admin):
+def prepare(serial, finish):
     """
     Args:
-        serial: what the owner typed after SERIAL=.
-        owner: user id of the box's root on this computer.
-        admin: login that copies media to the disk.
+        serial: the disk that loses its content once the owner typed this again.
+        finish: function for the empty, encrypted disk; it gets the UUID and ext4.
     """
     with chosen(serial) as (disk, refuse_taken):
         show_loss(disk)
@@ -141,4 +140,4 @@ def prepare(serial, owner, admin):
         show_once(passphrase)
         print("Formatting.", flush=True)
         make_file_system(disk["path"], home.key_of(identity))
-    home.finish(identity, "ext4", owner, admin)
+    finish(identity, "ext4")

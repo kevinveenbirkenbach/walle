@@ -110,7 +110,7 @@ class ChangeTest(LoopCase):
         mapper = Path("/dev/mapper/homedisk-test")
         self.enterContext(mock.patch.object(home, "MAPPER", mapper))
         self.enterContext(mock.patch.object(home, "KEYS", self.folder / "keys"))
-        self.finish = self.enterContext(mock.patch.object(home, "finish"))
+        self.finish = mock.Mock()
         self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
@@ -123,7 +123,7 @@ class ChangeTest(LoopCase):
                 mock.patch("builtins.input", return_value=typed),
                 self.assertRaises(RefusedError),
             ):
-                prepare.prepare("CRYPT", 1000000, "admin")
+                prepare.prepare("CRYPT", self.finish)
         self.assertEqual(digest(image), before)
         self.assertFalse(home.KEYS.exists())
 
@@ -134,7 +134,7 @@ class ChangeTest(LoopCase):
             mock.patch.object(prepare, "new_passphrase", return_value=passphrase),
             mock.patch("builtins.input", return_value="CRYPT"),
         ):
-            prepare.prepare("CRYPT", 1000000, "admin")
+            prepare.prepare("CRYPT", self.finish)
         identity = self.finish.call_args.args[0]
         (key,) = home.KEYS.iterdir()
         self.assertEqual(key, home.key_of(identity))
@@ -154,7 +154,7 @@ class ChangeTest(LoopCase):
             mock.patch.object(getpass, "getpass", return_value="wrong"),
             self.assertRaises(RefusedError),
         ):
-            adopt.adopt("CRYPT", 1000000, "admin")
+            adopt.adopt("CRYPT", self.finish)
         self.assertEqual(digest(image), before)
         self.finish.assert_not_called()
 
@@ -169,14 +169,14 @@ class ChangeTest(LoopCase):
             mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
             self.assertRaises(RefusedError),
         ):
-            adopt.adopt("LINK", 1000000, "admin")
+            adopt.adopt("LINK", self.finish)
         self.assertEqual(digest(image), before)
         self.finish.assert_not_called()
 
     def test_adopt_keeps_the_content_and_adds_the_key(self):
         _image, path = self.left_open("CRYPT", "ext4")
         with mock.patch.object(getpass, "getpass", return_value=SECRET.decode()):
-            adopt.adopt("CRYPT", 1000000, "admin")
+            adopt.adopt("CRYPT", self.finish)
         (key,) = home.KEYS.iterdir()
         test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]
         self.assertEqual(attempt(test).returncode, 0)

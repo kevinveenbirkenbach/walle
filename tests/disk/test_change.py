@@ -7,7 +7,7 @@ from unittest import mock
 from homedisk import adopt, attached, choose, contents, home, prepare
 from homedisk.host import RefusedError
 
-from .disks import BOX_ROOT, IDENTITY, HomeCase, device
+from .disks import IDENTITY, HomeCase, device
 
 
 class OpenedTest(HomeCase):
@@ -53,7 +53,6 @@ class AdoptTest(HomeCase):
             (adopt, "refuse_unfit", mock.Mock(return_value="ext4")),
             (adopt, "attempt", self.attempt),
             (attached, "disks", lambda: self.disks),
-            (home, "finish", self.finish),
             (getpass, "getpass", self.typed),
         ):
             self.enterContext(mock.patch.object(place, name, stand_in))
@@ -62,7 +61,7 @@ class AdoptTest(HomeCase):
         return subprocess.CompletedProcess([], status, b"", b"no")
 
     def adopt(self):
-        adopt.adopt("OLD", BOX_ROOT, "admin")
+        adopt.adopt("OLD", self.finish)
 
     def test_a_disk_without_a_key_here_gets_one(self):
         self.adopt()
@@ -135,7 +134,7 @@ class PrepareTest(HomeCase):
             ("new_passphrase", lambda: "aa-bb"),
         ):
             self.enterContext(mock.patch.object(prepare, name, stand_in))
-        self.finish = self.enterContext(mock.patch.object(home, "finish"))
+        self.finish = mock.Mock()
         self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
 
     def run_or_fail(self, command, _secret=b""):
@@ -146,7 +145,7 @@ class PrepareTest(HomeCase):
 
     def prepare(self, *typed):
         with mock.patch("builtins.input", side_effect=typed):
-            prepare.prepare("BIG", BOX_ROOT, "admin")
+            prepare.prepare("BIG", self.finish)
 
     def test_only_the_same_serial_typed_again_erases(self):
         for typed in ("", "yes", "big", "BIG BIG"):
@@ -163,7 +162,7 @@ class PrepareTest(HomeCase):
                 mock.patch("builtins.input", self.after(swap, "BIG")),
                 self.assertRaises(RefusedError),
             ):
-                prepare.prepare("BIG", BOX_ROOT, "admin")
+                prepare.prepare("BIG", self.finish)
             prepare.erase.assert_not_called()
             self.assertEqual(self.commands, [])
             self.listed = {**self.disk}

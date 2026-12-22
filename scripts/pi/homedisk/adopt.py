@@ -114,12 +114,11 @@ def add_key(identity, path, secret):
         home.keep_key(fresh)
 
 
-def adopt(serial, owner, admin):
+def adopt(serial, finish):
     """
     Args:
-        serial: what the owner typed after SERIAL=.
-        owner: user id of the box's root on this computer.
-        admin: login that copies media to the disk.
+        serial: the disk that keeps its content.
+        finish: what makes it the home, given its UUID and its file system.
     """
     with chosen(serial) as (disk, refuse_taken):
         volume = encrypted_volume(disk)
@@ -136,7 +135,7 @@ def adopt(serial, owner, admin):
             fstype = refuse_unfit(volume, secret)
         if not known:
             add_key(identity, path, secret)
-    home.finish(identity, fstype, owner, admin)
+    finish(identity, fstype)
 
 
 def ask(path):

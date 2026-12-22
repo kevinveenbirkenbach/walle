@@ -1,6 +1,7 @@
 import os
 import signal
 import sys
+from functools import partial
 
 from . import home
 from .adopt import adopt
@@ -30,7 +31,8 @@ def command(arguments):
     box, project, action, serial = arguments
     home.refuse_unready()
     owner = home.box_root(box, project)
-    CHANGES[action](serial.strip(), owner, os.environ["SUDO_USER"])
+    finish = partial(home.finish, owner=owner, admin=os.environ["SUDO_USER"])
+    CHANGES[action](serial.strip(), finish)
 
 
 def main():
