@@ -1,11 +1,12 @@
 import hashlib
 import json
+import posixpath
 import re
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
 
 DAV_PATH = "/dav/{user}/"
@@ -152,12 +153,13 @@ def handler(cloud):
             cloud.paths.append(url.path)
             if self.command in cloud.refuse:
                 return self.answer(cloud.refuse[self.command])
+            path = posixpath.normpath(unquote(url.path))
             if self.command == "REPORT":
                 return self.answer(207, cloud.multistatus(url.path))
             if self.command == "GET":
-                found = cloud.files.get(url.path)
+                found = cloud.files.get(path)
                 return self.answer(404) if found is None else self.answer(200, found, cloud.etag(found))
-            return self.change(url.path, data)
+            return self.change(path, data)
 
         def change(self, path, data):
             if cloud.lose_question_of == self.command:

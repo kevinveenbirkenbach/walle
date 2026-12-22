@@ -30,6 +30,7 @@ def operation(kind, item, *, undo=False, restore=None, steps=None):
         "undo": undo,
         "restore": restore,
         "steps": steps,
+        "instead": None,
         "beyond": "0",
         "undone": False,
         "refused": False,
@@ -67,8 +68,18 @@ def inverse(op):
     for step in steps:
         if gone := step.get("taken"):
             same = None if gone["data"] else [{"href": step["href"], "delta": gone["count"]}]
-            back.append(operation("add", item_of(gone), undo=True, restore=gone["data"], steps=same))
+            back.append(operation("add", item_of(gone), undo=True, restore=gone["data"], steps=same) | {"instead": step["href"]})
     return back
+
+
+def follow(op, others):
+    """
+    Args:
+        op: an operation that brought an entry back; it now has another address.
+        others: the operations that may name the old address.
+    """
+    for step in [step for other in others for step in other["steps"] or () if step["href"] == op["instead"]]:
+        step["href"] = op["steps"][0]["href"]
 
 
 def effective(op):
@@ -320,6 +331,8 @@ class Shopping:
     @staticmethod
     def finish(state, op, index):
         op["refused"] = False
+        if op["instead"]:
+            follow(op, [*state["history"], *state["queue"]])
         if any(step.get("unsure") for step in op["steps"]):
             state["unsure"].append(named(op))
         if op["undone"]:

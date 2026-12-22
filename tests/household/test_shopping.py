@@ -126,6 +126,21 @@ class TestUndo(ProgramCase):
         self.assertEqual([], self.cloud.titles())
         self.fails("list", "undo")
 
+    def test_undo_finds_an_entry_that_an_earlier_undo_brought_back(self):
+        for away in (False, True):
+            with self.subTest(away=away):
+                for entry in ("2 milk", "3 milk"):
+                    self.works("list", "add", entry)
+                self.works("list", "remove", "milk")
+                self.cloud.away = away
+                for _ in range(2):
+                    self.works("list", "undo")
+                self.cloud.away = False
+                self.works("list", "show")
+                self.assertEqual(["2 milk"], self.cloud.titles())
+                self.works("list", "undo")
+                self.assertEqual([], self.cloud.titles())
+
     def test_undo_of_a_removal_brings_back_number_and_notes(self):
         self.cloud.task("phone", "3 milk", "DESCRIPTION:without lactose")
         self.works("list", "remove", "milk")
