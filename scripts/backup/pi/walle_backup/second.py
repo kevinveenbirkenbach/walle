@@ -132,6 +132,24 @@ def survey(config: Config) -> None:
     note({"lost": lost})
 
 
+def gather(place: Place, months: list[str], folder: Path) -> list[str]:
+    """Args:
+        place: the second place.
+        months: the months it holds.
+        folder: the folder of the copies.
+
+    Returns:
+        The months whose list of deletions could not be read. The Pi knows every line of the others now.
+    """
+    unread = []
+    for month in months:
+        try:
+            withdrawn.keep(read_list(place.repo(month)), folder)
+        except Failure:
+            unread.append(month)
+    return unread
+
+
 def fetch(config: Config, month: str) -> str:
     """Args:
         config: the settings.
@@ -145,12 +163,7 @@ def fetch(config: Config, month: str) -> str:
     """
     place = Place(config, LONG)
     months = sorted(place.months(), reverse=True)
-    unread = []
-    for name in months:
-        try:
-            withdrawn.keep(read_list(place.repo(name)), Path(config.folder))
-        except Failure:
-            unread.append(name)
+    unread = gather(place, months, Path(config.folder))
     for name in months if month == NEWEST else [name for name in months if name == month]:
         far = place.repo(name)
         ids = [copy.id for copy in far.copies() if copy.good]

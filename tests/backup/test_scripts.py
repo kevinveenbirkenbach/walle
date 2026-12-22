@@ -65,6 +65,38 @@ class ServerTest(unittest.TestCase):
                     self.assertNotIn("uid=", self.run_script("serve.sh", asked=words).stdout)
                 self.assertFalse((self.home / "asked").exists())
 
+    def writable(self, month):
+        paths = [self.store / month, *(self.store / month).rglob("*")]
+        return {path.relative_to(self.store / month).parts[:1] for path in paths if path.stat().st_mode & 0o222}
+
+    def test_a_month_that_is_over_and_the_keys_of_the_running_one_are_closed(self):
+        for month in ("2026-01", self.now):
+            self.month(month, copies=1)
+            self.assertEqual(self.run_script("serve.sh", asked=f"month {month}").returncode, 0)
+        self.assertEqual(self.writable("2026-01"), set())
+        self.assertFalse((self.store / self.now / "keys").stat().st_mode & 0o222)
+        self.assertIn(("snapshots",), self.writable(self.now))
+        for number in range(2, 9):
+            self.month(f"2026-{number:02d}", copies=1)
+        self.assertEqual(self.run_script("tidy.sh", "7").returncode, 0)
+        self.assertFalse((self.store / "2026-01").exists())
+
+    def test_a_month_that_never_got_its_config_starts_over_only_while_it_is_empty(self):
+        self.month(self.now, copies=0)
+        (self.store / self.now / "config").unlink()
+        key = self.store / self.now / "keys/half"
+        key.touch()
+        self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+        self.assertFalse(key.exists())
+        for part in ("data/ab", "snapshots"):
+            with self.subTest(part):
+                kept = self.store / self.now / part / "piece"
+                kept.parent.mkdir(parents=True)
+                kept.touch()
+                self.assertNotEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+                self.assertTrue(kept.exists())
+                kept.unlink()
+
     def test_the_server_finds_a_changed_byte(self):
         self.month(self.now, copies=2)
         self.assertEqual(self.run_script("serve.sh", asked=f"check {self.now}").stdout, "")
@@ -129,6 +161,13 @@ class ControlTest(unittest.TestCase):
                 done = self.run_step("restore.sh", *date)
                 self.assertNotEqual(done.returncode, 0)
                 self.assertIn("DATE", done.stderr)
+
+    def test_only_a_clear_no_skips_the_safety_copy(self):
+        for value in ("yes", "No", "0"):
+            with self.subTest(value):
+                done = self.run_step("restore.sh", "2026-12-21", value)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("SAVE", done.stderr)
 
     def test_a_missing_month_and_a_missing_admin_are_named(self):
         self.assertIn("MONTH", self.run_step("run.sh", "fetch", "").stderr)

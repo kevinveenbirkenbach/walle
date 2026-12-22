@@ -1,4 +1,5 @@
 import datetime
+import itertools
 import os
 import shutil
 import unittest
@@ -17,10 +18,10 @@ class NightTest(Bench):
     def setUp(self):
         super().setUp()
         self.repo = FakeRepo()
-        self.files, self.wrong = {"a"}, []
+        self.files, self.wrong = {"a"}, itertools.repeat([])
         self.swap(night, "Repo", self.repo)
         self.swap(night, "stored", lambda _folder: set(self.files))
-        self.swap(night, "changed", lambda _files: self.wrong.pop(0) if self.wrong else [])
+        self.swap(night, "changed", lambda _files: next(self.wrong))
         self.mend = self.swap(night, "mend", mock.Mock())
 
     def night(self, kind=repo.NIGHT, again=True):
@@ -43,7 +44,7 @@ class NightTest(Bench):
 
     def test_a_copy_that_does_not_come_back_right_never_counts(self):
         self.night_of(1)
-        self.wrong = [[], [], ["b"]]
+        self.wrong = itertools.chain([[], [], ["b"]], itertools.repeat([]))
         with self.assertRaises(Failure):
             self.night()
         self.repo.torn = {f"copy{number}" for number in range(1, 9)}
@@ -69,7 +70,8 @@ class NightTest(Bench):
 
     def test_a_copy_that_lost_a_piece_is_marked_and_every_file_is_read_afresh_once(self):
         self.night_of(1)
-        self.wrong, self.repo.torn = [["a"], ["a"]], {self.repo.copies()[0].id}
+        self.wrong = itertools.chain([["a"], ["a"]], itertools.repeat([]))
+        self.repo.torn = {self.repo.copies()[0].id}
         self.night_of(0)
         self.assertEqual((self.good(), self.mend.call_count), ([False, True], 1))
         self.night()
@@ -78,7 +80,7 @@ class NightTest(Bench):
 
     def test_one_wrong_read_of_a_good_file_changes_nothing(self):
         self.night_of(1)
-        self.wrong = [["a"], []]
+        self.wrong = itertools.chain([["a"]], itertools.repeat([]))
         self.night()
         self.assertEqual((self.good(), self.mend.called), ([True, True], False))
 

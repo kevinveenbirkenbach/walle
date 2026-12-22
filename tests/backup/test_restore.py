@@ -12,7 +12,7 @@ class FakeBox:
 
     def __init__(self, mark, content):
         self.content, self.on, self.settings = content, not mark, {restore.MARK: mark}
-        self.saved, self.fails = {}, ""
+        self.saved, self.fails = {}, "nothing"
 
     def setting(self, name):
         return ({name: ""} | self.settings)[name]
@@ -31,7 +31,7 @@ class FakeBox:
             raise Failure("off")
 
     def incus(self, *words):
-        if " ".join(words).startswith(self.fails or "never"):
+        if " ".join(words).startswith(self.fails):
             raise Failure("no")
         match words:
             case ("start", _):
