@@ -25,6 +25,7 @@ look things up, keep notes, or watch a camera or sensor you connect.
 - 🧱 **Sealed off**: the AI lives in a closed box inside the Pi and cannot reach the rest of it.
 - 🔑 **Yours**: this repository holds **no passwords or keys**. You add your own, and they stay on your computers.
 - 🔄 **Easy to update**: one command keeps everything current, done by [Infinito.Nexus](https://github.com/infinito-nexus/core).
+- 🎮 **Fun in the evening**: your own old games on the projector, played with a gamepad ([games](docs/guide/tv-games.md)).
 
 ## 💬 How do I talk to walle?
 
@@ -71,7 +72,6 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
-| 🎮 Your own old games on the projector | [Games](docs/guide/tv-games.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 

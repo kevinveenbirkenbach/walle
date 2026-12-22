@@ -9,11 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from tests.tv_games import box
-
 from tvgames import models
-
-assert box.BOX.is_dir()
 
 SOON = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
 NEVER = "2318-01-01T00:00:00.123456789Z"
