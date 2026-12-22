@@ -2,6 +2,7 @@ import os
 import pty
 import select
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -96,11 +97,16 @@ class Desk(unittest.TestCase):
         Returns:
             The exit code and everything the terminal showed.
         """
-        child, terminal = pty.fork()
-        if child == 0:
-            environment = self.environment(adapters)
-            path, *words = script.split()
-            os.execvpe("bash", ["bash", str(self.root / "scripts" / path), *words], environment)
+        terminal, inside = pty.openpty()
+        path, *words = script.split()
+        child = subprocess.Popen(
+            ["setsid", "--ctty", "bash", self.root / "scripts" / path, *words],
+            env=self.environment(adapters),
+            stdin=inside,
+            stdout=inside,
+            stderr=inside,
+        )
+        os.close(inside)
         shown, left, deadline = b"", list(answers), time.monotonic() + 60
         while time.monotonic() < deadline:
             ready, _, _ = select.select([terminal], [], [], 0.1)
@@ -112,5 +118,5 @@ class Desk(unittest.TestCase):
             elif left and shown.rstrip(b" ").endswith((b":", b"done.")):
                 os.write(terminal, left.pop(0).encode() + b"\n")
                 shown += b"\n"
-        _, status = os.waitpid(child, 0)
-        return os.waitstatus_to_exitcode(status), shown.decode()
+        os.close(terminal)
+        return child.wait(), shown.decode()
