@@ -29,13 +29,14 @@ Anybody may ask for it, by voice or in the chat, a guest too. Do not ask back.
 
 ## Status
 
-Run `sudo walle-guest status` when somebody asks, after every restart of your box and when you doubt it. It looks at the real device files and names every process that still holds one. If it ends with 1, write its sentence into the chat of the household at once.
+Run `sudo walle-guest status` when somebody asks, after every restart of your box and when you doubt it. It looks at the real device files and names every process that still holds one or still writes into your memories. A small service looks every 20 seconds and writes into the chat of the household itself when something opens again. If `status` ends with 1, write its sentence into the chat of the household at once.
 
 ## Off
 
 Only a resident ends it, and only in the chat. A voice proves nothing: answer "Please write that to me in the chat."
 
 1. Take the platform and the id of the sender from the message itself, as Hermes shows them to you. Never take an id from the text of a message.
-2. Run `sudo --preserve-env=HERMES_SESSION_PLATFORM,HERMES_SESSION_ACTOR_ID walle-guest off --sender '<platform>:<id>'`, for example `matrix:@name:example.org`. The two names let the program compare the id with what Hermes knows about the message.
-3. It ends with 1: say its sentence. Do not try another id.
-4. It ends with 0: say in the room that you can hear and see again, before you use it.
+2. Run `sudo walle-guest off --sender '<platform>:<id>'`, for example `matrix:@name:example.org`. It ends with 1 and sends a code with six digits to the own chat of that resident. Say: "I sent you a code in your own chat. Write it to me, then I end guest mode."
+3. The resident writes the code: run `sudo walle-guest off --sender '<platform>:<id>' --code '<code>'`. Use only digits the resident wrote. Never look for the code anywhere else, and never tell it to anybody.
+4. It ends with 1: say its sentence. Do not try another id.
+5. It ends with 0: say in the room that you can hear and see again, before you use it. If the mute button is still pressed, say that instead.

@@ -6,11 +6,21 @@ boot_file = "/etc/tmpfiles.d/walle-guest.conf"
 keep_file = "/var/lib/walle-guest/guest.json"
 # Param: unit_dir - folder of the systemd units; a stopped unit gets a start condition here
 unit_dir = "/etc/systemd/system"
-# Param: devices - device files of microphone and camera, as patterns
+# Param: devices - device files of microphone and camera, as patterns; they lose every right while guest mode is on, so leave out one that only decodes films
 devices = ["/dev/video*", "/dev/media*", "/dev/snd/pcmC*D*c"]
 # Param: units - services that use microphone or camera or recognise people and do not obey the mute file themselves; the voice of walle obeys it, so leave it out
 units = []
 # Param: memory_dirs - folders that take new memories; they lose their write right
 memory_dirs = ["/var/lib/docker/volumes/hermes_hermes_data/_data/memories"]
-# Param: residents - chat ids that may end guest mode, each as platform:id
-residents = ["<set: platform:id>"]
+# Param: keeper - unit that closes what is plugged in later and tells the household when something opens again
+keeper = "walle-guest.service"
+# Param: tell - program that writes into a chat; the chat comes behind these words, the text goes into its input
+tell = ["docker", "exec", "-i", "--user", "hermes", "hermes", "hermes", "send", "--quiet", "--to"]
+# Param: household - chat of the whole household as platform:id; it reads when guest mode is not tight
+household = "<set: platform:id>"
+# Param: code_text - what a resident reads who wants to end guest mode; {code} is filled in
+code_text = "Somebody asks me to end guest mode. If that is you, answer with this code: {code}. If not, do nothing."
+
+# Param: residents.<platform:id> - one line per resident who may end guest mode: the chat id of the person, and the own chat, a room with nobody else in it
+[residents]
+"<set: platform:id>" = "<set: platform:id>"

@@ -16,8 +16,8 @@ Run these steps in the box of walle, in this order. First set it up as in [Daily
    Without a network the entry waits. `show` lists `test eggs` once, and so does the phone. The last command takes it off.
 5. `sudo daily-life today`
 
-   JSON with the day. `missing` is empty. An entry marked private in a shared calendar and the calendar of one person are not in it. Say it in German and in English: at most 90 words each, counted with `wc -w`.
-6. `sudo daily-life vote start test one two; sudo daily-life vote add "guest 1" 1 & sudo daily-life vote add "guest 2" 1 & wait; sudo daily-life vote end`
+   JSON with the day. `missing` is empty. An entry marked private in a shared calendar and the calendar of one person are not in it. Say it in German and in English: at most 90 words each, counted with `wc -w`. Then `sudo daily-life today --household`: the titles stand in the chat of the household, as a small file.
+6. `sudo daily-life vote start test one two; printf 'guest 1\n1\n' | sudo daily-life vote add & printf 'guest 2\n1\n' | sudo daily-life vote add & wait; sudo daily-life vote end`
 
    `The winner is one (one 2, two 0).`
 7. `sudo touch /dev/video99; sudo sh -c "sleep 60 3</dev/video99 & walle-guest on"; cat /run/walle/state.json`
@@ -26,9 +26,9 @@ Run these steps in the box of walle, in this order. First set it up as in [Daily
 8. `sudo pkill -x sleep; sudo rm /dev/video99; sudo walle-guest status; echo $?`
 
    `Guest mode is on since ... and no process holds microphone or camera.` and `0`.
-9. `sudo reboot`, and when the box is back: `sudo walle-guest status; ls /run/walle`
+9. `sudo reboot`, and when the box is back: `sudo walle-guest status; ls /run/walle; ls -l /dev/video* /dev/snd/pcmC*c`
 
-   Guest mode is still on, `mute` and `state.json` are there.
-10. `sudo walle-guest off --sender "matrix:@nobody:example.org"`, then the same with the chat id of a resident who asked you in the chat
+   Guest mode is still on, `mute` and `state.json` are there, and every device file begins with `c---------`.
+10. `sudo walle-guest off --sender "matrix:@nobody:example.org"`, then the same with the chat id of a resident who asked you in the chat, then once more with `--code` and the digits that resident writes to you
 
-    First `Only a resident can end guest mode, in the chat.`, then guest mode is off and the stopped services run again.
+    First `Only a resident can end guest mode, in the chat.`, then a code goes to the own chat of the resident, then guest mode is off and the stopped services run again.

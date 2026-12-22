@@ -81,6 +81,11 @@ def stop(settings):
     late(settings.units, DOWN)
 
 
+def watch(settings):
+    # Exception: a keeper that is just about to end after an off counts as running, so a start would do nothing.
+    systemctl("restart", "--no-block", settings.keeper)
+
+
 def start(settings, units):
     """
     Args:
@@ -157,6 +162,27 @@ def lock(settings):
                 os.fchmod(handle, mode_of(handle) & ~WRITE)
 
 
+def takes_memories(folder):
+    return any(mode_of(handle) & WRITE for _path, handle in entries(folder))
+
+
+def files(folders):
+    """
+    Args:
+        folders: the memory folders.
+
+    Returns:
+        Device and number of every plain file in them, to its path.
+    """
+    found = {}
+    for folder in folders:
+        for path, handle in entries(folder):
+            info = os.fstat(handle)
+            if stat.S_ISREG(info.st_mode):
+                found[info.st_dev, info.st_ino] = path
+    return found
+
+
 def unlock(folders, kept):
     """
     Args:
@@ -188,10 +214,12 @@ def still_open(settings):
     """
     problems = [f"systemd does not know {unit}" for unit in unknown(settings.units)]
     problems += [f"{unit} still runs" for unit in running(settings.units)]
+    if not running([settings.keeper]):
+        problems.append(f"nobody watches for a new device, because {settings.keeper} does not run")
     for folder in settings.memory_dirs:
         if not Path(folder).is_dir():
             problems.append(f"the memory folder {folder} does not exist")
-        elif any(mode_of(handle) & WRITE for _path, handle in entries(folder)):
+        elif takes_memories(folder):
             problems.append(f"{folder} still takes new memories")
         problems += [f"{link} is a link, so what it points to stays open" for link in links(folder)]
     return problems

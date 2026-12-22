@@ -10,15 +10,16 @@ All of these are proposals until the operator confirms them.
 
 1. **One program, one command per step.** `daily-life list|today|vote` ends with 0 or 1 and one plain sentence; `today` prints JSON. It uses the Python standard library only. Rejected: a CalDAV library, because it is a new dependency.
 2. **The list lives in Nextcloud.** A shared task list is the only truth, so everybody can also tick milk off on a phone. The number stands in the title of the entry (`3 milk`), because every task app shows the title.
-3. **Entries wait in a file and are sent once.** Each change gets its own id. The id travels inside the entry, so a repeated send after a lost answer changes nothing.
-4. **An entry is never lost to a wrong password.** When the cloud refuses walle, the command ends with 1 and the entry still waits.
-5. **Shared and private are two commands.** `today` never opens the calendar of one person. `today --person <nickname>` opens only that one and names the chat it belongs to. An entry marked private in a shared calendar is left out.
+3. **Entries wait in a file and are sent once.** Each change gets its own id. The id travels inside the entry, so a repeated send after a lost answer changes nothing. If a phone dropped the id meanwhile, walle changes nothing and asks to look at the list. Every account and every list has its own file.
+4. **An entry is never lost to a refusal.** When the cloud refuses walle or an entry, the command ends with 1 and the entry still waits. It leaves the queue only when the cloud takes it or a person takes it back.
+5. **Shared and private are two commands.** `today` never opens the calendar of one person. `today --person <nickname>` opens only that one and writes it straight into the own chat of that person; who runs the command never sees it. An entry marked private in a shared calendar, or with a mark nobody can read, is left out.
 6. **The weather gets a coarse place.** The program snaps the place to a grid whose cells are at least ten kilometres wide in both directions, whatever the config says. The service is Open-Meteo: free, no key.
 7. **Guest mode is one file everybody obeys.** `/run/walle/mute` means: no microphone, no camera, no recognition, no new memories. A boot rule of systemd brings the file back before any service starts.
-8. **Guest mode also stops things itself.** It stops the services named in its config and keeps them down over a restart, and it takes the write right from the memory folders. The file alone would only ask politely.
-9. **`status` believes the kernel, not the services.** It compares the open files of every process with the device files of microphone and camera.
-10. **Everybody may switch it on, a resident switches it off in the chat.** The program checks the chat id of the sender against the list of residents. A voice proves nothing.
-11. **Names stay in the box.** Nicknames, chat ids and the place live in `/etc/walle` and `/var/lib/walle-daily-life`, readable for root only. A vote prints numbers, never who voted for what.
+8. **Guest mode also stops things itself.** It stops the services named in its config, takes every right from the device files of microphone and camera, and takes the write right from the memory folders. A small service keeps it so, also over a restart and for a device that is plugged in later. The file alone would only ask politely.
+9. **`status` believes the kernel, not the services.** It compares the open files of every process with the device files of microphone and camera and with the memory files.
+10. **Everybody may switch it on, a resident switches it off in the chat.** The program sends a code to the own chat of that resident and wants it back. A voice proves nothing, and neither does a name. Rejected: the sender Hermes names in the environment, because it does not reach a terminal over SSH.
+11. **Names stay in the box.** Nicknames, chat ids and the place live in `/etc/walle` and `/var/lib/walle-daily-life`, readable for root only. When a model outside of the box answers for walle, `today` gives him times and numbers, and the titles go straight to the chat of the household. A vote prints numbers, never who voted for what, and no command holds both.
+12. **Two locks, one key each.** The mute button and guest mode are independent. When guest mode ends while the button is pressed, the stopped services wait for the button.
 
 ## Approach
 
@@ -36,7 +37,7 @@ flowchart TD
     I --> J["Film on the projector, lights down"]
     B -- "guests are here" --> K["walle-guest on"]
     K --> L["mute file and state guest"]
-    L --> M["Services stopped, memory closed"]
+    L --> M["Devices and memory closed, services stopped"]
     M --> N{"Does a process still hold microphone or camera?"}
     N -- "no" --> O["One friendly sentence for the guests"]
     N -- "yes" --> P["Error, named in the chat"]
@@ -49,12 +50,16 @@ flowchart TD
 - [ ] `two milk` and then `milk` give one entry with the number 3.
 - [ ] `undo` takes back the last change, also a removal.
 - [ ] While the cloud is away, a change ends with 0 and waits. The next command sends it once.
-- [ ] A lost answer does not double an entry.
+- [ ] A lost answer does not double an entry, also when a phone saved the entry meanwhile.
+- [ ] A change never touches an entry that became something else, and `undo` never one of somebody else.
+- [ ] What the cloud refuses waits and is named.
 
 ### Today
 
 - [ ] The JSON holds events, birthdays, bins of today and tomorrow, weather and the length of the list.
 - [ ] A private entry is never part of it.
+- [ ] The own entries of a person reach the own chat and nobody else, not even who runs the command.
+- [ ] With a model outside of the box the JSON holds no title and no name.
 - [ ] A source that does not answer is named under `missing`; the others are still there.
 - [ ] No request holds a place more exact than ten kilometres.
 
@@ -68,7 +73,9 @@ flowchart TD
 - [ ] `on` writes the mute file and the state `guest` within one second.
 - [ ] After a restart guest mode is still on.
 - [ ] `status` names the process that still holds a device and ends with 1.
-- [ ] `off` ends with 1 for everybody who is not on the list of residents.
+- [ ] No program without root opens microphone or camera while it is on, also not a device that is plugged in later.
+- [ ] `off` ends with 1 for everybody who does not have the code from the own chat of a resident.
+- [ ] With the mute button pressed, `off` starts no service.
 - [ ] Work that needs neither microphone nor camera goes on.
 
 ### Skills

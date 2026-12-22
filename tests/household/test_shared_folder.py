@@ -39,7 +39,7 @@ class TestSharedFolder(GuestCase):
                 spoil()
                 self.call("on")
                 self.closed()
-                self.works("off", "--sender", RESIDENT)
+                self.off()
                 self.mute.unlink(missing_ok=True)
                 self.state_file.unlink()
 
@@ -52,9 +52,10 @@ class TestSharedFolder(GuestCase):
                 self.assertFalse(self.ears.exists())
                 self.assertFalse((self.root / "memories").stat().st_mode & 0o222)
                 self.assertTrue((self.root / "etc" / "tmpfiles.d" / "walle-guest.conf").exists())
-                self.call("off", "--sender", RESIDENT)
-                self.assertTrue(self.ears.exists())
+                self.call("off", "--sender", RESIDENT, "--code", self.ask())
                 path.rmdir()
+                self.works("keep")
+                self.assertTrue(self.ears.exists())
 
     def test_a_forged_time_does_not_change_the_boot_rule(self):
         forged = {"state": "guest", "since": 'x", "state": "idle', "by": "ears"}
@@ -95,7 +96,7 @@ class TestMemory(GuestCase):
         self.assertEqual(before[-1], outside.stat().st_mode)
         old.chmod(0o644)
         self.fails("status")
-        self.works("off", "--sender", RESIDENT)
+        self.off()
         self.assertEqual(before, [path.stat().st_mode for path in paths])
 
 
@@ -107,7 +108,7 @@ class TestHolders(GuestCase):
             (process / "task" / thread / "maps").touch()
         (process / "comm").write_text("filming\n", encoding="utf-8")
         (process / "task" / "78" / "fd" / "3").symlink_to(self.camera)
-        found, hidden = holders.scan([str(self.camera)], self.root / "proc")
+        found, hidden = holders.scan([str(self.camera)], self.root / "proc", {})
         self.assertEqual(([77], 0), ([holder.pid for holder in found], hidden))
 
     def test_a_config_without_devices_proves_nothing(self):

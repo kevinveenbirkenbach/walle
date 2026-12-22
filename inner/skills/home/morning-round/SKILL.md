@@ -23,8 +23,10 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 5. The other entries by time: three at most, then how many more entries there are ("and one more entry").
 6. The lowest and the highest temperature, then the number of things on the shopping list.
 
+- `titles` is there: the titles and names stay in the box, because your model runs somewhere else. Then say the times and the numbers only: "two entries, the first at half past eight, and one birthday". Run `sudo daily-life today --household`; it writes the titles into the chat of the household itself. Say that they stand there.
 - No entry at all: a good morning, then line 6 in one sentence.
 - `missing` names a source that did not answer: say so in one short sentence at the end.
+- `shopping_waiting` is more than 0: that many changes of the list are not in the cloud yet. Say it only when somebody asks for the list.
 - `shopping_copy_from` holds a time: the number is from then, so leave it out when that is older than a day.
 - Put the titles into the language of the listener, short, the way people say them.
 - Say times and numbers the way people speak: "half past eight", "halb neun".
@@ -32,8 +34,8 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 ## What stays quiet
 
 - Aloud you use only what `sudo daily-life today` prints. Never add something you know from a chat, a memory or the calendar of one person.
-- Entries of one person go only to the chat of that person. Run `sudo daily-life today --person '<nickname>'` and send its events to the `chat` it names, nowhere else. If somebody asks aloud for own entries, answer "I write it to you".
-- A name or a title of an entry goes into no web search and to no other service. Use a local model for this skill when one runs (see `model-choice`).
+- Entries of one person go only to the chat of that person. Run `sudo daily-life today --person '<nickname>'`: the program writes them into that chat itself, and you never see them. If somebody asks aloud for own entries, run it and answer "I write it to you".
+- A name or a title of an entry goes into no web search and to no other service. Never read the settings or the calendars another way to find a title the program keeps back.
 
 ## The morning job
 

@@ -25,9 +25,10 @@ home="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 lib="$root/usr/local/lib/walle"
 bin="$root/usr/local/bin"
 etc="$root/etc/walle"
+units="$root/etc/systemd/system"
 
 install -d -m 0755 "$lib" "$bin" || fail "cannot make $lib and $bin"
-install -d -m 0755 "$etc" || fail "cannot make $etc"
+install -d -m 0755 "$etc" "$units/sysinit.target.wants" || fail "cannot make $etc and $units"
 for package in daily-life/daily_life guest-mode/walle_guest; do
   target="$lib/$(basename "$package")"
   rm -rf "$target" || fail "cannot replace $target"
@@ -39,6 +40,9 @@ install -m 0755 "$home/daily-life/run.sh" "$home/daily-life/attach.sh" "$lib/" |
 for name in daily-life walle-guest; do
   ln -sfn ../lib/walle/run.sh "$bin/$name" || fail "cannot link $bin/$name"
 done
+install -m 0644 "$home/guest-mode/walle-guest.service" "$units/" || fail "cannot copy walle-guest.service"
+ln -sfn ../walle-guest.service "$units/sysinit.target.wants/walle-guest.service" || fail "cannot switch on walle-guest.service"
+[ -n "$root" ] || systemctl daemon-reload || fail "systemd does not read the new unit"
 settings "$home/daily-life/config.example.toml" daily-life.toml
 settings "$home/daily-life/env.example" daily-life.env
 settings "$home/guest-mode/guest.example.toml" walle-guest.toml
