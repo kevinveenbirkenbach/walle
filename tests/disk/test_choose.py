@@ -15,10 +15,13 @@ def incus(pools=(), boxes=()):
         boxes: instances as Incus lists them.
 
     Returns:
-        A stand-in for run that answers the two list commands.
+        A stand-in for run that answers the two list commands, and pvs with
+        one volume group.
     """
 
     def run(command):
+        if command[0] == "pvs":
+            return "  group\n"
         return json.dumps(list(pools if command[1] == "storage" else boxes))
 
     return mock.patch.object(choose, "run", run)
@@ -97,10 +100,7 @@ class ChooseTest(unittest.TestCase):
     def test_a_pool_incus_names_by_its_lvm_group_is_refused(self):
         self.free["children"] = [device("sda1", "part", fstype="LVM2_member")]
         pools = [{"name": "big", "config": {"source": "group"}}]
-        with (
-            mock.patch.object(choose.shutil, "which", return_value="/sbin/pvs"),
-            mock.patch.object(choose, "volume_groups", return_value={"group"}),
-        ):
+        with mock.patch.object(choose.shutil, "which", return_value="/sbin/pvs"):
             self.assert_refused("FREE", "big", pools=pools)
 
     def test_a_copy_of_the_disk_next_to_it_is_refused(self):

@@ -66,37 +66,8 @@ def refuse_unfit(volume, secret):
                 f"{', '.join(OWNERS_KEPT)}, because only they keep Linux owners"
             )
         with mounted(inner) as folder:
-            refuse_folders(Path(folder))
+            home.refuse_folders(Path(folder))
         return inner["fstype"]
-
-
-def refuse_folders(root):
-    """
-    Args:
-        root: where the disk is mounted, read-only.
-
-    Raises:
-        RefusedError: one of our names is taken by something else, or the box
-            would see more than the media folders.
-    """
-    shared = root / "shared"
-    for path in (root / "backup", shared, *(shared / kind for kind in home.KINDS)):
-        refuse_no_folder(path)
-    names = {path.name for path in shared.iterdir()} if shared.exists() else set()
-    others = len(names.difference(home.KINDS))
-    if others:
-        raise RefusedError(
-            f"the disk has a folder shared with {others} other things in it, "
-            "which the box would see; rename that folder first"
-        )
-    for kind in sorted(names):
-        if any((shared / kind).iterdir()):
-            print(f"The box will see what is in shared/{kind} already.")
-
-
-def refuse_no_folder(path):
-    if path.is_symlink() or (path.exists() and not path.is_dir()):
-        raise RefusedError(f"{path.name} on the disk is no folder; rename it first")
 
 
 def adopt(serial, owner, admin):
@@ -108,9 +79,9 @@ def adopt(serial, owner, admin):
     """
     disk = choose(serial)
     volume = encrypted_volume(disk)
-    refuse_twin(volume)
     path, identity = volume["path"], volume["uuid"]
     key = home.key_of(identity)
+    refuse_twin(volume)
     test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]
     known = key.exists() and attempt(test).returncode == 0
     print(

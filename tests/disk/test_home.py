@@ -31,7 +31,7 @@ class HomeCase(unittest.TestCase):
 class UnitsTest(HomeCase):
     def setUp(self):
         super().setUp()
-        self.enterContext(mock.patch.object(home, "attempt"))
+        self.attempt = self.enterContext(mock.patch.object(home, "attempt"))
         self.enterContext(mock.patch.object(home, "run", return_value=f"{DEVICE}\n"))
 
     def unit(self, name):
@@ -66,6 +66,16 @@ class UnitsTest(HomeCase):
         self.assertIn(str(home.key_of(IDENTITY)), start)
         self.assertIn(f"/dev/disk/by-uuid/{IDENTITY}", start)
         self.assertEqual(self.unit(home.MOUNT_UNIT)["Mount"]["Type"], "btrfs")
+
+    def test_a_unit_that_still_counts_as_running_is_stopped_first(self):
+        home.write_units(IDENTITY, "ext4")
+        stopped = [
+            name
+            for call in self.attempt.call_args_list
+            if call.args[0][:2] == ["systemctl", "stop"]
+            for name in call.args[0][2:]
+        ]
+        self.assertIn("homedisk-unlock.service", stopped)
 
     def test_another_home_leaves_no_wait_for_the_old_disk(self):
         old = home.UNITS / "dev-old.device.d" / "homedisk.conf"
@@ -121,11 +131,41 @@ class ForeignDiskTest(HomeCase):
 
     def test_a_shared_folder_with_private_things_is_refused(self):
         (self.folder / "shared" / "films").mkdir(parents=True)
-        adopt.refuse_folders(self.folder)
+        home.refuse_folders(self.folder)
         (self.folder / "shared" / "Tax 2025").mkdir()
         with self.assertRaises(RefusedError) as caught:
-            adopt.refuse_folders(self.folder)
+            home.refuse_folders(self.folder)
         self.assertNotIn("Tax", str(caught.exception))
+
+    def test_folders_that_come_back_with_the_journal_close_the_disk_again(self):
+        def replay():
+            (home.MOUNT / "shared").mkdir()
+            (home.MOUNT / "shared" / "films").symlink_to("/etc")
+
+        with (
+            mock.patch.object(home, "write_units"),
+            mock.patch.object(home, "start", side_effect=replay),
+            mock.patch.object(home, "close") as close,
+            mock.patch("os.chown") as chown,
+        ):
+            self.assertRaises(
+                RefusedError, home.finish, IDENTITY, "ext4", BOX_ROOT, "admin"
+            )
+        close.assert_called_once()
+        chown.assert_not_called()
+
+    def test_a_copy_of_the_disk_is_refused_before_any_question(self):
+        twins = [
+            device(name, serial=name, fstype="crypto_LUKS", uuid=IDENTITY)
+            for name in ("sda", "sdb")
+        ]
+        with (
+            mock.patch.object(adopt, "choose", return_value=twins[0]),
+            mock.patch.object(adopt.attached, "disks", return_value=twins),
+            mock.patch.object(getpass, "getpass") as question,
+        ):
+            self.assertRaises(RefusedError, adopt.adopt, "sda", BOX_ROOT, "admin")
+        question.assert_not_called()
 
     def test_a_model_cannot_steer_the_terminal(self):
         prepare.show_loss(device("sda", model="\x1b[2JDisk"))
@@ -140,6 +180,7 @@ class PrepareTest(HomeCase):
         self.erase = self.enterContext(mock.patch.object(prepare, "erase"))
         self.enterContext(mock.patch.object(prepare, "encrypt", return_value=IDENTITY))
         self.finish = self.enterContext(mock.patch.object(home, "finish"))
+        self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
 
     def prepare(self, *typed):
         with mock.patch("builtins.input", side_effect=typed):

@@ -26,7 +26,7 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 
 You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. When something fails after that, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
-You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. When the disk already has a folder `shared` with other things in it, the command stops and asks you to rename it. Move what the box may see into `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. When the disk already has a folder `shared` with other things in it, the command stops and asks you to move them. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
 
 Both make the same folders under `/srv/homedisk`:
 
@@ -55,7 +55,7 @@ Never pull the disk while the Pi runs. Shut the Pi down first. If it happened: p
 
 ## Change the home to another disk
 
-There is one home at a time. On the Pi, `sudo systemctl stop homedisk-unlock.service` closes it. Restart the box, then run `make disk-prepare` or `make disk-adopt` for the other disk. The old disk keeps its content, and you can adopt it again later.
+There is one home at a time. On the Pi, `sudo systemctl stop homedisk-unlock.service` closes it. Restart the box, so that it lets go of the old disk. Run `make disk-prepare` or `make disk-adopt` for the other disk, then restart the box again, so that it sees the new one. The old disk keeps its content, and you can adopt it again later.
 
 ## Lost the paper?
 

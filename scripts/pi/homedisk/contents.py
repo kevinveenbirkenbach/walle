@@ -3,7 +3,15 @@ import tempfile
 from contextlib import contextmanager
 
 from .attached import lsblk, nodes
-from .host import RefusedError, attempt, human, printable, run
+from .host import (
+    RefusedError,
+    attempt,
+    human,
+    printable,
+    reason_of,
+    run,
+    undisturbed,
+)
 
 LUKS = "crypto_LUKS"
 LVM = "LVM2_member"
@@ -39,8 +47,9 @@ def frozen(disk):
             run(["blockdev", "--setro", path])
         yield
     finally:
-        for path in writable:
-            run(["blockdev", "--setrw", path])
+        with undisturbed():
+            for path in writable:
+                run(["blockdev", "--setrw", path])
 
 
 @contextmanager
@@ -64,11 +73,12 @@ def opened(path, secret):
         yield None
         return
     if result.returncode != 0:
-        raise RefusedError(result.stderr.decode(errors="replace").strip())
+        raise RefusedError(reason_of(result))
     try:
         yield lsblk(f"/dev/mapper/{name}")[0]
     finally:
-        close(name)
+        with undisturbed():
+            close(name)
 
 
 def close(name):
@@ -85,8 +95,7 @@ def close(name):
         result = attempt(["cryptsetup", "close", name])
         if result.returncode == 0:
             return
-    reason = result.stderr.decode(errors="replace").strip()
-    raise RefusedError(f"/dev/mapper/{name} stays open: {reason}")
+    raise RefusedError(f"/dev/mapper/{name} stays open: {reason_of(result)}")
 
 
 def close_lvm(path):
@@ -119,7 +128,8 @@ def lvm_opened(path):
         run(["vgchange", "--activate", "y", "--config", config, *select])
         yield lsblk(path)[0].get("children", [])
     finally:
-        close_lvm(path)
+        with undisturbed():
+            close_lvm(path)
 
 
 @contextmanager
@@ -144,7 +154,8 @@ def mounted(volume):
         try:
             yield folder
         finally:
-            run(["umount", folder])
+            with undisturbed():
+                run(["umount", folder])
 
 
 def has_open_journal(volume):

@@ -1,8 +1,11 @@
 import os
+import pty
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -36,25 +39,64 @@ class TerminalTest(unittest.TestCase):
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse(self.called.exists())
 
-    def test_a_second_signal_does_not_stop_the_closing(self):
-        code = (
-            "import os, signal\n"
-            "from homedisk import __main__ as tool\n"
-            "signal.signal(signal.SIGINT, tool.stop)\n"
-            "try:\n"
-            "    os.kill(os.getpid(), signal.SIGINT)\n"
-            "finally:\n"
-            "    for number in tool.STOPS:\n"
-            "        os.kill(os.getpid(), number)\n"
-            "    print('closed')\n"
-        )
-        done = subprocess.run(
-            [sys.executable, "-B", "-c", code],
+    def python(self, code, **options):
+        return subprocess.Popen(
+            [sys.executable, "-B", "-c", textwrap.dedent(code)],
             cwd=ROOT / "scripts" / "pi",
-            capture_output=True,
-            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            **options,
         )
-        self.assertEqual(done.stdout, b"closed\n")
+
+    def test_a_second_signal_does_not_stop_the_closing(self):
+        tool = self.python("""
+            import os, signal
+            from homedisk import __main__ as tool
+            signal.signal(signal.SIGINT, tool.stop)
+            try:
+                os.kill(os.getpid(), signal.SIGINT)
+            finally:
+                for number in tool.STOPS:
+                    os.kill(os.getpid(), number)
+                print("closed")
+        """)
+        self.assertEqual(tool.communicate()[0], b"closed\n")
+
+    def test_a_first_signal_waits_until_the_disk_is_closed(self):
+        tool = self.python(
+            """
+            import subprocess
+            from homedisk.host import undisturbed
+            with undisturbed():
+                print("closing", flush=True)
+                done = subprocess.run(["sleep", "1"])
+                print("closed", done.returncode, flush=True)
+            print("went on")
+            """,
+            start_new_session=True,
+        )
+        self.assertEqual(tool.stdout.readline(), b"closing\n")
+        os.killpg(tool.pid, signal.SIGINT)
+        self.assertEqual(tool.communicate()[0], b"closed 0\n")
+
+    def test_an_early_enter_does_not_hide_the_passphrase(self):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        os.write(master, b"\n")
+        tool = self.python(
+            """
+            from homedisk.prepare import show_once
+            show_once("aa-bb")
+            print("gone", flush=True)
+            """,
+            stdin=slave,
+        )
+        os.close(slave)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            tool.wait(timeout=2)
+        os.write(master, b"\n")
+        shown = tool.communicate(timeout=10)[0]
+        self.assertLess(shown.index(b"aa-bb"), shown.index(b"gone"))
 
     def test_the_tool_itself_refuses_a_run_without_a_terminal(self):
         done = subprocess.run(

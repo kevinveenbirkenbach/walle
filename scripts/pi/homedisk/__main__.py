@@ -4,13 +4,12 @@ import sys
 
 from . import home
 from .adopt import adopt
-from .host import RefusedError, lock
+from .host import STOPS, RefusedError, lock, printable
 from .look import look
 from .prepare import prepare
 
 USAGE = "usage: <instance> <project> look | prepare <serial> | adopt <serial>"
 CHANGES = {"prepare": prepare, "adopt": adopt}
-STOPS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
 
 
 def stop(_number, _frame):
@@ -29,10 +28,8 @@ def command(arguments):
         arguments: instance, project, action and the serial of a change.
 
     Raises:
-        RefusedError: the arguments, the terminal or the disk do not allow it.
+        RefusedError: the arguments, the login or the disk do not allow it.
     """
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise RefusedError("this needs a terminal, because it asks its owner")
     if os.geteuid() != 0 or "SUDO_USER" not in os.environ:
         raise RefusedError("run it through make, which starts it with sudo")
     if len(arguments) == 3 and arguments[2] == "look":
@@ -54,10 +51,12 @@ def main():
     for number in STOPS:
         signal.signal(number, stop)
     try:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise RefusedError("this needs a terminal, because it asks its owner")
         with lock():
             command(sys.argv[1:])
     except (RefusedError, OSError) as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {printable(str(error))}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nFAIL: stopped", file=sys.stderr)

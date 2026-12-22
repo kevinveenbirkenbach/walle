@@ -1,8 +1,11 @@
 import fcntl
 import os
+import signal
 import subprocess
+from contextlib import contextmanager
 
 LOCK = "/run/homedisk.lock"
+STOPS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
 
 
 class RefusedError(Exception):
@@ -41,11 +44,35 @@ def run(command, secret=b""):
     """
     result = attempt(command, secret)
     if result.returncode != 0:
-        reason = result.stderr.decode(errors="replace").strip()
         raise RefusedError(
-            f"{command[0]} ended with status {result.returncode}: {reason}"
+            f"{command[0]} ended with status {result.returncode}: {reason_of(result)}"
         )
     return result.stdout.decode(errors="surrogateescape")
+
+
+def reason_of(result):
+    """
+    Args:
+        result: a finished process.
+
+    Returns:
+        What it said on its standard error, in one line.
+    """
+    return " ".join(result.stderr.decode(errors="replace").split())
+
+
+@contextmanager
+def undisturbed():
+    """
+    Returns:
+        A context for closing a disk: a signal waits until it is over, also
+        for the programs started in it.
+    """
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
 def lock():

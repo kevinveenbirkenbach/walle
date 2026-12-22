@@ -7,7 +7,7 @@ import secrets
 from pathlib import Path
 from string import Template
 
-from .host import RefusedError, attempt, human, printable, run
+from .host import RefusedError, attempt, human, run, undisturbed
 
 MAPPER = Path("/dev/mapper/homedisk")
 MOUNT = Path("/srv/homedisk")
@@ -72,8 +72,8 @@ def key_of(uuid):
     Raises:
         RefusedError: the header holds other text, which must not become a path.
     """
-    if not UUID.fullmatch(uuid):
-        raise RefusedError(f"the disk has no valid UUID: {printable(uuid)}")
+    if uuid is None or not UUID.fullmatch(uuid):
+        raise RefusedError("the header of the disk holds no valid UUID")
     return KEYS / f"{uuid}.key"
 
 
@@ -96,6 +96,11 @@ def write_key(uuid):
     return key
 
 
+def close():
+    attempt(["systemctl", "disable", MOUNT_UNIT])
+    attempt(["systemctl", "stop", MOUNT_UNIT, UNLOCK_UNIT])
+
+
 def write_units(uuid, fstype):
     """
     Args:
@@ -106,8 +111,7 @@ def write_units(uuid, fstype):
     key = key_of(uuid)
     device = run([*escape, f"/dev/disk/by-uuid/{uuid}"]).strip()
     values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key}
-    attempt(["systemctl", "disable", MOUNT_UNIT])
-    attempt(["systemctl", "stop", MOUNT_UNIT, UNLOCK_UNIT])
+    close()
     for old in UNITS.glob("*.device.d/homedisk.conf"):
         old.unlink()
     targets = {
@@ -137,6 +141,32 @@ def start():
         raise RefusedError(f"{MOUNT} is not mounted; see journalctl -u {MOUNT_UNIT}")
 
 
+def refuse_folders(root):
+    """
+    Args:
+        root: where the disk is mounted.
+
+    Raises:
+        RefusedError: one of our names is taken by something else, or the box
+            would see more than the media folders.
+    """
+    shared = root / "shared"
+    for path in (root / "backup", shared, *(shared / kind for kind in KINDS)):
+        refuse_no_folder(path)
+    names = {path.name for path in shared.iterdir()} if shared.exists() else set()
+    others = len(names.difference(KINDS))
+    if others:
+        raise RefusedError(
+            f"the folder shared on the disk holds {others} other things, which the "
+            f"box would see; move them out, or into one of {', '.join(KINDS)}"
+        )
+
+
+def refuse_no_folder(path):
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise RefusedError(f"{path.name} on the disk is no folder; rename it first")
+
+
 def make_folders(owner, admin):
     """
     Args:
@@ -163,10 +193,23 @@ def finish(uuid, fstype, owner, admin):
         fstype: file system inside it.
         owner: user id of the box's root on this computer.
         admin: login that copies media to the disk.
+
+    Raises:
+        RefusedError: the disk does not open, or its journal brought back
+            folders that nobody saw before.
     """
     write_units(uuid, fstype)
-    start()
-    make_folders(owner, admin)
+    try:
+        start()
+        refuse_folders(MOUNT)
+        make_folders(owner, admin)
+    except (RefusedError, OSError, KeyboardInterrupt):
+        with undisturbed():
+            close()
+        raise
+    for kind in KINDS:
+        if any((MOUNT / "shared" / kind).iterdir()):
+            print(f"The box will see what is in shared/{kind} already.")
     space = os.statvfs(MOUNT)
     print(f"Ready: {human(space.f_bavail * space.f_frsize)} free at {MOUNT}.")
     print("It opens by itself after the system disk is unlocked.")

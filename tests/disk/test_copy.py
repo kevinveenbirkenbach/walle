@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -48,6 +49,7 @@ class MediaCopyTest(unittest.TestCase):
             "XDG_RUNTIME_DIR": str(root),
             "REAL_RSYNC": shutil.which("rsync"),
             "RSYNC_STATUS": "0",
+            "COMPARE_STATUS": "0",
             "HOME_DISK_ROOT": str(root / "disk"),
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
@@ -155,9 +157,19 @@ class MediaCopyTest(unittest.TestCase):
         self.assertIn("big film.mkv", output)
 
     def test_unreadable_files_are_no_success(self):
-        self.environment["RSYNC_STATUS"] = "23"
-        self.assertNotEqual(self.copy(self.source)[0], 0)
-        self.assertEqual(checksums(self.films), checksums(self.source))
+        for step in ("RSYNC_STATUS", "COMPARE_STATUS"):
+            with (
+                self.subTest(step=step),
+                mock.patch.dict(self.environment, {step: "23"}),
+            ):
+                self.assertNotEqual(self.copy(self.source)[0], 0)
+                self.assertEqual(checksums(self.films), checksums(self.source))
+
+    def test_the_pi_is_told_to_flush_every_film_to_the_disk(self):
+        self.copy(self.source)
+        commands = (self.source.parent / "commands").read_text(encoding="utf-8")
+        receiver = [line for line in commands.splitlines() if "--server" in line][0]
+        self.assertIn("--fsync", receiver.split())
 
     def test_make_runs_nothing_that_stands_in_a_folder_name(self):
         project = self.source.parent / "walle"

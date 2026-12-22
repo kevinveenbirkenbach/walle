@@ -21,11 +21,11 @@ JOURNAL = (
 
 
 def say(depth, text):
-    print("  " * depth + text, flush=True)
+    print("  " * depth + printable(text), flush=True)
 
 
 def title(volume):
-    label = f", label {printable(volume['label'])}" if volume["label"] else ""
+    label = f", label {volume['label']}" if volume["label"] else ""
     kind = volume["fstype"] or "nothing recognisable"
     return f"{volume['path']}: {human(int(volume['size']))}, {kind}{label}"
 
@@ -101,7 +101,7 @@ def show_disk(disk):
     Args:
         disk: a disk of lsblk.
     """
-    serial = printable(attached.serial_of(disk)) or "none"
+    serial = attached.serial_of(disk) or "none"
     model = attached.model_of(disk)
     print()
     say(0, f"{disk['path']}: {human(int(disk['size']))}, {model}, serial {serial}")
@@ -124,7 +124,10 @@ def look():
     for line in enclosure.report(found):
         print(line)
     for disk in found:
-        show_disk(disk)
+        try:
+            show_disk(disk)
+        except (RefusedError, OSError) as error:
+            say(1, f"stopped answering: {error}")
     serials = list(filter(None, map(attached.serial_of, everything)))
     if len(set(serials)) < len(serials):
         print("\nTwo disks report the same serial; prepare and adopt will refuse it.")

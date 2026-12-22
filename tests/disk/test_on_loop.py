@@ -111,6 +111,7 @@ class ChangeTest(LoopCase):
         self.enterContext(mock.patch.object(home, "MAPPER", mapper))
         self.enterContext(mock.patch.object(home, "KEYS", self.folder / "keys"))
         self.finish = self.enterContext(mock.patch.object(home, "finish"))
+        self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_another_typed_serial_changes_nothing(self):

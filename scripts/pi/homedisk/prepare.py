@@ -1,10 +1,11 @@
 import secrets
+import sys
+import termios
 import uuid
 
 from . import attached, home
 from .choose import choose
-from .contents import LUKS
-from .host import RefusedError, human, printable, run
+from .host import RefusedError, human, printable, run, undisturbed
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LABEL = "homedisk"
@@ -21,9 +22,20 @@ def show_loss(disk):
         kind = volume["fstype"] or "nothing recognisable"
         label = printable(volume["label"] or "no label")
         print(f"  {volume['path']}: {human(int(volume['size']))}, {kind}, {label}")
-    if any(volume["fstype"] not in (None, LUKS) for volume in attached.volumes(disk)):
-        print("It was not encrypted. Special tools can find old files on it, until")
-        print("new ones cover them. Keep that in mind when you give the disk away.")
+    print("Old files that were never encrypted can still be found with special tools,")
+    print("until new ones cover them.")
+
+
+def ask(prompt):
+    """
+    Args:
+        prompt: what the owner is asked.
+
+    Returns:
+        What is typed from now on; keys pressed before do not count.
+    """
+    termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    return input(prompt)
 
 
 def confirmed(serial, disk):
@@ -38,7 +50,7 @@ def confirmed(serial, disk):
     Raises:
         RefusedError: the typed serial differs or the disk changed meanwhile.
     """
-    if input("Type the serial of this disk to erase it: ").strip() != serial:
+    if ask("Type the serial of this disk to erase it: ").strip() != serial:
         raise RefusedError("the typed serial differs; nothing was changed")
     again = choose(serial)
     if (again["path"], again["size"]) != (disk["path"], disk["size"]):
@@ -56,7 +68,7 @@ def show_once(passphrase):
     print("It is shown once and stored nowhere:")
     print(f"\n    {passphrase}\n")
     try:
-        input("Write it down, then press Enter. ")
+        ask("Write it down, then press Enter. ")
     finally:
         print(FIRST_SCREEN, end="", flush=True)
 
@@ -100,8 +112,9 @@ def encrypt(path, passphrase):
     try:
         run(["mkfs.ext4", "-q", "-L", LABEL, "-m", "0", str(home.MAPPER)])
     finally:
-        run(["udevadm", "settle"])
-        run(["cryptsetup", "close", home.MAPPER.name])
+        with undisturbed():
+            run(["udevadm", "settle"])
+            run(["cryptsetup", "close", home.MAPPER.name])
     return identity
 
 

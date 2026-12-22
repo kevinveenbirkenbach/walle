@@ -1,10 +1,12 @@
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from homedisk import enclosure, health
-from homedisk.host import human, printable
+from homedisk import attached, enclosure, health, look
+from homedisk.host import RefusedError, human, printable
 
 from .disks import device
 
@@ -118,6 +120,26 @@ class HealthTest(unittest.TestCase):
         for number in ("4711", "71", "83"):
             self.assertIn(number, phrase)
         self.assertNotIn("99999", phrase)
+
+
+class LookTest(unittest.TestCase):
+    def test_a_disk_that_drops_off_does_not_hide_the_next_one(self):
+        gone, next_one = device("sda", serial="GONE"), device("sdb", serial="NEXT")
+
+        def is_claimed(path):
+            if path == "/dev/sda":
+                raise RefusedError("no such device")
+            return True
+
+        output = io.StringIO()
+        with (
+            mock.patch.object(attached, "disks", lambda: [gone, next_one]),
+            mock.patch.object(attached, "is_claimed", is_claimed),
+            mock.patch.object(health, "report", lambda _path: "good"),
+            contextlib.redirect_stdout(output),
+        ):
+            look.look()
+        self.assertIn("NEXT", output.getvalue())
 
 
 class TextTest(unittest.TestCase):
