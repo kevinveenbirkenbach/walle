@@ -144,7 +144,9 @@ class Home:
         if pose is None:
             raise Refused(f"{refusal} Without it Cozmo cannot find its charger. {self.whereabouts()}")
         self._leave_edge()
-        dock._detour(self._robot, pose)
+        along, left = pose.in_its_frame(self._robot.pose.position.x, self._robot.pose.position.y)
+        if along < limits.RAMP_MM or abs(left) > limits.RAMP_SIDE_MM:
+            dock._detour(self._robot, pose)
         self._robot.go_to_pose(dock.predock_pose(pose))
         raise Refused(f"{refusal} Cozmo waits in front of its charger. Please put it on.")
 

@@ -77,11 +77,14 @@ class SimulatedCozmo:
             self.world.place(x, y, degrees)
             self.world.lifted = False
 
-    def push(self, x: float, y: float) -> None:
+    def push(self, x: float, y: float, noticed: bool = True) -> None:
         with self.world.lock:
             self.world.x, self.world.y = self.world.x + x, self.world.y + y
             self._base = (self._base[0] + x, self._base[1] + y, self._base[2])
-        self._conn.send(wire.RobotDelocalized())
+            for step in self.world.path:
+                step.x, step.y = step.x + x, step.y + y
+        if noticed:
+            self._conn.send(wire.RobotDelocalized())
 
     def _listen(self) -> None:
         handlers = {

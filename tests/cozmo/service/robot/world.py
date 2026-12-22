@@ -35,7 +35,7 @@ class Charger:
         return self.x + DOCKED * c - AXIS * s, self.y + DOCKED * s + AXIS * c, self.angle
 
 
-@dataclass(frozen=True)
+@dataclass
 class Step:
     event_id: int
     x: float
@@ -83,7 +83,7 @@ class World:
     def on_charger(self) -> bool:
         along, left = self.charger.seen_from(self.x, self.y)
         straight = abs(wrap(self.heading - self.charger.angle)) < math.radians(12)
-        return not self.lifted and along <= DOCKED + 2.0 and abs(left) < 12.0 and straight
+        return not self.lifted and abs(along - DOCKED) <= 2.0 and abs(left) < 12.0 and straight
 
     @property
     def tilted(self) -> bool:
@@ -167,7 +167,7 @@ class World:
         x = self.x + distance * math.cos(self.heading)
         y = self.y + distance * math.sin(self.heading)
         along, left = self.charger.seen_from(x, y)
-        if along < DOCKED and abs(left) < 45.0 and distance < 0:
+        if DOCKED - REAR < along < DOCKED and abs(left) < 45.0 and distance < 0:
             return
         self.x, self.y = x, y
         self.travelled += abs(distance)

@@ -97,6 +97,24 @@ class TestBehindTheCharger(Household):
         self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
 
 
+class TestInANarrowPlace(Household):
+    charger = Charger(60.0, 110.0, 0.0)
+
+    def test_it_waits_in_front_without_going_around(self) -> None:
+        self.world.size = (900.0, 220.0)
+        self.assertEqual(self.order("drive", "100")[0], 0)
+        self.set_state("guest")
+        self.assertEqual(self.order("go-home")[0], 1)
+        along, left = self.world.charger.seen_from(self.world.x, self.world.y)
+        self.assertAlmostEqual(along, charger_handling.PREDOCK_DISTANCE, delta=25.0)
+        self.assertAlmostEqual(left, 0.0, delta=25.0)
+
+    def test_it_does_not_trust_its_charger_after_a_push(self) -> None:
+        self.assertEqual(self.order("drive", "200")[0], 0)
+        self.cozmo.push(100.0, 0.0)
+        self.wait_for(lambda: self.robot.charger.pose is None)
+
+
 class TestDocking(Household):
     charger = Charger(40.0, 350.0, 0.0)
 

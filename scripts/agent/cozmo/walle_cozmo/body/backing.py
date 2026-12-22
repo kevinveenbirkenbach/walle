@@ -5,8 +5,6 @@ import threading
 import time
 from typing import Any
 
-from pycozmo.charger_handling import RAMP_TILT
-
 from ..answers import Halted, Reason
 from . import limits
 from .guard import Guard
@@ -56,7 +54,7 @@ class Backing:
             return
         if now - self._ended_at < REST_SECONDS:
             return
-        if self._pieces == 1 and not self._tilted():
+        if self._pieces == 1 and not self._robot.leaning:
             self._left = 0.0
             self._robot.charger.forget()
             self._guard.halt(Reason.NO_CHARGER)
@@ -65,10 +63,6 @@ class Backing:
             self._send()
         except Halted:
             self._left = 0.0
-
-    def _tilted(self) -> bool:
-        accel = self._robot.accel
-        return abs(math.degrees(math.atan2(accel.x, accel.z))) > RAMP_TILT
 
     def _send(self) -> None:
         piece = math.copysign(min(abs(self._left), limits.STEP_MM), self._left)

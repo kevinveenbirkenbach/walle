@@ -14,6 +14,7 @@ from .guard import Guard
 CLOSE_MM = 4.0
 CLOSE_RADIANS = math.radians(1.0)
 SAME_HEADING = math.radians(3.0)
+ASIDE_MM = 5.0
 BEHIND = math.radians(165.0)
 POLL = 0.02
 SPARE_SECONDS = 3.0
@@ -29,20 +30,31 @@ class Motion:
         self._robot = robot
         self._guard = guard
         self._house = house
-        self._behind = 0.0
-        self._way = 0.0
-        self._origin = 0
-        self._seen_at = 0.0
+        self._trail: list[tuple[int, float, float, float]] = []
+        self._backs_up = False
 
     @property
     def known_behind(self) -> float:
-        same_frame = self._robot.pose.origin_id == self._origin
-        fresh = time.monotonic() - self._seen_at <= limits.GROUND_SECONDS
-        same_way = abs(wrap(self._heading() - self._way)) <= SAME_HEADING
-        return self._behind if same_frame and fresh and same_way else 0.0
+        x, y = self._place()
+        ahead_x, ahead_y = math.cos(self._heading()), math.sin(self._heading())
+        oldest = time.monotonic() - limits.GROUND_SECONDS
+        known = 0.0
+        for origin, was_x, was_y, at in tuple(self._trail):
+            aside = abs((y - was_y) * ahead_x - (x - was_x) * ahead_y)
+            if origin == self._robot.pose.origin_id and at >= oldest and aside <= ASIDE_MM:
+                known = max(known, (x - was_x) * ahead_x + (y - was_y) * ahead_y)
+        return min(known, limits.MAX_BACK_MM)
 
     def forget_ground(self) -> None:
-        self._behind = 0.0
+        self._trail.clear()
+
+    def pushed(self) -> None:
+        self.forget_ground()
+        if self._backs_up:
+            self._guard.halt(Reason.PUSHED)
+
+    def _remember(self, x: float, y: float) -> None:
+        self._trail.append((self._robot.pose.origin_id, x, y, time.monotonic()))
 
     def _place(self) -> tuple[float, float]:
         position = self._robot.pose.position
@@ -78,23 +90,15 @@ class Motion:
         Raises:
             Halted: the wheels were stopped on the way.
         """
-        start, origin, known = self._place(), self._robot.pose.origin_id, self.known_behind
+        start = self._place()
         total = math.dist(start, (x, y))
         if total < 1.0:
             return
         ahead = ((x - start[0]) / total, (y - start[1]) / total)
-        try:
-            for step in range(1, math.ceil(total / limits.STEP_MM) + 1):
-                gone = min(total, step * limits.STEP_MM)
-                self._line((start[0] + ahead[0] * gone, start[1] + ahead[1] * gone), limits.MAX_SPEED)
-        finally:
-            here = self._place()
-            if self._robot.pose.origin_id == origin:
-                moved = (here[0] - start[0]) * ahead[0] + (here[1] - start[1]) * ahead[1]
-                self._behind = min(limits.MAX_BACK_MM, known + max(0.0, moved))
-                self._origin, self._seen_at = origin, time.monotonic()
-                if not known:
-                    self._way = math.atan2(ahead[1], ahead[0])
+        for step in range(1, math.ceil(total / limits.STEP_MM) + 1):
+            gone = min(total, step * limits.STEP_MM)
+            self._remember(*self._place())
+            self._line((start[0] + ahead[0] * gone, start[1] + ahead[1] * gone), limits.MAX_SPEED)
 
     def back(self, distance: float) -> None:
         """Args:
@@ -103,17 +107,20 @@ class Motion:
         Raises:
             Halted: the wheels were stopped on the way, or the ground behind is not known.
         """
-        if distance > self.known_behind + 1.0:
+        known = self.known_behind
+        if distance > known + 1.0:
             self._guard.halt(Reason.LIMIT)
             self._guard.check()
-        heading = self._heading()
-        while distance >= 1.0:
-            step = min(distance, limits.STEP_MM)
-            x, y = self._place()
-            self._behind = max(0.0, self._behind - step)
-            distance -= step
+        ahead_x, ahead_y = math.cos(self._heading()), math.sin(self._heading())
+        x, y = self._place()
+        self.forget_ground()
+        self._remember(x - known * ahead_x, y - known * ahead_y)
+        self._backs_up = True
+        try:
             with self._guard.without_cliff_stop():
-                self._line((x - step * math.cos(heading), y - step * math.sin(heading)), -limits.MAX_SPEED)
+                self._line((x - distance * ahead_x, y - distance * ahead_y), -limits.MAX_SPEED)
+        finally:
+            self._backs_up = False
 
     def leave_charger(self) -> float:
         """Returns:

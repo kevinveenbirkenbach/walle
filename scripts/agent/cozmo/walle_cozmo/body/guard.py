@@ -34,7 +34,7 @@ HARMLESS = frozenset(
         wire.LightStateCenter,
     }
 )
-RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED, Reason.NO_CHARGER})
+RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED, Reason.NO_CHARGER, Reason.PUSHED})
 SLACK_MM = 10.0
 SLACK_RADIANS = 0.2
 SLACK = 1.1

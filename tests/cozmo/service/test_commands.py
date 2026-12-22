@@ -1,4 +1,5 @@
 import io
+import time
 import unittest
 import wave
 from functools import partial
@@ -106,7 +107,13 @@ class TestOrders(Household):
         self.assertFalse(order.result().ok)
         for order in (("face", "happy"), ("say", "hello"), ("status",)):
             with self.subTest(order=order):
+                asked = time.monotonic()
                 self.assertEqual(self.order(*order)[0], 1)
+                self.assertLess(time.monotonic() - asked, 1.0)
+
+    def test_a_face_that_does_not_arrive_is_no_success(self) -> None:
+        self.cozmo.cut()
+        self.assertEqual(self.order("face", "happy")[0], 1)
 
     def test_a_caller_who_fails_to_come_in_shuts_nobody_out(self) -> None:
         with mock.patch.object(service, "DOOR_SECONDS", 0.05):

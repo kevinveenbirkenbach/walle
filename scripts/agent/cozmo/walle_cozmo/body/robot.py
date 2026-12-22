@@ -10,6 +10,7 @@ from typing import Any
 import pycozmo
 from pycozmo import event
 from pycozmo import protocol_encoder as wire
+from pycozmo.charger_handling import RAMP_TILT
 from pycozmo.robot import RobotStatusFlag as Flag
 from pycozmo.util import Angle, Distance, Pose
 
@@ -56,8 +57,8 @@ class Robot(pycozmo.Client):
         self.add_handler(event.EvtRobotStateUpdated, self._on_report)
         self.add_handler(event.EvtRobotPickedUpChange, self._on_lifted)
         self.add_handler(wire.PathFollowingEvent, self._on_path)
-        self.add_handler(wire.RobotDelocalized, lambda *_: self.motion.forget_ground())
-        self.add_handler(wire.RobotPoked, lambda *_: self.motion.forget_ground())
+        self.add_handler(wire.RobotDelocalized, self._on_pushed)
+        self.add_handler(wire.RobotPoked, lambda *_: self.motion.pushed())
 
     def close(self) -> None:
         self.disconnect()
@@ -102,9 +103,13 @@ class Robot(pycozmo.Client):
         return in_hand or self.pose.origin_id == self._held_origin
 
     @property
+    def leaning(self) -> bool:
+        return abs(math.degrees(math.atan2(self.accel.x, self.accel.z))) > RAMP_TILT
+
+    @property
     def on_ramp(self) -> bool:
         pose = self.charger.pose
-        if pose is None or self.on_charger:
+        if pose is None or self.on_charger or not self.leaning:
             return False
         along, left = pose.in_its_frame(self.pose.position.x, self.pose.position.y)
         askew = abs(wrap(self.pose.rotation.angle_z.radians - pose.angle))
@@ -130,8 +135,6 @@ class Robot(pycozmo.Client):
         self.last_report = time.monotonic()
         if self.robot_status & Flag.IS_PICKED_UP:
             self._held_origin = self.pose.origin_id
-        if self.on_charger and self.charger.pose is None:
-            self.charger.docked()
         strength = math.sqrt(self.accel.x**2 + self.accel.y**2 + self.accel.z**2)
         upright = strength == 0.0 or self.accel.z / strength >= limits.TIPPED_COSINE
         self._tipped = 0 if upright else self._tipped + 1
@@ -151,6 +154,11 @@ class Robot(pycozmo.Client):
         self.motion.forget_ground()
         if lifted:
             self.last_lifted = time.monotonic()
+
+    def _on_pushed(self, *_: Any) -> None:
+        self.motion.pushed()
+        if not self.leaning:
+            self.charger.forget()
 
     def _on_path(self, _: Any, packet: wire.PathFollowingEvent) -> None:
         end = self._paths.get(packet.event_id)

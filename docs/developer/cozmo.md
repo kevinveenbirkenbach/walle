@@ -25,7 +25,8 @@ The robot never gets an open-ended order to turn its wheels. It gets paths of at
 - **Stop:** `walle-cozmo stop` goes past the running order, straight to the guard.
 - **Cut connection:** nobody can send a stop then. The last short path ends by itself, after 80 mm at most, also on the way onto the charger. After 0.6 seconds without a report the order ends with an error.
 - **Lost packet:** a packet without an answer goes out again after 60 ms, so one lost stop costs little time.
-- **Backwards:** the cliff sensor looks down at the front only. The robot backs up at most 60 mm, over ground it has driven over within the last minute. A turn, a lift or a push makes it forget that ground.
+- **Backwards:** the cliff sensor looks down at the front only. The robot backs up at most 60 mm, over ground it has driven over within the last minute. A turn, a lift or a push makes it forget that ground, and a push on the way back stops it.
+- **Off the charger:** it drives without the sensor only while it stands on the contacts, or leans on the ramp of a charger it knows. A push on flat ground makes it forget where the charger is.
 - **Onto the charger:** `body/backing.py` cuts the last piece into short paths. After the first one the robot must lean on the ramp. If it stands flat, somebody took the charger away and it stops.
 - **After a lift:** the robot starts a new frame of coordinates. No order runs before the first report in that frame.
 

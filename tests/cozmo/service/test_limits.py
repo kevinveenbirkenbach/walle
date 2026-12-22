@@ -40,10 +40,12 @@ class TestStopping(Household):
         self.assertFalse(self.world.rolling)
 
     def test_it_knows_no_ground_behind_it_after_a_lift(self) -> None:
-        self.assertEqual(self.order("drive", "200")[0], 0)
+        self.put(450.0, 350.0, 0.0)
+        self.assertEqual(self.order("turn", "180")[0], 0)
+        self.assertEqual(self.order("drive", "160")[0], 0)
         self.put(450.0, 200.0, 0.0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
-        self.assertAlmostEqual(self.world.travelled, 200.0, delta=2.0)
+        self.assertAlmostEqual(self.world.travelled, 160.0, delta=2.0)
 
     def test_it_waits_for_new_coordinates_after_a_lift(self) -> None:
         self.assertEqual(self.order("drive", "300")[0], 0)
@@ -137,8 +139,26 @@ class TestCaps(Household):
         self.assertEqual(self.order("drive", "100")[0], 0)
         self.change(limits, "GROUND_SECONDS", 0.0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
+        self.change(limits, "GROUND_SECONDS", 1.0)
+        time.sleep(1.0)
+        self.assertEqual(self.order("drive", "2")[0], 0)
+        self.assertEqual(self.order("drive", "-50")[0], 1)
         self.change(limits, "GROUND_SECONDS", 60.0)
         self.assertEqual(self.order("drive", "-50")[0], 0)
+
+    def test_a_push_on_the_way_makes_the_ground_unknown(self) -> None:
+        self.leave_charger()
+        self.roll("drive", "300")
+        self.cozmo.push(-60.0, 0.0)
+        self.wait_for(lambda: self.robot.motion.known_behind == 0.0)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertEqual(self.order("drive", "-60")[0], 1)
+
+    def test_a_push_ends_the_way_back(self) -> None:
+        self.leave_charger()
+        self.roll("drive", "-60")
+        self.cozmo.push(-60.0, 0.0)
+        self.wait_within(SOON, lambda: not self.world.rolling)
 
     def test_known_ground_lies_behind_it_only(self) -> None:
         self.leave_charger()
@@ -168,6 +188,19 @@ class TestLeaving(Household):
         self.world.size = (200.0, 700.0)
         self.assertEqual(self.order("drive", "200")[0], 1)
         self.assertFalse(self.world.fell)
+
+    def test_it_sees_an_edge_after_it_slid_off_the_ramp(self) -> None:
+        order = self.roll("drive", "200")
+        self.wait_for(lambda: self.world.edge)
+        self.assertEqual(self.order("stop")[0], 0)
+        self.assertFalse(order.result().ok)
+        self.cozmo.push(self.world.size[0] - 20.0 - self.world.x, 0.0, noticed=False)
+        travelled = self.world.travelled
+        self.wait_for(lambda: not self.robot.leaning)
+        for order in (("drive", "100"), ("go-home", "")):
+            with self.subTest(order=order):
+                self.assertEqual(self.order(*order)[0], 1)
+        self.assertEqual(self.world.travelled, travelled)
 
     def test_a_lift_on_the_way_down_ends_the_motion(self) -> None:
         self.roll("drive", "200")

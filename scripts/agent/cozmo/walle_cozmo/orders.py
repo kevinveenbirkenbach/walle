@@ -69,9 +69,10 @@ class Orders:
         with self._desk:
             if self._running:
                 return Answer(False, f"Cozmo is busy with {self._running}. Ask again in a moment, or say stop.")
-            if self.robot is None:
+            robot = self.robot
+            if robot is None:
                 return Answer(False, ASLEEP)
-            if self.robot.silent:
+            if robot.silent:
                 return Answer(False, SILENT)
             self._running = command
             self._guard.begin()
@@ -180,6 +181,7 @@ class Orders:
         if argument not in faces.FACES:
             raise Refused(f"face needs one of these names: {', '.join(faces.FACES)}.")
         robot.show(argument)
+        self._still_there(robot)
         return Answer(True, f"Cozmo shows the face {argument}.")
 
     def _drive(self, robot: Robot, argument: str) -> Answer:
