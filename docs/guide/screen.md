@@ -78,13 +78,13 @@ When you ask walle for a film by name, he uses the same "play on another device"
 > [!IMPORTANT]
 > walle can press nine keys on the film page: tab, back, enter, up, down, left, right, escape and space. He cannot type a letter. So he never types a password on the projector, and nobody should read one out to him. No keyboard and no remote control goes into his box.
 
-The sign-in is kept in the browser's own folder, which only the user `walle-screen` can read. Write the film address without a user name, a password or a key in it; the settings refuse such an address.
+The sign-in is kept in the browser's own folder, which only the user `walle-screen` can read. Write the film address without a user name, a password or a key in it; the settings refuse such an address. The address is no secret place: other programs in his box can see it.
 
 ## Photos
 
 Put `.jpg`, `.png` or `.webp` files directly into the photo folder. Each one shows for 20 seconds, the oldest first, always whole, with its date in a corner. Folders inside the folder are not shown. Links to pictures elsewhere are not shown either, so copy the pictures in. The user `walle-screen` must be able to read them. A file above 64 megabytes is left out.
 
-In guest mode the photos give way to his face with the guest sign, and they come back when the guests have left. When you ask for the photos while guests are there, he shows them for this visit, with the guest sign above the picture.
+In guest mode the photos give way to his face with the guest sign, and they come back when the guests have left, which is when he is idle, listens or is muted again. When you ask for the photos while guests are there, he shows them for this visit, with the guest sign above the picture.
 
 ## Switching the projector itself off
 
@@ -102,7 +102,8 @@ In guest mode the photos give way to his face with the guest sign, and they come
 | "sends the browser on to ... which it may not find" | add the named host to `SCREEN_HOSTS` and restart |
 | "the smoke alarm is on the screen" | say "walle, show your face" when the danger is over; then switch |
 | "another command changed the screen" | two wishes came at once and the later one stays; ask again when you still want the first |
-| "is no plain web address" | the address in the settings holds a user name, a password, a question mark or a hash sign, or no host; write the plain address of the page |
+| "is no plain web address" | the address in the settings holds a user name, a password, a question mark, a hash sign, a semicolon or a percent sign, or no host; write the plain address of the page |
+| "holds an entry that is no host name" | `SCREEN_HOSTS` takes host names only, such as `login.example`; never a whole address |
 | "guest mode is on and ... names no usable start" | the photos stay away until guest mode ends |
 | "may not be written" | the user is not in the group `walle-screen`; run the install again with that user in `SCREEN_USERS` |
 
