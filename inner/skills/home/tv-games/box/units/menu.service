@@ -22,7 +22,8 @@ DeviceAllow=char-input
 DeviceAllow=char-drm
 DeviceAllow=char-alsa
 BindPaths=/dev/input -/dev/dri -/dev/snd/timer
-BindPaths=-/dev/snd/controlC0 -/dev/snd/pcmC0D0p -/dev/snd/controlC1 -/dev/snd/pcmC1D0p
+# Exception: a restart can change the numbers of the sound cards, so every card is here, but only for playing.
+BindPaths=-/dev/snd/controlC0 -/dev/snd/pcmC0D0p -/dev/snd/controlC1 -/dev/snd/pcmC1D0p -/dev/snd/controlC2 -/dev/snd/pcmC2D0p
 ExecStart=/bin/bash /usr/local/lib/walle-tv-games/menu.sh
 ExecStop=/bin/bash /usr/local/lib/walle-tv-games/stop.sh menu
 KillMode=mixed

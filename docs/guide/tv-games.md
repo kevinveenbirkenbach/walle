@@ -2,6 +2,8 @@
 
 Pick up a gamepad and tell walle "games". A menu with big pictures shows the games you own. At the end of the evening walle knows who won.
 
+![The menu with the platforms, the list with a free game, and the game itself](../look/games.png)
+
 You bring the games: copies you made of games you own. walle never downloads one and never tells anybody where to find one.
 
 ## What you need

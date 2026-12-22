@@ -23,8 +23,8 @@ class SkillTest(unittest.TestCase):
         self.assertEqual(used, named)
 
     def test_the_games_get_the_projector_the_sound_and_the_gamepads_only(self):
-        passed = {device["path"]: device["reason"] for device in yaml.safe_load((ROOT / "access.yml").read_text(encoding="utf-8"))["devices"]["unix_char"]}
-        sound = {path for path, reason in passed.items() if reason.startswith("HDMI")} | {"/dev/snd/timer"}
+        passed = [device["path"] for device in yaml.safe_load((ROOT / "access.yml").read_text(encoding="utf-8"))["devices"]["unix_char"]]
+        sound = {path for path in passed if path.startswith("/dev/snd/") and not path.endswith("c")}
         unit = (BOX / "units/menu.service").read_text(encoding="utf-8")
         given = {path.removeprefix("-") for line in re.findall(r"^BindPaths=(.*)$", unit, re.MULTILINE) for path in line.split()}
         self.assertEqual(given, sound | {"/dev/dri", "/dev/input"})
