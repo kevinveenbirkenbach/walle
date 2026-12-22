@@ -1,5 +1,7 @@
+import json
 import os
 import pty
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -9,9 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 CURL = """#!/bin/sh
 asked="$(cat)"
 case "$asked" in
+  *website*) echo '<html>' ;;
   *"/whoami"*"Bearer good-token"*) echo '{"user_id": "@alarm:example.org"}' ;;
   *"/whoami"*) echo '{"errcode": "M_UNKNOWN_TOKEN"}' ;;
   *bot12345:*/getMe*) echo '{"ok": true, "result": {"id": 12345}}' ;;
+  *bot67890:*/getMe*) echo '{"ok": true, "result": {"id": 67890}}' ;;
+  *bot12345:*/getUpdates*)
+    echo '{"ok": true, "result": [{"poll": {}}, {"message": {"chat": {"id": 4242, "type": "private"}}}]}' ;;
+  *bot67890:*/getUpdates*) echo '{"ok": true, "result": []}' ;;
   *) echo '{"ok": false}' ;;
 esac
 """
@@ -21,8 +28,10 @@ echo "          $(sha256sum | cut -c1-20)"
 """
 SERVER = "https://matrix.example.org"
 MATRIX = {"BACKUP_NEWS": "matrix", "BACKUP_NEWS_SERVER": SERVER, "BACKUP_NEWS_TO": "!a:example.org"}
-TELEGRAM = {"BACKUP_NEWS": "telegram", "BACKUP_NEWS_TO": "-42"}
-GOOD_BOT, OTHER_BOT = f"12345:{'a' * 35}", f"99999:{'a' * 35}"
+TELEGRAM = {"BACKUP_NEWS": "telegram", "BACKUP_NEWS_TO": "42"}
+GOOD_BOT, OTHER_BOT, SILENT_BOT = (f"{number}:{'a' * 35}" for number in (12345, 99999, 67890))
+KEPT = ("first: 1\nBACKUP_KEY: !vault |\n          abc\n", "last: 2\n")
+OLD = 'BACKUP_NEWS_ACCOUNT: "@old:example.org"\nBACKUP_NEWS_TOKEN: !vault |\n          old\n          lines\n'
 
 
 class AccountTest(unittest.TestCase):
@@ -32,31 +41,36 @@ class AccountTest(unittest.TestCase):
         self.place = Path(folder.name)
         (self.place / "host_vars").mkdir()
         self.target = self.place / "host_vars/pi.yml"
-        self.target.write_text("first: 1\nBACKUP_KEY: !vault |\n          abc\nlast: 2\n", encoding="utf-8")
-        for name, text in (("curl", CURL), ("vault", VAULT), ("password", "invented")):
-            (self.place / name).write_text(text, encoding="utf-8")
-            (self.place / name).chmod(0o700)
+        self.target.write_text(OLD.join(KEPT), encoding="utf-8")
+        (self.place / "password").write_text("invented", encoding="utf-8")
+        self.program("curl", CURL)
+        self.program("vault", VAULT)
+
+    def program(self, name, text):
+        (self.place / name).write_text(text, encoding="utf-8")
+        (self.place / name).chmod(0o700)
 
     def settings(self, changes):
         lines = (ROOT / "inventory/config.env.example").read_text(encoding="utf-8").splitlines()
         values = dict(line.split("=", 1) for line in lines if line[:1] != "#" and "=" in line)
         found = {name: value.strip('"') if name.startswith("BACKUP_") else "x" for name, value in values.items()}
-        found |= {"PI_HOST": "pi", "PI_ADDRESS": "192.0.2.10", "PI_ADMIN_USER": "admin"}
+        found |= {"PI_HOST": "pi", "INSTANCE_HOST": "box", "PI_ADDRESS": "192.0.2.10", "PI_ADMIN_USER": "admin"}
         found |= {"INVENTORY_DIR": str(self.place), "HOME": str(self.place)}
         found |= {"ANSIBLE_VAULT_BIN": str(self.place / "vault"), "VAULT_PASSWORD_FILE": str(self.place / "password")}
         return found | {"PATH": f"{self.place}:{os.environ['PATH']}"} | changes
 
-    def paste(self, token, changes):
+    def paste(self, token, changes, sure="yes"):
         environment = self.settings(changes)
         child, terminal = pty.fork()
         if child == 0:
             os.execvpe("bash", ["bash", str(ROOT / "scripts/backup/account.sh")], environment)
         shown = b""
+        answers = {b"not see it): ": token, b"you are done. ": "", b"to go on: ": sure}
         try:
             while piece := os.read(terminal, 4096):
-                if b"not see it): " in piece:
-                    os.write(terminal, token.encode() + b"\n")
                 shown += piece
+                for question in [question for question in answers if question in shown]:
+                    os.write(terminal, answers.pop(question).encode() + b"\n")
         except OSError:
             pass
         os.close(terminal)
@@ -70,41 +84,90 @@ class AccountTest(unittest.TestCase):
                 self.assertEqual(status, 0, shown)
                 text = self.target.read_text(encoding="utf-8")
                 self.assertNotIn(token, shown + text)
+                self.assertTrue(text.startswith("".join(KEPT) + f'BACKUP_NEWS_ACCOUNT: "{account}"\n'), text)
                 self.assertEqual(text.count("BACKUP_NEWS_TOKEN: !vault |\n          "), 1)
-                self.assertIn(f'BACKUP_NEWS_ACCOUNT: "{account}"\n', text)
-                self.assertTrue(text.startswith("first: 1\nBACKUP_KEY: !vault |\n          abc\nlast: 2\n"))
-                self.assertEqual(text.count("BACKUP_NEWS_ACCOUNT"), 1)
+                self.assertEqual(len(text.splitlines()), 7)
 
-    def test_a_wrong_token_changes_nothing(self):
+    def test_a_new_bot_shows_the_number_that_gets_the_messages(self):
+        status, shown = self.paste(GOOD_BOT, TELEGRAM | {"BACKUP_NEWS_TO": "none"})
+        self.assertEqual(status, 0, shown)
+        self.assertIn("4242", shown)
+
+    def test_a_linked_inventory_stays_linked(self):
+        real = self.place / "real.yml"
+        self.target.rename(real)
+        self.target.symlink_to(real)
+        self.assertEqual(self.paste("good-token", MATRIX)[0], 0)
+        self.assertTrue(self.target.is_symlink())
+        self.assertIn("@alarm:example.org", real.read_text(encoding="utf-8"))
+
+    def test_a_wrong_token_and_a_no_change_nothing(self):
         before = self.target.read_text(encoding="utf-8")
         cases = ((MATRIX, "bad-token"), (MATRIX, 'x"y'), (TELEGRAM, OTHER_BOT), (TELEGRAM, "good-token"))
-        for changes, token in cases:
-            with self.subTest(token):
-                self.assertNotEqual(self.paste(token, changes)[0], 0)
+        cases += ((TELEGRAM, SILENT_BOT), (MATRIX, "good-token", "no"), (MATRIX, "good-token", ""))
+        for changes, token, *sure in cases:
+            with self.subTest(token=token, sure=sure):
+                self.assertNotEqual(self.paste(token, changes, *sure)[0], 0)
                 self.assertEqual(self.target.read_text(encoding="utf-8"), before)
 
-    def test_a_place_that_cannot_get_a_message_is_named(self):
+    def test_a_setting_that_makes_no_account_is_named(self):
         for changes in (
             {"BACKUP_NEWS": "none"},
             MATRIX | {"BACKUP_NEWS_SERVER": "http://matrix.example.org"},
-            MATRIX | {"BACKUP_NEWS_TO": "#room:example.org"},
-            TELEGRAM | {"BACKUP_NEWS_TO": "none"},
+            MATRIX | {"BACKUP_NEWS_SERVER": "https://website.example.org"},
         ):
             with self.subTest(changes):
                 status, shown = self.paste("good-token", changes)
                 self.assertNotEqual(status, 0)
-                self.assertIn("FAIL: BACKUP_NEWS", shown)
+                self.assertIn(next(reversed(changes)) if len(changes) == 1 else "BACKUP_NEWS_SERVER", shown)
 
-    def test_the_pi_gets_nothing_while_the_token_is_missing(self):
-        (self.place / "ansible-playbook").write_text("#!/bin/sh\n", encoding="utf-8")
-        (self.place / "ansible-playbook").chmod(0o700)
+    def install(self, changes):
+        environment = self.settings(changes | {"ANSIBLE_BIN": str(self.place / "checked")})
         command = ["bash", str(ROOT / "scripts/backup/install.sh")]
-        for changes, named in ((MATRIX, True), (TELEGRAM, True), ({"BACKUP_NEWS": "none"}, False)):
+        done = subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
+        self.assertNotEqual(done.returncode, 0)
+        return done.stdout + done.stderr
+
+    def test_the_pi_gets_nothing_while_something_is_missing(self):
+        self.program("checked-playbook", "#!/bin/sh\n")
+        self.target.write_text("".join(KEPT), encoding="utf-8")
+        for changes, named in (
+            (MATRIX, "BACKUP_NEWS_TOKEN"),
+            (TELEGRAM, "BACKUP_NEWS_TOKEN"),
+            (MATRIX | {"BACKUP_NEWS_TO": "#room:example.org"}, "BACKUP_NEWS_TO"),
+            (MATRIX | {"BACKUP_NEWS_SERVER": "none"}, "BACKUP_NEWS_SERVER"),
+            (TELEGRAM | {"BACKUP_NEWS_TO": "none"}, "BACKUP_NEWS_TO"),
+        ):
             with self.subTest(changes):
-                environment = self.settings(changes | {"ANSIBLE_BIN": str(self.place / "ansible")})
-                done = subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
-                self.assertNotEqual(done.returncode, 0)
-                self.assertEqual("BACKUP_NEWS_TOKEN" in done.stderr, named, done.stderr)
+                self.assertIn(named, self.install(changes))
+        self.assertNotIn("BACKUP_NEWS", self.install({"BACKUP_NEWS": "none"}))
+
+    @unittest.skipUnless(shutil.which("ansible-playbook"), "needs ansible-playbook")
+    def test_only_a_separate_account_of_the_right_messenger_is_installed(self):
+        for name in ("ssh", "ssh-keygen"):
+            self.program(name, "#!/bin/sh\n")
+        walle = {"services": {"hermes": {"matrix": {"user": "@walle:example.org"}}}}
+        walle["secrets"] = {"credentials": {"telegram_bot_token": GOOD_BOT}}
+        here = {"ansible_connection": "local", "ansible_become": False, "BACKUP_KEY": "x", "BACKUP_NEWS_TOKEN": "x"}
+        hosts = {"pi": here, "box": {"applications": {"web-app-hermes": walle}}}
+        (self.place / "servers.json").write_text(json.dumps({"all": {"hosts": hosts}}), encoding="utf-8")
+        self.program("checked-playbook", '#!/bin/sh\nexec ansible-playbook --check "$@"\n')
+        paths = {"INFINITO_DIR": str(self.place), "INVENTORY_FILE": str(self.place / "servers.json")}
+        paths |= {"BACKUP_DIR": str(self.place / "gone/copies"), "ANSIBLE_LOCALHOST_WARNING": "False"}
+        reached = "gone does not exist on the Pi"
+        keys = "BACKUP_KEY: x\nBACKUP_NEWS_TOKEN: x\n"
+        for changes, account, allowed in (
+            (MATRIX, "@alarm:example.org", True),
+            (MATRIX, "@walle:example.org", False),
+            (MATRIX, "777", False),
+            (TELEGRAM, "777", True),
+            (TELEGRAM, "12345", False),
+            (TELEGRAM, "@alarm:example.org", False),
+        ):
+            with self.subTest(changes=changes["BACKUP_NEWS"], account=account):
+                self.target.write_text(f'{keys}BACKUP_NEWS_ACCOUNT: "{account}"\n', encoding="utf-8")
+                said = self.install(changes | paths)
+                self.assertEqual((reached in said, "BACKUP_NEWS_ACCOUNT is" in said), (allowed, not allowed), said)
 
 
 if __name__ == "__main__":

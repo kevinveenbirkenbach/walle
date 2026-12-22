@@ -99,7 +99,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/backup/test_trial.py` | what counts as a passed test |
 | `tests/backup/test_inside.py` | what each check in the second box finds, and that a link spoils no copy |
 | `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour |
-| `tests/backup/test_account.py` | that the token of the message account is checked, locked and never shown, and that a wrong one changes nothing |
+| `tests/backup/test_account.py` | that the token of the message account is checked, locked and never shown, that a wrong one changes nothing, and that walle's own account is refused. The last one needs Ansible and is skipped without it. |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
 | `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |
 | `tests/on-pi/backup.md` | the whole way on the real Pi |

@@ -8,8 +8,7 @@ PLAYBOOK_BIN="$ANSIBLE_BIN-playbook"
 [ -x "$PLAYBOOK_BIN" ] || fail "$PLAYBOOK_BIN is missing; it comes with the ansible of $ANSIBLE_BIN"
 grep -q '^BACKUP_KEY:' "$INVENTORY_DIR/host_vars/$PI_HOST.yml" 2>/dev/null ||
   fail "$INVENTORY_DIR/host_vars/$PI_HOST.yml holds no BACKUP_KEY; run make backup-key first"
-[ "$BACKUP_NEWS" = none ] || grep -q '^BACKUP_NEWS_TOKEN:' "$INVENTORY_DIR/host_vars/$PI_HOST.yml" ||
-  fail "$INVENTORY_DIR/host_vars/$PI_HOST.yml holds no BACKUP_NEWS_TOKEN; run make backup-account first"
+require_news_config
 
 BACKUP_STAGE="$(mktemp -d)" || fail "could not create a temporary folder"
 export BACKUP_STAGE

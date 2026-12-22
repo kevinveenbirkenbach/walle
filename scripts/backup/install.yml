@@ -26,6 +26,12 @@
       news_server: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_SERVER') }}"
       news_to: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_TO') }}"
   tasks:
+    - name: "Stop when the token belongs to the other messenger"
+      ansible.builtin.assert:
+        that: (BACKUP_NEWS_ACCOUNT | string).startswith('@') == (news == 'matrix')
+        fail_msg: "BACKUP_NEWS_ACCOUNT is no {{ news }} account; run make backup-account for {{ news }}"
+      when: news != 'none'
+
     - name: "Stop when walle's own account would write the messages"
       ansible.builtin.assert:
         that: BACKUP_NEWS_ACCOUNT | string != own_accounts[news]

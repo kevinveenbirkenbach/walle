@@ -35,17 +35,29 @@ require_backup_config() {
   [[ "$BACKUP_SECOND" = none || "$BACKUP_SECOND" =~ ^[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9][A-Za-z0-9.-]*$ ]] ||
     fail "BACKUP_SECOND '$BACKUP_SECOND' is neither none nor <user>@<server>"
   case "$BACKUP_NEWS" in
-    none) ;;
+    matrix | telegram | none) ;;
+    *) fail "BACKUP_NEWS '$BACKUP_NEWS' is not matrix, telegram or none" ;;
+  esac
+}
+
+require_news_server() {
+  [[ "$BACKUP_NEWS_SERVER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] ||
+    fail "BACKUP_NEWS_SERVER '$BACKUP_NEWS_SERVER' is no address such as https://matrix.example.org"
+}
+
+require_news_config() {
+  case "$BACKUP_NEWS" in
     matrix)
-      [[ "$BACKUP_NEWS_SERVER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] ||
-        fail "BACKUP_NEWS_SERVER '$BACKUP_NEWS_SERVER' is no address such as https://matrix.example.org"
+      require_news_server
       [[ "$BACKUP_NEWS_TO" =~ ^![^[:space:]]+$ ]] || fail "BACKUP_NEWS_TO '$BACKUP_NEWS_TO' is no Matrix room id; it starts with !"
       ;;
     telegram)
-      [[ "$BACKUP_NEWS_TO" =~ ^-?[0-9]+$ ]] || fail "BACKUP_NEWS_TO '$BACKUP_NEWS_TO' is no Telegram chat id; it is a number"
+      [[ "$BACKUP_NEWS_TO" =~ ^-?[0-9]+$ ]] || fail "BACKUP_NEWS_TO '$BACKUP_NEWS_TO' is no number; make backup-account shows yours"
       ;;
-    *) fail "BACKUP_NEWS '$BACKUP_NEWS' is not matrix, telegram or none" ;;
+    none) return 0 ;;
   esac
+  grep -q '^BACKUP_NEWS_TOKEN:' "$INVENTORY_DIR/host_vars/$PI_HOST.yml" ||
+    fail "$INVENTORY_DIR/host_vars/$PI_HOST.yml holds no BACKUP_NEWS_TOKEN; run make backup-account first"
 }
 
 on_pi() {

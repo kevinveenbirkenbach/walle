@@ -31,7 +31,7 @@ How much room do the copies need? On the data disk about as much as walle uses o
    | Messenger | The account | `BACKUP_NEWS_SERVER` | `BACKUP_NEWS_TO` |
    | --- | --- | --- | --- |
    | `matrix` | Register a new user on your Matrix server. Make a room without encryption and invite only this user. | the address of the server, such as `https://matrix.example.org` | the internal room ID, which starts with `!`. Element shows it in the settings of the room under Advanced. |
-   | `telegram` | The next command tells you how to make a new bot. | `none` | your own Telegram number, the one in `allowed_users` when you set walle up for Telegram |
+   | `telegram` | The next command tells you how to make a new bot. | `none` | the number that the next command shows you. It is not your phone number. |
 
    Give the backup the token of the account:
 
@@ -39,7 +39,7 @@ How much room do the copies need? On the data disk about as much as walle uses o
    make backup-account
    ```
 
-   It checks the token, never shows it and locks it with your vault password.
+   It checks the token, never shows it and locks it with your vault password. Did you change the messenger later? Then run it again.
 4. Do you have a server in another place? Write `<user>@<server>` into `BACKUP_SECOND`. The user is a new one, only for the copies. Use an address that your computer already knows from a login.
 5. Install it on the Pi:
 
@@ -120,4 +120,4 @@ Do not trust anything he says or saves now.
 | Very many people took back their consent at once | Is that right? If not, somebody else may be giving walle orders: see above. If yes, run `make backup-install` to clear the message. |
 | The newest copy lies in the future | The clock of the Pi was wrong. Connect the Pi to the internet; the next night puts it right. |
 
-A problem is told once, and again every week while it lasts. `make status` shows it all the time, with the reason. It asks the Pi and not the messenger, so look at it once a month.
+A problem is told once, and again every week while it lasts. `make status` shows it all the time, with the reason. It asks the Pi and not the messenger, so look at it once a month. Run `make backup-news` on that day too: when no test message arrives, the account lost its token, and `make backup-account` with a new token and `make backup-install` mend it.
