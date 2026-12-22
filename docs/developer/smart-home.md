@@ -24,7 +24,7 @@ Measured in an Incus container on x86-64 with Home Assistant 2026.7, not on the 
 |---|---|
 | Home Assistant after the start | 289 |
 | with ZHA, the MCP server and `walle_home` | 426 |
-| Docker in the box | 152 |
+| Docker in the box | 148 |
 | the whole box, highest value, file cache included | 713 |
 
 Core's web server in the box is not in these numbers; core reserves 1 GB for it and 1 GB for Home Assistant.
