@@ -20,7 +20,7 @@ The important thing first. Leave out what is empty; do not say that it is empty.
 2. Umbrella (`umbrella` is true: say from when until when, or only until when if it has begun), snow, and gusts over 60 km/h.
 3. Bins of today, then of tomorrow ("put out tonight").
 4. Birthdays: the name only, not the year in brackets and no age.
-5. The other entries by time: three at most, then how many more there are.
+5. The other entries by time: three at most, then how many more entries there are ("and one more entry").
 6. The lowest and the highest temperature, then the number of things on the shopping list.
 
 - No entry at all: a good morning, then line 6 in one sentence.
