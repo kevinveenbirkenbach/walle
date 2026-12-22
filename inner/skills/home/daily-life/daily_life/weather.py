@@ -100,7 +100,7 @@ def summary(answer, now):
     """
     try:
         table = list(hours(answer, now.date()))
-        temperatures = [hour.temperature for hour in table if hour.end >= now.hour]
+        temperatures = [hour.temperature for hour in table if now.hour <= hour.end < HOURS]
         # Exception: Open-Meteo gives rain, snow and gusts for the hour before the time stamp, temperatures for the stamp itself.
         rest = [hour for hour in table if hour.end > now.hour]
         return {

@@ -17,7 +17,7 @@ def forecast(rain_hours, chance):
     return {
         "hourly": {
             "time": [f"2026-12-22T{hour:02}:00" for hour in range(24)] + ["2026-12-23T00:00"],
-            "temperature_2m": [hour / 2 for hour in range(HOURS)],
+            "temperature_2m": [hour / 2 for hour in range(24)] + [-20],
             "precipitation_probability": [chance if rain else 5 for rain in wet],
             "precipitation": [1.5 if rain else 0.0 for rain in wet],
             "snowfall": [0.0] * HOURS,
