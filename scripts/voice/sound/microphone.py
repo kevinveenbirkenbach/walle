@@ -16,7 +16,7 @@ FRAME_BYTES = FRAME * WIDTH
 FRAME_SECONDS = FRAME / RATE
 RAW_WIDTH = 4
 RAW_BYTES = FRAME * RAW_WIDTH
-# A pipe holds at least one memory page. That is 16384 bytes on a Raspberry Pi 5, a quarter of a second with samples of 32 bits.
+# Exception: a pipe holds at least one memory page. That is 16384 bytes on a Raspberry Pi 5, a quarter of a second with samples of 32 bits.
 PIPE_BYTES = 16384
 CARD_MICROSECONDS = 200000
 WITH_ME = ["setpriv", "--pdeathsig", "KILL"]

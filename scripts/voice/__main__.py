@@ -7,8 +7,10 @@ import socket
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from scripts.voice import config as settings
@@ -125,7 +127,7 @@ def _listen(places: Places) -> int:
 def _set_mute(places: Places) -> int:
     mute = places.mute()
     mute.close()
-    _log(mute.fault or "walle is deaf")
+    _log(mute.fault if mute.fault else "walle is deaf")
     return 0
 
 
@@ -149,26 +151,30 @@ def _settings(places: Places) -> int:
     return 0
 
 
+def _problem(attempt: Callable[[], object]) -> str:
+    try:
+        attempt()
+    except (cards.Missing, ServiceError) as error:
+        return str(error)
+    return ""
+
+
+def _attempts(config: settings.Config, tools: Tools) -> list[Callable[[], object]]:
+    models = [config.speech.hear_model]
+    if any(voice.engine == "gateway" for voice in config.voice.values()):
+        models.append(config.speech.speak_model)
+    return [
+        partial(cards.number, config.sound.microphone, cards.ASOUND),
+        partial(cards.number, config.sound.speaker, cards.ASOUND),
+        *(partial(tools.gateway.stays_here, model) for model in models),
+        partial(tools.brain.client.json, "/models", None),
+    ]
+
+
 def _check(places: Places) -> int:
     config = places.settings()
     tools = _tools(config, places.mute())
-    problems = []
-    for name in (config.sound.microphone, config.sound.speaker):
-        try:
-            cards.number(name, cards.ASOUND)
-        except cards.Missing as error:
-            problems.append(str(error))
-    models = [config.speech.hear_model]
-    models += [config.speech.speak_model] if any(voice.engine == "gateway" for voice in config.voice.values()) else []
-    for model in models:
-        try:
-            tools.gateway.stays_here(model)
-        except ServiceError as error:
-            problems.append(str(error))
-    try:
-        tools.brain.client.json("/models", None)
-    except ServiceError as error:
-        problems.append(str(error))
+    problems = [problem for problem in map(_problem, _attempts(config, tools)) if problem]
     for problem in problems:
         _log(f"FAIL: {problem}")
     if tools.mute.on():

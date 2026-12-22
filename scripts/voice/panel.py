@@ -128,7 +128,7 @@ class Light(threading.Thread):
             self.fault = f"the light cannot be switched ({error.filename}: {error.strerror})"
 
     def _dark(self) -> None:
-        # The pin driver of the Raspberry Pi 5 keeps the last level after gpioset ends, so somebody has to write the 0.
+        # Exception: the pin driver of the Raspberry Pi 5 keeps the last level after gpioset ends, so somebody has to write the 0.
         command = ["gpioset", "--chip", self.panel.chip, "-t", "0", f"{self.panel.light}=0"]
         try:
             subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=LINE_SECONDS, check=True)

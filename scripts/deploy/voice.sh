@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
-# shellcheck source-path=SCRIPTDIR source=../config.sh
+# shellcheck source=/dev/null
 . "$here/../config.sh" || exit 1
-# shellcheck source-path=SCRIPTDIR source=../lib.sh
+# shellcheck source=/dev/null
 . "$here/../lib.sh" || exit 1
 
 checkout=/opt/walle-voice-source

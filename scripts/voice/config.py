@@ -103,15 +103,23 @@ class Config:
     screen: Screen
 
 
+def _texts(where: str, value: Any) -> tuple[str, ...]:
+    if isinstance(value, list) and all(isinstance(item, str) and item for item in value):
+        return tuple(value)
+    raise ConfigError(f"{where} must be a list of texts")
+
+
+def _number(where: str, value: float) -> float:
+    if value < 0:
+        raise ConfigError(f"{where} must not be negative")
+    return float(value)
+
+
 def _value(where: str, kind: Any, value: Any) -> Any:
     if get_origin(kind) is tuple:
-        if isinstance(value, list) and all(isinstance(item, str) and item for item in value):
-            return tuple(value)
-        raise ConfigError(f"{where} must be a list of texts")
-    if kind is float and isinstance(value, (int, float)) and not isinstance(value, bool):
-        if value < 0:
-            raise ConfigError(f"{where} must not be negative")
-        return float(value)
+        return _texts(where, value)
+    if kind is float and type(value) in (int, float):
+        return _number(where, value)
     if type(value) is not kind:
         raise ConfigError(f"{where} must be {kind.__name__}")
     if value == "":

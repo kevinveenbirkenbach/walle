@@ -135,7 +135,7 @@ class Board:
         try:
             os.link(fresh, self.path)
         except FileExistsError:
-            # Another service may write guest at any moment. A swap hands out what was there last, so that sign is never lost.
+            # Exception: another service may write guest at any moment. A swap hands out what was there last, so that sign is never lost.
             _swap(fresh, self.path)
             if _sign(fresh).state in (GUEST, UNREADABLE):
                 _swap(fresh, self.path)

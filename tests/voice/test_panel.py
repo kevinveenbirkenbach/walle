@@ -2,8 +2,7 @@ import os
 import subprocess
 import sys
 import time
-import unittest
-from unittest import mock
+from unittest import main, mock
 
 from scripts.voice.panel import Unwatched
 from tests.voice.room import Room
@@ -104,4 +103,4 @@ class ButtonTest(Room):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

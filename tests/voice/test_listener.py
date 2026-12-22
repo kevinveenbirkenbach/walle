@@ -24,7 +24,16 @@ def full_disk():
     return mock.patch("tempfile.mkstemp", side_effect=OSError(errno.ENOSPC, "No space left on device"))
 
 
-class Round(Room):
+class Talking(Room):
+    def speaks_long(self):
+        (self.path / "slow").touch()
+        self.services.spoken_seconds = 20
+        self.start()
+        self.say(QUESTION)
+        self.until(lambda: self.shown() == "speaking" and (self.path / "played").exists())
+
+
+class Round(Talking):
     def test_answers_aloud_and_shows_every_step(self):
         self.start()
         self.until(lambda: self.shown() == "idle")
@@ -72,11 +81,7 @@ class Round(Room):
         self.assertEqual(len(self.services.asked("/v1/audio/transcriptions")), 1)
 
     def test_the_wake_phrase_ends_an_answer(self):
-        (self.path / "slow").touch()
-        self.services.spoken_seconds = 20
-        self.start()
-        self.say(QUESTION)
-        self.until(lambda: self.shown() == "speaking" and (self.path / "played").exists())
+        self.speaks_long()
         self.services.text = "Hey Walle, stop."
         self.say(QUESTION)
         self.until(lambda: self.shown() == "listening")
@@ -111,7 +116,7 @@ class QuietHours(Room):
         self.assertFalse((self.path / "played").exists())
 
 
-class Deaf(Room):
+class Deaf(Talking):
     def closes(self, how):
         self.start()
         self.until(lambda: self.device() != "closed" and self.shown() == "idle")
@@ -194,11 +199,7 @@ class Deaf(Room):
         self.assertEqual((self.shown(), self.device()), ("muted", "closed"))
 
     def test_the_spoken_word_also_ends_an_answer(self):
-        (self.path / "slow").touch()
-        self.services.spoken_seconds = 20
-        self.start()
-        self.say(QUESTION)
-        self.until(lambda: self.shown() == "speaking" and (self.path / "played").exists())
+        self.speaks_long()
         self.say("mute*3")
         self.until(lambda: self.device() == "closed" and self.shown() == "muted")
         self.until(lambda: self.listener.turn is None)

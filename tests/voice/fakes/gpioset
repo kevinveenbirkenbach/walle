@@ -9,7 +9,7 @@ line = open(f"{room}/line", "w")
 try:
     fcntl.flock(line, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
-    sys.exit("gpioset: unable to request lines: Device or resource busy")
+    sys.exit(1)
 if os.path.exists(f"{room}/broken"):
     sys.exit(1)
 with open(f"{room}/lamp.new", "w") as lamp:

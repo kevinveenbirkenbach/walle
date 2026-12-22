@@ -160,6 +160,16 @@ class Gateway:
         self.speech = speech
         self.client = Client(speech.url, speech.header_file, speech.timeout_seconds)
 
+    def _ways(self, model: str) -> tuple[list[str], list[Any]]:
+        try:
+            routes = [str(row["litellm_params"]["api_base"]) for row in self.client.json("/model/info", None)["data"] if row["model_name"] == model]
+            others = [row["metadata"]["fallbacks"] for row in self.client.json(FALLBACKS, None)["data"] if row["id"] == model]
+        except (KeyError, TypeError) as error:
+            raise ServiceError(f"the gateway does not say where {model} leads, and speech.cloud is false") from error
+        if not routes or not others:
+            raise ServiceError(f"the gateway has no speech model {model}; deploy the core role svc-ai-speech")
+        return routes, others
+
     def stays_here(self, model: str) -> None:
         """Args:
             model: name the gateway knows the speech model by.
@@ -171,14 +181,8 @@ class Gateway:
             return
         if not in_box(self.speech.url, ()):
             raise ServiceError("speech.url is not on this machine, and speech.cloud is false")
-        try:
-            routes = [row["litellm_params"]["api_base"] for row in self.client.json("/model/info", None)["data"] if row["model_name"] == model]
-            others = [row["metadata"]["fallbacks"] for row in self.client.json(FALLBACKS, None)["data"] if row["id"] == model]
-        except (KeyError, TypeError) as error:
-            raise ServiceError(f"the gateway does not say where {model} leads, and speech.cloud is false") from error
-        if not routes or not others:
-            raise ServiceError(f"the gateway has no speech model {model}; deploy the core role svc-ai-speech")
-        if any(others) or not all(in_box(str(route), self.speech.containers) for route in routes):
+        routes, others = self._ways(model)
+        if any(others) or not all(in_box(route, self.speech.containers) for route in routes):
             raise ServiceError(f"the gateway may send {model} to a service that is not in speech.containers, and speech.cloud is false")
 
     def hear(self, sound: bytes) -> Heard:

@@ -45,6 +45,17 @@ def _even(pieces: Iterable[bytes]) -> Iterable[bytes]:
     yield rest[: len(rest) - len(rest) % 2]
 
 
+def _pour(player: subprocess.Popen[bytes], pieces: Iterable[bytes], stop: Event) -> None:
+    assert player.stdin is not None
+    for piece in pieces:
+        if stop.is_set():
+            return
+        player.stdin.write(piece)
+    player.stdin.close()
+    while player.poll() is None and not stop.wait(0.05):
+        pass
+
+
 class Speaker:
     def __init__(self, name: str, asound: Path) -> None:
         """Args:
@@ -70,13 +81,7 @@ class Speaker:
         player = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert player.stdin is not None and player.stderr is not None
         try:
-            for piece in _even(pieces):
-                if stop.is_set():
-                    return
-                player.stdin.write(softer(piece, volume))
-            player.stdin.close()
-            while player.poll() is None and not stop.wait(0.05):
-                pass
+            _pour(player, (softer(piece, volume) for piece in _even(pieces)), stop)
         except BrokenPipeError:
             player.wait(CLOSING_SECONDS)
         finally:
