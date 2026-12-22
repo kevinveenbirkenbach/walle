@@ -342,6 +342,10 @@ CHECK_PI_VARS=/path/to/inventory/host_vars/<PI_HOST>.yml CHECK_INSTANCE_VARS=/pa
 
 This repository follows [infinito-nexus/quality](https://github.com/infinito-nexus/quality). `make quality` checks the staged changes with an installed `quality` (`nix profile install github:infinito-nexus/quality/<release-tag>`); `.github/workflows/quality.yml` gates every pull request and every push to `main` with Quality's reusable workflow, pinned to a release commit that Dependabot moves.
 
+### Housekeeping of the agent host
+
+`scripts/agent/cleanup.py` is the periodic cleanup of the agent host. It is a dry-run unless it is applied: `--apply` acts at once, `--auto` acts only while an `apply.enabled` file sits next to the script, so a scheduled job stays a dry-run until an operator creates that file. It deletes only entries of the agent user in the temp directory that are older than 3 days, that no process has open and that hold no git clone with changes, unpushed commits, a stash or no remote. It compresses rotated Hermes logs older than 14 days and exports sessions older than 90 days in the first week of a month; neither is deleted. Docker build cache, unused images and the clones under `/srv/hermes-local` are only reported. It never touches Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`. Every run writes `last-run.txt` next to the script (time, mode, deletions, `ACTION_NEEDED`, exit code) and ends with `ACTION_NEEDED=yes` or `no`, which the scheduled Hermes job uses to stay silent when nothing needs a human. The script holds no secret and runs as root through `sudo`, so keep it root-owned and not writable by the agent.
+
 ### Placeholders
 
 Two kinds of placeholders mark what is still missing:
