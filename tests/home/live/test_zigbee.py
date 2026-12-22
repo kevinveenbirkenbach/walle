@@ -48,7 +48,7 @@ class Zigbee(Stand):
         cls.home = cls.start_home()
         cls.hub = cls.sign_in(cls.home)
         cls.book = Book(cls.folder / "policy.yml")
-        cls.book.begin(None, QUIET)
+        cls.book.begin(QUIET)
         cls.hub.save("policy.yml", cls.book.text)
         entries.ensure(cls.hub)
         zigbee.form(cls.hub, "/config/stick-a")

@@ -99,3 +99,29 @@ secrets:
     - vault_nextcloud_app_password
     - vault_master_password
     - telegram_bot_token
+
+home:
+  reason: a second box with Home Assistant; the rules that protect the flat live there, where walle has no rights
+  box:
+    type: container
+    image: images:debian/13/cloud
+    limits:
+      cpu: 2
+      memory: 2GiB
+      disk: 16GiB
+    autostart: true
+    nesting:
+      enabled: true
+      reason: Docker inside the box runs Home Assistant
+  devices:
+    hotplug:
+      reason: the Zigbee stick alone; make setup-home writes its USB id into the live inventory
+  network:
+    proxies:
+      - listen: tcp:0.0.0.0:8443
+        connect: tcp:127.0.0.1:443
+        reason: Home Assistant for the residents in the home LAN over TLS
+      - listen: tcp:127.0.0.1:18123
+        connect: tcp:127.0.0.1:8092
+        reason: the tools for walle, on the loopback of the Pi only; no other door of this box
+    lan_egress: []
