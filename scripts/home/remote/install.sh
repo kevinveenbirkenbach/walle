@@ -23,7 +23,7 @@ cat >"$folder/compose.override.yml" <<YAML
 services:
   $service:
     volumes:
-      - /dev:/dev
+      - /dev:/dev:rslave
     device_cgroup_rules:
       - "c 188:* rmw"
       - "c 166:* rmw"
@@ -36,6 +36,7 @@ printf '%s\n' "$SERIAL" >/etc/walle-zigbee-serial
 cat >/etc/systemd/system/walle-zigbee.service <<'UNIT'
 [Unit]
 Description=Give the Zigbee stick one name
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
