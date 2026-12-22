@@ -33,7 +33,7 @@ KNOWN_INSTANCE_KEYS = {
     "lan_egress",
     "snapshot_certificate",
 }
-KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "proxy"}
+KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "hotplug", "proxy"}
 
 
 class Report:
@@ -196,6 +196,13 @@ def check_devices(report, where, devices, access):
         entries(devices.get("usb"), "id"),
         entries(access_devices["usb"], "id"),
         "usb id",
+    )
+    compare_set(
+        report,
+        f"{where}.devices.hotplug",
+        entries(devices.get("hotplug"), "id"),
+        entries(access_devices["hotplug"], "id"),
+        "hotplug id",
     )
     compare_rules(
         report,
