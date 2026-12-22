@@ -11,7 +11,6 @@ GREEN = "\033[0;32m"
 
 
 def interrupted(_number, _frame):
-    print("[ERROR]: User interrupted execution", file=sys.stderr)
     sys.exit(99)
 
 

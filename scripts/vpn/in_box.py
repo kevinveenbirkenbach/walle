@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Param: address [server ...] - the address the internet sees and whether IPv6 gets out; without servers it looks them up
+# Param: address [server ...] - the address the internet sees, and whether IPv6 gets out
 # Param: lookup <label> - asks every name server for a name nobody asked for before
 # Param: escape <mark> - tries every way out and names those that worked
 # Param: chat - inside the container of the agent: which chat app is connected
