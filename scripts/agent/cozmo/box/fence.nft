@@ -1,0 +1,25 @@
+table inet walle_cozmo
+delete table inet walle_cozmo
+
+table inet walle_cozmo {
+  chain input {
+    type filter hook input priority filter - 5; policy accept;
+    iifname $adapter ip saddr 172.31.1.1 udp sport 5551 ct state established accept
+    iifname $adapter drop
+  }
+
+  chain forward {
+    type filter hook forward priority filter - 5; policy accept;
+    iifname $adapter drop
+    oifname $adapter drop
+  }
+
+  chain output {
+    type filter hook output priority filter - 5; policy accept;
+    oifname $adapter meta skuid walle-cozmo ip daddr 172.31.1.1 udp dport 5551 accept
+    oifname $adapter drop
+    meta skuid walle-cozmo ct original ip daddr 127.0.0.0/8 accept
+    meta skuid walle-cozmo oifname "lo" accept
+    meta skuid walle-cozmo drop
+  }
+}

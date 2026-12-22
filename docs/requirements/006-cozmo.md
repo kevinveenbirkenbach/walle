@@ -97,10 +97,10 @@ flowchart TD
 
 | What | Where |
 | --- | --- |
-| A simulated Cozmo that answers the real protocol: handshake, battery, cliff, lifted, camera, charger | `tests/cozmo/robot/` |
-| Every command against it, through the real socket and the real command line | `tests/cozmo/test_commands.py` |
-| Each limit once, with the time until the wheels stand still | `tests/cozmo/test_limits.py` |
-| Camera and privacy | `tests/cozmo/test_camera.py` |
+| A simulated Cozmo that answers the real protocol: handshake, battery, cliff, lifted, camera, charger | `tests/cozmo/service/robot/` |
+| Every command against it, through the real socket and the real command line | `tests/cozmo/service/test_commands.py` |
+| Each limit once, with the time until the wheels stand still | `tests/cozmo/service/test_limits.py` |
+| Camera and privacy | `tests/cozmo/service/test_camera.py` |
 | Setup lines and settings | `tests/cozmo/test_setup.py` |
 | Contact sheet of all faces | `docs/look/cozmo-faces.png` |
 | The real robot | `tests/on-pi/cozmo.md` |

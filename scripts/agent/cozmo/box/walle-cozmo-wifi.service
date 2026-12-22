@@ -1,0 +1,21 @@
+[Unit]
+Description=WiFi of the robot Cozmo, fenced off from everything else
+After=nftables.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/walle-cozmo/wifi.env
+LoadCredentialEncrypted=wifi-key:/etc/walle-cozmo/wifi-key.cred
+ExecStartPre=/usr/sbin/nft -D adapter=${WIFI_INTERFACE} -f /opt/walle-cozmo/source/box/fence.nft
+ExecStart=/bin/bash /opt/walle-cozmo/source/box/wifi.sh
+Restart=always
+RestartSec=10
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
