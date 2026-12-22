@@ -18,6 +18,7 @@ from scripts.voice.wake.spotter import Spotter, samples
 LEAD = bytes(RATE)
 TAIL = bytes(RATE * 3)
 FLOOR = 0.02
+ENGINE_RESTART_FRAMES = 20
 WORDS_ALONE = "alone"
 
 
@@ -52,9 +53,9 @@ def _question(sound: bytes, found: int, silence: float) -> bytes:
 def _group(folder: Path, spotter: Spotter, gateway: Gateway, silence: float) -> Row:
     row = Row()
     word = folder.name if folder.name == MUTE else WAKE
-    for path in sorted(folder.glob("*.wav")):
+    for index, path in enumerate(sorted(folder.glob("*.wav"))):
         with wave.open(str(path)) as file:
-            sound = LEAD + file.readframes(file.getnframes()) + TAIL
+            sound = LEAD + bytes(index % ENGINE_RESTART_FRAMES * FRAME_BYTES) + file.readframes(file.getnframes()) + TAIL
         row.clips += 1
         row.seconds += len(sound) / 2 / RATE
         alone = path.stem.endswith(WORDS_ALONE)

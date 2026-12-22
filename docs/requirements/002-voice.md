@@ -70,12 +70,12 @@ Every recording was made with piper voices. The sentences and most speakers of t
 
 | Recordings | Clips | Wake phrase found | Reached the agent | Delay after the phrase, median |
 | --- | --- | --- | --- | --- |
-| "Hey walle", English voices | 20 | 20 | 9 of 10 questions | 0.15 s |
-| "Hey walle", German voices | 20 | 16 | 6 of 10 questions | 0.34 s |
-| "Hey walle" with German sounds, 20 more speakers | 20 | 18 | | 0.36 s |
-| Something close: "Hey Alexa", "Wally ...", "Hey Walter" | 40 | 4 false alarms | 0 | |
+| "Hey walle", English voices | 20 | 20 | 9 of 10 questions | 0.13 s |
+| "Hey walle", German voices | 20 | 15 | 6 of 10 questions | 0.38 s |
+| "Hey walle" with German sounds, 20 more speakers | 20 | 18 | | 0.34 s |
+| Something close: "Hey Alexa", "Wally ...", "Hey Walter" | 40 | 5 false alarms | 0 | |
 | Television talk, 5 minutes | 32 | 0 false alarms | 0 | |
-| "Walle, mute", both languages | 20 | 17 | | 0.33 s |
+| "Walle, mute", both languages | 20 | 16 | | 0.34 s |
 
 A false alarm means that he looks up and the recogniser in the box gets the sentence. It is dropped there. In 23 minutes of unbroken television talk this happened 16 times. In all 696 recordings that only sound close or come from television, one sentence got through: "bei Walle an der Weser".
 
@@ -88,11 +88,14 @@ A false alarm means that he looks up and the recogniser in the box gets the sent
 | Packets while waiting | 0 in 92 seconds, captured on every interface, loopback included |
 | Mute by file, command, spoken word | device closed after 0.05 s, before the command ended, 0.1 s after the phrase |
 | Restart of the box while muted | the device is never opened, the sign says `muted` |
+| `/run` full | "walle, mute" still works; the microphone stays closed until the state can be written again |
 | Unplugged for 15 seconds | one line in the log, no restart of the service; back under another card number after at most 2 s |
 | Service killed or frozen | the recorder ends with it, the sign says `muted`, back after 10 to 20 s |
 | Full round, three times German and twice English | from the last word to the first sound of the answer 2.0 to 2.6 s, with a stand-in for his API; up to 3.7 s while the machine was busy |
 
-Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** about one German question in three has to be said again. The four German calls he missed came from three voices of low quality, two of them women. So test it with high voices. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
+Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** about one German question in three has to be said again. Three of the five German calls he missed were women's voices. So test it with high voices. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
+
+One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds without speech. When that moment falls onto "Hey", the call is lost: 36 of 800 English calls, spread over every position. A gentler restart was tried. It found every call in silence, but fewer in a noisy room, 352 instead of 375 of 400. So it was left out.
 
 ## Acceptance criteria
 

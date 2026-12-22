@@ -63,7 +63,7 @@ python3 -m tests.voice.bench.gateway <whisper folder> <piper voice> &
 make voice-bench CONFIG=<voice.toml> WAVES=<folder>
 ```
 
-Each line of the plan holds group, file name, piper voice, speaker number and text, split by tabs. Names that end with `alone` hold no question. The second program stands in for the speech service and for his API; it prints the address for `speech.url` and `agent.url`.
+Each line of the plan holds group, file name, piper voice, speaker number and text, split by tabs. Names that end with `alone` hold no question. Every recording starts at another point of the 1.6 seconds after which the keyword engine starts afresh. The second program stands in for the speech service and for his API; it prints the address for `speech.url` and `agent.url`.
 
 ## Who may do what
 
