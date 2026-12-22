@@ -47,7 +47,8 @@ class Stage(unittest.TestCase):
         self.up: bool | None = True
         self.ups: dict[str, bool | None] = {}
         self.viewers = 1
-        hands = session.Hands(spawn=self.spawn, ask=self.ask, viewers=lambda: self.viewers, clock=lambda: self.now)
+        self.typed: list[list[str]] = []
+        hands = session.Hands(spawn=self.spawn, ask=self.ask, viewers=lambda: self.viewers, clock=lambda: self.now, press=self.typed.append)
         self.session = session.Session(self.box, hands)
         self.home = self.session.home
 
@@ -318,7 +319,7 @@ class RealProcess(unittest.TestCase):
     def setUp(self) -> None:
         self.box = bench.stage(self, {})
         self.started: list[subprocess.Popen] = []
-        hands = session.Hands(spawn=self.spawn, ask=lambda url, seconds: lambda: True, viewers=lambda: 1, clock=time.monotonic)
+        hands = session.Hands(spawn=self.spawn, ask=lambda url, seconds: lambda: True, viewers=lambda: 1, clock=time.monotonic, press=print)
         self.session = session.Session(self.box, hands)
         self.addCleanup(self.session.close)
 

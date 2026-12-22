@@ -31,6 +31,8 @@ def _parser() -> argparse.ArgumentParser:
     say.add_argument("--alarm", choices=control.ALARMS, help="the only cards that may cover a film, a game or a native program")
     run = commands.add_parser("run", help="give the screen to a native program until it ends")
     run.add_argument("unit")
+    press = commands.add_parser("press", help="press a few keys on the film page or the games page, for its sign-in")
+    press.add_argument("keys", nargs="+", choices=control.KEYS)
     return parser
 
 
@@ -173,12 +175,30 @@ def _run(arguments: argparse.Namespace, config: settings.Config) -> int:
     return 0
 
 
-ACTIONS = {None: _status, "show": _show, "say": _say, "run": _run}
+def _press(arguments: argparse.Namespace, config: settings.Config) -> int:
+    keys = arguments.keys
+    if len(keys) > control.KEY_LIMIT:
+        raise Refusal(f"press: one command takes at most {control.KEY_LIMIT} keys, these are {len(keys)}; send them in parts")
+    if not projector.connected(config.connector):
+        raise Refusal("press: no projector is plugged in, so no page is open; plug it in and show the films first")
+    now = time.time()
+
+    def change(current: control.Control) -> control.Control:
+        _calm(current, now, "press")
+        if current.run or current.show not in control.REMOTE:
+            raise Refusal("press: keys go to the film page or the games page only; run 'walle-screen show films' first")
+        return replace(current, keys=" ".join(keys), keys_at=now)
+
+    control.update(config.run_dir, change)
+    return 0
+
+
+ACTIONS = {None: _status, "show": _show, "say": _say, "run": _run, "press": _press}
 
 
 def main(argv: list[str], environment: Mapping[str, str]) -> int:
     """Args:
-        argv: nothing to print what is on, or show <picture>, say <text> or run <unit>.
+        argv: nothing to print what is on, or show <picture>, say <text>, run <unit> or press <key>...
         environment: the process environment, which names the settings file.
 
     Returns:

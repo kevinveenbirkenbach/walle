@@ -11,7 +11,7 @@ from fnmatch import fnmatchcase
 from scripts.screen import config as settings
 from scripts.screen import control as controls
 from scripts.screen import reach, service
-from scripts.screen.kiosk import server
+from scripts.screen.kiosk import keys, server
 
 FLAGS = (
     "--kiosk",
@@ -44,6 +44,7 @@ MISSES = 3
 STEADY_SECONDS = 10
 PAUSES = (0.0, 0.5, 1.0, 2.0, 2.0, 2.0, 4.0, 8.0, 16.0, 30.0)
 LOST_SECONDS = 40
+KEY_SECONDS = 10
 STEADY = ("face", "off")
 
 
@@ -96,13 +97,14 @@ class Hands:
     ask: Callable[[str, int], Callable[[], bool | None]]
     viewers: Callable[[], int]
     clock: Callable[[], float]
+    press: Callable[[list[str]], None]
 
 
 class Session:
     def __init__(self, config: settings.Config, hands: Hands) -> None:
         """Args:
             config: the settings of the screen.
-            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether the browser will get an answer there within the seconds), counts the pages that listen to the page server, and answers a steady time in seconds.
+            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether the browser will get an answer there within the seconds), counts the pages that listen to the page server, answers a steady time in seconds, and runs the command of the virtual keyboard.
         """
         self.config = config
         self.hands = hands
@@ -116,6 +118,7 @@ class Session:
         self.seen = 0.0
         self.misses = 0
         self.asked: tuple[str, Callable[[], bool | None]] | None = None
+        self.pressed: float | None = None
 
     def _target(self, control: controls.Control) -> str:
         remote = {"films": self.config.films_url, "games": self.config.games_url}
@@ -196,6 +199,15 @@ class Session:
             _log(f"{control.show} do not answer; the face stays")
             self._to_face(f"The {control.show} do not answer.", control.show)
 
+    def _press(self, control: controls.Control) -> None:
+        if control.keys_at == self.pressed:
+            return
+        self.pressed = control.keys_at
+        if control.keys and self._playing() == control.show and time.time() - control.keys_at <= KEY_SECONDS:
+            words = control.keys.split(" ")
+            _log(f"{len(words)} keys go to the {control.show}")
+            self.hands.press(keys.command(words))
+
     def _watch(self, control: controls.Control, now: float) -> None:
         if control.show not in controls.REMOTE or (self.asked is None and now - self.checked < CHECK_SECONDS):
             return
@@ -215,6 +227,8 @@ class Session:
         """
         now = self.hands.clock()
         control = controls.read(self.config.run_dir)
+        if self.pressed is None:
+            self.pressed = control.keys_at
         if self.browser is not None and self.browser.poll() is not None:
             self._died(control, now)
             return
@@ -226,6 +240,7 @@ class Session:
             _log("the page stopped listening; the browser starts again")
             self._open(target, now)
         else:
+            self._press(control)
             self._watch(control, now)
 
 
@@ -257,9 +272,16 @@ def _spawn(command_line: list[str]) -> subprocess.Popen:
     return subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
 
 
+def _type(command_line: list[str]) -> None:
+    try:
+        subprocess.Popen(command_line, stdin=subprocess.DEVNULL)
+    except OSError as error:
+        _log(f"the virtual keyboard {command_line[0]} cannot start ({error.strerror}); run make screen-install, which installs it")
+
+
 def _loop(config: settings.Config, stop: threading.Event) -> None:
     pages = server.serve(config, time.time)
-    session = Session(config, Hands(spawn=_spawn, ask=asker(config), viewers=lambda: pages.site.viewers, clock=time.monotonic))
+    session = Session(config, Hands(spawn=_spawn, ask=asker(config), viewers=lambda: pages.site.viewers, clock=time.monotonic, press=_type))
     try:
         while not stop.is_set():
             session.step()

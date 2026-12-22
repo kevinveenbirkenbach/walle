@@ -19,6 +19,8 @@ REMOTE = ("films", "games")
 ALARMS = ("smoke", "water", "fire")
 CARD_LIMIT = 120
 VISIT_LIMIT = 64
+KEYS = ("tab", "back", "enter", "up", "down", "left", "right", "escape", "space")
+KEY_LIMIT = 20
 FILE_NAME = "control.json"
 MODE = 0o664
 LIMIT = 16384
@@ -40,6 +42,8 @@ class Control:
     card_until: float
     news: float
     guests: str
+    keys: str
+    keys_at: float
 
 
 def first(now: float) -> Control:
@@ -49,7 +53,7 @@ def first(now: float) -> Control:
     Returns:
         The face with no card and no native program.
     """
-    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="")
+    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="", keys="", keys_at=0.0)
 
 
 def with_card(control: Control, text: str, alarm: str, until: float) -> Control:
@@ -98,9 +102,9 @@ def to_face(control: Control, now: float) -> Control:
         now: the time of the change.
 
     Returns:
-        The face with no native program and no card. Photos are released for no guest visit any more.
+        The face with no native program and no card. Photos are released for no guest visit any more, and no key waits to be pressed.
     """
-    return replace(control, show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="")
+    return replace(control, show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="", keys="")
 
 
 def _line(text: object, limit: int) -> bool:
@@ -117,8 +121,19 @@ def _texts(control: Control) -> bool:
 
 
 def _times(control: Control) -> bool:
-    times = (control.card_until, control.news)
+    times = (control.card_until, control.news, control.keys_at)
     return all(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= FAR for value in times)
+
+
+def _keys(control: Control) -> bool:
+    if not isinstance(control.keys, str):
+        return False
+    words = control.keys.split(" ") if control.keys else []
+    return len(words) <= KEY_LIMIT and all(word in KEYS for word in words)
+
+
+def _valid(control: Control) -> bool:
+    return _texts(control) and _times(control) and _keys(control)
 
 
 def _checked(data: object, path: Path) -> Control:
@@ -126,7 +141,7 @@ def _checked(data: object, path: Path) -> Control:
         control = Control(**data)
     except TypeError as error:
         raise ControlError(f"{path} does not hold the fields of a control file; restart walle-screen.service to rewrite it") from error
-    if not _texts(control) or not _times(control):
+    if not _valid(control):
         raise ControlError(f"{path} holds values no control file may have; restart walle-screen.service to rewrite it")
     return control
 
@@ -162,7 +177,7 @@ def _aside(run_dir: Path) -> None:
 
 def _write(run_dir: Path, control: Control) -> None:
     path = run_dir / FILE_NAME
-    if not _texts(control) or not _times(control):
+    if not _valid(control):
         raise ControlError(f"{path} would get values no control file may have; nothing was written")
     _aside(run_dir)
     descriptor, draft = tempfile.mkstemp(dir=run_dir, prefix=f".{FILE_NAME}.")

@@ -22,7 +22,7 @@ for name in "${names[@]}"; do
   id "$name" >/dev/null 2>&1 || fail "user $name does not exist; install its topic first or pass none"
 done
 
-apt-get install -y --no-install-recommends cage chromium v4l-utils grim fonts-dejavu-core python3 \
+apt-get install -y --no-install-recommends cage chromium v4l-utils grim wtype fonts-dejavu-core python3 \
   || fail "apt-get could not install the kiosk packages; read its output above"
 
 getent group "$account" >/dev/null || groupadd --system "$account" || fail "cannot create the group $account"
