@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import news, night, restore, second, trial, withdrawn
+from .box import Box
 from .config import Config, load, note, read_state
 from .repo import Repo
 from .run import Failure, single
@@ -20,11 +21,12 @@ def prepare(config: Config) -> str:
         Whether the folder holds copies already or was set up now.
 
     Raises:
-        Failure: when the folder is missing, holds other files or belongs to another key.
+        Failure: when the folder is missing, can be seen by walle, holds other files or belongs to another key.
     """
     folder = Path(config.folder)
     if not folder.is_dir():
         raise Failure(f"{folder} is no folder; connect the data disk or change BACKUP_DIR")
+    Box(config.box, config.project).shut_out(folder)
     folder.chmod(0o700)
     repo = Repo(config.folder)
     if (folder / "config").is_file():

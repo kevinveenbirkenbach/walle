@@ -66,6 +66,10 @@ def counted(good: list[Copy], keep: tuple[int, int, int]) -> set[str]:
     return {max(good, key=lambda copy: copy.time).id}.union(*periods)
 
 
+def outlived(copy: Copy, line: datetime.datetime) -> bool:
+    return (copy.good and copy.kind == NIGHT) or copy.time <= line
+
+
 def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.datetime) -> list[Copy]:
     """Args:
         copies: every copy of one place.
@@ -81,8 +85,7 @@ def expired(copies: list[Copy], keep: tuple[int, int, int], now: datetime.dateti
         return []
     stay = counted(good, keep)
     line = min(max(copy.time for copy in good), now - datetime.timedelta(days=EXTRA_DAYS))
-    old = [copy for copy in copies if copy.id not in stay]
-    return [copy for copy in old if (copy.good and copy.kind == NIGHT) or copy.time <= line]
+    return [copy for copy in copies if copy.id not in stay and outlived(copy, line)]
 
 
 def need_space(folder: Path, box_bytes: int, first: bool) -> None:
@@ -183,12 +186,14 @@ def save(config: Config, kind: str, now: datetime.datetime) -> None:
     """
     folder = Path(config.folder)
     repo = Repo(config.folder)
+    own = Box(config.box, config.project)
+    own.shut_out(folder)
     with reserve(folder):
         read = examine(repo, folder)
         copies = repo.copies()
         if copies and copies[-1].time > now:
             raise Failure(f"the clock of the Pi says {now:%Y-%m-%d %H:%M}, but a copy from {copies[-1].name} exists")
-        need_space(folder, shutil.disk_usage(Box(config.box, config.project).disk()).used, not copies)
+        need_space(folder, shutil.disk_usage(own.disk()).used, not copies)
         fresh = make(config, repo, kind)
         if changed(stored(folder) - read) or not repo.whole(fresh):
             raise Failure("the data disk gave back other bytes than were written")

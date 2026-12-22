@@ -55,6 +55,20 @@ class Box:
     def root(self) -> Path:
         return self._place("containers") / "rootfs"
 
+    def shut_out(self, folder: Path) -> None:
+        """Args:
+            folder: the folder of the copies.
+
+        Raises:
+            Failure: when a disk of the box leads to that folder, so that walle could delete the copies.
+        """
+        disks = [disk for disk in self.query()["expanded_devices"].values() if disk["type"] == "disk"]
+        sources = [Path(disk["source"]).resolve() for disk in disks if "source" in disk and disk["source"][:1] == "/"]
+        place = folder.resolve()
+        for source in sources:
+            if place.is_relative_to(source) or source.is_relative_to(place):
+                raise Failure(f"{self.name} sees {source}, so walle could delete the copies in {folder}; take it away")
+
     def owners(self) -> str:
         """Returns:
             The owner map of the files on the disk.

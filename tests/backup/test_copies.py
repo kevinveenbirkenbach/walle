@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.backup.pi.walle_backup import (
+    box,
     config,
     night,
     repo,
@@ -59,6 +60,28 @@ class ParseTest(unittest.TestCase):
 
     def test_an_empty_place_has_no_copies(self):
         self.assertEqual(repo.parse("[]"), [])
+
+
+class ShutOutTest(Folder):
+    def look(self, copies: Path, **device: str) -> None:
+        own = box.Box("box", "p")
+        disks = {"root": {"type": "disk", "path": "/", "pool": "walle"}, "more": {"type": "disk", **device}}
+        with mock.patch.object(own, "query", return_value={"expanded_devices": disks}):
+            own.shut_out(copies)
+
+    def test_a_box_that_reaches_the_copies_is_refused(self):
+        copies = self.folder / "disk" / "backup"
+        copies.mkdir(parents=True)
+        way = self.folder / "way"
+        way.symlink_to(copies)
+        for source in (copies, copies.parent, copies / "data", way):
+            with self.subTest(source=source), self.assertRaises(Failure):
+                self.look(copies, source=str(source), path="/mnt")
+
+    def test_other_disks_of_the_box_are_fine(self):
+        copies = self.folder / "backup"
+        self.look(copies, source=str(self.folder / "backup-of-others"), path="/mnt")
+        self.look(copies, source="volume", pool="walle", path="/mnt")
 
 
 class PickTest(unittest.TestCase):
