@@ -23,7 +23,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 5. **Proposal: the limits sit at the last exit.** Every packet to the robot passes one guard. It knows a short list of allowed packets, caps the speed and closes the camera. A skill, a wrong order or a bug above it cannot pass it.
 6. **Proposal: no open-ended motion.** The robot only gets short paths with an end: at most 80 mm or 60 degrees at a time, at most 60 mm/s, at most 500 mm or 180 degrees per order. When the link is cut, the last short path ends by itself.
 7. **Proposal: backwards only over known ground.** The cliff sensor looks down at the front only. So the robot backs up at most 100 mm, and only over ground it has just driven over. The one other way back is the last piece onto the charger, right after the camera has seen it.
-8. **Proposal: the way down from the charger is known ground.** The lip of the charger looks like a cliff to the sensor. The first 70 mm run without it, so the owner keeps 30 cm free in front of the charger.
+8. **Proposal: the way down from the charger is known ground.** The lip of the charger looks like a cliff to the sensor. The first 70 mm run without it. If the sensor still sees an edge after them, the robot stops there. The owner keeps 30 cm free in front of the charger.
 9. **Proposal: a low battery goes home by itself.** 3.75 V over 20 seconds counts as low. In quiet hours the robot stays where it is and only says so in `status`.
 10. **Proposal: `stop` needs no turn.** `stop` and `status` never wait for a running order. A second order gets a clear answer at once and is not kept for later.
 
@@ -32,11 +32,12 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 11. **Proposal: no state, no camera.** `look` and the search for the charger need `/run/walle/state.json`. If the file is missing or cannot be read, the camera stays off. State `guest`, state `muted` and the file `/run/walle/mute` keep it off too, also in the middle of a stream.
 12. **Proposal: without a camera the robot does not dock.** `go-home` then drives to the place in front of the charger if it still knows it, stops, and asks to be put on.
 13. **Proposal: a picture lives in memory only.** `look` hands one picture to the caller and forgets it. It refuses to print into a terminal.
+14. **Proposal: the robot shows that it sees.** While its camera is on, a red light burns on its back and a camera sign is on its face. The guard switches the light together with the camera, so nobody can forget it.
 
 ### Faces and voice
 
-14. **Proposal: own faces only.** The animation files of the old app have no free licence. The repository holds no picture of them: every face is drawn by code.
-15. **Proposal: his own voice.** `say` asks his text-to-speech gateway and converts the answer in memory to 22 kHz mono.
+15. **Proposal: own faces only.** The animation files of the old app have no free licence. The repository holds no picture of them: every face is drawn by code.
+16. **Proposal: his own voice.** `say` asks his text-to-speech gateway and converts the answer in memory to 22 kHz mono.
 
 ## Out of scope
 
@@ -67,9 +68,9 @@ flowchart TD
 ### Connect
 
 - [ ] `make setup-cozmo` leads through the stick, the charger and the password, writes the lines for `access.yml` and the inventory, and shows the password nowhere.
-- [ ] A wrong network name or password is refused before anything is written.
+- [ ] A network name or password of the wrong form is refused before anything is written.
 - [ ] The service finds a robot that wakes up, and waits without noise while it sleeps.
-- [ ] The box keeps its default route and its name servers. Over the robot's adapter only the robot answers, on one port.
+- [ ] The box keeps its default route. Over the robot's adapter only the robot answers, on one port.
 
 ### Commands
 
@@ -87,6 +88,7 @@ flowchart TD
 - [ ] A low battery sends the robot home.
 - [ ] In quiet hours there is no sound and no driving.
 - [ ] In state `guest`, in state `muted` and under `/run/walle/mute`, `look` refuses and a running camera stream ends.
+- [ ] A light and a sign on the robot show that its camera is on.
 
 ### Skill
 
@@ -101,7 +103,9 @@ flowchart TD
 | Every command against it, through the real socket and the real command line | `tests/cozmo/service/test_commands.py` |
 | Each limit once, with the time until the wheels stand still | `tests/cozmo/service/test_limits.py` |
 | Camera and privacy | `tests/cozmo/service/test_camera.py` |
-| Setup lines and settings | `tests/cozmo/test_setup.py` |
+| The way home, and three tries at most | `tests/cozmo/service/test_home.py` |
+| The guided setup in a real terminal, and the lines that reach the box | `tests/cozmo/test_setup.py` |
+| The firewall, between two real network rooms | `tests/cozmo/test_wifi.py` |
 | Contact sheet of all faces | `docs/look/cozmo-faces.png` |
 | The real robot | `tests/on-pi/cozmo.md` |
 

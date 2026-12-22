@@ -2,13 +2,16 @@ import io
 import unittest
 import wave
 from functools import partial
+from itertools import combinations
 
 import numpy as np
+from PIL import Image, ImageChops
 from pycozmo import protocol_encoder as wire
 from walle_cozmo import faces, voice
 from walle_cozmo.answers import Refused
 from walle_cozmo.body import guard
 
+from . import sheet
 from .household import KEY, Household, tone
 
 
@@ -107,6 +110,20 @@ class TestStrangers(Household):
         code, _, _ = self.order("drive", "200")
         self.assertEqual(code, 1)
         self.assertEqual(self.world.travelled, 0.0)
+
+
+class TestFaces(unittest.TestCase):
+    def test_every_screen_differs_from_every_other(self) -> None:
+        for one, other in combinations(faces.SCREENS, 2):
+            with self.subTest(one=one, other=other):
+                difference = ImageChops.logical_xor(faces.draw(one), faces.draw(other))
+                self.assertGreater(sum(pixel > 0 for pixel in difference.getdata()), 150)
+
+    def test_the_contact_sheet_shows_every_screen_as_it_is(self) -> None:
+        with Image.open(sheet.SHEET) as drawn:
+            for name, place in sheet.tiles():
+                with self.subTest(screen=name):
+                    self.assertEqual(drawn.convert("L").crop(place).tobytes(), sheet.screen(name).tobytes())
 
 
 class TestVoice(unittest.TestCase):

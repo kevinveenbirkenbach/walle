@@ -8,7 +8,7 @@ from .household import Household
 
 class TestHome(Household):
     def test_it_finds_its_charger_from_somewhere_else(self) -> None:
-        self.put(340.0, 340.0, 120.0)
+        self.put(380.0, 330.0, 150.0)
         self.assertIsNone(self.robot.charger.pose)
         code, sentence, _ = self.order("go-home")
         self.assertEqual(code, 0, sentence)

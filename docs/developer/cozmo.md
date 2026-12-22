@@ -1,0 +1,79 @@
+# Cozmo
+
+How walle drives the toy robot Cozmo. The reasons are in [requirement 006](../requirements/006-cozmo.md), the guide for the owner is [Wake up Cozmo](../guide/cozmo.md).
+
+## Pieces
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Command `walle-cozmo` | `scripts/agent/cozmo/walle_cozmo/__main__.py` | sends one order over `/run/walle-cozmo/orders.sock` and prints one sentence |
+| Service `walle-cozmo` | `service.py`, `orders.py` | owns the connection, finds the robot when it wakes, runs one order at a time |
+| Guard | `body/guard.py` | the last exit: every packet passes it, and it holds the limits |
+| Limits | `body/limits.py` | every number: speed, distance, turn, battery |
+| Way home | `body/home.py`, with the charger search of pycozmo | three tries, then it says where the robot stands |
+| WiFi `walle-cozmo-wifi` | `scripts/agent/cozmo/box/wifi.sh`, `box/fence.nft` | joins the WiFi of the robot and fences it off |
+| Setup | `scripts/setup/cozmo/`, `make setup-cozmo` | asks the owner, writes `access.yml` and the inventory |
+| Install | `scripts/deploy/cozmo.sh`, `scripts/agent/cozmo/box/install.sh`, `make deploy-cozmo` | brings everything into the box |
+| Skill | `inner/skills/home/cozmo/SKILL.md` | tells walle when and how |
+
+## How the wheels stop
+
+The robot never gets an open-ended order to turn its wheels. It gets paths of at most 80 mm or 60 degrees, each with its own end.
+
+- **Edge, lifted, tipped over:** the robot reports about 30 times a second. The first report of an edge or a lift, and the second one of a robot on its side, makes the guard send `StopAllMotors`, before anything else runs.
+- **Stop:** `walle-cozmo stop` goes past the running order, straight to the guard.
+- **Cut connection:** nobody can send a stop then. The last short path ends by itself, after 80 mm at most. After 0.6 seconds without a report the order ends with an error.
+- **Backwards:** the cliff sensor looks down at the front only. The robot backs up over ground it has just driven over, at most 100 mm, and onto the charger it has just seen.
+
+The guard also stops a program error: a packet that is not on its short list is dropped, and a path that is too long stops the robot.
+
+## What the fence does
+
+`fence.nft` loads before the adapter gets an address, and it stays when the service stops.
+
+- Over the adapter only UDP to `172.31.1.1:5551` leaves the box, and only from the user `walle-cozmo`. Only answers to that come in. Nothing is forwarded.
+- The user `walle-cozmo` reaches the robot and the box itself, for the speech gateway, and nothing else.
+- The adapter gets one fixed address and one route, to the robot. There is no DHCP client on it, so it cannot bring a default route or a name server.
+
+walle is root in his own box. The fence and the guard protect against mistakes and against the robot's side. They do not hold a root user who wants to remove them.
+
+## Secrets
+
+| Secret | Rests in | Reaches |
+| --- | --- | --- |
+| WiFi password of the robot | the vault, `WALLE_COZMO.wifi_password` in the host_vars of the box | `/etc/walle-cozmo/wifi-key.cred`, encrypted with the key of the box |
+| Key of the speech gateway | the vault, `litellm_api_key` of `web-app-hermes` | `/etc/walle-cozmo/speech-key.cred`, encrypted the same way |
+
+`make deploy-cozmo` sends both over stdin. systemd opens them for the two services in memory. The WiFi client reads its settings from a pipe.
+
+## Shared state
+
+The service reads `/run/walle/state.json` and `/run/walle/mute` and never writes them. The states `guest` and `muted`, the file `mute`, an unknown state and a missing file keep the camera off. It looks every 50 ms while the camera is on.
+
+## The library
+
+pycozmo comes from the fork [Kurtisone/pycozmo](https://github.com/Kurtisone/pycozmo) (MIT), pinned by commit and sha256 in `scripts/agent/cozmo/requirements/`. The Python packages are pinned for Python 3.13 on arm64 and amd64, the one Debian 13 ships.
+
+- walle uses its protocol, its image and sound coding and its search for the charger. It loads no animation of the old app: `pycozmo_resources.py`, which downloads them, is never called.
+- The package brings pictures of the markers on the light cubes, with a copyright line of the old maker. walle neither uses nor copies them.
+- To move to a newer commit, read the difference first. Then change the commit and the hash in `run.txt` and run the tests.
+
+## Tests
+
+```bash
+python3 -m venv /tmp/walle-tests
+/tmp/walle-tests/bin/pip install --require-hashes -r scripts/agent/cozmo/requirements/build.txt
+/tmp/walle-tests/bin/pip install --require-hashes --no-build-isolation -r scripts/agent/cozmo/requirements/run.txt
+/tmp/walle-tests/bin/pip install ruamel.yaml PyYAML ansible-core
+/tmp/walle-tests/bin/python -m unittest discover -s tests -t .
+```
+
+`tests/cozmo/service/robot/` holds a simulated Cozmo. It answers the real protocol over UDP: handshake, reports, battery, cliff, lifted, camera, screen, sound and paths. It stands on a table with edges and a charger, and its camera draws what it would see. Without pycozmo these tests are skipped and say so. The test of the fence needs root, `ip` and `nft`.
+
+After a change of a face draw the contact sheet again and look at it:
+
+```bash
+/tmp/walle-tests/bin/python -m tests.cozmo.service.sheet
+```
+
+![Every face of Cozmo at 128x64](../look/cozmo-faces.png)
