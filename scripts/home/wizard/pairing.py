@@ -154,7 +154,14 @@ class Pairing:
         self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
 
     def _gone(self, unit: dict[str, Any], units: list[dict[str, Any]]) -> list[str]:
-        # The line of a device that fell into two halves keeps the second half on its old rule until it has a name.
+        """
+        Args:
+            unit: the device that gets a name now.
+            units: every device.
+
+        Returns:
+            Its old lines that no unnamed half of the same device still needs.
+        """
         known = {*self._book.open().devices, unit["key"]}
         needed = {one["key"] for one in units}
         for one in units:
