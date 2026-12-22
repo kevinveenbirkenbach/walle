@@ -1,4 +1,5 @@
 import textwrap
+from copy import deepcopy
 from urllib.parse import quote
 
 WALLE_PREFIX = "w_"
@@ -49,7 +50,7 @@ return r.ok?await r.text():'ERR'+r.status})()"""
 JS_PUT = """(async()=>{const t=document.head.dataset.requesttoken,e=window.__wb_etag;
 const h={requesttoken:t,'Content-Type':'application/json'};
 h[e?'If-Match':'If-None-Match']=e||'*';
-const r=await fetch(%s,{method:'PUT',headers:h,body:window.__wb});return r.status})()"""
+const r=await fetch(%s,{method:'PUT',headers:h,body:JSON.stringify(window.__wb)});return r.status})()"""
 
 
 def dav_url(user, path):
@@ -71,12 +72,19 @@ def drawn_by_walle(element):
     return element["id"].startswith(WALLE_PREFIX)
 
 
+def geometry(element):
+    if element["type"] == "text":
+        return None
+    fields = ("width", "height", "angle", "points")
+    return {field: deepcopy(element[field]) for field in fields if field in element}
+
+
 def snapshot(board):
     return {
         element["id"]: {
             "kind": element["type"],
             "text": element["text"].strip() if element["type"] == "text" else "",
-            "at": [round(element["x"]), round(element["y"])],
+            "geometry": geometry(element),
         }
         for element in board["elements"]
         if not element["isDeleted"] and not drawn_by_walle(element)
@@ -88,9 +96,16 @@ def diff_line(label, item):
     return f"{label}: {text or '(' + item['kind'] + ')'}"
 
 
+def content(item):
+    return item["kind"], item["text"], item.get("geometry")
+
+
 def diff(old, new):
     lines = [diff_line("NEU", new[key]) for key in new if key not in old]
-    lines += [diff_line("GEÄNDERT", new[key]) for key in new if key in old and new[key] != old[key]]
+    lines += [
+        diff_line("GEÄNDERT", new[key])
+        for key in new if key in old and content(new[key]) != content(old[key])
+    ]
     lines += [diff_line("GELÖSCHT", old[key]) for key in old if key not in new]
     return "\n".join(lines) or UNCHANGED
 
@@ -159,7 +174,16 @@ def column(number, topic, y):
     return drawn, y
 
 
+def require_keys(data, keys):
+    for key in keys:
+        if key not in data:
+            raise ValueError(f"Missing whiteboard state key: {key}")
+
+
 def render(state):
+    require_keys(state, ("title", "stand", "phase", "topics"))
+    for topic in state["topics"]:
+        require_keys(topic, ("name", "person", "walle", "questions"))
     width = (max(MIN_COLUMNS, len(state["topics"])) - 1) * COLUMN_STEP + COLUMN_WIDTH
     title, below_title = box("title", (LEFT, TOP), COLUMN_STEP + COLUMN_WIDTH, state["title"], "title")
     status, below_status = box(
