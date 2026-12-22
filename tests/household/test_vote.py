@@ -3,13 +3,20 @@ import subprocess
 import sys
 from unittest import mock
 
+from daily_life.store import locked
+
 from . import HOME
 from .case import ProgramCase
 
 VOTERS = 12
+WHILE = 2
 
 
 class TestVote(ProgramCase):
+    def start_vote(self):
+        command = [sys.executable, "-m", "daily_life", "--config", str(self.cloud.config), "vote", "add"]
+        return subprocess.Popen(command, cwd=HOME / "daily-life", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+
     def test_one_vote_per_person_and_the_second_replaces_the_first(self):
         self.works("vote", "start", "film", "Metropolis", "Nosferatu")
         self.votes("Nick", "Metropolis")
@@ -56,11 +63,21 @@ class TestVote(ProgramCase):
 
     def test_votes_at_the_same_moment_all_count(self):
         self.works("vote", "start", "film", "Metropolis", "Nosferatu")
-        command = [sys.executable, "-m", "daily_life", "--config", str(self.cloud.config), "vote", "add"]
-        running = [subprocess.Popen(command, cwd=HOME / "daily-life", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True) for _ in range(VOTERS)]
+        running = [self.start_vote() for _ in range(VOTERS)]
         for number, process in enumerate(running):
             process.stdin.write(f"voter{number}\n1\n")
         for process in running:
             process.communicate()
         self.assertEqual([0] * VOTERS, [process.returncode for process in running])
         self.assertIn(f"Metropolis {VOTERS}", self.works("vote", "count"))
+
+    def test_a_vote_waits_while_another_one_is_written(self):
+        self.works("vote", "start", "film", "Metropolis", "Nosferatu")
+        with locked(self.cloud.config.parent / "state", "vote", None):
+            process = self.start_vote()
+            process.stdin.write("Nick\n1\n")
+            process.stdin.close()
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.wait(WHILE)
+        self.assertEqual(0, process.wait())
+        self.assertIn("Metropolis 1", self.works("vote", "count"))

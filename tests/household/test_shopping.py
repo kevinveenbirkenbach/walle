@@ -262,6 +262,15 @@ class TestServerAway(ProgramCase):
         self.fails("list", "show")
         self.assertEqual(1, self.waiting())
 
+    def test_an_entry_that_arrived_before_the_cloud_refuses_can_still_be_taken_back(self):
+        self.cloud.lose_answer_of = "PUT"
+        self.works("list", "add", "milk")
+        self.cloud.away = False
+        self.cloud.refuse = {"PUT": 415}
+        self.works("list", "undo")
+        self.assertEqual([], self.cloud.titles())
+        self.assertEqual(0, self.waiting())
+
     def test_what_the_cloud_does_not_take_waits_until_it_does(self):
         for status in (400, 415):
             with self.subTest(status=status):
