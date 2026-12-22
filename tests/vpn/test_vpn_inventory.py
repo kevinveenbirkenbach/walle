@@ -130,9 +130,9 @@ class InventoryTest(unittest.TestCase):
     def test_state_follows_the_switch(self):
         self.assertEqual(self.call("state")[1].strip(), "missing")
         self.call("store")
-        self.assertEqual(self.call("state")[1].strip(), "on")
+        self.assertEqual(self.call("state")[1].split(), ["on", "instbr0"])
         self.call("switch", value="false")
-        self.assertEqual(self.call("state")[1].strip(), "off")
+        self.assertEqual(self.call("state")[1].split(), ["off", "instbr0"])
 
 
 if __name__ == "__main__":

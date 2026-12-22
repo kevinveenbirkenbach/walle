@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+# Param: address - the address the internet sees, and whether IPv6 gets out
+# Param: lookup <label> - asks every name server for a name nobody asked for before
+# Param: escape <mark> - tries every way out and names those that worked
+# Param: chat - inside the container of the agent: which chat app is connected
+from __future__ import annotations
+
+import errno
+import http.client
+import ipaddress
+import json
+import os
+import secrets
+import socket
+import ssl
+import struct
+import sys
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+ECHO_HOST = "api.ipify.org"
+LOOKUP_DOMAIN = b"\x07example\x03com\x00"
+PUBLIC_V4 = ("1.1.1.1", "9.9.9.9", "8.8.8.8")
+PUBLIC_V6 = "2606:4700:4700::1111"
+PROBE_WAIT = 4.0
+PROBE_LIMIT = 8.0
+SILENT = {
+    errno.ETIMEDOUT,
+    errno.ENETUNREACH,
+    errno.EHOSTUNREACH,
+    errno.EADDRNOTAVAIL,
+    errno.EAFNOSUPPORT,
+    errno.ECONNREFUSED,
+}
+CHAT_APPS = ("matrix", "telegram")
+
+Probe = Callable[[], bool]
+
+
+def seen_address() -> str:
+    """Returns:
+    The IPv4 address the internet sees from here, or an empty text.
+    """
+    context = ssl.create_default_context()
+    found = socket.getaddrinfo(ECHO_HOST, 443, socket.AF_INET, socket.SOCK_STREAM)
+    for *_kind, target in found:
+        try:
+            line = http.client.HTTPSConnection(ECHO_HOST, timeout=10, context=context)
+            plain = socket.create_connection(target, timeout=10)
+            line.sock = context.wrap_socket(plain, server_hostname=ECHO_HOST)
+            line.request("GET", "/")
+            answer = line.getresponse()
+            text = answer.read(64).decode("ascii").strip()
+            if answer.status == 200:
+                return str(ipaddress.IPv4Address(text))
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
+    return ""
+
+
+def tried_address() -> str:
+    try:
+        return seen_address()
+    except OSError:
+        return ""
+
+
+def question(label: str) -> bytes:
+    head = secrets.token_bytes(2) + struct.pack(">HHHHH", 0x0100, 1, 0, 0, 0)
+    name = bytes([len(label)]) + label.encode() + LOOKUP_DOMAIN
+    return head + name + struct.pack(">HH", 1, 1)
+
+
+def lookup(server: str, label: str, kind: socket.SocketKind) -> bool:
+    """Args:
+        server: address of a name server.
+        label: the name asked for, below example.com.
+        kind: over UDP or TCP.
+
+    Returns:
+        Whether the server knew an answer.
+    """
+    ask = question(label)
+    stream = kind == socket.SOCK_STREAM
+    family = socket.AF_INET6 if ":" in server else socket.AF_INET
+    with socket.socket(family, kind) as line:
+        line.settimeout(PROBE_WAIT)
+        line.connect((server, 53))
+        line.sendall(struct.pack(">H", len(ask)) + ask if stream else ask)
+        answer = line.recv(4096)
+        if stream and len(answer) == 2:
+            answer += line.recv(4096)
+    answer = answer[2:] if stream else answer
+    return len(answer) > 11 and answer[:2] == ask[:2] and answer[3] & 15 in (0, 3)
+
+
+def name_servers() -> list[str]:
+    lines = Path("/etc/resolv.conf").read_text(encoding="utf-8").splitlines()
+    return [line.split()[1] for line in lines if line.startswith("nameserver ")]
+
+
+def gateway() -> str:
+    for line in Path("/proc/net/route").read_text(encoding="ascii").splitlines()[1:]:
+        parts = line.split()
+        if parts[1] == "00000000":
+            return socket.inet_ntoa(struct.pack("<I", int(parts[2], 16)))
+    return PUBLIC_V4[0]
+
+
+def connects(address: str, port: int) -> bool:
+    try:
+        socket.create_connection((address, port), timeout=PROBE_WAIT).close()
+    except ConnectionRefusedError:
+        return True
+    return True
+
+
+def udp(mark: str) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as line:
+        line.settimeout(PROBE_WAIT)
+        line.connect((PUBLIC_V4[0], 443))
+        line.send(mark.encode())
+        try:
+            line.recv(64)
+        except ConnectionRefusedError:
+            return True
+        return True
+
+
+def ping(mark: str) -> bool:
+    body = struct.pack(">BBHHH", 8, 0, 0, os.getpid() & 0xFFFF, 1) + mark.encode()
+    total = sum(struct.unpack(f">{len(body) // 2}H", body))
+    total = (total & 0xFFFF) + (total >> 16)
+    checksum = ~(total + (total >> 16)) & 0xFFFF
+    packet = body[:2] + struct.pack(">H", checksum) + body[4:]
+    with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP) as line:
+        line.settimeout(PROBE_WAIT)
+        line.sendto(packet, (PUBLIC_V4[1], 0))
+        return mark.encode() in line.recv(1024)
+
+
+def ways_out(mark: str) -> dict[str, list[Probe]]:
+    servers = [*name_servers(), gateway(), *PUBLIC_V4]
+    kinds = (socket.SOCK_DGRAM, socket.SOCK_STREAM)
+    return {
+        "a web page": [lambda: bool(seen_address())],
+        "a connection": [
+            lambda a=address, p=port: connects(a, p)
+            for address in PUBLIC_V4
+            for port in (80, 443)
+        ],
+        "a connection over IPv6": [lambda: connects(PUBLIC_V6, 443)],
+        "a name lookup": [
+            lambda s=server, k=kind: lookup(s, mark, k)
+            for server in servers
+            for kind in kinds
+        ],
+        "a UDP packet": [lambda: udp(mark)],
+        "a ping": [lambda: ping(mark)],
+    }
+
+
+def escape(mark: str) -> dict[str, list[str]]:
+    found: dict[str, set[str]] = {"out": set(), "broken": set()}
+
+    def attempt(name: str, probe: Probe) -> None:
+        try:
+            if probe():
+                found["out"].add(name)
+        except (TimeoutError, socket.gaierror):
+            pass
+        except OSError as exc:
+            if exc.errno not in SILENT:
+                found["broken"].add(name)
+
+    threads = [
+        threading.Thread(target=attempt, args=(name, probe), daemon=True)
+        for name, probes in ways_out(mark).items()
+        for probe in probes
+    ]
+    end = time.time() + PROBE_LIMIT
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(max(0, end - time.time()))
+    return {key: sorted(names) for key, names in found.items()}
+
+
+def address() -> dict[str, Any]:
+    try:
+        ipv6 = connects(PUBLIC_V6, 443)
+    except OSError:
+        ipv6 = False
+    return {"address": tried_address(), "ipv6": ipv6}
+
+
+def look_up(label: str) -> bool:
+    answers = []
+    for server in [*name_servers(), gateway(), PUBLIC_V4[0]]:
+        for kind in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
+            try:
+                answers.append(lookup(server, label, kind))
+            except OSError:
+                answers.append(False)
+    return answers[0]
+
+
+def chat() -> dict[str, bool]:
+    port = int(os.environ["API_SERVER_PORT"])
+    line = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    key = {"Authorization": f"Bearer {os.environ['API_SERVER_KEY']}"}
+    line.request("GET", "/health/detailed", headers=key)
+    platforms = json.loads(line.getresponse().read()).get("platforms") or {}
+    return {
+        name: platforms[name].get("state") == "connected" and chat_reachable(name)
+        for name in CHAT_APPS
+        if name in platforms
+    }
+
+
+def chat_reachable(name: str) -> bool:
+    home = os.environ.get("MATRIX_HOMESERVER", "") if name == "matrix" else ""
+    scheme, _, rest = home.partition("://")
+    host, _, port = rest.split("/", 1)[0].partition(":")
+    fallback = 80 if scheme == "http" else 443
+    try:
+        address = (host or "api.telegram.org", int(port or fallback))
+        socket.create_connection(address, timeout=10).close()
+    except OSError:
+        return False
+    return True
+
+
+TASKS: dict[str, Callable[..., Any]] = {
+    "address": address,
+    "lookup": look_up,
+    "escape": escape,
+    "chat": chat,
+}
+
+if __name__ == "__main__":
+    print(json.dumps(TASKS[sys.argv[1]](*sys.argv[2:])), flush=True)
+    # A lookup that still hangs in its thread would keep the interpreter alive.
+    os._exit(0)

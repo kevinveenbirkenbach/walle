@@ -286,8 +286,10 @@ def store(args: argparse.Namespace) -> list[str]:
 
 
 def state(args: argparse.Namespace) -> list[str]:
-    enabled = _dig(_load(args.pi), (*PROVIDER, "enabled"))
-    return [{True: "on", False: "off"}.get(enabled, "missing")]
+    provider = _dig(_load(args.pi), PROVIDER) or {}
+    bridges = _dig(provider, ("scope", "bridges")) or []
+    position = {True: "on", False: "off"}.get(provider.get("enabled"))
+    return [f"{position} {bridges[0]['name']}" if position and bridges else "missing"]
 
 
 def switch(args: argparse.Namespace) -> list[str]:
