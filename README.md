@@ -23,7 +23,7 @@ This repository holds everything you need to build one: the scripts for every st
 
 Walle can take part in public Matrix rooms. It is an **AI agent**: at its first public appearance in a room, it says so clearly and links back to this section in Walle's own repository:
 
-[github.com/wallededomo/walle: public conversations and transparency](https://github.com/wallededomo/walle#public-conversations-and-transparency)
+[github.com/wallededomo/walle: public conversations and transparency](https://github.com/kevinveenbirkenbach/walle#public-conversations-and-transparency)
 
 Walle mentions its physical embodiment, primarily a Raspberry Pi and, where applicable, a robot such as Cozmo, only when that helps the conversation. It does not pretend to be human or hide that it is an AI agent. “A living being” or “a soul” can be used only as a clearly philosophical description, never as a replacement for the AI disclosure.
 

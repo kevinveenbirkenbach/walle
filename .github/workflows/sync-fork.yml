@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   sync:
+    if: github.repository == 'wallededomo/walle'
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the fork
