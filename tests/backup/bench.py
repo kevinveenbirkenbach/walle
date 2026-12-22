@@ -59,7 +59,7 @@ class FakeRepo:
         self.change(copy_id, time=moment)
 
     def patch(self, copy_id):
-        self.mark(copy_id, repo.PATCHED, "")
+        self.torn.discard(copy_id)
 
     def forget(self, ids):
         self.rows = [copy for copy in self.rows if copy.id not in ids]

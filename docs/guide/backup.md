@@ -77,20 +77,34 @@ make backup-restore DATE=<day>
 4. It saves how walle is now, as one more copy. `make backup-list` shows it as `before-restore` for two weeks. To bring that one back, give its time too: `DATE=2026-12-21T09:15`.
 5. It replaces walle and starts him. If a step fails, he is back as he was before.
 
-People who took back their consent do not come back with an old copy. They are deleted from it before walle starts.
+People who took back their consent do not come back with an old copy. They are deleted from it before walle starts. A line that starts with `look yourself` names what the Pi could not decide alone, for example two people with the same first name: ask walle to read what he knows about them.
+
+Can the present state not be saved, because the data disk is full or walle is too broken? Then add `SAVE=no`. Whatever walle learned since the last copy is gone for good.
+
+### Somebody took walle over
+
+Do not trust anything he says or saves now.
+
+1. Stop him on the Pi: `sudo incus stop <INSTANCE_HOST> --project home-<INSTANCE_HOST> --force`.
+2. Look at the list of deletions: `sudo cat /var/lib/walle-backup/withdrawn.csv`. Each line is a consent and the day it was taken back. Take out lines nobody in the house knows about, there and in `withdrawn.csv` in the folder of the copies.
+3. Bring back a day before it happened: `make backup-restore DATE=<day> SAVE=no`.
+4. Change every password and token he used, then run `make deploy`.
 
 ## What a message means
 
 | Message | Do this |
 | --- | --- |
 | No good copy for 36 hours | Run `make backup-now`. It names the reason. |
-| The folder holds no copies | The data disk is not connected or not open. Connect it, then run `make backup-now`. |
-| The second place was not reached for 3 days | Is the server on and online? Run `make backup-now` afterwards. |
-| The second place holds damaged files | The disk of the server is failing. Replace it, then run `make backup-second` and `make backup-now`. |
-| The monthly test failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. |
+| The data disk holds no copies, or cannot be read | The data disk is not connected, not open or broken. Connect it, then run `make backup-now`. |
+| The second place got no copy for 3 days | Is the server on and online? `make status` names the reason. Run `make backup-now` afterwards. |
+| The second place holds damaged files, or lost files of older copies | The disk of the server is failing. Replace it, then run `make backup-second` and `make backup-now`. |
+| The test of a copy failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. Does it say that the copy holds much less than the one before? Then ask walle what he deleted. If that is right, the next test passes. |
+| No copy was tested, or the monthly test did not come to its end | Run `make backup-test`. |
 | The data disk is nearly full | Delete other files on it, or use a bigger disk. Never delete files in the folder of the copies by hand. |
 | A restore was cut off | walle is as he was before. Run the restore again. |
 | walle is not back yet | A restore was cut off and the Pi could not undo it. It tries again every hour. The message names the reason. |
 | The list of deletions could not be read | Tell walle to look at `people/withdrawn.csv`: every line is two dates and nothing else. |
+| Very many people took back their consent at once | Is that right? If not, somebody else may be giving walle orders: see above. If yes, run `make backup-install` to clear the message. |
+| The newest copy lies in the future | The clock of the Pi was wrong. Connect the Pi to the internet; the next night puts it right. |
 
-Each problem is told once. `make status` shows it as long as it lasts.
+A problem is told once, and again every week while it lasts. `make status` shows it all the time, with the reason. It asks the Pi and not the messenger, so look at it once a month.

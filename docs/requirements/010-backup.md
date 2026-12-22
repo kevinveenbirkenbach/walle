@@ -75,7 +75,7 @@ The second box gets at most 1 GiB. It starts only its base system, Docker and th
 
 ### Deletions
 
-The consent of a person has a folder named after its moment, and the list of deletions holds this moment and the day of the deletion: two dates and no name. The Pi collects the list every hour and never takes a line away. Before a restore the second box deletes each listed person from the old copy, with the same script walle uses. Only then the copy replaces him.
+The consent of a person has a folder named after its moment, and the list of deletions holds this moment and the day of the deletion: two dates and no name. The Pi collects the list every hour, never takes a line away and tells the owner when many people appear on it at once. Before a restore the second box deletes each listed person from the old copy, with the same script walle uses. Only then the copy replaces him.
 
 A person whose consent was stored before this work has no such folder. walle makes one for everybody with the skill `forget-person` before the first copy is made. The guide has a step for it.
 
@@ -93,8 +93,11 @@ A person whose consent was stored before this work has no such folder. walle mak
 | Test | What it proves |
 | --- | --- |
 | `tests/backup/test_retention.py` | which copies stay, and that the newest good one always does |
-| `tests/backup/test_copies.py` | reading the list of copies, choosing one, free space, changed bytes, the lock, a box that sees the copies |
-| `tests/backup/test_news.py` | when a problem is told, once and in the morning |
+| `tests/backup/test_night.py` | a whole night: cut-off runs, a full disk, damaged and lost files, a wrong clock. Two of them need restic and are skipped without it. |
+| `tests/backup/test_copies.py` | reading the list of copies, choosing one, free space, changed bytes, the lock, endless output, a box that sees the copies |
+| `tests/backup/test_restore.py` | the exchange of walle's disk, and the way back after a failure at each step |
+| `tests/backup/test_trial.py` | what counts as a passed test |
+| `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
 | `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |
 | `tests/on-pi/backup.md` | the whole way on the real Pi |
@@ -105,6 +108,7 @@ The done check ran in nested containers with Incus 6, btrfs, Docker, PostgreSQL 
 | --- | --- |
 | Restore, compared file by file | 201925 of 201926 files, folders and links were the same in bytes, owner, rights, time and marks. The one missing was a socket, which every start makes new. |
 | One changed byte, in a new file and in one that several copies share | Found by the test and by the next night. The copy lost its mark, the others kept theirs, and the next night mended it. |
+| One lost file, in a copy that walle can still mend and in one that he cannot | Found by the next night. The first was mended, the second kept its mark and stopped no later night. |
 | Disk full before and during a copy | Refused or stopped. No old file changed. |
 | Killed in the middle | Nothing looked like a good copy, and the next run cleaned up. |
 | Second run at the same time | Refused, nothing changed. |

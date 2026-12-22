@@ -120,7 +120,7 @@ def words_of(record: Path) -> tuple[set[str], set[str]]:
 
 def repair(record: Path) -> None:
     """Args:
-    record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
+        record: the person.json of one person in an old copy; a broken one gets every quoted word in it as a name.
     """
     with contextlib.suppress(Refused):
         words_of(record)
@@ -264,7 +264,7 @@ def quoted(name: str) -> str:
 
 def clean_own_chats(db: sqlite3.Connection) -> None:
     """Args:
-    db: a database; when it is the chat database, every message of a chat between the person and walle goes.
+        db: a database; when it is the chat database, every message of a chat between the person and walle goes.
     """
     if not set(WHO) | {"id", "chat_type"} <= columns_of(db, "sessions") or "session_id" not in columns_of(
         db, "messages"
@@ -339,8 +339,8 @@ def files_of(data: Path, person: Path) -> Iterator[Path]:
 
 def clean_one(path: Path, words: re.Pattern) -> None:
     """Args:
-    path: a file.
-    words: the names and contacts of the person; a file that is named after them goes as a whole.
+        path: a file.
+        words: the names and contacts of the person; a file that is named after them goes as a whole.
     """
     if words.search(APART.sub(" ", path.name)) or words.search(path.name):
         path.unlink()

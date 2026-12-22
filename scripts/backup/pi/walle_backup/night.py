@@ -17,6 +17,7 @@ from .repo import (
     GOOD,
     NIGHT,
     OWNERS,
+    PATCHED,
     SAFETY,
     Copy,
     Repo,
@@ -108,7 +109,7 @@ def need_space(folder: Path, box_bytes: int, first: bool) -> None:
 @contextlib.contextmanager
 def reserve(folder: Path):
     """Args:
-    folder: the folder of the copies, where a file keeps room to clean up on a full disk.
+        folder: the folder of the copies, where a file keeps room to clean up on a full disk.
     """
     path = folder / RESERVE
     if not path.exists():
@@ -123,8 +124,8 @@ def reserve(folder: Path):
 
 def tidy(repo: Repo, finished: bool) -> None:
     """Args:
-    repo: the copies on this machine.
-    finished: whether the last run came to its end, so that nothing half-written lies about.
+        repo: the copies on this machine.
+        finished: whether the last run came to its end, so that nothing half-written lies about.
     """
     repo.unlock()
     unfinished = [copy.id for copy in repo.copies() if FRESH in copy.tags]
@@ -155,8 +156,8 @@ def reread(repo: Repo, folder: Path) -> set[Path]:
 
 def regrade(repo: Repo, copies: list[Copy]) -> None:
     """Args:
-    repo: the copies on this machine.
-    copies: those whose mark may no longer be true.
+        repo: the copies on this machine.
+        copies: those whose mark may no longer be true.
     """
     for copy in copies:
         whole = repo.whole(copy.id)
@@ -168,11 +169,16 @@ def regrade(repo: Repo, copies: list[Copy]) -> None:
 
 def close(repo: Repo) -> None:
     """Args:
-    repo: the copies on this machine, with a new good one.
+        repo: the copies on this machine, with a new good one. What even that one could not mend is cut out of the
+            damaged copies. They keep their mark, and restic can clean up again.
     """
     regrade(repo, [copy for copy in repo.copies() if copy.hurt])
+    # Exception: the mark comes first, because a copy without its lost files looks whole to restic.
     for copy in repo.copies():
         if copy.hurt:
+            repo.mark(copy.id, PATCHED, GOOD)
+    for copy in repo.copies():
+        if PATCHED in copy.tags and not repo.whole(copy.id):
             repo.patch(copy.id)
 
 

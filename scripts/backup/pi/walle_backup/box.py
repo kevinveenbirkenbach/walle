@@ -61,7 +61,7 @@ class Box:
 
     def attached(self) -> list[str]:
         """Returns:
-        Where the box sees disks other than its own. No copy holds them.
+            Where the box sees disks other than its own. No copy holds them.
         """
         disks = [disk for disk in self.query()["expanded_devices"].values() if disk["type"] == "disk"]
         return sorted(disk["path"] for disk in disks if disk["path"] != "/")
@@ -118,7 +118,7 @@ class Box:
 
     def clear(self) -> Path:
         """Returns:
-        The path of the root folder, which is gone now with everything in it.
+            The path of the root folder, which is gone now with everything in it.
         """
         root = self.root()
         # Exception: root in the box can make read-only subvolumes, and nobody can delete a file in those.
@@ -144,7 +144,7 @@ class Box:
     @contextlib.contextmanager
     def frozen(self):
         """Returns:
-        The root folder of the box as it was at one moment, and the owner map of its files.
+            The root folder of the box as it was at one moment, and the owner map of its files.
         """
         self.drop_snapshot(FROZEN)
         self.incus("snapshot", "create", self.name, FROZEN)

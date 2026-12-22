@@ -81,9 +81,9 @@ def rehearse(config: Config, copy: Copy, second: Box) -> str:
 
 def swap(own: Box, source: Path, owners: str) -> None:
     """Args:
-    own: walle's box, stopped, with a snapshot of its state.
-    source: the root folder to bring back, on the same storage pool.
-    owners: the owner map of its files.
+        own: walle's box, stopped, with a snapshot of its state.
+        source: the root folder to bring back, on the same storage pool.
+        owners: the owner map of its files.
     """
     # Exception: the disk limit of the box counts both, so the old files go before the new ones come.
     root = own.clear()

@@ -118,7 +118,7 @@ def send(config: Config, seconds: float) -> None:
 
 def survey(config: Config) -> None:
     """Args:
-    config: the settings. The months whose copies lack a file in the second place are noted for the news.
+        config: the settings. The months whose copies lack a file in the second place are noted for the news.
     """
     if config.second == NONE:
         return

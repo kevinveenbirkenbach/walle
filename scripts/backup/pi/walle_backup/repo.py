@@ -154,7 +154,7 @@ class Repo:
 
     def sound(self) -> bool:
         """Returns:
-        Whether every file the index names is there and every copy finds its pieces.
+            Whether every file the index names is there and every copy finds its pieces.
         """
         try:
             self.restic("check")
@@ -237,8 +237,8 @@ def mend(repo: Repo, damaged: list[Path]) -> None:
 
 def salvage(repo: Repo, packs: list[Path]) -> None:
     """Args:
-    repo: the repository on this machine.
-    packs: its damaged pack files; their good pieces are saved when restic can read them.
+        repo: the repository on this machine.
+        packs: its damaged pack files; their good pieces are saved when restic can read them.
     """
     with tempfile.TemporaryDirectory() as folder, contextlib.suppress(Failure):
         # Exception: restic leaves a copy of each pack in the folder it works in and stops when one is there.

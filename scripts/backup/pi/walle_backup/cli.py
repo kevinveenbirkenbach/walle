@@ -58,6 +58,7 @@ def prepare(config: Config) -> str:
         note({"newest": copies[-1].time.isoformat()})
         said = f"OK: {folder} holds {len(copies)} good copies the key opens, the newest from {copies[-1].name}"
     withdrawn.keep({}, folder)
+    note({"many": ""})
     if folder.stat().st_dev == Path("/").stat().st_dev:
         said += f"\nWARNING: {folder} lies on the system disk of the Pi, so one broken disk takes walle and his copies"
     return said

@@ -73,6 +73,7 @@ class NightTest(Bench):
         self.night_of(0)
         self.assertEqual((self.good(), self.mend.call_count), ([False, True], 1))
         self.night()
+        self.assertEqual(self.good(), [False, True])
         self.assertEqual((self.repo.calls, self.mend.call_count), ([False, True, False], 1))
 
     def test_one_wrong_read_of_a_good_file_changes_nothing(self):
