@@ -331,6 +331,13 @@ class TestCode(GuestCase):
         (self.root / "silent").unlink()
         self.off()
 
+    def test_a_damaged_code_file_locks_nobody_in(self):
+        for text in ("[", "[1]", json.dumps({RESIDENT: {}}), json.dumps({RESIDENT: 3})):
+            with self.subTest(text=text):
+                self.works("on")
+                (self.root / "var" / "code.json").write_text(text, encoding="utf-8")
+                self.off()
+
     def test_a_message_that_fails_late_takes_no_newer_code_away(self):
         texts = []
 
