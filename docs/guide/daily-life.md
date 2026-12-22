@@ -70,6 +70,7 @@ From your computer, `make guest-status` shows whether a process still holds micr
 | "The cloud refuses the login of walle" | make a new app password and write it into `daily-life.env`; after wrong tries Nextcloud blocks him for up to half an hour |
 | "The cloud does not take ..." | the entry waits and is tried again with every command; say "undo" and then the same in other words |
 | "Look at the list: nobody can tell whether this arrived" | the answer of the cloud got lost and a phone changed or deleted the entry meanwhile; correct the list if it is wrong |
+| "... `/proc/<number>/root/dev/...` can still be opened" | a container has its own copy of that camera or microphone; guest mode closes it within a second. If the sentence stays, run `sudo walle-guest status` as root and look at that process |
 | "Guest mode is on, but not tight" | stop what it names; a service goes into `units`, a memory folder must be a real folder and no link |
 | "nobody watches for a new device" | `sudo systemctl status walle-guest` says why; run the installer again |
 | "The chat of walle ..." | `sudo docker exec -i --user hermes hermes hermes send --to '<chat>'` with a word on its input shows what is wrong |
