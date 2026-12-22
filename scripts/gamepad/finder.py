@@ -56,8 +56,8 @@ def parse(text: str) -> list[Device]:
     Raises:
         LookError: the text is cut off or holds something else.
     """
-    lines = text.splitlines()
-    if not lines or lines[-1] != "end":
+    lines = text.removesuffix("\n").split("\n")
+    if lines[-1] != "end":
         raise LookError("the list of USB devices is cut off; is the connection to the Pi stable?")
     found: dict[str, Device] = {}
     for line in lines[:-1]:

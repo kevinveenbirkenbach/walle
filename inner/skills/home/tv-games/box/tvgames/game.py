@@ -31,10 +31,11 @@ class Game:
     rom: Path
     core: Path
     saves: Path
+    states: Path
 
     @property
     def resume(self) -> Path:
-        return self.saves / f"{self.rom.stem}.state.auto"
+        return self.states / f"{self.rom.stem}.state.auto"
 
     @property
     def save(self) -> Path:
@@ -46,7 +47,7 @@ def report(line: str) -> None:
         line: goes to the menu's own log and to the journal of the unit, which the menu's log does not reach.
     """
     sys.stderr.write(f"{line}\n")
-    syslog.syslog(line)
+    syslog.syslog(line.encode(errors="replace").decode())
 
 
 class Watch:
@@ -84,7 +85,7 @@ def find(folder: str, rom: Path, environment: Mapping[str, str]) -> Game:
         environment: the process environment with the settings.
 
     Returns:
-        The game with its emulator core and its folder for saves.
+        The game with its emulator core, the shared folder for its saves and the menu's own folder for its resume point.
 
     Raises:
         GameError: the platform is unknown, or the game, the core or the folder for saves is missing.
@@ -100,7 +101,9 @@ def find(folder: str, rom: Path, environment: Mapping[str, str]) -> Game:
     saves = settings.folder(environment, "GAMES_SAVES_DIR") / folder
     if not saves.is_dir() or not os.access(saves, os.W_OK):
         raise GameError(f"the folder for saves {saves} is missing or cannot be written; run install.sh again")
-    return Game(rom=rom, core=core, saves=saves)
+    states = Path(settings.text(environment, "HOME")) / "states" / folder
+    states.mkdir(parents=True, exist_ok=True)
+    return Game(rom=rom, core=core, saves=saves, states=states)
 
 
 def write_config(game: Game, sound: str, target: Path) -> None:
@@ -112,7 +115,7 @@ def write_config(game: Game, sound: str, target: Path) -> None:
     Raises:
         GameError: a value holds a character the emulator's configuration cannot carry.
     """
-    values = {"savefile_directory": str(game.saves), "savestate_directory": str(game.saves), "audio_device": sound}
+    values = {"savefile_directory": str(game.saves), "savestate_directory": str(game.states), "audio_device": sound}
     for key, value in values.items():
         if '"' in value or not value.isprintable():
             raise GameError(f"{key}: '{value}' holds a quote or a control character; rename it")
@@ -126,6 +129,23 @@ def drop_old_resume(game: Game) -> None:
     """
     if game.resume.exists() and game.save.exists() and game.save.stat().st_mtime > game.resume.stat().st_mtime:
         game.resume.unlink()
+
+
+def _written(resume: Path) -> int:
+    return resume.stat().st_mtime_ns if resume.exists() else 0
+
+
+def settle_resume(game: Game, before: int, reason: str, code: int) -> None:
+    """Args:
+        game: the game that ended.
+        before: when its resume point was written before the game started, 0 without one.
+        reason: why it ended.
+        code: the emulator's exit code; above 0 it refused to start and played nothing.
+    """
+    if reason == ENDED and code <= 0:
+        game.resume.unlink(missing_ok=True)
+    elif _written(game.resume) != before:
+        os.utime(game.resume)
 
 
 def play(command: list[str], environment: Mapping[str, str], watch: Watch) -> tuple[str, int]:
@@ -165,6 +185,7 @@ def run(folder: str, rom: Path, environment: Mapping[str, str]) -> int:
     config = Path(settings.text(environment, "XDG_RUNTIME_DIR")) / "retroarch.cfg"
     write_config(game, settings.text(environment, "GAMES_SOUND_DEVICE"), config)
     drop_old_resume(game)
+    before = _written(game.resume)
     watch = Watch(lambda: len(pads.present(pads.NODES, pads.SYSTEM)), settings.seconds(environment, "GAMES_PAD_GRACE_SECONDS"))
 
     def stop(_number: int, _frame: object) -> None:
@@ -173,10 +194,7 @@ def run(folder: str, rom: Path, environment: Mapping[str, str]) -> int:
     signal.signal(signal.SIGTERM, stop)
     clean = {key: value for key, value in environment.items() if key not in MENU_ONLY}
     reason, code = play(["retroarch", "--config", str(config), "-L", str(game.core), str(game.rom)], clean, watch)
-    if reason == ENDED:
-        game.resume.unlink(missing_ok=True)
-    elif game.resume.exists():
-        os.utime(game.resume)
+    settle_resume(game, before, reason, code)
     report(f"{game.rom.name}: {reason}, exit code {code}")
     return abs(code) if reason == ENDED else 0
 
@@ -186,7 +204,7 @@ def main(argv: list[str]) -> int:
         argv: the platform and the game file.
 
     Returns:
-        0 when the game ended in order; the menu shows any other number as an error.
+        0 when the game ended in order. The menu ignores the number, so the reason goes to the journal.
     """
     if len(argv) != 2:
         sys.stderr.write("usage: python3 -m tvgames.game <platform> <game file>\n")

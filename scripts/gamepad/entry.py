@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from scripts.setup.inventory_put import put
 
@@ -45,7 +46,7 @@ def allow(text: str, usb_id: str, name: str) -> str:
     Raises:
         EntryError: devices.hotplug is missing or written in an unknown way.
     """
-    known = _dig(_load(text), ("devices", "hotplug"), "access.yml")
+    known = _dig(_load(text), ("devices", "hotplug"), "access.yml") or []
     if usb_id in [entry["id"] for entry in known]:
         return text
     lines = text.splitlines(keepends=True)
@@ -75,7 +76,7 @@ def pass_on(text: str, instance: str, usb_id: str, source: str) -> str:
         The host_vars with the gamepad in the hotplug list of the box, the same text when it is there already.
 
     Raises:
-        EntryError: the box or its devices are missing.
+        EntryError: the box or its devices are missing, or the list is written in an unknown way.
     """
     path = (*INSTANCES, instance, "devices")
     devices = _dig(_load(text), path, source)
@@ -85,7 +86,14 @@ def pass_on(text: str, instance: str, usb_id: str, source: str) -> str:
     fragment = f"hotplug: {json.dumps([*known, usb_id])}\n"
     for part in reversed(path):
         fragment = f"{part}:\n" + "".join(f"  {line}\n" for line in fragment.splitlines())
-    return put(text, fragment, (*path, "hotplug"))
+    changed = put(text, fragment, (*path, "hotplug"))
+    try:
+        listed = _dig(_load(changed), (*path, "hotplug"), source)
+    except YAMLError:
+        listed = None
+    if listed != [*known, usb_id]:
+        raise EntryError(f"the hotplug list of {instance} in {source} is written in a way this program does not know; add the gamepad by hand")
+    return changed
 
 
 def replace(path: Path, text: str) -> None:

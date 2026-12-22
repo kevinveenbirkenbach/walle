@@ -89,13 +89,16 @@ class GameTest(unittest.TestCase):
             "PATH": f"{self.root / 'bin'}:/usr/bin:/bin",
             "PYTHONPATH": str(BOX),
             "XDG_RUNTIME_DIR": str(self.root / "run"),
+            "HOME": str(self.root / "home"),
             "MESA_GL_VERSION_OVERRIDE": "3.3",
             "GAMES_NON_FREE": "no",
             "GAMES_SAVES_DIR": str(self.root / "saves"),
             "GAMES_SOUND_DEVICE": "default:CARD=vc4hdmi0",
             "GAMES_PAD_GRACE_SECONDS": "60",
         }
-        self.resume = self.saves / f"{self.rom.stem}.state.auto"
+        self.states = self.root / "home/states/gbc"
+        self.states.mkdir(parents=True)
+        self.resume = self.states / f"{self.rom.stem}.state.auto"
         self.save = self.saves / f"{self.rom.stem}.srm"
 
     def emulator(self, body):
@@ -122,6 +125,8 @@ class GameTest(unittest.TestCase):
         lines = out.splitlines()
         self.assertEqual(lines[2:5], ["-L", str(self.cores / "gambatte_libretro.so"), str(self.rom)])
         self.assertIn(f'savefile_directory = "{self.saves}"', lines)
+        self.assertIn(f'savestate_directory = "{self.states}"', lines)
+        self.assertIn('audio_device = "default:CARD=vc4hdmi0"', lines)
         self.assertIn("override=none", lines)
 
     def test_the_resume_point_goes_after_a_normal_end(self):
@@ -137,15 +142,36 @@ class GameTest(unittest.TestCase):
         self.assertFalse(self.resume.exists())
         self.assertEqual(self.save.read_bytes(), b"mine")
 
-    def test_a_stop_from_outside_lets_the_emulator_save_and_keeps_the_resume_point(self):
-        self.emulator(f'end() {{ echo x >"{self.resume}"; sleep 0.1; echo x >"{self.save}"; exit 0; }}; trap end TERM; echo ready; while true; do sleep 0.1; done')
+    def stop_in_game(self, body):
+        self.emulator(f"end() {{ {body}; }}; trap end TERM; echo ready; while true; do sleep 0.1; done")
         running = self.start("gbc", str(self.rom))
         self.assertEqual(running.stdout.readline(), "ready\n")
         running.terminate()
         running.communicate(timeout=30)
-        self.assertEqual(running.returncode, 0)
-        _, out, _ = self.play(f'[ -e "{self.resume}" ] && echo there; exit 0')
-        self.assertEqual(out, "there\n")
+        return running.returncode
+
+    def resumes(self):
+        return self.play(f'[ -e "{self.resume}" ] && echo there; exit 0')[1] == "there\n"
+
+    def test_a_stop_from_outside_lets_the_emulator_save_and_keeps_the_resume_point(self):
+        self.assertEqual(self.stop_in_game(f'echo x >"{self.resume}"; sleep 0.1; echo x >"{self.save}"; exit 0'), 0)
+        self.assertTrue(self.resumes())
+
+    def test_a_stop_that_saved_no_spot_does_not_make_an_old_one_new(self):
+        self.save.write_bytes(b"level 1")
+        self.resume.write_bytes(b"spot in level 1")
+        self.stop_in_game(f'echo "level 9" >"{self.save}"; kill -KILL $$')
+        self.assertFalse(self.resumes())
+
+    def test_a_game_that_did_not_start_keeps_the_spot(self):
+        self.resume.write_bytes(b"spot")
+        self.assertEqual(self.play("exit 1")[0], 1)
+        self.assertTrue(self.resumes())
+
+    def test_a_name_that_is_no_unicode_can_be_played(self):
+        rom = self.rom.parent / os.fsdecode(b"Pok\xe9.gbc")
+        rom.write_bytes(b"")
+        self.assertEqual(self.play_with("exit 0", "gbc", rom)[0], 0)
 
     def test_a_resume_point_older_than_the_save_is_dropped_before_the_start(self):
         for age, kept in ((-60, False), (60, True)):
@@ -155,8 +181,7 @@ class GameTest(unittest.TestCase):
             os.utime(self.save, (now, now))
             os.utime(self.resume, (now + age, now + age))
             with self.subTest(age=age):
-                _, out, _ = self.play(f'[ -e "{self.resume}" ] && echo there; exit 0')
-                self.assertEqual(out, "there\n" if kept else "")
+                self.assertEqual(self.resumes(), kept)
 
     def test_what_is_missing_is_named_and_no_emulator_starts(self):
         cases = {
@@ -173,6 +198,22 @@ class GameTest(unittest.TestCase):
         code, out, err = self.play("echo started")
         self.assertEqual((code, out), (1, ""))
         self.assertIn(str(self.saves), err)
+
+    def test_a_missing_or_wrong_setting_is_named_and_no_emulator_starts(self):
+        cases = (
+            ("GAMES_SOUND_DEVICE", "", "GAMES_SOUND_DEVICE"),
+            ("GAMES_SOUND_DEVICE", 'a"b', "audio_device"),
+            ("HOME", "", "HOME"),
+            ("GAMES_PAD_GRACE_SECONDS", "", "GAMES_PAD_GRACE_SECONDS"),
+            ("GAMES_PAD_GRACE_SECONDS", "a minute", "GAMES_PAD_GRACE_SECONDS"),
+        )
+        for key, value, named in cases:
+            with self.subTest(key=key, value=value):
+                kept, self.environment[key] = self.environment[key], value
+                code, out, err = self.play("echo started")
+                self.environment[key] = kept
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(named, err)
 
     def test_a_game_that_hangs_is_killed(self):
         self.emulator("trap '' TERM; while true; do sleep 0.1; done")

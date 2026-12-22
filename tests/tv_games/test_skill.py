@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from tests.tv_games.box import BOX, SKILL
+from tests.tv_games.box import BOX, ROOT, SKILL
 
 
 class SkillTest(unittest.TestCase):
@@ -21,6 +21,13 @@ class SkillTest(unittest.TestCase):
         for path in [SKILL / "install.sh", *BOX.glob("*.sh"), *BOX.glob("tvgames/*.py")]:
             used |= set(re.findall(r"\bGAMES_[A-Z_]+\b", path.read_text(encoding="utf-8")))
         self.assertEqual(used, named)
+
+    def test_the_games_see_the_projector_and_no_other_device_of_the_box(self):
+        passed = {device["path"]: device["reason"] for device in yaml.safe_load((ROOT / "access.yml").read_text(encoding="utf-8"))["devices"]["unix_char"]}
+        needed = {path for path, reason in passed.items() if reason.startswith("HDMI")} | {"/dev/snd/timer"}
+        unit = (BOX / "units/menu.service").read_text(encoding="utf-8")
+        hidden = {path.removeprefix("-") for line in re.findall(r"^InaccessiblePaths=(.*)$", unit, re.MULTILINE) for path in line.split()}
+        self.assertEqual(hidden, (set(passed) - needed) | {"/dev/bus/usb"})
 
 
 if __name__ == "__main__":

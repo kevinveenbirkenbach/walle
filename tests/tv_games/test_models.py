@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import unittest
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
 
 from tests.tv_games import box
 
@@ -78,7 +81,7 @@ class ModelTest(unittest.TestCase):
         inside = self.run_watch([True, True, True], lambda: self.server.memory.update(chat=SOON))
         self.assertEqual(inside, [{}, {}, {}])
         self.assertEqual(self.server.memory, {"chat": NEVER})
-        self.assertEqual(len([line for line in self.lines if line.startswith("unloaded")]), 1)
+        self.assertEqual(len(self.lines), 2)
 
     def test_a_menu_that_is_back_early_gets_the_memory_back(self):
         self.server.memory.update({"chat": NEVER, "voice": SOON})
@@ -98,6 +101,34 @@ class ModelTest(unittest.TestCase):
         with self.assertRaises(models.ModelError) as caught:
             models.address("no-such-container-here")
         self.assertIn("no-such-container-here", str(caught.exception))
+
+
+class UnitTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.programs = Path(folder.name)
+
+    def answer(self, name, body):
+        (self.programs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (self.programs / name).chmod(0o755)
+        return mock.patch.dict("os.environ", {"PATH": str(self.programs)})
+
+    def test_the_menu_counts_as_on_until_it_has_saved_everything(self):
+        states = {"active": True, "activating": True, "deactivating": True, "inactive": False, "failed": False}
+        for state, on in states.items():
+            with self.subTest(state=state), self.answer("systemctl", f"echo {state}"):
+                self.assertEqual(models.menu_on("menu.service"), on)
+
+    def test_a_silent_systemd_is_an_error(self):
+        with self.answer("systemctl", "exit 1"), self.assertRaises(models.ModelError) as caught:
+            models.menu_on("menu.service")
+        self.assertIn("menu.service", str(caught.exception))
+
+    def test_a_house_without_local_ai_asks_nobody(self):
+        with self.answer("docker", f"touch {self.programs}/asked"), mock.patch.dict("os.environ", {"GAMES_OLLAMA_CONTAINER": "none"}):
+            self.assertEqual(models.main(), 0)
+        self.assertFalse((self.programs / "asked").exists())
 
 
 if __name__ == "__main__":

@@ -71,6 +71,7 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 🎮 Your own old games on the projector | [Games](docs/guide/tv-games.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 

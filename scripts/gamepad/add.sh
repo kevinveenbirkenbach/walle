@@ -42,6 +42,6 @@ say "now plug the gamepad into $PI_HOST and switch it on; waiting $SECONDS_TO_WA
 wait_for_gamepad
 while IFS=$'\t' read -r usb_id name; do
   say "found: $name, $usb_id"
-  gamepad enter "$WALLE_ROOT/access.yml" "$CHECK_PI_VARS" "$INSTANCE_HOST" "$usb_id" "$name" || fail "$name was not written"
+  gamepad enter -- "$WALLE_ROOT/access.yml" "$CHECK_PI_VARS" "$INSTANCE_HOST" "$usb_id" "$name" || fail "$name was not written"
 done <"$work/found"
 say "OK: next: make check-inventory, then make deploy-pi; the gamepad reaches the box after that deploy"

@@ -11,7 +11,7 @@ from tvgames import platforms, settings
 
 STARTER = "/usr/bin/python3 -m tvgames.game"
 START_WITH = {"Theme": ("string", "linear-es-de"), "ThemeVariant": ("string", "carousel")}
-SHELL_WOULD_READ = re.compile(r"[`|\\\x00-\x1f\x7f]")
+SHELL_WOULD_READ = re.compile(r"[`|\\\x00-\x1f\x7f]|%[A-Z]+%")
 LINE = re.compile(r'^<(bool|int|float|string) name="([^"]+)" value="[^"]*" ?/>$')
 
 
@@ -68,7 +68,7 @@ def check_names(roms: Path, chosen: Mapping[str, platforms.Platform]) -> None:
         chosen: the platforms the menu shows.
 
     Raises:
-        MenuError: a name holds a character which the menu hands to the shell as it is.
+        MenuError: a name holds something which the menu hands to the shell as it is.
     """
     seen: set[str] = set()
     for platform in chosen.values():
@@ -80,7 +80,7 @@ def check_names(roms: Path, chosen: Mapping[str, platforms.Platform]) -> None:
             seen.add(real)
             for name in (*folders, *files):
                 if SHELL_WOULD_READ.search(name):
-                    raise MenuError(f"{here}: the name {name!r} holds a backtick, a pipe, a backslash or a control character; rename it")
+                    raise MenuError(f"{here}: the name {name!r} holds a backtick, a pipe, a backslash, a control character or a word like %THIS%; rename it")
 
 
 def prepare(home: Path, environment: Mapping[str, str]) -> int:

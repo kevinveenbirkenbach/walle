@@ -80,7 +80,7 @@ check_offered() {
   offers="$(apt-cache show --no-all-versions "$@" | awk '/^Package:/ { p = $2 } /^Version:/ { v = $2 } /^SHA256:/ { print p "\t" v " " $2 }')"
   for name in "$@"; do
     tested="$(pinned "$name" 2) $(pinned "$name" 3)"
-    [ "$tested" != " " ] || continue
+    [ "$tested" != " " ] || fail "$name has no line in box/downloads.tsv; add its tested version and sha256"
     offered="$(awk -F '\t' -v name="$name" '$1 == name { print $2; exit }' <<<"$offers")"
     [ "$offered" = "$tested" ] || fail "$name: Debian offers '$offered', tested was '$tested'; test the new one and update box/downloads.tsv"
   done
@@ -109,7 +109,9 @@ install_menu() {
     curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url"
     printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
     chmod 755 "$work/menu.AppImage" || fail "cannot make $work/menu.AppImage executable"
-    (cd "$work" && ./menu.AppImage --appimage-extract >/dev/null) || fail "cannot unpack $work/menu.AppImage"
+    chown nobody "$work" || fail "cannot hand $work to the user nobody"
+    (cd "$work" && runuser -u nobody -- ./menu.AppImage --appimage-extract >/dev/null) || fail "cannot unpack $work/menu.AppImage"
+    chown -R root:root "$work" || fail "cannot take $work back from the user nobody"
     [ -x "$work/squashfs-root/AppRun" ] || fail "$url unpacks to something else than the tested file; nothing was installed"
     chmod -R u=rwX,go=rX "$work/squashfs-root/" || fail "cannot open $work/squashfs-root for reading"
     mv "$(realpath "$work/squashfs-root")" "$target" || fail "cannot create $target"
@@ -137,18 +139,27 @@ create_account() {
   folder 750 "$account:$account" "$home"
 }
 
+saves_folder() {
+  local path="$GAMES_SAVES_DIR/$1"
+  if [ ! -d "$path" ]; then
+    runuser -u walle-games -- mkdir -m 2775 "$path" || fail "the user walle-games cannot create $path"
+    changed "$path"
+  fi
+  runuser -u walle-games -- test -w "$path" || fail "the user walle-games cannot write $path; allow it with chgrp walle-games and chmod g+w"
+}
+
 create_folders() {
   local platform platforms
   platforms="$(python3 "$box/tvgames/platforms.py" folders "$GAMES_NON_FREE")" || fail "cannot read the list of platforms from $box/platforms.json"
   folder 755 root:root "$GAMES_ROMS_DIR"
+  folder 755 root:root "$GAMES_PICTURES_DIR"
   folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR"
-  folder 2775 walle-games:walle-games "$GAMES_PICTURES_DIR"
   for platform in $platforms; do
-    folder 755 root:root "$GAMES_ROMS_DIR/$platform"
-    folder 2775 walle-games:walle-games "$GAMES_SAVES_DIR/$platform"
+    [ ! -w "$GAMES_ROMS_DIR" ] || folder 755 root:root "$GAMES_ROMS_DIR/$platform"
+    saves_folder "$platform"
   done
+  [ -w "$GAMES_ROMS_DIR" ] || printf 'the box only reads %s; make the folders there yourself: %s\n' "$GAMES_ROMS_DIR" "${platforms//$'\n'/ }"
   runuser -u walle-games -- test -r "$GAMES_ROMS_DIR" || fail "the user walle-games cannot read $GAMES_ROMS_DIR"
-  runuser -u walle-games -- test -w "$GAMES_SAVES_DIR" || fail "the user walle-games cannot write $GAMES_SAVES_DIR; allow it with chgrp walle-games and chmod g+w"
 }
 
 install_files() {

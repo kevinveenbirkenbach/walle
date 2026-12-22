@@ -15,6 +15,17 @@ from scripts.gamepad.finder import LookError, appeared, parse
 ROOT = Path(__file__).resolve().parents[2]
 DEVICES = Path(__file__).parent / "devices"
 BOX = "box"
+ACCESS = """box:
+  type: container
+devices:
+  usb:
+    - id: 1d6b:b206
+      reason: camera
+  hotplug: []
+
+network:
+  lan_egress: []
+"""
 HOST_VARS = """ansible_host: "{{ PI }}"
 secret: !vault |
   $ANSIBLE_VAULT;1.1;AES256
@@ -81,13 +92,18 @@ class FindTest(unittest.TestCase):
         device = parse('device\t1-1\t045e:028e\tbad: "name" # \x1b[31m{{ lookup }}\nend\n')[0]
         self.assertRegex(device.name, r"\A[A-Za-z0-9 ._()+-]{1,60}\Z")
 
+    def test_a_name_with_an_odd_line_break_stays_one_name(self):
+        for odd in ("\v", "\x1c", "\u2028"):
+            with self.subTest(odd=odd):
+                self.assertEqual(parse(f"device\t1-1\t045e:028e\tGame{odd}pad\nend\n")[0].name, "Game pad")
+
     def test_a_list_that_is_cut_off_is_an_error(self):
         for text in ("", "device\t1-1\t045e:028e\tPad\n", "what\nend\n", "keys\t1-1\t1\nend\n"):
             with self.subTest(text=text), self.assertRaises((LookError, ValueError)):
                 parse(text)
 
     def test_the_listing_script_prints_what_the_finder_reads(self):
-        done = subprocess.run(["sh", str(ROOT / "scripts/gamepad/look.sh")], capture_output=True, text=True, check=True)
+        done = subprocess.run(["bash", str(ROOT / "scripts/gamepad/look.sh")], capture_output=True, text=True, check=True)
         self.assertIsInstance(parse(done.stdout), list)
 
 
@@ -96,7 +112,7 @@ class EnterTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.access = Path(folder.name) / "access.yml"
-        self.access.write_text((ROOT / "access.yml").read_text(encoding="utf-8"), encoding="utf-8")
+        self.access.write_text(ACCESS, encoding="utf-8")
         self.host_vars = Path(folder.name) / "pi.yml"
         self.host_vars.write_text(HOST_VARS, encoding="utf-8")
         self.host_vars.chmod(0o600)
@@ -111,10 +127,9 @@ class EnterTest(unittest.TestCase):
         return listed, passed
 
     def test_both_files_get_the_gamepad_and_keep_every_other_line(self):
-        before = self.access.read_text(encoding="utf-8").splitlines(), HOST_VARS.splitlines()
-        known = [entry["id"] for entry in yaml.safe_load("\n".join(before[0]))["devices"]["hotplug"]]
+        before = ACCESS.splitlines(), HOST_VARS.splitlines()
         self.assertEqual(self.enter(*CONTROLLER)[0], 0)
-        self.assertEqual(self.ids(), ([*known, "045e:028e"], ["045e:028e"]))
+        self.assertEqual(self.ids(), (["045e:028e"], ["045e:028e"]))
         after = self.access.read_text(encoding="utf-8").splitlines(), self.host_vars.read_text(encoding="utf-8").splitlines()
         self.assertEqual([line for line in before[0] if line not in after[0] and "hotplug" not in line], [])
         self.assertEqual([line for line in before[1] if line not in after[1]], [])
@@ -123,14 +138,25 @@ class EnterTest(unittest.TestCase):
     def test_a_second_gamepad_joins_the_first(self):
         self.enter(*CONTROLLER)
         self.enter("0079:0011", "USB Gamepad")
-        listed, passed = self.ids()
-        self.assertEqual(listed[-2:], ["045e:028e", "0079:0011"])
-        self.assertEqual(passed, ["045e:028e", "0079:0011"])
+        self.assertEqual(self.ids(), (["045e:028e", "0079:0011"], ["045e:028e", "0079:0011"]))
 
     def test_the_same_gamepad_twice_changes_nothing(self):
         self.enter(*CONTROLLER)
         before = self.access.read_bytes(), self.host_vars.read_bytes()
         self.assertEqual(self.enter(*CONTROLLER)[0], 0)
+        self.assertEqual((self.access.read_bytes(), self.host_vars.read_bytes()), before)
+
+    def test_a_list_without_entries_takes_the_first_one(self):
+        self.access.write_text(ACCESS.replace("hotplug: []", "hotplug:"), encoding="utf-8")
+        self.assertEqual(self.enter(*CONTROLLER)[0], 0)
+        self.assertEqual(self.ids(), (["045e:028e"], ["045e:028e"]))
+
+    def test_a_list_in_an_unknown_layout_leaves_both_files_alone(self):
+        self.host_vars.write_text(HOST_VARS.replace("              gid: 44\n", "              hotplug:\n              - 0079:0011\n"), encoding="utf-8")
+        before = self.access.read_bytes(), self.host_vars.read_bytes()
+        status, _, err = self.enter(*CONTROLLER)
+        self.assertEqual(status, cli.FAILED)
+        self.assertIn(str(self.host_vars), err)
         self.assertEqual((self.access.read_bytes(), self.host_vars.read_bytes()), before)
 
     def test_a_missing_box_leaves_both_files_alone(self):

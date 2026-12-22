@@ -5,7 +5,9 @@ description: Show the household's own games on the projector, played with a game
 
 # Games on the projector
 
-A menu with big pictures shows the games this household owns. It is one systemd unit, `walle-tv-games.service`. The menu is ES-DE, the emulator is RetroArch.
+A menu with big pictures shows the games this household owns. The menu is ES-DE, the emulator is RetroArch. You start and stop one systemd unit, `walle-tv-games.service`. It brings a helper with it, `walle-tv-games-models.service`, which takes the models of your local AI out of the memory and brings them back.
+
+"Games" on the big screen or with a gamepad means this skill. Games in a browser or on a phone are another page. When you cannot tell which one is meant, ask.
 
 ## Start
 
@@ -20,7 +22,7 @@ While the menu is on, the models of your local AI are out of the memory. You ans
 - Stick or cross: choose. The lower button starts the game.
 - Start and Select together end the game. The menu comes back.
 - The game saves on its own, into the folder the browser games use too.
-- Start in the menu, then "Quit ES-DE", ends the evening. Or somebody says "stop the games": `walle-screen show face`, without `walle-screen` it is `sudo systemctl stop walle-tv-games.service`. The running game is saved first.
+- The menu has no button that ends it. Somebody says "stop the games": run `walle-screen show face`, without `walle-screen` it is `sudo systemctl stop walle-tv-games.service`. A running game is saved first.
 
 Never stop a running game because you want the screen. Ask the players.
 
@@ -30,7 +32,7 @@ The menu does not know who won. The skill `game-night` keeps the score.
 
 ## When it does not work
 
-Read `journalctl -u walle-tv-games.service -n 30 --no-pager`. A line with `FAIL:` names what is missing and what to do. Tell it in one sentence.
+Read `sudo journalctl -u walle-tv-games.service -u walle-tv-games-models.service -n 30 --no-pager`. A line with `FAIL:` names what is missing and what to do. Tell it in one sentence.
 
 | What you see | What it means |
 | --- | --- |
@@ -38,14 +40,17 @@ Read `journalctl -u walle-tv-games.service -n 30 --no-pager`. A line with `FAIL:
 | "the folder ... is missing" | The disk is not plugged in. |
 | "no connector ... is connected" | The projector is off or unplugged. |
 | The menu is on, the gamepad does nothing | The owner has to allow this gamepad once: `make add-gamepad` on the control computer, then a deploy. You cannot do it from inside the box. |
-| The gamepad went silent in a game | Its battery is empty. The game waits, then the menu comes back. The game goes on where it stopped when it is started again. |
+| The gamepad went silent in a game | Its battery is empty. The game waits a minute, then the menu comes back. The game goes on where it stopped when it is started again. |
+| "docker does not answer for the container ..." | The games run, but your local AI stays in the memory. `GAMES_OLLAMA_CONTAINER` names the wrong container. |
+| The install says "Debian offers ..., tested was ..." | Debian has a newer version than the tested one. Nothing was installed. Tell the owner; the new version belongs into `box/downloads.tsv` of the repository after a test. |
 
 ## Install or update
 
 1. Copy this skill out of your container: `sudo rm -rf /root/tv-games && sudo docker cp hermes:${HERMES_SKILL_DIR} /root/tv-games`
-2. First time only: `sudo install -D -m 644 /root/tv-games/box/games.env.example /etc/walle/games.env`, then fill in every empty value. The line above each value says what it is.
-3. `sudo bash /root/tv-games/install.sh /etc/walle/games.env`. The last line starts with `OK:` and counts the changes. A second run counts 0.
-4. Add `walle-tv-games.service` to `SCREEN_RUN_UNITS` in `/etc/walle/screen.env`, when that file exists.
+2. First time only: `sudo install -D -m 644 /root/tv-games/box/games.env.example /etc/walle/games.env`. Read the line above each empty value to the owner, ask for the answer and write it down. Never guess one.
+3. The folder above each of the three folders must exist, so that a disk that is not plugged in is noticed. On your own disk create it once: `sudo mkdir -p /srv/games`.
+4. `sudo bash /root/tv-games/install.sh /etc/walle/games.env`. The last line starts with `OK:` and counts the changes. A second run counts 0.
+5. Add `walle-tv-games.service` to `SCREEN_RUN_UNITS` in `/etc/walle/screen.env`, when that file exists.
 
 ## What you never do
 

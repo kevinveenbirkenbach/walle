@@ -16,8 +16,8 @@ As a person in walle's home, I want to play my own old games on the projector wi
 | Pi 5 with Debian 13 arm64 | The script knows the Pi 5. Support for Debian 13 is ["still beta"](https://github.com/RetroPie/RetroPie-Setup/issues/4241). The newest image is 4.8 of March 2022, older than the Pi 5 | An official arm64 AppImage, called experimental by its makers and tested by them [on a Pi 5](https://gitlab.com/es-de/emulationstation-de/-/blob/v3.5.0/USERGUIDE.md). RetroArch 1.20 and the emulators are Debian packages for arm64 | They replace the system, so walle would be gone |
 | In an unprivileged Incus box | Tried only in part: a game starts through `runcommand.sh`, which needs a terminal. Without one it ended with exit code 0 and no game | Tried: menu and game ran on arm64 as a normal user, with nothing but `/dev/dri` and the gamepad passed in | No |
 | Updates | Its own menu, one package at a time. 91 of the 97 emulator recipes take the newest state of a branch, without a version or a checksum | `apt` for RetroArch and the emulators. ES-DE is one line with version and sha256 in [downloads.tsv](../../inner/skills/home/tv-games/box/downloads.tsv) | n/a |
-| Install | Ready packages exist [up to Debian 12](https://github.com/RetroPie/RetroPie-Setup/blob/master/scriptmodules/system.sh). On Debian 13 everything is compiled. Tried on a PC with two processor cores: EmulationStation 159 s, one Super Nintendo emulator 68 s, one Game Boy Advance emulator 40 s. RetroArch was not reached, its server was blocked here | Nothing is compiled. About 450 MB of downloads. From an empty Debian 13 on an emulated arm64 processor, which is much slower than a Pi, it took 645 s; the second run took 10 s and changed nothing | n/a |
-| What breaks | An update compiles again and may bring untested code. It breaks this topic's rule that every download is pinned | ES-DE needs `MESA_GL_VERSION_OVERRIDE=3.3` on a Pi. Debian has no arm64 package for a PlayStation, PC Engine or Nintendo 64 emulator | n/a |
+| Install | Ready packages exist [up to Debian 12](https://github.com/RetroPie/RetroPie-Setup/blob/master/scriptmodules/system.sh). On Debian 13 everything is compiled. Tried on a PC with two processor cores: EmulationStation 159 s, one Super Nintendo emulator 68 s, one Game Boy Advance emulator 40 s. RetroArch was not reached, its server was blocked here | Nothing is compiled. About 450 MB of downloads. From an empty Debian 13 on an emulated arm64 processor it took 645 s; the second run took 10 s and changed nothing. The Pi itself was not timed | n/a |
+| What breaks | An update compiles again and may bring untested code. It breaks this topic's rule that every download is pinned | ES-DE needs `MESA_GL_VERSION_OVERRIDE=3.3` on a Pi. Debian has no RetroArch emulator for PlayStation, PC Engine or Nintendo 64 | n/a |
 | Verdict | Out | **Taken** | Out |
 
 Also looked at:
@@ -38,17 +38,17 @@ Also looked at:
 ## Decisions (proposal 2026-12-22, open until the owner confirms them)
 
 1. **Software**: ES-DE as the menu, RetroArch as the emulator, both in `cage`, which shows one window full screen. RetroPie is out because of unpinned sources, compiling on every update and the terminal it needs.
-2. **One unit**: `walle-tv-games.service`. `walle-screen run walle-tv-games.service` starts it, and `systemctl start` does until that command exists. It runs as the user `walle-games`, never as root.
-3. **Pins**: ES-DE has a version and a sha256. The Debian packages have a version and a sha256 as well, checked against Debian's signed list before the first install. Later updates come from `apt`, so security fixes are not held back.
-4. **One folder**: `<root>/roms/<platform>/<file>` and `<root>/saves/<platform>/`, shared with the browser games. The settings give both paths. [platforms.json](../../inner/skills/home/tv-games/box/platforms.json) holds the platform names both programs understand; a test compares it with the lists of both.
-5. **Read only**: the game user cannot change or delete a game. The menu runs in its kiosk mode, so a guest finds no button for it.
+2. **One unit**: `walle-tv-games.service`. `walle-screen run walle-tv-games.service` starts it, and `systemctl start` does until that command exists. It runs as the user `walle-games`, never as root. It sees the projector, the sound and the gamepads, but not the camera, the microphone or the network. A helper unit that comes and goes with it, `walle-tv-games-models.service`, asks the local AI to unload its models; that needs Docker, so it runs as root.
+3. **Pins**: ES-DE has a version and a sha256. Every Debian package the script names has both as well, checked against Debian's signed list before the first install. What those packages pull in rests on Debian's signature alone. Later updates come from `apt`, so security fixes are not held back.
+4. **One folder**: `<root>/roms/<platform>/<file>` and `<root>/saves/<platform>/`, shared with the browser games. The settings give both paths, so the games may lie on a disk the box can only read. The spot in a game that was cut off is not shared: it only fits the emulator that wrote it. [platforms.json](../../inner/skills/home/tv-games/box/platforms.json) holds the platform names both programs understand; a test compares it with the lists of both.
+5. **Read only**: the game user cannot change or delete a game or a picture. The menu runs in its kiosk mode, so a guest finds no button for it. That mode has no button that ends the menu either: walle does it when somebody says "stop the games".
 6. **Emulators that are not free software**: Mega Drive, Master System and Game Gear only come with `GAMES_NON_FREE=yes`. Their emulator forbids commercial use.
 7. **Gamepads by name**: each gamepad's USB id stands in `access.yml`. `make add-gamepad` finds it and writes it. A Bluetooth gamepad needs its USB dongle or cable. A new gamepad is a new access, so the owner deploys it.
-8. **Lost gamepad**: the game pauses. After 60 seconds without any gamepad it is saved and the menu comes back. Started again, it goes on where it stopped. A dongle that stays awake while the gamepad behind it is empty cannot be noticed.
+8. **Lost gamepad**: the game pauses, and Start goes on when the gamepad is back. After 60 seconds without any gamepad it is saved and the menu comes back. Started again, it goes on where it stopped. A dongle that stays awake while the gamepad behind it is empty cannot be noticed.
 9. **Crash**: a crashed game brings back the menu. A crashed menu starts again, and stops with an error after three crashes in a row.
 10. **Memory**: the models of the local AI leave the memory while the menu is on, not only while a game runs. Between two games they would come back for a minute and leave again. They return when the menu ends.
-11. **Names of game files**: a name with a backtick, a pipe, a backslash or a control character is refused at the start, because the menu does not protect them on their way through the shell. Every other name works.
-12. **Score**: a program keeps it, not the language model. State is one JSON file. A name is a nickname the player chooses, stays in the box and is deleted when the player asks.
+11. **Names of game files**: a name with a backtick, a pipe, a backslash, a control character or a word like `%THIS%` is refused at the start, because the menu does not protect them on their way through the shell. Every other name works.
+12. **Score**: a program keeps it, not the language model. State is one JSON file with one night; the next night replaces it. A name is a nickname the player chooses. The file stays in the box, and a player who asks is deleted from it. The conversation with walle is outside of that: his chat history and the model that answers know the nickname too.
 
 ## Approach
 
@@ -64,7 +64,7 @@ flowchart TD
     F -- "game crashed" --> E
     F -- "no gamepad for 60 seconds" --> G["💾 Save the game and the spot"]
     G --> E
-    E -- "Quit, or: stop the games" --> H["🙂 The face comes back"]
+    E -- "somebody says: stop the games" --> H["🙂 The face comes back"]
     H --> N["🧠 Models come back"]
     A --> P["🏆 Game night: nicknames and points"]
     P --> Q["📋 walle says who won,<br>the table is on the projector"]
@@ -81,14 +81,15 @@ flowchart TD
 - [ ] After a gamepad is lost for the set time the game is saved and the menu is back. The game goes on where it stopped.
 - [ ] Stopping the unit in a game saves the game first and takes less than 30 seconds.
 - [ ] A missing folder, setting, projector or game ends with an error that names it.
+- [ ] The games cannot open the camera, the microphone or a network connection.
 - [ ] `make add-gamepad` prints the name and id of the gamepad that was plugged in, writes both files once and tells the owner to deploy. Any other USB device is refused.
 - [ ] While the menu is on no local model is in the memory. Afterwards the same models are back.
-- [ ] A game night survives a restart. A wrong entry can be taken back. A player who asks is gone from the file.
+- [ ] A game night survives a restart. A wrong entry can be taken back. A player who asks is gone from the file. No nickname is in the log of `sudo`.
 - [ ] No game, key or BIOS file and no address of a game site is in the repository.
 
 ### Tests
 
-- **Unit** (`python -m unittest discover -s tests -t .`): the platform folders against the lists of ES-DE and of the browser games; the menu's settings and refused names; start, end, crash, stop and lost gamepad with a stand-in emulator; the model unloader with a stand-in server; the gamepad finder with recorded device data; the score program with a wrong entry taken back.
+- **Unit** (`python -m unittest discover -s tests -t .`): the platform folders against the lists of ES-DE and of the browser games; the menu's settings and refused names; start, end, crash, stop and lost gamepad with a stand-in emulator; the model unloader with a stand-in server; the install script on a stand-in system, twice, with a wrong download and a wrong package; the scripts that start and stop the menu; the gamepad finder with recorded device data; the score program with a wrong entry taken back.
 - **Integration** (on a developer machine): see the next section.
 - **E2E** (on the Pi): the steps of [tests/on-pi/tv-games.md](../../tests/on-pi/tv-games.md) with the real projector and a real gamepad.
 
@@ -113,4 +114,4 @@ Measured in the emulated arm64 box with a Game Boy Color game at 1280x720. The n
 | Menu alone | 174 MB | 121 MB | | | 296 MB |
 | Menu and game | 194 MB | 112 MB | 97 MB | 11 MB | 415 MB |
 
-The kernel's own count for the unit, `memory.peak`, was 287 MB; it leaves out what other programs share. So the games need less than half a gigabyte. The box has 6 GB, core keeps a loaded model in the memory for good, and a small local model takes several of these. That is why the models leave. [Step 8 on the Pi](../../tests/on-pi/tv-games.md) measures it again with the real screen.
+The kernel's own count for the unit, `memory.peak`, was 287 MB; it leaves out what other programs share. So the games need less than half a gigabyte. The box has 6 GB. Core keeps a loaded model in the memory for good, and the [example settings](../../inventory/vars.example.yml) let the local AI take up to 4 GB. That is why the models leave. [Step 8 on the Pi](../../tests/on-pi/tv-games.md) measures it again with the real screen.

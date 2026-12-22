@@ -9,7 +9,7 @@ You bring the games: copies you made of games you own. walle never downloads one
 - walle, built with the [setup guide](setup.md), and a projector or TV on his HDMI plug.
 - A USB gamepad, or a wireless one with its USB dongle. Bluetooth alone does not work yet.
 - A core checkout whose role `svc-virt-incus` knows `devices.hotplug`. Today that is the branch `feature/walle` of the owner's fork.
-- A folder your box can reach, for example on walle's home disk.
+- Room for the games in walle's box.
 
 ## 1. Let walle use your gamepad
 
@@ -34,18 +34,25 @@ Ask walle: "Install the games menu." His skill `tv-games` holds the steps. He as
 
 | Setting | What to answer |
 | --- | --- |
-| `GAMES_ROMS_DIR` | the folder of your games, for example `/srv/homedisk/games/roms` |
-| `GAMES_SAVES_DIR` | the folder of the saved games, for example `/srv/homedisk/games/saves`; give the browser games the same one |
-| `GAMES_PICTURES_DIR` | the folder of the pictures, for example `/srv/homedisk/games/pictures` |
+| `GAMES_ROMS_DIR` | the folder of your games, for example `/srv/games/roms` |
+| `GAMES_SAVES_DIR` | the folder of the saved games, for example `/srv/games/saves`; give the browser games the same one |
+| `GAMES_PICTURES_DIR` | the folder of the pictures, for example `/srv/games/pictures` |
 | `GAMES_NON_FREE` | `yes` for Mega Drive, Master System and Game Gear. Their emulator may not be used to earn money. At home that is fine |
 | `GAMES_OLLAMA_CONTAINER` | the container of your local AI, normally `ollama`, or `none` |
 | `GAMES_SOUND_DEVICE` | `default:CARD=vc4hdmi0` for the first HDMI plug, `default:CARD=vc4hdmi1` for the second |
+
+All three are folders as the box sees them. Games and pictures may lie on a disk the box can only read; then you make the folders of step 3 there yourself. The saved games need a folder walle can write.
 
 The settings live in `/etc/walle/games.env` inside the box. Every line there has a comment. When `walle-screen` is installed, `walle-tv-games.service` must stand in `SCREEN_RUN_UNITS` in `/etc/walle/screen.env`.
 
 ## 3. Copy your games in
 
-The install made one folder for each platform. The name of the folder counts.
+The install made one folder for each platform. The name of the folder counts. On your control computer, keep `make tunnel` open in one terminal. In a second one, copy a folder of games, here the one for the Game Boy, with the names from your `config.env`:
+
+```bash
+chmod -R a+rX ~/my-games/gb
+incus file push --recursive ~/my-games/gb <INCUS_REMOTE>:<INSTANCE_HOST>/srv/games/roms/ --project <INCUS_PROJECT>
+```
 
 | Folder | Platform | Files |
 | --- | --- | --- |
@@ -55,9 +62,13 @@ The install made one folder for each platform. The name of the folder counts.
 | `gbc` | Game Boy Color | `.gbc`, `.gb`, `.zip` |
 | `gba` | Game Boy Advance | `.gba`, `.zip` |
 | `virtualboy` | Virtual Boy | `.vb`, `.vboy`, `.zip` |
-| `wonderswan`, `wonderswancolor` | WonderSwan | `.ws`, `.wsc`, `.zip` |
+| `wonderswan` | WonderSwan | `.ws`, `.zip` |
+| `wonderswancolor` | WonderSwan Color | `.wsc`, `.zip` |
 | `megadrive` | Mega Drive, only with `GAMES_NON_FREE=yes` | `.md`, `.gen`, `.smd`, `.bin`, `.zip` |
-| `mastersystem`, `gamegear` | Master System and Game Gear, only with `GAMES_NON_FREE=yes` | `.sms`, `.gg`, `.zip` |
+| `mastersystem` | Master System, only with `GAMES_NON_FREE=yes` | `.sms`, `.zip` |
+| `gamegear` | Game Gear, only with `GAMES_NON_FREE=yes` | `.gg`, `.zip` |
+
+New games appear when the menu starts the next time.
 
 **Pictures.** Put a photo of the box or a screenshot into `<pictures>/<platform>/covers/`, with the same name as the game. For `snes/My Game.sfc` that is `snes/covers/My Game.png`. A game without a picture shows its name.
 
@@ -70,19 +81,19 @@ The install made one folder for each platform. The name of the folder counts.
 | start | tell walle "games" |
 | choose | stick or cross, then the lower button |
 | leave a game | Start and Select together |
-| end the evening | Start, then "Quit ES-DE", or tell walle "stop the games" |
+| end the evening | tell walle "stop the games" |
 
 A game that knows how to save writes its save within ten seconds. When walle ends a game himself, he also keeps the exact spot, and the game goes on there next time.
 
-**An empty battery.** The game pauses. Charge or plug in the gamepad within a minute and play on. Otherwise the game is kept and the menu comes back. Some dongles stay awake while the gamepad is empty; then the game just waits for you.
+**An empty battery.** The game pauses. Plug the gamepad in within a minute and press Start to play on. Otherwise the game is kept and the menu comes back. Some dongles stay awake while the gamepad is empty; then the game just waits for you.
 
 **walle answers slower while you play.** The models of his local AI make room for the games and come back afterwards.
 
 ## 5. Who won?
 
-Tell walle "game night". Every player picks a nickname. Then say "point for Fox" or "Fox won", and "take that back" when it was wrong. "Show the table" puts it on the projector. "Good night, who won?" ends the evening.
+Tell walle "game night". Every player picks a nickname. Then say "point for Fox" or "Fox won", and "take that back" when it was wrong. "Show the table" puts it on the projector. "That is it for tonight" ends the evening, and walle says who won.
 
-The nicknames stay in walle's box. "Forget Fox" deletes one at once from every evening. They are part of a backup of walle's data until that backup is gone.
+The score file stays in walle's box and holds one evening. The next one replaces it. "Delete my name, Fox" takes Fox out of it at once. What you say to walle is a conversation like any other: it stays in his chat history, and the AI model that answers him reads it, also one in the cloud. So take a nickname that says nothing about you. A backup of walle's data keeps the file until that backup is gone.
 
 ## If something goes wrong
 
@@ -90,7 +101,8 @@ The nicknames stay in walle's box. "Forget Fox" deletes one at once from every e
 | --- | --- |
 | The menu does not start | Ask walle why. He reads the reason from `journalctl -u walle-tv-games.service` |
 | "no game in ..." | The folder is empty, or the games are in a folder with another name |
-| "... holds a backtick, a pipe, a backslash or a control character" | Rename that file |
+| "... holds a backtick, a pipe, ..." | Rename that file |
+| You cannot leave the menu | It has no button for it, so that nobody ends the evening by accident. Tell walle "stop the games" |
 | The gamepad does nothing | Step 1 again. A gamepad with two modes needs its X mode |
 | Buttons sit in the wrong place in the menu | Press Up, Up, Down, Down, Left, Right, Left, Right, B, A in the list of games. Then Start, "Input device settings". This opens the full settings until the next start |
 | No sound | Change `GAMES_SOUND_DEVICE` to the other HDMI plug |

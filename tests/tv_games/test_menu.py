@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 from tvgames import menu, platforms, settings
-
-from tests.tv_games.box import BOX
 
 
 def setting_values(text):
@@ -71,11 +68,11 @@ class MenuTest(unittest.TestCase):
     def test_a_name_the_menu_would_hand_to_the_shell_is_refused(self):
         games = self.root / "roms/gbc"
         (games / "loop").symlink_to(games)
-        (games / "Tom & Mira's $HOME (EU) [!]; #1 ~*?.gbc").write_bytes(b"")
+        (games / "Tom & Mira's $HOME (EU) [!]; #1 100% ~*?.gbc").write_bytes(b"")
         self.assertEqual(menu.prepare(self.home, self.environment), 2)
         (self.root / "linked").mkdir()
         (games / "more").symlink_to(self.root / "linked")
-        for name in ("a`id`.gbc", "a|id.gbc", "a\\;id;.gbc", "a\nid.gbc"):
+        for name in ("a`id`.gbc", "a|id.gbc", "a\\;id;.gbc", "a\nid.gbc", "$(id) %BASENAME%.gbc", ";id;%ROMRAW%.gbc"):
             odd = self.root / "linked" / name
             odd.write_bytes(b"")
             with self.subTest(name=name), self.assertRaises(menu.MenuError) as caught:
@@ -88,37 +85,6 @@ class MenuTest(unittest.TestCase):
         with self.assertRaises(menu.MenuError) as caught:
             menu.prepare(self.home, self.environment)
         self.assertIn(self.environment["GAMES_ROMS_DIR"], str(caught.exception))
-
-
-class SessionTest(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        text = (BOX / "session.sh").read_text(encoding="utf-8")
-        self.menu = self.root / "menu"
-        self.script = self.root / "session.sh"
-        self.script.write_text(text.replace("/opt/walle-tv-games/es-de/AppRun", str(self.menu)), encoding="utf-8")
-
-    def run_session(self, body):
-        self.menu.write_text(f'#!/bin/sh\necho x >>"{self.root}/starts"\n{body}\n', encoding="utf-8")
-        self.menu.chmod(0o755)
-        done = subprocess.run(["bash", str(self.script)], env={"HOME": str(self.root), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True, check=False)
-        return done.returncode, len((self.root / "starts").read_text(encoding="utf-8").split())
-
-    def test_quit_ends_the_session(self):
-        self.assertEqual(self.run_session("exit 0"), (0, 1))
-
-    def test_a_menu_that_crashed_comes_back(self):
-        self.assertEqual(self.run_session(f'[ "$(wc -l <"{self.root}/starts")" -ge 2 ] && exit 0\nkill -SEGV $$'), (0, 2))
-
-    def test_a_menu_that_never_starts_ends_in_an_error(self):
-        self.assertEqual(self.run_session("exit 1"), (1, 3))
-
-    def test_a_missing_menu_is_an_error(self):
-        done = subprocess.run(["bash", str(self.script)], env={"HOME": str(self.root), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True, check=False)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(str(self.menu), done.stderr)
 
 
 if __name__ == "__main__":

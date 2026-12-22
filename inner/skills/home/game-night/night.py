@@ -6,13 +6,11 @@ import json
 import os
 import re
 import sys
-import tempfile
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from operator import itemgetter
 from pathlib import Path
 
 NAME_LIMIT = 20
@@ -20,6 +18,8 @@ CARD_LIMIT = 120
 MOST = 1_000_000
 WIN = "win"
 POINTS = "points"
+NAMED = ("add", WIN, POINTS, "forget")
+DRAFT_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
 
 
 class NightError(Exception):
@@ -95,10 +95,17 @@ def card(night: dict) -> str:
     raise NightError("nobody plays yet; add a player first")
 
 
-def _tonight(state: dict) -> dict:
+def _last(state: dict) -> dict:
     if state["night"] is None:
-        raise NightError("no night is on; start one first")
+        raise NightError("there is no night; start one first")
     return state["night"]
+
+
+def _tonight(state: dict) -> dict:
+    night = _last(state)
+    if night["ended"]:
+        raise NightError("the night is over; start the next one first")
+    return night
 
 
 def _key(name: str) -> str:
@@ -116,13 +123,13 @@ def _player(night: dict, name: str) -> str:
         if _key(player) == _key(name):
             return player
     known = ", ".join(night["players"]) if night["players"] else "nobody yet"
-    raise NightError(f"{name} does not play tonight; players are {known}")
+    raise NightError(f"{name} does not play; players are {known}")
 
 
 def start(state: dict, now: str) -> str:
-    if state["night"] is not None:
+    if state["night"] is not None and not state["night"]["ended"]:
         raise NightError("a night is already on; end it before you start the next one")
-    state["night"] = {"started": now, "players": [], "entries": []}
+    state["night"] = {"started": now, "ended": "", "players": [], "entries": []}
     return "the night is on"
 
 
@@ -168,7 +175,7 @@ def undo(state: dict) -> str:
 
 def end(state: dict, now: str) -> str:
     """Args:
-        state: everything the file holds; the night moves to the past ones.
+        state: everything the file holds; the night stays until the next one starts.
         now: the time of the end.
 
     Returns:
@@ -179,45 +186,31 @@ def end(state: dict, now: str) -> str:
     """
     night = _tonight(state)
     first = winners(night)
-    state["past"].append({**night, "ended": now})
-    state["night"] = None
+    night["ended"] = now
     if not first:
         return "the night is over, nobody scored"
     return f"the night is over, {' and '.join(first)} won"
 
 
-def _every_night(state: dict) -> list[dict]:
-    return [*state["past"], *([state["night"]] if state["night"] else [])]
-
-
-def _without(rows: list, wanted: str, name: Callable[[object], str]) -> list:
-    return [row for row in rows if _key(name(row)) != wanted]
-
-
 def forget(state: dict, name: str) -> str:
     """Args:
-        state: everything the file holds; the player leaves tonight and every past night.
+        state: everything the file holds; the player leaves it with every entry.
         name: the player who asked.
 
     Returns:
         That the player is gone.
 
     Raises:
-        NightError: no night knows the player.
+        NightError: the night does not know the player.
     """
-    wanted = _key(name)
-    nights = _every_night(state)
-    if wanted not in {_key(player) for night in nights for player in night["players"]}:
-        raise NightError(f"{name} is in no night, nothing to delete")
-    for night in nights:
-        night["players"] = _without(night["players"], wanted, str)
-        night["entries"] = _without(night["entries"], wanted, itemgetter("player"))
-    state["past"] = [night for night in state["past"] if night["players"]]
-    return "the player is deleted from every night"
+    night = _last(state)
+    player = _player(night, name)
+    night["players"].remove(player)
+    night["entries"] = [entry for entry in night["entries"] if entry["player"] != player]
+    return "the player is deleted"
 
 
-def _show(state: dict) -> str:
-    night = _tonight(state)
+def _show(night: dict) -> str:
     if not night["players"]:
         raise NightError("nobody plays yet; add a player first")
     return "\n".join(f"{row.place}. {describe(row)}" for row in table(night))
@@ -228,7 +221,7 @@ def read(path: Path) -> dict:
         path: the state file.
 
     Returns:
-        The night that is on, or None, and the past nights.
+        The night that is on or was the last one, or None.
 
     Raises:
         NightError: the file is missing, unreadable or malformed.
@@ -239,24 +232,20 @@ def read(path: Path) -> dict:
         raise NightError(f"the file {path} is missing; start a night, which creates it") from error
     except (OSError, ValueError) as error:
         raise NightError(f"the file {path} cannot be read: {error}") from error
-    if not isinstance(state, dict) or set(state) != {"night", "past"}:
+    if not isinstance(state, dict) or set(state) != {"night"}:
         raise NightError(f"the file {path} holds no game night; move it away and start again")
     return state
 
 
 def write(path: Path, state: dict) -> None:
     """Args:
-        path: the state file, replaced by rename and readable for its owner only.
+        path: the state file, replaced by rename and readable for its owner only; a draft left by a power cut is overwritten.
         state: what it holds next.
     """
-    handle, draft = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            json.dump(state, out, ensure_ascii=False, indent=1)
-        os.replace(draft, path)
-    except BaseException:
-        os.unlink(draft)
-        raise
+    draft = path.with_name(f".{path.name}.draft")
+    with os.fdopen(os.open(draft, DRAFT_FLAGS, 0o600), "w", encoding="utf-8") as out:
+        json.dump(state, out, ensure_ascii=False, indent=1)
+    os.replace(draft, path)
 
 
 @contextmanager
@@ -273,19 +262,19 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="night.py", description="Keep the score of a game night.")
     parser.add_argument("--file", type=Path, required=True, help="the state file")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, text in (("start", "start a night"), ("undo", "take the last entry back"), ("table", "print the table"), ("card", "print the table as one short line"), ("end", "end the night and say who won")):
+    for name, text in (("start", "start a night"), ("undo", "take the last entry back"), ("table", "print the table of this night or the last one"), ("card", "print the same as one short line"), ("end", "end the night and say who won")):
         commands.add_parser(name, help=text)
-    for name, text in (("add", "add a player by nickname"), ("win", "add one win"), ("points", "add points"), ("forget", "delete a player from every night")):
-        command = commands.add_parser(name, help=text)
-        command.add_argument("player")
+    for name, text in (("add", "add a player by nickname"), ("win", "add one win"), ("points", "add points"), ("forget", "delete a player and every entry")):
+        command = commands.add_parser(name, help=f"{text}; the nickname comes on standard input")
         if name == "points":
             command.add_argument("amount", type=int)
     return parser
 
 
-def act(arguments: argparse.Namespace, now: str) -> str:
+def act(arguments: argparse.Namespace, player: str, now: str) -> str:
     """Args:
         arguments: the parsed command line.
+        player: the nickname, empty for a command without one.
         now: the time as text.
 
     Returns:
@@ -296,32 +285,33 @@ def act(arguments: argparse.Namespace, now: str) -> str:
     """
     path, command = arguments.file, arguments.command
     fresh = command == "start" and not path.exists()
-    state = {"night": None, "past": []} if fresh else read(path)
+    state = {"night": None} if fresh else read(path)
     if command in ("table", "card"):
-        return _show(state) if command == "table" else card(_tonight(state))
+        return {"table": _show, "card": card}[command](_last(state))
     if command in (WIN, POINTS):
-        line = enter(state, arguments.player, command, 1 if command == WIN else arguments.amount)
+        line = enter(state, player, command, 1 if command == WIN else arguments.amount)
     elif command in ("start", "end"):
         line = {"start": start, "end": end}[command](state, now)
     elif command == "undo":
         line = undo(state)
     else:
-        line = {"add": add, "forget": forget}[command](state, arguments.player)
+        line = {"add": add, "forget": forget}[command](state, player)
     write(path, state)
     return line
 
 
 def main(argv: list[str]) -> int:
     """Args:
-        argv: --file <state file> and a command.
+        argv: --file <state file> and a command. A nickname comes on standard input, because sudo logs every argument.
 
     Returns:
         0 when the command took effect, 1 when it was refused.
     """
     arguments = _parser().parse_args(argv)
+    player = sys.stdin.read().removesuffix("\n") if arguments.command in NAMED else ""
     try:
         with _locked(arguments.file.absolute().parent):
-            line = act(arguments, datetime.now(UTC).isoformat(timespec="seconds"))
+            line = act(arguments, player, datetime.now(UTC).isoformat(timespec="seconds"))
     except (NightError, OSError) as error:
         sys.stderr.write(f"game-night: {error}\n")
         return 1

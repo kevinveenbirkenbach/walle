@@ -17,8 +17,8 @@ class GameNightTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.file = self.folder / "nights.json"
 
-    def run_night(self, *words):
-        return subprocess.run([sys.executable, str(PROGRAM), "--file", str(self.file), *words], capture_output=True, text=True, check=False)
+    def run_night(self, command, player="", *rest):
+        return subprocess.run([sys.executable, str(PROGRAM), "--file", str(self.file), command, *rest], input=f"{player}\n", capture_output=True, text=True, check=False)
 
     def do(self, *words):
         done = self.run_night(*words)
@@ -87,20 +87,19 @@ class GameNightTest(unittest.TestCase):
         last = self.do("end")
         self.assertIn("Bo", last)
         self.assertNotIn("Ada", last)
+        self.assertEqual(self.order(), ["Bo", "Ada"])
         self.refuse("win", "Bo")
         self.do("start")
         self.refuse("win", "Bo")
+        self.assertNotIn("Bo", self.file.read_text(encoding="utf-8"))
 
     def test_a_night_without_entries_has_no_winner(self):
         self.begin("Ada")
         self.assertNotIn("Ada", self.do("end"))
 
-    def test_a_player_who_asks_is_gone_from_every_night(self):
+    def test_a_player_who_asks_is_gone_with_every_entry(self):
         self.begin("Ada", "Bo")
         self.do("win", "Ada")
-        self.do("end")
-        self.begin("ada", "Bo")
-        self.do("points", "ada", "3")
         self.do("points", "Bo", "1")
         self.do("forget", "ADA")
         self.assertNotIn("ada", self.file.read_text(encoding="utf-8").casefold())
@@ -108,12 +107,28 @@ class GameNightTest(unittest.TestCase):
         self.assertEqual([path.name for path in self.folder.iterdir()], [self.file.name])
         self.refuse("forget", "Ada")
 
-    def test_the_only_player_can_be_deleted_too(self):
+    def test_a_player_can_be_deleted_after_the_night(self):
         self.begin("Ada")
         self.do("win", "Ada")
         self.do("end")
         self.do("forget", "Ada")
-        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["past"], [])
+        self.assertNotIn("Ada", self.file.read_text(encoding="utf-8"))
+        self.do("start")
+
+    def test_a_draft_left_by_a_power_cut_goes_with_the_next_entry(self):
+        self.begin("Ada", "Bo")
+        draft = self.folder / f".{self.file.name}.draft"
+        draft.write_text("Ada", encoding="utf-8")
+        self.do("forget", "Ada")
+        self.assertFalse(draft.exists())
+
+    def test_a_write_that_fails_keeps_the_last_table(self):
+        self.begin("Ada")
+        before = self.do("table")
+        blocked = self.folder / f".{self.file.name}.draft"
+        blocked.mkdir()
+        self.refuse("win", "Ada")
+        self.assertEqual(self.do("table"), before)
 
     def test_a_nickname_is_taken_once_and_found_in_any_case(self):
         self.begin("Ada")
@@ -125,7 +140,7 @@ class GameNightTest(unittest.TestCase):
         self.begin()
         for name in ("$(id)", "a;b", "a\nb", "a`b`", '"a"', "", " ", ".a", "a.", "a  b", "a_b", "a" * 21, "\u0301a"):
             with self.subTest(name=name):
-                self.assertNotEqual(self.run_night("add", "--", name).returncode, 0)
+                self.assertNotEqual(self.run_night("add", name).returncode, 0)
         self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["night"]["players"], [])
 
     def test_names_of_every_language_play(self):
@@ -164,7 +179,7 @@ class GameNightTest(unittest.TestCase):
         self.begin("Ada")
         self.refuse("start")
         self.do("end")
-        for words in (("table",), ("card",), ("undo",), ("end",), ("add", "Ada"), ("win", "Ada")):
+        for words in (("undo",), ("end",), ("add", "Ada"), ("win", "Ada")):
             with self.subTest(words=words):
                 self.refuse(*words)
 
@@ -182,9 +197,11 @@ class GameNightTest(unittest.TestCase):
 
     def test_entries_of_two_people_at_the_same_time_both_count(self):
         self.begin("Ada")
-        command = [sys.executable, str(PROGRAM), "--file", str(self.file), "win", "Ada"]
-        running = [subprocess.Popen(command, stdout=subprocess.DEVNULL) for _ in range(8)]
-        self.assertEqual([one.wait() for one in running], [0] * 8)
+        command = [sys.executable, str(PROGRAM), "--file", str(self.file), "win"]
+        running = [subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) for _ in range(8)]
+        for one in running:
+            one.communicate(b"Ada\n")
+        self.assertEqual([one.returncode for one in running], [0] * 8)
         self.assertIn("8", self.do("table"))
 
 
