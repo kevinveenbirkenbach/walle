@@ -33,8 +33,9 @@ def verdict(root, peers, lost, server):
         server: address the messages go to.
 
     Returns:
-        FINE, ROUTER when the router is gone, HOME when it answers but carries nobody
-        else, OUTSIDE when the way out is closed, SECOND when only that machine is gone.
+        FINE, ROUTER when the router is gone, HOME when it answers but none of the other
+        devices does, OUTSIDE when the way out is closed, SECOND when only that machine is
+        gone.
     """
     router = sensors.gateway(root)
     if router is None or not answers(router):

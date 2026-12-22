@@ -83,6 +83,7 @@ def lines(values):
         f"ill services: {listed(values['ill'])}",
         f"resting services: {listed(values['resting'])}",
         f"network: {network}",
+        f"watcher: {'acts' if values['acts'] else 'only warns'}",
     ]
 
 

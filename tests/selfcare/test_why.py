@@ -62,7 +62,9 @@ class Why(Rig):
         boot, up = sensors.boot(self.root)
         store = Store(self.root / "var" / "values.db")
         try:
+            rsts, power_reset = sensors.resets(self.root)
             here = {"at": self.now, "boot": boot, "up": up}
+            here |= {"rsts": rsts, "power_reset": power_reset}
             return why.explain(store, self.config["why"]["silent_minutes"], here)
         finally:
             store.close()

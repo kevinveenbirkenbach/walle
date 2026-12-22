@@ -28,8 +28,7 @@ mkdir -p "$DIR" || exit 1
 put selfcare.json "$VALUES" || exit 1
 now="$(field state)"
 case "$STATE:$now" in
-  hot:muted | hot:guest | hot:hot) ;;
-  hot:*) put state.json "{\"state\": \"hot\", \"since\": \"$SINCE\", \"by\": \"$BY\"}" ;;
+  hot: | hot:idle) put state.json "{\"state\": \"hot\", \"since\": \"$SINCE\", \"by\": \"$BY\"}" ;;
   cool:hot)
     [ "$(field by)" != "$BY" ] || put state.json "{\"state\": \"idle\", \"since\": \"$SINCE\", \"by\": \"$BY\"}"
     ;;

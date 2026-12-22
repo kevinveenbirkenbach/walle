@@ -14,7 +14,7 @@ from unittest.mock import patch
 from walle_selfcare import config
 from walle_selfcare.pi import commands
 from walle_selfcare.pi.watch import Watch
-from walle_selfcare.store import Store
+from walle_selfcare.store import NAME, SPARE, Store, with_store
 
 from . import PROGRAM
 
@@ -149,9 +149,10 @@ class Rig(unittest.TestCase):
 
     def store(self):
         """Returns:
-            The value file, closed again at the end of the test.
+            The value file in use, closed again at the end of the test.
         """
-        store = Store(self.root / "var" / "values.db")
+        spare = self.root / SPARE / NAME
+        store = Store(spare if spare.exists() else self.root / "var" / NAME)
         self.addCleanup(store.close)
         return store
 
@@ -165,11 +166,7 @@ class Rig(unittest.TestCase):
         self.set_temperature(degrees)
         place, before = self.place(), len(self.messages())
         table = config.load(place.etc / "pi.toml", config.PI)
-        store = Store(place.var / "values.db")
-        try:
-            Watch(place, table, store, self.now).run()
-        finally:
-            store.close()
+        with_store(place, lambda store: Watch(place, table, store, self.now).run())
         self.pass_time(60)
         return self.messages()[before:]
 
@@ -179,11 +176,9 @@ class Rig(unittest.TestCase):
         """
         place = self.place()
         table = config.load(place.etc / "pi.toml", config.PI)
-        store = Store(place.var / "values.db")
-        try:
-            return commands.sign(place, table, store, self.now)
-        finally:
-            store.close()
+        return with_store(
+            place, lambda store: commands.sign(place, table, store, self.now)
+        )
 
     def pass_time(self, seconds):
         """Args:

@@ -1,4 +1,5 @@
 import json
+import time
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -10,7 +11,9 @@ HEALTH = ("unhealthy", "healthy", "starting")
 STATE = "/run/walle/state.json"
 QUIET = ("muted", "guest")
 SOON = 20
-RESTART = 90
+RESTART = 50
+WHOLE = 60
+LAST = 10
 MOST = 200
 
 
@@ -32,23 +35,40 @@ class Box:
             project: Incus project of that instance.
         """
         self.start = ["incus", "exec", instance, "--project", project, "--"]
+        self.grant(WHOLE)
 
-    def inside(self, command, seconds):
+    def grant(self, seconds):
+        """Args:
+            seconds: time all commands from now on may take together; a slow box must not
+                keep the watcher from its messages or from the shutdown.
+        """
+        self.until = time.monotonic() + seconds
+
+    def inside(self, command, seconds, text):
         """Args:
             command: program and arguments, run as root of the box.
             seconds: time after which it is given up.
+            text: what it reads on standard input.
 
         Returns:
             What it wrote; the box is not trusted, so callers check every value.
+
+        Raises:
+            CommandError: it failed, or no time is left for the box.
         """
-        return run([*self.start, *command], seconds, "")
+        left = self.until - time.monotonic()
+        if left <= 0:
+            raise CommandError(f"no time left for {command[0]} in the box")
+        return run([*self.start, *command], min(seconds, left), text)
 
     def containers(self):
         """Returns:
             Name, state and health of each container, names checked.
         """
         found = []
-        lines = self.inside(["docker", "ps", "-a", "--format", LIST], SOON).splitlines()
+        lines = self.inside(
+            ["docker", "ps", "-a", "--format", LIST], SOON, ""
+        ).splitlines()
         for line in lines[:MOST]:
             parts = line.split("\t")
             if len(parts) == 3 and CONTAINER.fullmatch(parts[0]):
@@ -74,7 +94,9 @@ class Box:
         ask = ["systemctl", "list-units", "--type=service", "--plain", "--no-legend"]
         ask += ["--state=activating,running", *backup["units"]]
         try:
-            return bool(run(ask, SOON, "").strip() or self.inside(ask, SOON).strip())
+            return bool(
+                run(ask, SOON, "").strip() or self.inside(ask, SOON, "").strip()
+            )
         except CommandError as error:
             note(f"cannot tell whether a backup runs: {error}")
             return True
@@ -89,7 +111,7 @@ class Box:
             True when Docker did it.
         """
         try:
-            self.inside(["docker", verb, name], seconds)
+            self.inside(["docker", verb, name], seconds, "")
             return True
         except CommandError as error:
             note(f"{verb} {name}: {error}")
@@ -104,9 +126,9 @@ class Box:
         """
         ask = ["docker", "exec", name, "ollama"]
         try:
-            models = self.inside([*ask, "ps"], SOON).splitlines()[1:]
+            models = self.inside([*ask, "ps"], SOON, "").splitlines()[1:]
             for model in models[:MOST]:
-                self.inside([*ask, "stop", "--", model.split()[0]], SOON)
+                self.inside([*ask, "stop", "--", model.split()[0]], SOON, "")
             return True
         except (CommandError, IndexError) as error:
             note(f"unload the models of {name}: {error}")
@@ -121,7 +143,8 @@ class Box:
         script = (Path(__file__).parent / "tell.sh").read_text(encoding="utf-8")
         command = ["bash", "-s", "--", "hot" if hot else "cool", since]
         command.append(json.dumps(values))
-        run([*self.start, *command], SOON, script)
+        self.grant(LAST)
+        self.inside(command, LAST, script)
 
     def say(self, command, text):
         """Args:
@@ -132,10 +155,10 @@ class Box:
             True when he said it; muted and guest keep him quiet.
         """
         try:
-            shown = json.loads(self.inside(["cat", STATE], SOON))
+            shown = json.loads(self.inside(["cat", STATE], SOON, ""))
             if shown["state"] in QUIET:
                 return False
-            self.inside([*command, text], SOON)
+            self.inside([*command, text], SOON, "")
             return True
         except (CommandError, KeyError, TypeError, ValueError) as error:
             note(f"could not speak: {error}")

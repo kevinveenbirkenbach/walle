@@ -2,8 +2,12 @@ import contextlib
 import json
 import sqlite3
 
+from walle_selfcare.shell import note
+
 DAYS = 7
 DAY = 86400
+NAME = "values.db"
+SPARE = "run/walle-selfcare"
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
 COLUMNS = (
     "at",
@@ -35,22 +39,74 @@ def broken(error):
     Returns:
         True when the file itself is damaged, not merely busy or full.
     """
-    return getattr(error, "sqlite_errorcode", None) in BROKEN
+    code = getattr(error, "sqlite_errorcode", None)
+    return code is not None and code & 0xFF in BROKEN
+
+
+def set_aside(path):
+    """Args:
+        path: a damaged value file; it is kept beside the new one for a look.
+    """
+    with contextlib.suppress(OSError):
+        path.replace(path.with_suffix(".broken"))
+        path.with_name(path.name + "-journal").unlink(missing_ok=True)
+
+
+def carry(source, target):
+    """Args:
+        source: value file whose states go on in the other one.
+        target: the open Store that takes them.
+    """
+    if not source.exists():
+        return
+    old = Store(source)
+    try:
+        states = old.states()
+    finally:
+        old.close()
+    for name, value in states.items():
+        target.put(name, value)
+
+
+def with_store(place, work):
+    """Args:
+        place: holds root and var of this Pi.
+        work: does the task with an open Store.
+
+    Returns:
+        What work returned. A disk that takes no values must not switch off the heat
+        protection, so the work goes on with a spare file in memory until the disk is back.
+    """
+    path, spare = place.var / NAME, place.root / SPARE / NAME
+    for _ in range(2):
+        try:
+            with contextlib.closing(Store(path)) as store:
+                carry(spare, store)
+                spare.unlink(missing_ok=True)
+                return work(store)
+        except sqlite3.Error as error:
+            note(f"{path}: {error}")
+            if not broken(error):
+                break
+            set_aside(path)
+    spare.parent.mkdir(mode=0o700, exist_ok=True)
+    fresh = not spare.exists()
+    with contextlib.closing(Store(spare)) as store:
+        store.spare = True
+        if fresh:
+            with contextlib.suppress(sqlite3.Error):
+                carry(path, store)
+        return work(store)
 
 
 class Store:
     def __init__(self, path):
         """Args:
-            path: the value file; a damaged one is set aside once and a new one begins.
+            path: the value file, made when it is missing.
         """
         self.path = path
-        try:
-            self.base = self.open()
-        except sqlite3.DatabaseError as error:
-            if not broken(error):
-                raise
-            self.set_aside()
-            self.base = self.open()
+        self.spare = False
+        self.base = self.open()
 
     def open(self):
         """Returns:
@@ -65,12 +121,6 @@ class Store:
             base.close()
             raise
         return base
-
-    def set_aside(self):
-        self.path.replace(self.path.with_suffix(".broken"))
-        journal = self.path.with_name(self.path.name + "-journal")
-        with contextlib.suppress(FileNotFoundError):
-            journal.unlink()
 
     def close(self):
         self.base.close()
@@ -116,6 +166,13 @@ class Store:
             "SELECT value FROM state WHERE name = ?", [name]
         ).fetchone()
         return json.loads(row["value"]) if row else None
+
+    def states(self):
+        """Returns:
+            Every kept state by its name.
+        """
+        rows = self.base.execute("SELECT name, value FROM state")
+        return {row["name"]: json.loads(row["value"]) for row in rows}
 
     def put(self, name, value):
         """Args:

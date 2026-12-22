@@ -9,6 +9,8 @@ from walle_selfcare.pi.topics import Topics
 from walle_selfcare.shell import CommandError, note, run
 
 SWITCHED_OFF = "switched off"
+ILL = "ill containers"
+FAREWELL = 20
 POWER_OFF = ["systemctl", "poweroff", "--check-inhibitors=no"]
 
 
@@ -30,6 +32,7 @@ class Watch:
         self.boot, self.up = sensors.boot(place.root)
         self.act = config["act"]
         self.containers = None
+        self.asleep = []
         self.backup = None
         self.net = None
 
@@ -50,11 +53,17 @@ class Watch:
         self.show()
 
     def begin(self):
+        if self.store.get("act") != self.act:
+            self.store.put("care", {})
+            self.store.put("lost", [])
+            self.store.put("act", self.act)
         if self.store.get("boot") == self.boot:
             return
         self.store.add_boot(self.boot, self.now, sensors.resets(self.root))
         self.store.put("heat", heat.begin())
         self.store.put("care", {})
+        self.store.put("lost", [])
+        self.store.put("farewell", False)
         self.store.put("since", {})
         self.topics.forget(SWITCHED_OFF)
         self.store.put("boot", self.boot)
@@ -82,6 +91,7 @@ class Watch:
     def look(self):
         try:
             self.containers = self.box.containers()
+            self.asleep = self.names("paused")
         except CommandError as error:
             note(f"cannot see into the box: {error}")
 
@@ -104,9 +114,9 @@ class Watch:
 
     def ill(self):
         """Returns:
-            Names of the containers whose health check fails.
+            Names of the containers that are unhealthy or fall over again and again.
         """
-        return [c["name"] for c in self.containers if c["health"] == "unhealthy"]
+        return [c["name"] for c in self.containers if care.ailing(c)]
 
     def rest(self):
         rests = self.config["containers"]["pause"]
@@ -137,16 +147,18 @@ class Watch:
             if name not in ours:
                 ours.append(name)
                 self.store.put("paused", ours)
-            self.box.docker("pause", name, SOON)
+            if self.box.docker("pause", name, SOON):
+                self.asleep.append(name)
 
     def wake(self, ours):
         """Args:
             ours: containers he paused himself; each is forgotten only once it runs again.
         """
-        asleep = self.names("paused")
         for name in list(ours):
-            if name in asleep and not self.box.docker("unpause", name, SOON):
-                continue
+            if name in self.asleep:
+                if not self.box.docker("unpause", name, SOON):
+                    continue
+                self.asleep.remove(name)
             ours.remove(name)
             self.store.put("paused", ours)
 
@@ -160,9 +172,13 @@ class Watch:
             if self.act:
                 self.box.docker("restart", due, RESTART)
         self.store.put("care", records)
-        for name in {*known, *records}:
-            text = words.ill(name, len(table["waits"]), self.act)
-            self.topics.tell(f"ill {name}", name in lost, text)
+        told = [name for name in self.store.get("lost") if name in lost]
+        if set(lost) - set(told):
+            self.topics.tell(ILL, False, "")
+        text = words.ill(lost, len(table["waits"]), self.act)
+        if self.topics.tell(ILL, bool(lost), text):
+            told = lost
+        self.store.put("lost", told)
 
     def lasts(self, topic, holds, minutes):
         """Args:
@@ -214,6 +230,7 @@ class Watch:
         tell("memory", self.lasts("memory", low, memory["minutes"]), words.memory(free))
         tell("disk full", full, words.disk(values["disk_used"]))
         tell("disk ill", bool(values["disk_errors"]), words.DISK_ILL)
+        tell("no values", self.store.spare, words.NO_VALUES)
         self.warn_heat()
 
     def warn_heat(self):
@@ -228,6 +245,12 @@ class Watch:
     def rested(self):
         """Returns:
             Containers that rest now because of him.
+        """
+        return [name for name in self.ours() if name in self.asleep]
+
+    def ours(self):
+        """Returns:
+            Containers he paused and must wake again.
         """
         ours = self.store.get("paused")
         return [] if ours is None else ours
@@ -249,9 +272,11 @@ class Watch:
         text = words.heat(self.step, self.values["temperature"], self.act, [])
         self.topics.tell(SWITCHED_OFF, True, text)
         self.topics.deliver(self.token, self.config["network"]["ways"])
+        self.store.put("farewell", SWITCHED_OFF not in self.topics.waiting())
+        self.box.grant(FAREWELL)
         self.look()
         if self.containers is not None:
-            self.wake(self.rested())
+            self.wake(self.ours())
         os.sync()
         run(POWER_OFF, SOON, "")
 

@@ -36,7 +36,15 @@ address="$(getent ahostsv4 "${login#*@}" | awk 'NR == 1 { print $1 }')"
 [ -n "$address" ] || fail "${login#*@} has no IPv4 address; the boot stage speaks only IPv4"
 
 printf 'TARGET=%s\nPORT=%s\n' "${login%@*}@$address" "$port" >"$LOCKED/target.env" || fail "could not write $LOCKED/target.env"
-awk -v host="$address" -v port="$port" '{ $1 = (port == 22 ? host : "[" host "]:" port); print }' "$ETC/known_hosts" >"$LOCKED/known_hosts" || fail "could not write $LOCKED/known_hosts"
+# dbclient looks for the plain address, whatever the port
+awk -v host="$address" '{ $1 = host; print }' "$ETC/known_hosts" >"$LOCKED/known_hosts" || fail "could not write $LOCKED/known_hosts"
+
+echo "== leave one sign with the key of the boot stage"
+TRY="$(mktemp -d)" || fail "could not make a folder for the trial"
+trap 'rm -rf "$TRY"' EXIT
+install -d -m 0700 "$TRY/.ssh" && cp "$LOCKED/known_hosts" "$TRY/.ssh/known_hosts" || fail "could not prepare the trial"
+HOME="$TRY" timeout -k 1 30 dbclient -T -I 30 -i "$LOCKED/key" -p "$port" "${login%@*}@$address" locked </dev/null >"$TRY/said" 2>&1 ||
+  fail "the second machine does not take the boot sign: $(tr -cd '[:print:]\n' <"$TRY/said" | head -n 3 | cut -c 1-200)"
 
 install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" || undo "could not install the boot hook"
 install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" || undo "could not install the boot script"

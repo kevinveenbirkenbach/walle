@@ -5,12 +5,15 @@ After=incus.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -m walle_selfcare watch --root / --instance ${INSTANCE} --project ${PROJECT} --etc /etc/walle-selfcare --var /var/lib/walle-selfcare
-TimeoutStartSec=170
+TimeoutStartSec=240
 EnvironmentFile=/etc/walle-selfcare/box.env
 Environment=INCUS_CONF=/var/lib/walle-selfcare/incus
 WorkingDirectory=/usr/local/lib/walle-selfcare
 StateDirectory=walle-selfcare
 StateDirectoryMode=0700
+RuntimeDirectory=walle-selfcare
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

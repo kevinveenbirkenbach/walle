@@ -1,7 +1,7 @@
 import shutil
 
 from walle_selfcare.config import ConfigError, require, secret
-from walle_selfcare.message import request, send
+from walle_selfcare.message import EVERY_WAY, request, send
 from walle_selfcare.pi import heat, network, sensors, words
 from walle_selfcare.pi.box import SOON, Box
 from walle_selfcare.pi.topics import Topics
@@ -110,7 +110,8 @@ def goodbye(place, config, store, now):
     cause = "heat" if fresh else "planned"
     store.add_goodbye(boot, now, kind, cause)
     if config["sign"]["target"]:
-        message = {"kind": kind, "boot": boot, "cause": cause}
+        told = "yes" if fresh and store.get("farewell") else "no"
+        message = {"kind": kind, "boot": boot, "cause": cause, "told": told}
         network.send_sign(place.etc, config, message)
 
 
@@ -174,6 +175,11 @@ def check(place, config, now):
     require(
         router and network.answers(router), "the home router does not answer a ping"
     )
+    if config["network"]["ways"] == [EVERY_WAY] and not config["network"]["say"]:
+        note(
+            "NOTE: [network] ways holds only default and say is empty, so a dead router"
+            " silences his own message; the second machine still tells you"
+        )
     names = [item["name"] for item in Box(place.instance, place.project).containers()]
     table = config["containers"]
     wanted = table["pause"] + ([table["models"]] if table["models"] else [])

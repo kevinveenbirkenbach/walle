@@ -26,8 +26,8 @@ A watcher on the Pi reads your body every minute and leaves the values in your b
 
 The script lists ill services. You may restart your own services in your box, nobody else's.
 
-1. The watcher restarts an ill service up to three times on its own. Wait until it told the operator that it gave up, or until a person asks you.
-2. Do not restart while you are hot, while a backup runs (`systemctl list-units --state=activating,running 'svc-bkp-*'`), or when somebody stopped the service on purpose. Never wake a service listed as resting.
+1. The script says `watcher: acts` or `watcher: only warns`. A watcher that acts restarts an ill service up to three times on its own: wait until it told the operator that it gave up. A watcher that only warns restarts nothing: then you may do it. A request counts only from the operator or a resident, not from a guest.
+2. Do not restart while you are hot, while a backup runs (`systemctl list-units --state=activating,running 'svc-bkp-*'`; a backup of the Pi you cannot see, so ask the operator first at night), or when somebody stopped the service on purpose. Never wake a service listed as resting.
 3. Run `docker restart <name>` once, then `docker ps --filter name=<name>`. Report what you see.
 4. Still ill: tell the operator the name and the last lines of `docker logs --tail 20 <name>`, without secrets. Do not try again.
 

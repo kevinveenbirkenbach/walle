@@ -9,17 +9,19 @@ from walle_selfcare.shell import CommandError, note, run
 
 MOST = 4096
 ASLEEP = 180
+BEAT = 360
 KINDS = {"alive": ("alive", "off", "restart"), "locked": ("locked",)}
 WORDS = {
     "boot": re.compile(r"[0-9a-f]{32}"),
     "step": re.compile(r"cool|warm|hot|too hot|unknown"),
     "net": re.compile(r"ok|router|home|outside|second machine|unknown"),
     "cause": re.compile(r"heat|planned"),
+    "told": re.compile(r"yes|no"),
 }
 FIELDS = {
     "alive": ("boot", "step", "net"),
-    "off": ("boot", "cause"),
-    "restart": ("boot", "cause"),
+    "off": ("boot", "cause", "told"),
+    "restart": ("boot", "cause", "told"),
 }
 EMPTY = {
     "alive": None,
@@ -34,8 +36,17 @@ EMPTY = {
 }
 UNLOCK = "Next step: run make unlock and type the disk passphrase."
 BUTTON = f"Press the button on his computer. {UNLOCK}"
+LAMP = (
+    "Dark: check plug and power supply. Red: he is off, press his button and run make"
+    " unlock. Green: he is on, so check his network cable or Wi-Fi and restart the router."
+    " Only if that does not help, hold his button for ten seconds, press it again and run"
+    " make unlock."
+)
 TEXTS = {
-    "locked": f"walle is on and waits for his disk passphrase. {UNLOCK}",
+    "locked": (
+        f"walle is on and waits for his disk passphrase. {UNLOCK} If it does not reach him,"
+        " look whether he is still in his place."
+    ),
     "heat": f"walle was too hot and switched himself off. Let him cool down. {BUTTON}",
     "off": f"walle was switched off on purpose. {BUTTON}",
     "restart": (
@@ -43,29 +54,33 @@ TEXTS = {
         f" for his disk passphrase. {UNLOCK}"
     ),
     "power": (
-        "walle fell silent without a goodbye, and your home network still answers. So he"
-        " has no power or he hangs. Next step: look at the lamp on his computer. If it is"
-        " dark, check plug and power supply. If it is on, hold his button for ten seconds"
-        " and press it again. Then run make unlock."
+        "walle fell silent without a goodbye, and your router still answers. So he has no"
+        " power, he hangs, or his own cable or Wi-Fi is gone. Next step: look at the lamp on"
+        f" his computer. {LAMP}"
     ),
     "dark": (
-        "walle fell silent without a goodbye, and your home network still answers. So he"
-        " waits for his disk passphrase, has no power or hangs. Next step: run make unlock."
-        " If it does not reach him, look at the lamp on his computer. If it is dark, check"
-        " plug and power supply. If it is on, hold his button for ten seconds and press it"
-        " again."
+        "walle fell silent without a goodbye, and your router still answers. So he waits for"
+        " his disk passphrase, has no power, hangs, or his own cable or Wi-Fi is gone. Next"
+        " step: run make unlock. If it does not reach him, look at the lamp on his computer."
+        f" {LAMP}"
     ),
     "network": (
-        "walle fell silent without a goodbye, and your home network does not answer either."
-        " He may be fine, the router is not. Next step: restart the router. If your whole"
-        " home is dark, wait for the power and then run make unlock."
+        "walle fell silent without a goodbye, and your router does not answer either. He may"
+        " be fine, the router is not. Next step: restart the router. If your whole home is"
+        " dark, wait for the power and then run make unlock."
     ),
     "unclear": (
         "walle fell silent without a goodbye. From here I cannot tell passphrase, power and"
         " network apart. Next step: run make unlock. If it does not reach him, look at the"
-        " lamp on his computer. If it is dark, check plug and power supply. If it is on,"
-        " restart the router."
+        f" lamp on his computer. {LAMP}"
     ),
+}
+FELT = {
+    "warm": "he was hot",
+    "hot": "he was very hot",
+    "too hot": "he was too hot",
+    "router": "he said that his router did not answer",
+    "home": "he said that nobody else at home answered him",
 }
 
 
@@ -93,14 +108,22 @@ class Memory:
         return self.state
 
     def __exit__(self, kind, error, trace):
-        if kind is None:
-            fresh = self.path.with_suffix(".new")
-            with fresh.open("w", encoding="utf-8") as file:
-                json.dump(self.state, file)
-                file.flush()
-                os.fsync(file.fileno())
-            fresh.replace(self.path)
-        self.lock.close()
+        try:
+            if kind is None:
+                self.save()
+        finally:
+            self.lock.close()
+
+    def save(self):
+        """Raises:
+            OSError: the disk takes no memory; then nothing may be sent, it would come again.
+        """
+        fresh = self.path.with_suffix(".new")
+        with fresh.open("w", encoding="utf-8") as file:
+            json.dump(self.state, file)
+            file.flush()
+            os.fsync(file.fileno())
+        fresh.replace(self.path)
 
 
 def read_sign(text):
@@ -133,7 +156,9 @@ def hear(state, sign, now):
         now: Unix time.
     """
     if sign is None:
-        state.update(locked=now, speaks=True)
+        alive = state["alive"]
+        runs = alive and not state["goodbye"] and now - alive["at"] <= BEAT
+        state.update(locked=now, speaks=state["speaks"] or not runs)
         return
     entry = sign | {"at": now}
     if sign["kind"] != "alive":
@@ -174,8 +199,6 @@ def case(state, config, now):
     left = state["goodbye"]
     if left:
         return "heat" if left["cause"] == "heat" else left["kind"]
-    if state["alive"]["net"] in ("router", "home"):
-        return "network"
     if not config["router"]:
         return "unclear"
     if not router_answers(config["router"]):
@@ -214,7 +237,8 @@ def judge(state, config, now):
         now: Unix time.
 
     Returns:
-        The message that is due as (text, change of the memory once it is sent), or None.
+        The message that is due as (text, number, change of the memory once it is sent), or
+        None. The number stays the same when the message is tried again.
     """
     if state["checked"] is not None and not 0 <= now - state["checked"] <= ASLEEP:
         state["awake"] = now
@@ -226,15 +250,17 @@ def judge(state, config, now):
     if told and state["alive"] and state["alive"]["at"] > told["at"]:
         same = state["alive"]["boot"] == told["boot"]
         way = (
-            "He never was off, only the network did not carry him."
+            "He never was off, but his signs did not arrive."
             if same
             else "Run make why to see what happened."
         )
-        return f"walle is back. {way}", {
-            "told": None,
-            "last": state["last"] | {told["case"]: told["at"]},
-        }
-    if now - max(since, state["awake"]) < config["silent_minutes"] * 60:
+        change = {"told": None, "last": state["last"] | {told["case"]: told["at"]}}
+        return f"walle is back. {way}", f"walle-back-{told['at']}", change
+    left = state["goodbye"]
+    minutes = config["silent_minutes"]
+    if left and left["told"] == "yes":
+        minutes = config["message"]["quiet_minutes"]
+    if now - max(since, state["awake"]) < minutes * 60:
         return None
     return fell_silent(state, config, now, since)
 
@@ -259,10 +285,16 @@ def fell_silent(state, config, now, since):
     quiet = config["message"]["quiet_minutes"] * 60
     if not told and last is not None and 0 <= now - last < quiet:
         return None
-    boot = state["alive"]["boot"] if state["alive"] else None
+    alive = state["alive"]
     clock = time.strftime("%H:%M", time.localtime(since))
-    change = {"told": {"case": name, "at": now, "boot": boot}}
-    return f"{TEXTS[name]} His last sign came at {clock}.", change
+    facts = [f"His last sign came at {clock}"]
+    if alive and not state["goodbye"]:
+        facts += [FELT[alive[key]] for key in ("step", "net") if alive[key] in FELT]
+    change = {
+        "told": {"case": name, "at": now, "boot": alive["boot"] if alive else None}
+    }
+    number = f"walle-{name}-{since}"
+    return f"{TEXTS[name]} {', '.join(facts)}.", number, change
 
 
 def watch(memory, config, token, now):
@@ -279,9 +311,10 @@ def watch(memory, config, token, now):
         due = judge(state, config, now)
         if due is None:
             return True
-        text, change = due
+        text, number, change = due
+        memory.save()
         try:
-            send(request(config["message"], token, text, f"walle-{now}"), EVERY_WAY)
+            send(request(config["message"], token, text, number), EVERY_WAY)
         except CommandError as error:
             note(f"message: {error}")
             state["retry"] = now + (config["sign_minutes"] + 1) * 60

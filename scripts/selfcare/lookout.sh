@@ -24,7 +24,10 @@ done
 remote=walle-lookout.new
 tar -C "$STAGE" -cf - . | ssh -o StrictHostKeyChecking=yes "$lookout" "rm -rf $remote && mkdir -m 700 $remote && tar -C $remote -xf -" ||
   fail "could not copy the program to $lookout; connect once by hand and check its host key first"
-ssh -t -o StrictHostKeyChecking=yes "$lookout" "bash $remote/install.sh" </dev/tty || fail "$lookout is not set up; read the line that starts with FAIL"
+if ! ssh -t -o StrictHostKeyChecking=yes "$lookout" "bash $remote/install.sh" </dev/tty; then
+  ssh -n -o StrictHostKeyChecking=yes "$lookout" "rm -rf $remote" || say "remove $remote on $lookout by hand; it holds the token"
+  fail "$lookout is not set up; read the line that starts with FAIL"
+fi
 
 mkdir -m 700 "$STAGE/pi" || fail "could not make a folder for the host key"
 ssh -n -o StrictHostKeyChecking=yes "$lookout" "cat /etc/ssh/ssh_host_*_key.pub" | awk 'NF >= 2 { print "walle-lookout", $1, $2 }' >"$STAGE/pi/known_hosts"

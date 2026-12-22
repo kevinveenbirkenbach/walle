@@ -1,14 +1,25 @@
-def sick(container, tried):
+def ailing(container):
     """Args:
         container: name, state and health as Docker tells them.
-        tried: True when a restart of it was already tried.
 
     Returns:
-        True when it is unhealthy, or did not come back from our own restart.
+        True when it is unhealthy or falls over again and again.
+    """
+    return container["health"] == "unhealthy" or container["state"] == "restarting"
+
+
+def sick(container, record):
+    """Args:
+        container: name, state and health as Docker tells them.
+        record: tries so far, or None.
+
+    Returns:
+        True when it is ailing or never came back from our own restart. One that ran again
+        and stopped later was stopped by somebody.
     """
     if container["state"] == "exited":
-        return tried
-    return container["state"] == "running" and container["health"] == "unhealthy"
+        return record is not None and record["tries"] > 0 and not record["ran"]
+    return ailing(container)
 
 
 def well(record, up, minutes):
@@ -35,13 +46,14 @@ def follow(record, container, up, minutes):
     Returns:
         The record as it is now, or None when there is nothing to remember.
     """
-    if sick(container, record is not None and record["tries"] > 0):
-        if record is None:
-            return {"tries": 0, "next": up, "well": None}
-        return record | {"well": None}
+    ill, runs = sick(container, record), container["state"] == "running"
     if record is None:
-        return None
-    if container["state"] != "running" or container["health"] == "starting":
+        fresh = {"tries": 0, "next": up, "well": None, "ran": True}
+        return fresh if ill else None
+    record["ran"] = record["ran"] or runs
+    if ill:
+        return record | {"well": None}
+    if not runs or container["health"] == "starting":
         return record
     return None if well(record, up, minutes) else record
 
@@ -54,7 +66,8 @@ def plan(records, containers, up, config):
         config: the table [containers].
 
     Returns:
-        The new records, the one container to restart now or None, and the names given up on.
+        The new records, the one container to restart now or None, and the names given up on;
+        a name stays given up until its tries are forgotten.
     """
     kept, due, lost = {}, [], []
     for container in containers:
@@ -64,8 +77,12 @@ def plan(records, containers, up, config):
         if record is None:
             continue
         kept[name] = record
-        if up >= record["next"] and sick(container, record["tries"] > 0):
-            (due if record["tries"] < len(config["waits"]) else lost).append(name)
+        if up < record["next"]:
+            continue
+        if record["tries"] >= len(config["waits"]):
+            lost.append(name)
+        elif sick(container, record):
+            due.append(name)
     return kept, due[0] if due else None, lost
 
 
@@ -79,4 +96,4 @@ def count(record, up, config):
         The record with one more try and a longer wait.
     """
     wait = config["waits"][record["tries"]] * 60
-    return {"tries": record["tries"] + 1, "next": up + wait, "well": None}
+    return {"tries": record["tries"] + 1, "next": up + wait, "well": None, "ran": False}

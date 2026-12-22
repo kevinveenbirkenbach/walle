@@ -32,16 +32,22 @@ ORDERLY = re.compile(
     r"|The system will (reboot|power off|halt)|System is (rebooting|powering down)"
     r"|reboot: (Restarting|Power down)|Sending SIGTERM to remaining processes"
 )
-TOO_HOT = re.compile(r"critical temperature reached", re.IGNORECASE)
-CRASHED = re.compile(
-    r"Kernel panic|Oops|Unable to handle kernel|BUG: |(soft|hard) LOCKUP", re.IGNORECASE
+# Kernel lines also carry names a program chose itself, so each pattern holds more of the line start than the 15 characters of such a name
+TOO_HOT = re.compile(
+    r"thermal \S+: (\S+: )?critical temperature reached", re.IGNORECASE
 )
-VOLTS = re.compile(r"(under-?voltage detected)|(voltage normali[sz]ed)", re.IGNORECASE)
+CRASHED = re.compile(
+    r"Kernel panic - not syncing|Internal error: \S|Unable to handle kernel "
+    r"|watchdog: BUG: (soft|hard) lockup|watchdog: Watchdog detected hard LOCKUP"
+)
+VOLTS = re.compile(
+    r"(hwmon \S+: )?((under-?voltage detected)|voltage normali[sz]ed)", re.IGNORECASE
+)
 
 
 LOST = {
     "router": "My router did not answer me while my values went on",
-    "home": "My router answered but carried me to nobody at home while my values went on",
+    "home": "My router answered but nobody else at home did while my values went on",
     "outside": "My router answered but the way out was closed while my values went on",
 }
 
@@ -110,20 +116,37 @@ def silences(rows, minutes, here):
     return sorted(found, key=lambda silence: silence["start"])
 
 
+def fell(silence):
+    """Args:
+        silence: one item of silences.
+
+    Returns:
+        True when a new start ended it, so he was off or hung.
+    """
+    return silence["after"] not in (None, silence["row"]["boot"])
+
+
 def last_silence(found):
     """Args:
         found: result of silences.
 
     Returns:
-        The last silence. One that follows another at once belongs to it: when the network
-        goes first and somebody then pulls the plug, the network was the cause.
+        The last silence. Of several close together the last one with a new start counts: a
+        router that needs longer than he does after a power cut is not the cause. A network
+        that comes and goes is one silence.
     """
-    last = found[-1]
+    close = [found[-1]]
     for earlier in reversed(found[:-1]):
-        if last["start"] - earlier["end"] > NEAR:
+        if close[0]["start"] - earlier["end"] > NEAR:
             break
-        last = earlier | {"end": found[-1]["end"]}
-    return last
+        close.insert(0, earlier)
+    falls = [silence for silence in close if fell(silence)]
+    if falls:
+        return falls[-1]
+    lonely_ones = [silence for silence in close if silence["after"] is None]
+    if close[-1]["after"] is None:
+        return lonely_ones[0] | {"end": close[-1]["end"]}
+    return close[-1]
 
 
 def journal(boot):
@@ -158,13 +181,13 @@ def signs(lines):
         What the end of the log proves: heat, orderly, crash, volts.
     """
     late = [line for line in lines if lines[-1][0] - line[0] <= END]
-    kernel = "\n".join(text for _, sender, text in late if sender == "kernel")
-    volts = [found.group(1) is not None for found in VOLTS.finditer(kernel)]
+    kernel = [text for _, sender, text in late if sender == "kernel"]
+    volts = [found.group(3) for text in kernel if (found := VOLTS.match(text))]
     return {
-        "heat": TOO_HOT.search(kernel) is not None,
-        "orderly": any(ORDERLY.search(text) for _, _, text in late),
-        "crash": CRASHED.search(kernel) is not None,
-        "volts": volts[-1:] == [True],
+        "heat": any(TOO_HOT.match(text) for text in kernel),
+        "orderly": any(ORDERLY.match(text) for _, _, text in late),
+        "crash": any(CRASHED.match(text) for text in kernel),
+        "volts": bool(volts and volts[-1]),
     }
 
 
@@ -244,7 +267,7 @@ def judge(silence, goodbye, lines, start):
 CAUSES = {
     HEAT: "I was too hot and switched off",
     VOLTAGE: "I got too little voltage",
-    POWER: "I lost my power: a power cut, or somebody pulled my plug",
+    POWER: "I lost my power: a power cut, a pulled plug or a button held for long",
     CRASH: "My system crashed",
     PLANNED: "Somebody switched me off or restarted me on purpose",
     NETWORK: "I never was off: the network did not carry me",
@@ -275,6 +298,8 @@ def feelings(row):
         parts.append("no word about the voltage")
     else:
         parts.append("too little voltage" if bits & NOW_LOW else "enough voltage")
+    if row["net"] in LOST:
+        parts.append("no network")
     return f"Just before that I had {', '.join(parts)}"
 
 
@@ -292,13 +317,11 @@ def explain(store, minutes, here):
         return None, ["I was not silent in the last seven days"]
     silence = last_silence(found)
     before = silence["row"]["boot"]
-    fell = silence["after"] not in (None, before)
-    cause, proof = judge(
-        silence,
-        store.goodbye(before),
-        journal(before) if fell else [],
-        store.boot(silence["after"]) if fell else None,
-    )
+    start = store.boot(silence["after"]) if fell(silence) else None
+    if start is None and silence["after"] == here["boot"]:
+        start = here
+    lines = journal(before) if fell(silence) else []
+    cause, proof = judge(silence, store.goodbye(before), lines, start)
     start, end = (
         time.strftime("%d.%m. %H:%M", time.localtime(silence[edge]))
         for edge in ("start", "end")

@@ -191,6 +191,10 @@ def check_network(config, place):
         require(
             HOST.fullmatch(peer), f"{place}: [network] peers holds no host: {peer!r}"
         )
+    require(
+        len(network["peers"]) != 1,
+        f"{place}: [network] peers needs two devices or none; one may just be switched off",
+    )
     require(network["ways"], f"{place}: [network] ways is empty")
     for way in network["ways"]:
         require(WAY.fullmatch(way), f"{place}: [network] ways holds no way: {way!r}")

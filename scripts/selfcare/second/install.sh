@@ -7,6 +7,7 @@ NAME=walle-lookout
 ETC=/etc/walle-lookout
 LIB=/usr/local/lib/walle-selfcare
 HOME_DIR=/var/lib/walle-lookout
+trap 'rm -rf "$HERE"' EXIT
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -49,7 +50,9 @@ runuser -u "$NAME" -- python3 -m walle_selfcare greet --etc "$ETC" --var "$HOME_
 for unit in judge.service judge.timer; do
   install -m 0644 "$HERE/units/$unit" "/etc/systemd/system/walle-$unit" || fail "could not install $unit"
 done
+slice="/etc/systemd/system/user-$(id -u "$NAME").slice.d"
+install -d -m 0755 "$slice" || fail "could not create $slice"
+printf '[Slice]\nTasksMax=60\nMemoryMax=300M\n' >"$slice/walle.conf" || fail "could not limit what the keys of the Pi may use"
 systemctl daemon-reload || fail "systemd does not take the units"
 systemctl enable --now walle-judge.timer || fail "the timer does not start"
-rm -rf "$HERE"
 echo "OK: this machine looks every minute whether walle fell silent"

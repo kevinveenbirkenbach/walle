@@ -4,6 +4,7 @@ from walle_selfcare.message import request, send
 from walle_selfcare.shell import CommandError, note
 
 LATE = 300
+PATIENCE = 30
 KEEP = 7 * 86400
 
 
@@ -40,17 +41,21 @@ class Topics:
             topic: what the message is about; one topic is told at most once per quiet time.
             active: True while the thing holds.
             text: what the owner reads.
+
+        Returns:
+            True when the owner gets this text now.
         """
         entry = self.known.setdefault(
             topic, {"told": False, "last": None, "text": None}
         )
+        quiet = self.message["quiet_minutes"] * 60
+        new = active and not entry["told"] and self.ages(topic) >= quiet
         if not active:
             entry["told"] = False
-        elif (
-            not entry["told"] and self.ages(topic) >= self.message["quiet_minutes"] * 60
-        ):
+        elif new:
             entry.update(told=True, text=text, at=self.now)
         self.save()
+        return new
 
     def cover(self, topic):
         """Args:
@@ -93,9 +98,13 @@ class Topics:
             ways: network ways, tried in this order.
 
         Returns:
-            True when nothing waits any more.
+            True when nothing waits any more. What a slow server leaves over goes on with
+            the next run.
         """
+        end = time.monotonic() + PATIENCE
         for topic in self.waiting():
+            if time.monotonic() > end:
+                return False
             entry = self.known[topic]
             text = entry["text"]
             if self.now - entry["at"] > LATE:

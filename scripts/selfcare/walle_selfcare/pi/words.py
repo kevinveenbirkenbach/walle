@@ -1,5 +1,7 @@
 from walle_selfcare.pi.heat import HOT, TOO_HOT, WARM
 
+LONG = 40
+FEW = 5
 WOULD = {
     WARM: "I am hot: {} degrees. I would take a rest now",
     HOT: "I am very hot: {} degrees. I would pause my heavy containers now",
@@ -12,7 +14,12 @@ BRING_BACK = (
 )
 NUMB = (
     "I cannot feel my temperature any more, so I cannot protect myself from heat."
-    " Next step: run make why, then restart me."
+    " Next step: restart me when you are at home, then run make unlock."
+    " If it comes back, my sensor is broken."
+)
+NO_VALUES = (
+    "My disk takes no values any more, so make why will know nothing about this time."
+    " Next step: run make diagnose-disk, then make diagnose-io."
 )
 VOLTAGE = (
     "I get too little voltage. Next step: give me the official 27 W USB-C power supply"
@@ -100,17 +107,22 @@ def disk(used):
     return f"My disk is {used} percent full. Next step: run make diagnose-disk."
 
 
-def ill(name, tries, acts):
+def ill(names, tries, acts):
     """Args:
-        name: container.
-        tries: number of restarts.
+        names: containers that stay ill; the box chose them, so they are cut and hold no dot
+            that a phone could take for an address.
+        tries: number of restarts of each.
         acts: False while he only warns.
 
     Returns:
-        The message about a container that stays ill.
+        The message about them.
     """
+    shown = ", ".join(name[:LONG].replace(".", "_") for name in names[:FEW])
+    more = f" and {len(names) - FEW} more" if len(names) > FEW else ""
     if not acts:
-        did = "I would have restarted it, but I only warn for now."
+        did = "I would have restarted them, but I only warn for now."
     else:
-        did = f"I restarted it {tries} times and it did not help."
-    return f"{name} is ill. {did} Next step: run make diagnose-containers."
+        did = f"I restarted each {tries} times and it did not help."
+    return (
+        f"Ill in my box: {shown}{more}. {did} Next step: run make diagnose-containers."
+    )

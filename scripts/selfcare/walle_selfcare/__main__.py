@@ -1,4 +1,6 @@
 import argparse
+import contextlib
+import signal
 import sqlite3
 import sys
 import time
@@ -9,10 +11,11 @@ from walle_selfcare.message import EVERY_WAY, request, send
 from walle_selfcare.pi import commands, sensors
 from walle_selfcare.pi.watch import Watch
 from walle_selfcare.shell import CommandError, note
-from walle_selfcare.store import Store, broken
+from walle_selfcare.store import NAME, Store, with_store
 
 FAILURES = (config.ConfigError, CommandError, lookout.SignError, OSError, sqlite3.Error)
 ON_PI = ("watch", "sign", "goodbye", "why", "check", "release")
+HEAR_SECONDS = 10
 HELLO = "Hello, I watch over walle from now on. This is only a test message."
 
 
@@ -44,33 +47,35 @@ def on_pi(place, now):
     Returns:
         True when the task succeeded.
     """
+    if place.task == "release":
+        return with_store(place, lambda store: commands.release(place, store))
     table = config.load(place.etc / "pi.toml", config.PI)
-    if place.task == "check":
+    if place.task == "sign":
+        return with_store(place, lambda store: commands.sign(place, table, store, now))
+    if place.task == "watch":
+        with_store(place, lambda store: Watch(place, table, store, now).run())
+    elif place.task == "goodbye":
+        with_store(place, lambda store: commands.goodbye(place, table, store, now))
+    elif place.task == "check":
         commands.check(place, table, now)
-        return True
-    store = Store(place.var / "values.db")
-    try:
-        if place.task == "watch":
-            Watch(place, table, store, now).run()
-        elif place.task == "sign":
-            return commands.sign(place, table, store, now)
-        elif place.task == "goodbye":
-            commands.goodbye(place, table, store, now)
-        elif place.task == "release":
-            return commands.release(place, store)
-        else:
-            boot, up = sensors.boot(place.root)
-            here = {"at": now, "boot": boot, "up": up}
-            _, lines = why.explain(store, table["why"]["silent_minutes"], here)
-            print("\n".join(f"{line}." for line in lines))
-    except sqlite3.DatabaseError as error:
-        if broken(error):
-            store.close()
-            store.set_aside()
-        raise
-    finally:
-        store.close()
+    else:
+        with contextlib.closing(Store(place.var / NAME)) as store:
+            tell_why(place, table["why"]["silent_minutes"], store, now)
     return True
+
+
+def tell_why(place, minutes, store, now):
+    """Args:
+        place: holds root of this Pi.
+        minutes: shorter silences do not count.
+        store: the open value file.
+        now: Unix time.
+    """
+    boot, up = sensors.boot(place.root)
+    rsts, power_reset = sensors.resets(place.root)
+    here = {"at": now, "boot": boot, "up": up, "rsts": rsts, "power_reset": power_reset}
+    _, lines = why.explain(store, minutes, here)
+    print("\n".join(f"{line}." for line in lines))
 
 
 def on_lookout(place, now):
@@ -85,7 +90,9 @@ def on_lookout(place, now):
     if place.task == "hear":
         sign = None
         if place.kind != "locked":
+            signal.alarm(HEAR_SECONDS)
             sign = lookout.read_sign(sys.stdin.read(lookout.MOST))
+            signal.alarm(0)
         with memory as state:
             lookout.hear(state, sign, now)
         return True

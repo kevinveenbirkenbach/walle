@@ -14,6 +14,9 @@ Environment=INCUS_CONF=/var/lib/walle-selfcare/incus
 WorkingDirectory=/usr/local/lib/walle-selfcare
 StateDirectory=walle-selfcare
 StateDirectoryMode=0700
+RuntimeDirectory=walle-selfcare
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
