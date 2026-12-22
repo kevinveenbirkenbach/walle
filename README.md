@@ -71,6 +71,7 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 🌡️ Let him look after his own computer | [Selfcare](docs/guide/selfcare.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 
@@ -84,6 +85,7 @@ The guide walks you through every step, one command at a time.
 | Inventories and vault | [Inventories](docs/developer/inventories.md) |
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
+| How he feels heat and who notices when he is silent | [Selfcare](docs/developer/selfcare.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |
