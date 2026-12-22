@@ -58,7 +58,7 @@ def _plain(text: str) -> str:
 
 
 def _fits(entry: dict[str, Any], name: str, text: str) -> bool:
-    if not fnmatch(name.lower(), str(entry.get("name", "*")).lower()):
+    if "name" in entry and not fnmatch(name.lower(), str(entry["name"]).lower()):
         return False
     given = dict(
         part.partition("=")[::2] for part in re.findall(r'"([^"]*)"', text.lower())
