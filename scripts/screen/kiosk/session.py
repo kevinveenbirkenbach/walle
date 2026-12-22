@@ -26,6 +26,7 @@ FLAGS = (
     "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,NetworkTimeServiceQuerying,PreconnectToSearch,NavigationPredictor,OptimizationGuideModelDownloading",
     "--disable-background-networking",
     "--no-pings",
+    "--no-proxy-server",
     "--disable-component-update",
     "--disable-sync",
     "--disable-domain-reliability",
@@ -37,10 +38,10 @@ FLAGS = (
 )
 TICK = 0.5
 STOP_SECONDS = 3
-CHECK_SECONDS = 20
+CHECK_SECONDS = 10
 MISSES = 3
 STEADY_SECONDS = 10
-LONGEST_PAUSE = 30.0
+PAUSES = (0.0, 0.5, 1.0, 2.0, 2.0, 2.0, 4.0, 8.0, 16.0, 30.0)
 LOST_SECONDS = 40
 
 
@@ -137,7 +138,7 @@ class Session:
         code = self.browser.returncode
         self.browser = None
         self.quick = 1 if now - self.opened >= STEADY_SECONDS else self.quick + 1
-        self.retry_at = now + (0.0 if self.quick == 1 else min(LONGEST_PAUSE, 2.0 ** (self.quick - 2)))
+        self.retry_at = now + PAUSES[min(self.quick, len(PAUSES)) - 1]
         _log(f"browser ended with {code} on {control.show}; the face comes back")
         self._to_face(f"The {control.show} stopped.")
 

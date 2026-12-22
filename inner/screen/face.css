@@ -196,16 +196,14 @@ body {
   display: inline;
 }
 
-[data-state="listening"] .wave {
-  animation: pulse 1500ms ease-in-out infinite;
+[data-state="listening"] .face[data-beat] .wave {
+  opacity: 0.3;
 }
 
-[data-state="listening"] .wave-2 {
-  animation-delay: 200ms;
-}
-
-[data-state="listening"] .wave-3 {
-  animation-delay: 400ms;
+[data-state="listening"] .face[data-beat="1"] .wave-1,
+[data-state="listening"] .face[data-beat="2"] .wave-2,
+[data-state="listening"] .face[data-beat="3"] .wave-3 {
+  opacity: 1;
 }
 
 [data-state="thinking"] .gaze {
@@ -224,21 +222,30 @@ body {
   display: inline;
 }
 
-[data-state="thinking"] .bubble {
-  animation: swell 1800ms ease-in-out infinite;
+[data-state="thinking"] .face[data-beat] .bubble {
+  opacity: 0.35;
 }
 
-[data-state="thinking"] .bubble-2 {
-  animation-delay: 300ms;
-}
-
-[data-state="thinking"] .bubble-3 {
-  animation-delay: 600ms;
+[data-state="thinking"] .face[data-beat="1"] .bubble-1,
+[data-state="thinking"] .face[data-beat="2"] .bubble-2,
+[data-state="thinking"] .face[data-beat="3"] .bubble-3 {
+  opacity: 1;
 }
 
 [data-state="speaking"] .mouth-open {
   display: inline;
-  animation: talk 1300ms linear infinite;
+}
+
+[data-state="speaking"] .face[data-beat="0"] .mouth-open {
+  transform: scaleY(0.3);
+}
+
+[data-state="speaking"] .face[data-beat="2"] .mouth-open {
+  transform: scaleY(0.55);
+}
+
+[data-state="speaking"] .face[data-beat="3"] .mouth-open {
+  transform: scaleY(0.8);
 }
 
 [data-state="muted"] .eye-open,
@@ -267,71 +274,10 @@ body {
   display: inline;
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-
-  40% {
-    opacity: 1;
-  }
-}
-
-@keyframes swell {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-
-  40% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes talk {
-  0%,
-  100% {
-    transform: scaleY(0.3);
-  }
-
-  14% {
-    transform: scaleY(1);
-  }
-
-  30% {
-    transform: scaleY(0.5);
-  }
-
-  46% {
-    transform: scaleY(0.9);
-  }
-
-  62% {
-    transform: scaleY(0.25);
-  }
-
-  78% {
-    transform: scaleY(0.8);
-  }
-
-  90% {
-    transform: scaleY(0.45);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .face,
   .gaze,
   .eye {
     transition: none;
-  }
-
-  [data-state] .wave,
-  [data-state] .bubble,
-  [data-state] .mouth-open {
-    animation: none;
   }
 }

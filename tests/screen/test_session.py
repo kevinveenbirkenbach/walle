@@ -129,14 +129,23 @@ class ReturnToTheFace(Stage):
         running = [browser for browser in self.browsers if browser.returncode is None]
         self.assertEqual(len(running), 1)
 
+    def test_browser_killed_four_times_in_a_row_is_back_within_five_seconds_each_time(self) -> None:
+        self.steps(60)
+        for _ in range(4):
+            self.browsers[-1].returncode = -9
+            count = len(self.opened)
+            self.steps(4)
+            self.assertEqual(len(self.opened), count + 1)
+            self.assertIsNone(self.browsers[-1].returncode)
+
     def test_browser_that_keeps_dying_is_started_with_growing_pauses(self) -> None:
         for _ in range(240):
             self.session.step()
             if self.browsers and self.browsers[-1].returncode is None:
                 self.browsers[-1].returncode = 1
             self.now += session.TICK
-        self.assertGreaterEqual(len(self.opened), 5)
-        self.assertLessEqual(len(self.opened), 12)
+        self.assertGreaterEqual(len(self.opened), 8)
+        self.assertLessEqual(len(self.opened), 14)
 
     def test_page_that_stopped_listening_gets_a_new_browser(self) -> None:
         self.steps(30)
