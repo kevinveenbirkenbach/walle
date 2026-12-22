@@ -3,6 +3,7 @@ from __future__ import annotations
 import fcntl
 import os
 import select
+import stat
 import subprocess
 from array import array
 from pathlib import Path
@@ -43,13 +44,15 @@ def upper(raw: bytes) -> bytes:
 
 
 class Microphone:
-    def __init__(self, name: str, asound: Path) -> None:
+    def __init__(self, name: str, asound: Path, devices: Path) -> None:
         """Args:
             name: part of the name of the sound card with the microphone.
             asound: folder where the kernel lists its sound cards.
+            devices: folder with the device files of the sound cards.
         """
         self.name = name
         self.asound = asound
+        self.devices = devices
         self.recorder: subprocess.Popen[bytes] | None = None
         self.rest = b""
         self.card = -1
@@ -60,6 +63,16 @@ class Microphone:
             True between open and close.
         """
         return self.recorder is not None
+
+    def barred(self) -> bool:
+        """Returns:
+            True while the guard of the mute file lets nobody open the device.
+        """
+        try:
+            node = self.devices / f"pcmC{cards.number(self.name, self.asound)}D0c"
+            return not stat.S_IMODE(node.stat().st_mode)
+        except (OSError, cards.Missing):
+            return False
 
     def records(self) -> bool:
         """Returns:

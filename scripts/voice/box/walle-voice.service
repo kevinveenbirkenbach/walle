@@ -1,6 +1,7 @@
 [Unit]
 Description=walle hears the wake phrase and answers aloud
-After=docker.service sound.target systemd-tmpfiles-setup.service walle-screen.service
+Requires=walle-mute.service
+After=docker.service sound.target systemd-tmpfiles-setup.service walle-mute.service walle-screen.service
 StartLimitIntervalSec=0
 
 [Service]

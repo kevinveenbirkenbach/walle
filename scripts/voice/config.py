@@ -7,6 +7,7 @@ from typing import Any, get_origin, get_type_hints
 from zoneinfo import ZoneInfo
 
 NONE = "none"
+SHORTEST_DARK = 10
 ENGINES = ("piper", "gateway")
 QUIET_MODES = ("soft", "text")
 
@@ -87,6 +88,8 @@ class Panel:
 @dataclass(frozen=True)
 class Screen:
     command: tuple[str, ...]
+    seen: tuple[str, ...]
+    dark_seconds: float
 
 
 @dataclass(frozen=True)
@@ -174,8 +177,10 @@ def _check_signs(panel: Panel, screen: Screen) -> None:
         raise ConfigError("panel.chip is none, but panel.button or panel.light names a line")
     if panel.chip != NONE and panel.button < 0 and panel.light < 0:
         raise ConfigError("panel.chip names a chip, but neither panel.button nor panel.light names a line")
-    if panel.light < 0 and not screen.command:
-        raise ConfigError("neither panel.light nor screen.command is set, so nobody would see when he hears")
+    if panel.light < 0 and not screen.seen:
+        raise ConfigError("neither panel.light nor screen.seen is set, so nobody would see when he hears")
+    if screen.dark_seconds < SHORTEST_DARK:
+        raise ConfigError(f"screen.dark_seconds must be at least {SHORTEST_DARK}")
 
 
 def _check(config: Config) -> None:

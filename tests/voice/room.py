@@ -11,7 +11,7 @@ from unittest import TestCase, mock
 
 from scripts.voice import config, state
 from scripts.voice.listener import Listener, Senses
-from scripts.voice.panel import Button, Light
+from scripts.voice.panel import Button, Display, Light
 from scripts.voice.services import Brain, Gateway
 from scripts.voice.sound.microphone import Microphone
 from scripts.voice.sound.mouth import Mouth
@@ -74,7 +74,7 @@ class Room(TestCase):
         for name in ("speech", "agent"):
             data[name].update(url=self.services.url, header_file=str(self.path / "header"), timeout_seconds=5)
         data["voice"]["de"].update(engine="gateway", model="german")
-        data["screen"]["command"] = ["card"]
+        data["screen"].update(command=["card"], seen=["test", "!", "-e", str(self.path / "dark")])
         return data
 
     def config(self):
@@ -86,6 +86,7 @@ class Room(TestCase):
         microphone = self.path / "asound" / f"card{card}/pcm0c/sub0"
         microphone.mkdir(parents=True)
         (microphone / "status").write_text("closed\n")
+        (self.path / f"pcmC{card}D0c").touch(0o660)
         lines = f" {card} [Audio          ]: USB-Audio - {CAMERA}\n                      Coolpo {CAMERA} at usb\n"
         (self.path / "asound/cards").write_text(" 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n" + lines)
 
@@ -105,9 +106,11 @@ class Room(TestCase):
         self.mute.restore()
         self.tools = Tools(settings, gateway, Brain(settings.agent), mouth, self.mute, self.logs.append, self.time)
         self.light = Light(settings.panel, settings.sound.microphone, asound)
-        self.senses = Senses(Microphone(settings.sound.microphone, asound), Marks(), lambda: speech, self.light)
+        self.display = Display(settings.panel, settings.screen)
+        self.senses = Senses(Microphone(settings.sound.microphone, asound, self.path), Marks(), lambda: speech, self.light, self.display)
         self.listener = Listener(self.senses, self.tools, board, time.monotonic)
         self.light.start()
+        self.display.start()
         self.button = Button(settings.panel, self.mute.toggle, self.logs.append)
         self.button.start()
         self.ended = threading.Event()
@@ -132,6 +135,8 @@ class Room(TestCase):
         self.thread.join(5)
         self.button.end()
         self.light.end()
+        self.display.end()
+        self.display.join(5)
         self.button.join(5)
 
     def shown(self):

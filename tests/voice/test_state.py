@@ -29,11 +29,11 @@ else:
 """
 
 
-def no_room(path):
+def no_room(*paths):
     real = os.open
 
     def opened(name, *rest, **more):
-        if os.fspath(name) == str(path) and rest and rest[0] & os.O_CREAT:
+        if os.fspath(name) in map(str, paths) and rest and rest[0] & os.O_CREAT:
             raise OSError(errno.ENOSPC, "No space left on device", str(name))
         return real(name, *rest, **more)
 
@@ -158,6 +158,16 @@ class NoRoom(Shelf):
             self.assertEqual(((self.path / "opened").read_text(), self.shown()), (opened, "muted"))
             self.assertTrue(self.logs)
         self.until(self.file.exists)
+
+    def test_he_is_deaf_although_neither_file_can_be_made(self):
+        self.start()
+        self.until(lambda: self.device() != "closed" and self.shown() == "idle")
+        with no_room(self.file, self.kept):
+            self.say("mute*3")
+            self.until(lambda: self.device() == "closed")
+            time.sleep(0.5)
+            self.assertEqual((self.device(), self.shown()), ("closed", "muted"))
+        self.until(lambda: self.file.exists() and self.kept.exists())
 
     def test_he_stays_deaf_after_a_restart_without_the_shared_file(self):
         self.kept.touch()

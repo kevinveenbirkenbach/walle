@@ -2,9 +2,10 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from unittest import main, mock
 
-from scripts.voice.panel import Light, Unwatched
+from scripts.voice.panel import Display, Light, Unwatched
 from tests.voice.room import CAMERA, Room
 
 ON, OFF = "27=1", "27=0"
@@ -118,6 +119,58 @@ class LightTest(Room):
         self.light.join(5)
         with self.assertRaises(Unwatched):
             self.listener.step()
+
+
+class DisplayTest(Room):
+    @mock.patch("scripts.voice.listener.LIGHT_RETRY_SECONDS", 0.2)
+    def test_without_a_light_he_hears_only_while_the_screen_shows_it(self):
+        (self.path / "dark").touch()
+        self.start()
+        self.until(lambda: self.display.looked)
+        time.sleep(0.5)
+        self.assertFalse((self.path / "opened").exists())
+        self.assertEqual((self.states, len(self.logs)), (["muted"], 1))
+        (self.path / "dark").unlink()
+        self.until(lambda: self.shown() == "idle" and self.device() != "closed")
+        (self.path / "dark").touch()
+        self.until(lambda: self.shown() == "muted" and self.device() == "closed")
+
+    def test_a_screen_command_that_hangs_or_is_missing_shows_nothing(self):
+        for command in (["sleep", "60"], ["no-such-command"]):
+            with self.subTest(command[0]), mock.patch("scripts.voice.panel.LINE_SECONDS", 0.1):
+                self.settings["screen"]["seen"] = command
+                display = Display(self.config().panel, self.config().screen)
+                display.step()
+                self.assertFalse(display.sees())
+
+    def test_an_old_look_at_the_screen_does_not_count(self):
+        display = Display(self.config().panel, self.config().screen)
+        display.step()
+        self.assertTrue(display.sees())
+        with mock.patch("scripts.voice.panel.LONGEST_SECONDS", 0.05):
+            time.sleep(0.1)
+            self.assertFalse(display.sees())
+
+    def test_the_sign_is_renewed_before_the_screen_goes_dark(self):
+        self.start()
+        self.listener.tools = self.tools = replace(self.tools, config=self.darker(1.0))
+        self.until(lambda: self.shown() == "idle")
+        first = (self.path / "run/state.json").stat().st_ino
+        self.until(lambda: (self.path / "run/state.json").stat().st_ino != first)
+        time.sleep(1.5)
+        self.assertEqual((self.shown(), self.logs), ("idle", []))
+        self.sign("hot")
+        self.until(lambda: self.logs)
+
+    def darker(self, seconds):
+        config = self.config()
+        return replace(config, screen=replace(config.screen, dark_seconds=seconds))
+
+    def test_a_light_makes_the_screen_unneeded(self):
+        self.settings["panel"] = {"chip": "gpiochip0", "button": -1, "light": 27}
+        (self.path / "dark").touch()
+        self.start()
+        self.until(lambda: self.shown() == "idle" and self.lamp() == ON)
 
 
 class ButtonTest(Room):

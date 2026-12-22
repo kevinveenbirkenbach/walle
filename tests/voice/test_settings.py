@@ -56,7 +56,7 @@ class Settings(Room):
                 self.fails_with(f"{table}.{name}")
 
     def test_a_box_without_any_sign_is_refused(self):
-        self.settings["screen"]["command"] = []
+        self.settings["screen"]["seen"] = []
         self.fails_with("panel.light")
         self.settings["panel"] = {"chip": "gpiochip0", "button": -1, "light": 27}
         self.config()

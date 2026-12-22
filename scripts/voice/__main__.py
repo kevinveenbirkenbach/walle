@@ -16,9 +16,10 @@ from pathlib import Path
 from scripts.voice import config as settings
 from scripts.voice import state
 from scripts.voice.listener import Listener, Senses
-from scripts.voice.panel import Button, Light, Unwatched
+from scripts.voice.panel import Button, Display, Light, Unwatched
 from scripts.voice.services import Brain, Gateway, ServiceError
 from scripts.voice.sound import cards
+from scripts.voice.sound.guard import Guard, Kernel
 from scripts.voice.sound.microphone import Microphone
 from scripts.voice.sound.mouth import Mouth
 from scripts.voice.sound.speaker import Speaker
@@ -26,6 +27,7 @@ from scripts.voice.turn import Tools
 from scripts.voice.wake.spotter import Ear, ModelError, Spotter
 
 ALIVE_SECONDS = 1.0
+GUARD_SECONDS = 0.1
 GUEST_STAYS = "guest mode or another service keeps walle deaf; it has to end that itself"
 STAYS_AFTER = "he also stays deaf after that, until somebody unmutes him"
 
@@ -88,31 +90,39 @@ def _tools(config: settings.Config, mute: state.Mute) -> Tools:
     return Tools(config, gateway, Brain(config.agent), mouth, mute, _log, datetime.now)
 
 
-def _listener(board: state.Board, tools: Tools, light: Light) -> Listener:
+def _listener(board: state.Board, tools: Tools, light: Light, display: Display) -> Listener:
     config = tools.config
     model = Path(config.wake.speech_model)
     Ear(model)
     senses = Senses(
-        microphone=Microphone(config.sound.microphone, cards.ASOUND),
+        microphone=Microphone(config.sound.microphone, cards.ASOUND, cards.DEVICES),
         spotter=Spotter(Path(config.wake.model_dir), Path(config.wake.keywords)),
         new_ear=lambda: Ear(model).speech,
         light=light,
+        display=display,
     )
     return Listener(senses, tools, board, time.monotonic)
 
 
-def _listen(places: Places) -> int:
+def _stopped() -> threading.Event:
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
+    return stop
+
+
+def _listen(places: Places) -> int:
+    stop = _stopped()
     config = places.settings()
     tools = _tools(config, places.mute())
     board = places.board()
     board.recover()
     tools.mute.restore()
     light = _light(config)
-    listener = _listener(board, tools, light)
+    display = Display(config.panel, config.screen)
+    listener = _listener(board, tools, light, display)
     light.start()
+    display.start()
     button = Button(config.panel, lambda: _press(tools.mute), _log)
     button.start()
     told = 0.0
@@ -126,7 +136,18 @@ def _listen(places: Places) -> int:
     finally:
         listener.close()
         button.end()
+        display.end()
         light.end()
+    return 0
+
+
+def _guard(places: Places) -> int:
+    guard = Guard(places.mute(), Kernel(Path("/dev"), Path("/proc"), Path("/sys")), time.monotonic, _log)
+    stop = _stopped()
+    _tell_systemd("READY=1")
+    while not stop.wait(GUARD_SECONDS):
+        guard.step()
+        _tell_systemd("WATCHDOG=1")
     return 0
 
 
@@ -202,6 +223,7 @@ def _ended(places: Places) -> int:
 
 COMMANDS = {
     "listen": (_listen, "wait for the wake word and answer; the service runs this"),
+    "guard": (_guard, "let no program record while the mute file is there; walle-mute.service runs this as root"),
     "mute": (_set_mute, "close the microphone until unmute, also after a restart"),
     "unmute": (_set_unmute, "open the microphone again"),
     "status": (_status, "print the shared state"),

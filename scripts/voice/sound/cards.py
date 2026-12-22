@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 ASOUND = Path("/proc/asound")
+DEVICES = Path("/dev/snd")
 CARD = re.compile(r"^\s*(\d+)\s*\[[^\]]*\]:\s*(.+)$")
 CLOSED = "closed"
 

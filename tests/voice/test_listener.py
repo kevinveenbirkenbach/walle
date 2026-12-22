@@ -205,6 +205,25 @@ class Deaf(Talking):
         self.assertFalse((self.path / "opened").exists())
         self.assertTrue((self.path / "run/mute").exists())
 
+    def test_waits_quietly_until_the_guard_opens_the_device(self):
+        node = self.path / "pcmC2D0c"
+        self.closes((self.path / "run/mute").touch)
+        logs = len(self.logs)
+        node.chmod(0)
+        (self.path / "run/mute").unlink()
+        time.sleep(0.5)
+        self.assertEqual((self.device(), self.shown(), len(self.logs)), ("closed", "muted", logs))
+        node.chmod(0o660)
+        self.until(lambda: self.device() != "closed" and self.shown() == "idle")
+        self.assertEqual((len(self.logs), self.cards()), (logs, []))
+
+    @mock.patch("scripts.voice.listener.BARRED_SECONDS", 0.2)
+    def test_says_so_when_the_guard_never_opens_the_device(self):
+        (self.path / "pcmC2D0c").chmod(0)
+        self.start()
+        self.until(lambda: len(self.logs) == 1 and self.cards())
+        self.assertFalse((self.path / "opened").exists())
+
     def test_hears_again_when_the_file_is_gone(self):
         self.closes((self.path / "run/mute").touch)
         (self.path / "run/mute").unlink()
@@ -412,7 +431,7 @@ class Unplugged(Room):
 
 class Memory(Room):
     def test_every_piece_of_sound_arrives_once(self):
-        microphone = Microphone(CAMERA, self.path / "asound")
+        microphone = Microphone(CAMERA, self.path / "asound", self.path)
         microphone.open()
         self.addCleanup(microphone.close)
         self.say("wake*4 mute*3")

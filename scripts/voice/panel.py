@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-from scripts.voice.config import NONE, Panel
+from scripts.voice.config import NONE, Panel, Screen
 from scripts.voice.sound import cards
 from scripts.voice.sound.microphone import WITH_ME
 
 TICK_SECONDS = 0.05
 RETRY_SECONDS = 5.0
+SIGHT_SECONDS = 2.0
+LONGEST_SECONDS = 6.0
 LINE_SECONDS = 2.0
 
 
@@ -167,3 +170,48 @@ class Light(threading.Thread):
         if self.is_alive():
             self.join(LINE_SECONDS * 2)
         self.off()
+
+
+class Display(threading.Thread):
+    def __init__(self, panel: Panel, screen: Screen) -> None:
+        """Args:
+            panel: the table [panel] of the config; with a light nobody needs the screen.
+            screen: the table [screen] of the config.
+        """
+        super().__init__(name="display", daemon=True)
+        self.needed = panel.chip == NONE or panel.light < 0
+        self.screen = screen
+        self.looked = False
+        self.last = -LONGEST_SECONDS
+        self.ended = threading.Event()
+
+    def watch(self) -> None:
+        """Raises:
+            Unwatched: the thread that looks at the screen ended before its time.
+        """
+        if self.needed and not self.is_alive():
+            raise Unwatched("nobody looks at the screen any more, so the service has to start again")
+
+    def sees(self) -> bool:
+        """Returns:
+            True while somebody in the room can see the sign on the screen, or when a light is fitted.
+        """
+        return not self.needed or time.monotonic() - self.last < LONGEST_SECONDS
+
+    def step(self) -> None:
+        asked = time.monotonic()
+        try:
+            answer = subprocess.run(self.screen.seen, stdin=subprocess.DEVNULL, capture_output=True, timeout=LINE_SECONDS, check=False)
+            seen = answer.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            seen = False
+        self.last = asked if seen else -LONGEST_SECONDS
+        self.looked = True
+
+    def run(self) -> None:
+        while self.needed and not self.ended.is_set():
+            self.step()
+            self.ended.wait(SIGHT_SECONDS)
+
+    def end(self) -> None:
+        self.ended.set()

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from scripts.voice import state
-from scripts.voice.panel import Light
+from scripts.voice.panel import Display, Light
 from scripts.voice.sound.cards import Missing
 from scripts.voice.sound.microphone import FRAME_SECONDS, RATE, WIDTH, Microphone
 from scripts.voice.turn import Tools, Turn
@@ -26,6 +26,7 @@ SILENT_RETRY_SECONDS = 10.0
 SIGN_RETRY_SECONDS = 10.0
 LIGHT_RETRY_SECONDS = 5.0
 DARK_SECONDS = 1.0
+BARRED_SECONDS = 3.0
 
 
 def kept(waiting: float) -> int:
@@ -67,6 +68,7 @@ class Senses:
     spotter: Spotting
     new_ear: Callable[[], Callable[[bytes], bool]]
     light: Light
+    display: Display
 
 
 class Listener:
@@ -88,6 +90,8 @@ class Listener:
         self.next_try = 0.0
         self.last_sound = 0.0
         self.last_light = 0.0
+        self.last_bar = 0.0
+        self.last_sign = 0.0
         self.told = ""
         self.hears = False
 
@@ -96,6 +100,7 @@ class Listener:
             Unwatched: the light can no longer be trusted.
         """
         self.senses.light.watch()
+        self.senses.display.watch()
         self._keep_mute()
         if self.tools.mute.bars():
             self._deaf()
@@ -106,11 +111,27 @@ class Listener:
         self._show(self._shown())
 
     def _show(self, word: str) -> None:
+        display = self.senses.display
+        again = display.needed and self.senses.microphone.is_open() and self._unseen() >= self.tools.config.screen.dark_seconds / 2
         try:
-            self.board.put(word, again=False)
+            if self.board.put(word, again):
+                self.last_sign = self.clock()
         except OSError as error:
             if word != state.MUTED:
                 self._no_sign(error)
+
+    def _unseen(self) -> float:
+        return self.clock() - self.last_sign
+
+    def _dark(self) -> str:
+        display = self.senses.display
+        if self.senses.light.fault:
+            return self.senses.light.fault
+        if not display.sees():
+            return "no light is fitted and no screen shows when he hears"
+        if display.needed and self._unseen() >= self.tools.config.screen.dark_seconds:
+            return "no light is fitted and the screen went dark"
+        return ""
 
     def _no_sign(self, error: OSError) -> None:
         self._lost(f"the state cannot be shown ({self.board.path}: {error.strerror})", SIGN_RETRY_SECONDS)
@@ -151,17 +172,28 @@ class Listener:
             unreadable = self.board.read().state == state.UNREADABLE
             self.tools.log(f"{self.board.path} cannot be read, so he stays deaf until walle-voice unmute" if unreadable else "the microphone is closed")
         self.next_try = 0.0
+        self.last_bar = self.clock()
         time.sleep(WAIT_SECONDS)
 
     def _try_open(self) -> None:
-        if self.clock() < self.next_try:
+        barred = self.senses.microphone.barred()
+        if self.clock() < self.next_try or (barred and self.clock() - self.last_bar < BARRED_SECONDS):
             time.sleep(WAIT_SECONDS)
             return
-        if not self.senses.light.ready():
-            self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
+        if barred:
+            self._lost("nobody may open the microphone although he is not muted; look at walle-mute.service", RETRY_SECONDS)
+            return
+        display = self.senses.display
+        if display.needed and not display.looked:
+            time.sleep(WAIT_SECONDS)
+            return
+        if not self.senses.light.ready() or not display.sees():
+            self._lost(self._dark(), LIGHT_RETRY_SECONDS)
             return
         try:
             self.board.try_write()
+            if display.needed and self.board.put(state.MUTED, again=True):
+                self.last_sign = self.clock()
             self.senses.microphone.open()
         except Missing as error:
             self._lost(str(error), RETRY_SECONDS)
@@ -189,8 +221,8 @@ class Listener:
             return
         if self.tools.mute.bars():
             self._deaf()
-        elif self.senses.light.fault:
-            self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
+        elif self._dark():
+            self._lost(self._dark(), LIGHT_RETRY_SECONDS)
         elif not self.senses.light.burns():
             if self.clock() - self.last_light > DARK_SECONDS:
                 self._lost("the microphone is open, but its light does not burn", LIGHT_RETRY_SECONDS)

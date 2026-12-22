@@ -15,8 +15,16 @@ home=/var/lib/walle-voice
 account=walle-voice
 group=walle
 screen=/usr/local/bin/walle-screen
+service=walle-voice.service
+guard=walle-mute.service
 
 [ "$(id -u)" -eq 0 ] || fail "run this as root in walle's box, or run make deploy-voice on your computer"
+
+# Param: $1 - file that holds an Authorization header
+protect() {
+  chown "root:$account" "$settings/$1" || fail "cannot give $settings/$1 to the group $account"
+  chmod 0640 "$settings/$1" || fail "cannot protect $settings/$1"
+}
 
 # Param: $1 - file that holds the Authorization header
 # Param: $2 - name of the variable in the hermes container that holds the key
@@ -29,8 +37,7 @@ header() {
     fi
     (umask 0077 && printf 'Authorization: Bearer %s\n' "$key" >"$settings/$1") || fail "cannot write $settings/$1"
   fi
-  chown "root:$account" "$settings/$1" || fail "cannot give $settings/$1 to the group $account"
-  chmod 0640 "$settings/$1" || fail "cannot protect $settings/$1"
+  protect "$1"
 }
 
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends alsa-utils gpiod python3-venv curl bzip2 ca-certificates tzdata \
@@ -54,30 +61,43 @@ bash "$box/models.sh" "$home/models" || exit 1
 [ -x "$python/bin/pip" ] || python3 -m venv --clear "$python" || fail "cannot create $python"
 "$python/bin/pip" install --quiet --require-hashes --only-binary :all: --requirement "$box/requirements.txt" \
   || fail "the Python packages could not be installed"
+if [ -e "/etc/systemd/system/$service" ]; then
+  systemctl disable --now "$service" || fail "cannot stop $service"
+fi
 rm -rf "$target/scripts/voice"
 cp -r "$root/scripts/voice" "$target/scripts/voice" || fail "cannot copy the program to $target"
 chmod -R u=rwX,go=rX "$target" || fail "cannot open $target for reading"
 install -m 0755 "$box/command.sh" /usr/local/bin/walle-voice || fail "cannot install the walle-voice command"
 install -m 0644 "$box/tmpfiles.conf" /etc/tmpfiles.d/walle.conf || fail "cannot install /etc/tmpfiles.d/walle.conf"
-install -m 0644 "$box/walle-voice.service" /etc/systemd/system/walle-voice.service || fail "cannot install walle-voice.service"
+for unit in "$service" "$guard"; do
+  install -m 0644 "$box/$unit" "/etc/systemd/system/$unit" || fail "cannot install $unit"
+done
 if [ ! -e "$settings/voice.toml" ]; then
   install -m 0644 "$box/voice.toml.example" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
   if [ -x "$screen" ]; then
-    sed -i "s|^command = \[\]\$|command = [\"$screen\", \"say\"]|" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
+    sed -i -e "s|^command = \[\]\$|command = [\"$screen\", \"say\"]|" -e "s|^seen = \[\]\$|seen = [\"bash\", \"$target/scripts/voice/box/sign.sh\"]|" \
+      "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
     printf 'the screen shows when he hears, because %s is there\n' "$screen"
   fi
 fi
 systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run/walle"
 
-header agent.header API_SERVER_KEY && header speech.header OLLAMA_API_KEY || exit 1
+systemctl daemon-reload || fail "systemctl daemon-reload failed"
+systemctl enable "$guard" && systemctl restart "$guard" || fail "$guard did not start; read journalctl -u $guard"
+
+header speech.header OLLAMA_API_KEY || exit 1
+rm -f "$settings/agent.header" || fail "cannot remove $settings/agent.header, which opens more than the room may ask for"
+bash "$box/room.sh" "$settings/room.header" || exit 1
+protect room.header
 
 if ! walle-voice settings; then
   printf 'NEXT: correct %s, then run this again\n' "$settings/voice.toml"
   exit 1
 fi
 
-systemctl daemon-reload || fail "systemctl daemon-reload failed"
-systemctl enable walle-voice.service || fail "cannot enable walle-voice.service"
-systemctl restart walle-voice.service || fail "walle-voice.service did not start; read journalctl -u walle-voice.service"
-walle-voice check || exit 1
+walle-voice check || fail "walle does not listen, because the lines above are not solved; run this again after that"
+if ! systemctl enable --now "$service"; then
+  systemctl disable --now "$service"
+  fail "$service did not start and stays off; read journalctl -u $service"
+fi
 printf 'OK: walle-voice.service runs; say "Hey walle", or mute him with sudo walle-voice mute\n'

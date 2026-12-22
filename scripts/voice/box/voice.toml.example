@@ -90,3 +90,7 @@ light = -1
 [screen]
 # Param: screen.command - command that shows a card, such as ["/usr/local/bin/walle-screen", "say"]; the text is added; [] without a screen, but then panel.light must be set
 command = []
+# Param: screen.seen - command that exits 0 while people can see walle's face on the screen; he then hears only as long as it does; [] without a screen, but then panel.light must be set
+seen = []
+# Param: screen.dark_seconds - seconds without news after which the screen goes black, the same as SCREEN_IDLE_SECONDS in /etc/walle/screen.env
+dark_seconds = 600
