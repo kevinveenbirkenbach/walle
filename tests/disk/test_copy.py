@@ -12,6 +12,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+HOME = ("/dev/mapper/homedisk", "/srv/homedisk")
 UNLIMITED = 0
 FILM_SIZE = 6_000_000
 
@@ -56,9 +57,24 @@ class MediaCopyTest(unittest.TestCase):
             "COMPARE_STATUS": "0",
             "SYNC_STATUS": "0",
             "HOME_DISK_ROOT": str(root / "disk"),
-            "HOME_DISK_MOUNTS": "/dev/mapper/homedisk /srv/homedisk",
+            "HOME_DISK_MOUNTS": str(root / "mounts"),
             "PATH": f"{self.programs}:{os.environ['PATH']}",
         }
+
+        self.mounts(HOME)
+
+    def mounts(self, *places):
+        """
+        Args:
+            places: device and folder of each mount of the Pi but its system
+                disk, in the order they were mounted.
+        """
+        lines = ["20 1 8:2 / / rw - ext4 /dev/vda2 rw"]
+        for number, (device, place) in enumerate(places, start=21):
+            above = 20 if number == 21 else 21
+            lines.append(f"{number} {above} 8:{number} / {place} rw - ext4 {device} rw")
+        table = Path(self.environment["HOME_DISK_MOUNTS"])
+        table.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def start(self, source, kind, speed):
         return self.run_as(["bash", str(self.script), str(source), kind], speed)
@@ -100,10 +116,13 @@ class MediaCopyTest(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertFalse((self.films / "big film.mkv").exists())
         self.assertGreater(self.partial().stat().st_size, 0)
-        self.assertLess(self.partial().stat().st_size, FILM_SIZE)
+        there = self.partial().stat().st_size
+        self.assertLess(there, FILM_SIZE)
 
         status, output = self.copy(self.source, "films")
         self.assertEqual(status, 0, output)
+        sent = int(re.search(r"Literal data: ([\d,]+)", output)[1].replace(",", ""))
+        self.assertLess(sent, FILM_SIZE - there / 2)
         self.assertEqual(checksums(self.films), checksums(self.source))
 
     def test_a_second_run_changes_nothing(self):
@@ -139,6 +158,7 @@ class MediaCopyTest(unittest.TestCase):
             with self.subTest(source=source, kind=kind):
                 self.assertNotEqual(self.copy(source, kind)[0], 0)
         shutil.rmtree(self.films.parent)
+        self.mounts()
         self.assertNotEqual(self.copy(self.source, "films")[0], 0)
         self.assertFalse(self.films.exists())
 
@@ -164,18 +184,33 @@ class MediaCopyTest(unittest.TestCase):
         self.assertIn("big film.mkv", output)
 
     def test_a_mount_inside_the_library_stops_the_copy(self):
-        home = "/dev/mapper/homedisk /srv/homedisk"
-        for mounts in (
-            f"{home}\\n/dev/vda2 /srv/homedisk/shared/films/Season",
-            f"{home}\\n/dev/sdb1 /srv/homedisk",
-            "/dev/sdb1 /srv/homedisk",
+        for places in (
+            (HOME, ("/dev/vda2", "/srv/homedisk/shared/films/Season")),
+            (HOME, ("/dev/mapper/homedisk", "/srv/homedisk/shared/films")),
+            (HOME, ("/dev/sdb1", "/srv/homedisk")),
+            (("/dev/sdb1", "/srv/homedisk"),),
+            (),
         ):
-            with (
-                self.subTest(mounts=mounts),
-                mock.patch.dict(self.environment, {"HOME_DISK_MOUNTS": mounts}),
-            ):
+            with self.subTest(places=places):
+                self.mounts(*places)
                 self.assertNotEqual(self.copy(self.source, "films")[0], 0)
                 self.assertEqual(checksums(self.films), {})
+
+    def test_two_copies_at_the_same_time_never_replace_a_film(self):
+        other = self.source.parent / "other videos"
+        other.mkdir()
+        (other / "big film.mkv").write_bytes(b"another film")
+        first = self.start(self.source, "films", 800)
+        deadline = time.monotonic() + 30
+        while not any(self.films.glob(".big film.mkv.*")):
+            self.assertLess(time.monotonic(), deadline, "the copy never started")
+            time.sleep(0.05)
+        self.assertNotEqual(self.copy(other, "films")[0], 0)
+        self.assertFalse((self.films / "big film.mkv").exists())
+        output = first.communicate()[0].decode()
+        self.assertEqual(first.returncode, 0, output)
+        self.assertNotEqual(self.copy(other, "films")[0], 0)
+        self.assertEqual(checksums(self.films), checksums(self.source))
 
     def test_a_folder_whose_name_ends_with_a_new_line_is_copied_itself(self):
         for name in ("\n", "holidays\n\n"):

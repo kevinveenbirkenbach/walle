@@ -26,9 +26,9 @@ Each one is a **proposal** until the owner accepts it.
 | 7 | One home at a time. The second disk stays as it is. | `make disk-look` shows it. What happens to it is a decision for later. |
 | 8 | `make disk-adopt` takes only encrypted disks with ext4, xfs or btrfs. | The disk leaves the house one day. And only these file systems keep the owners the box needs. |
 | 9 | `make disk-adopt` refuses a disk whose `shared/` holds anything but the four media folders. | The box would see it without anybody having decided so. |
-| 10 | The commands bring their code along and leave nothing on the Pi but the key and three unit files. | Nothing on the Pi gets old. |
+| 10 | The commands bring their code along and leave nothing on the Pi but the key, three unit files with their links, and an empty folder for the time without the disk. | Nothing on the Pi gets old. |
 | 11 | A key is never replaced, and a file these commands did not write is never changed or removed. They stop and name it. | The key can be the only way into another disk. What the file is for only the owner knows. |
-| 12 | A disk that was adopted keeps out whoever it kept out before. Only the owner's login gets a way through to the four media folders. | Old letters on it must not become readable for others on the Pi. |
+| 12 | A disk that was adopted keeps out whoever it kept out before. Only the owner's login gets a way through, because it copies the films. | Old letters on it must not become readable for others on the Pi. The owner's login has `sudo` and could read them anyway. |
 
 ## Approach
 
@@ -116,7 +116,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 
 ### Films
 
-- [ ] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi.
+- [ ] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites, also not when two run at the same time. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi.
 - [ ] The docs say which formats play directly on phones, browsers and the projector.
 
 ## Tests

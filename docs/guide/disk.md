@@ -18,7 +18,7 @@ On the Pi: `sudo apt install smartmontools rsync`. The first one asks a disk for
 Run `make disk-look`. For an encrypted disk it asks for the passphrase; press Enter alone to skip it. You see the free space and the size of each top folder. It never prints the name of a file.
 
 - `health: good` is the disk's own verdict. Numbers other than 0 for replaced, waiting or unreadable sectors mean: copy what you love, soon.
-- `Its journal was not replayed` means that the disk was pulled while it was in use. The newest files may be missing in the list. Do not take it for empty.
+- `Its journal was not replayed` means that the disk was pulled while it was in use. The newest files may be missing in the list. Do not take it for empty. For XFS this line always appears, because XFS does not tell.
 - `Two disks report the same serial` can happen with a case that shows its own serial for both bays. Shut the Pi down and take the disk you do not mean out of its bay before you go on.
 - `USB case ...: separate` or `joined` tells how the switch on the back of the case stands. Joined means that one broken disk loses everything. Never move that switch while you still want what is on the disks: it can make both unreadable.
 
@@ -38,9 +38,9 @@ sudo umount /mnt
 sudo cryptsetup close move
 ```
 
-Both commands stop when something on the Pi is in their way, and name it:
+The commands stop when something on the Pi is in their way, and name it:
 
-- `does not open ..., so it may be the only key of another disk`: two disks have the same UUID, for example because one is a copy. Move the key to a safe place, for example `sudo mv /etc/homedisk/<id>.key /root/`. Never delete it.
+- `does not open ..., so it may be the only key of another disk` (only `make disk-adopt`): two disks have the same UUID, for example because one is a copy. Move the key to a safe place, for example `sudo mv /etc/homedisk/<id>.key /root/`. Never delete it.
 - `was not written by this command`: somebody made a systemd file with the same name.
 - `on the system disk is not empty`: files lie in the folder where the disk will appear. Move them away.
 - `pvs is not installed`: the disk holds LVM, and only that program can tell whether Incus uses it. `sudo apt install lvm2` brings it.
@@ -64,7 +64,9 @@ From now on the disk opens by itself after you unlocked the Pi. When it is missi
 
 `make media-copy FROM="$HOME/Videos" KIND=films` copies what is inside of your folder `Videos`. Stop it with Ctrl-C whenever you like. The same command goes on where it stopped. In the end it compares the checksums of all files. Delete nothing on your computer before you saw `OK`.
 
-It never deletes and never overwrites. When a file with the same name but other content is there already, it says so and leaves it.
+It never deletes and never overwrites. When a file with the same name but other content is there already, it says so and leaves it. Only one copy of each kind runs at a time, a second one is refused.
+
+After a power cut the film that was on its way starts anew, and the piece of it stays as a hidden file with a name like `.film.mkv.aB3xYz`. You can delete that one on the Pi.
 
 ## Unplug
 

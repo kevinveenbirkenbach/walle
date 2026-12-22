@@ -24,10 +24,13 @@ command -v rsync >/dev/null || fail "rsync is not installed on this computer"
 [[ "$(rsync --help)" == *--fsync* ]] || fail "rsync on this computer is older than 3.2.4 and cannot make sure that a film is on the disk"
 require_trusted_pi
 ssh_pi command -v rsync >/dev/null || fail "rsync is not installed on $PI_HOST"
-mounts="$(ssh_pi findmnt -Rrnvo SOURCE,TARGET "$HOME_DISK")" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
+mounts="$(ssh_pi findmnt -cRrnvo SOURCE,TARGET "$HOME_DISK")" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
 [ "$mounts" = "$HOME_DEVICE $HOME_DISK" ] || fail "something else is mounted at or below $HOME_DISK of $PI_HOST and could lead the copy elsewhere; unmount it first: $(printf '%q' "$mounts")"
 links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -xtype d -print -quit)" || fail "a folder or link in $HOME_DISK/shared/$kind of $PI_HOST cannot be read; its name stands above"
 [ -z "$links" ] || fail "a link to a folder in $kind on the disk could lead the copy elsewhere; remove it first: $(printf '%q' "$links")"
+
+one_at_a_time="flock --wait 3 $HOME_DISK/shared/$kind"
+ssh_pi "$one_at_a_time" true || fail "another copy to $kind is still running; wait until it is over, after a lost connection that takes five minutes"
 
 target="$PI_TARGET:$HOME_DISK/shared/$kind/"
 partial=.media-copy-partial-2f5c2a2dc13849b69e9a0a8516141563
@@ -40,8 +43,8 @@ trap 'rm -f "$copied" "$compared"' EXIT
 readonly SOME_FILES_FAILED=23
 say "copying new files of $from to $kind; stop with Ctrl-C and run it again to go on"
 rsync --recursive --times --omit-dir-times --chmod=D2775,F664 --fsync \
-  --ignore-existing --partial-dir="$partial" --info=progress2 \
-  --log-file="$copied" --log-file-format='item %i' --rsync-path='umask 002 && rsync' \
+  --timeout=300 --ignore-existing --partial-dir="$partial" --info=progress2 \
+  --log-file="$copied" --log-file-format='item %i' --rsync-path="umask 002 && $one_at_a_time rsync" \
   --rsh="$shell" "$from/" "$target"
 copy_status=$?
 case "$copy_status" in
