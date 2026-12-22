@@ -135,8 +135,9 @@ class InstallTest(unittest.TestCase):
 
     def test_a_disk_that_is_not_plugged_in_is_named(self):
         self.values["GAMES_ROMS_DIR"] = f"{self.system}/srv/gone/roms"
+        before = self.files()
         done = self.install()
-        self.assertEqual(done.returncode, 1)
+        self.assertEqual((done.returncode, self.files()), (1, before))
         self.assertIn(f"{self.system}/srv/gone", done.stderr)
 
     def test_a_save_folder_of_somebody_else_is_named(self):

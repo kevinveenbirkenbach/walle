@@ -29,7 +29,6 @@ place() {
 folder() {
   local mode="$1" owner="$2" path="$3"
   [ ! -d "$path" ] || return 0
-  [ -d "$(dirname "$path")" ] || fail "the folder $(dirname "$path") is missing; is its disk plugged in?"
   install -d -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$path" || fail "cannot create $path"
   changed "$path"
 }
@@ -56,6 +55,7 @@ read_settings() {
   done
   for name in GAMES_ROMS_DIR GAMES_SAVES_DIR GAMES_PICTURES_DIR; do
     case "${!name}" in /*) ;; *) fail "$name is '${!name}'; write the whole path, starting with /" ;; esac
+    [ -d "$(dirname "${!name}")" ] || fail "$name: the folder $(dirname "${!name}") is missing; is its disk plugged in?"
   done
   case "$GAMES_NON_FREE" in yes | no) ;; *) fail "GAMES_NON_FREE is '$GAMES_NON_FREE'; write yes or no" ;; esac
 }

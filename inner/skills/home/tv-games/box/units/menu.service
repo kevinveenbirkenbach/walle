@@ -21,5 +21,7 @@ InaccessiblePaths=-/dev/video0 -/dev/gpiochip0 -/dev/gpiochip4 -/dev/bus/usb
 InaccessiblePaths=-/dev/snd/controlC2 -/dev/snd/pcmC2D0c -/dev/snd/pcmC2D0p
 ExecStart=/bin/bash /usr/local/lib/walle-tv-games/menu.sh
 ExecStop=/bin/bash /usr/local/lib/walle-tv-games/stop.sh menu
+# Exception: Incus deletes /dev/input with the last gamepad and SDL's watch on it dies; without inotify SDL looks every three seconds.
+SystemCallFilter=~inotify_init1:ENOSYS
 KillMode=mixed
 TimeoutStopSec=30
