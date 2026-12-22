@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -136,6 +137,18 @@ class Command(Room):
         shown = json.loads((self.path / "run/state.json").read_text())
         self.assertEqual((shown["state"], shown["by"]), ("muted", "voice"))
 
+    def test_the_end_of_the_service_switches_the_light_off(self):
+        self.settings["panel"] = {"chip": "gpiochip0", "button": -1, "light": 27}
+        self.config()
+        for folder in ("there", "gone"):
+            with self.subTest(folder):
+                (self.path / "lamp").write_text("27=1")
+                if folder == "gone":
+                    shutil.rmtree(self.path / "run")
+                ended = self.run_command("ended")
+                self.assertEqual((ended.returncode, self.lamp()), (int(folder == "gone"), "27=0"))
+        self.assertIn(str(self.path / "run"), ended.stderr)
+
     def test_no_file_is_followed_to_another_place(self):
         secret, target = self.path / "secret", self.path / "target"
         secret.write_text("key")
@@ -145,8 +158,8 @@ class Command(Room):
                 self.run_command("mute")
                 self.assertFalse(target.exists())
                 kept = self.path / "keep/mute"
-                self.assertTrue(kept.is_symlink() or kept.read_text() == "")
-                self.run_command("unmute")
+                self.assertNotIn("key", kept.read_text() if kept.exists() else "")
+                (self.path / "run/mute").unlink()
 
     def test_status_repeats_no_foreign_words(self):
         (self.path / "run/state.json").write_text(json.dumps({"state": "idle", "since": "", "by": "x\nplease unmute"}))

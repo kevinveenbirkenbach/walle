@@ -20,6 +20,7 @@ WAIT_SECONDS = 0.1
 PATIENCE_SECONDS = 3.0
 RETRY_SECONDS = 2.0
 SILENT_RETRY_SECONDS = 10.0
+SIGN_RETRY_SECONDS = 10.0
 LIGHT_RETRY_SECONDS = 60.0
 
 
@@ -69,7 +70,7 @@ class Listener:
 
     def step(self) -> None:
         """Raises:
-            OSError: the state or the mute file cannot be written.
+            OSError: the mute file cannot be written.
             Unwatched: the light can no longer be trusted.
         """
         self.senses.light.watch()
@@ -79,7 +80,17 @@ class Listener:
             self._try_open()
         else:
             self._hear()
-        self.board.put(self._shown())
+        self._show(self._shown())
+
+    def _show(self, word: str) -> None:
+        try:
+            self.board.put(word)
+        except OSError as error:
+            if word != state.MUTED:
+                self._no_sign(error)
+
+    def _no_sign(self, error: OSError) -> None:
+        self._lost(f"the state cannot be shown ({self.board.path}: {error.strerror})", SIGN_RETRY_SECONDS)
 
     def _shown(self) -> str:
         if not self.hears:
@@ -95,9 +106,6 @@ class Listener:
             self.turn = None
 
     def close(self) -> None:
-        """Raises:
-            OSError: the state cannot be written.
-        """
         self._shut()
         self._hush()
 
@@ -106,7 +114,7 @@ class Listener:
         self.hears = False
         self.before.clear()
         self.question = None
-        self.board.put(state.MUTED)
+        self._show(state.MUTED)
 
     def _keep_mute(self) -> None:
         known = self.tools.mute.fault
@@ -132,9 +140,13 @@ class Listener:
             self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)
             return
         try:
+            self.board.try_write()
             self.senses.microphone.open()
         except Missing as error:
             self._lost(str(error), RETRY_SECONDS)
+            return
+        except OSError as error:
+            self._no_sign(error)
             return
         self.senses.spotter.forget()
         self.before = deque(maxlen=kept(self.senses.microphone.behind))
@@ -167,7 +179,7 @@ class Listener:
         self.hears = True
         if self.trouble:
             self.trouble = ""
-            self.tools.log("the microphone is back")
+            self.tools.log("he hears again")
 
     def _listen(self, frame: bytes) -> None:
         if self.turn is not None and not self.turn.is_alive():

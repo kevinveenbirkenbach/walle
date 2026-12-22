@@ -130,6 +130,7 @@ def _set_mute(places: Places) -> int:
 
 
 def _set_unmute(places: Places) -> int:
+    places.board().mend()
     opened = places.mute().open()
     _log("walle may hear again" if opened else GUEST_STAYS)
     return 0 if opened else 1
@@ -138,7 +139,7 @@ def _set_unmute(places: Places) -> int:
 def _status(places: Places) -> int:
     sign = places.board().read()
     known = f"state {sign.state}" if sign.state in state.STATES else "no known state"
-    _log(f"{known}, written by {sign.by if state.OWNER.fullmatch(sign.by.encode()) else 'nobody known'}")
+    _log(f"{known}, written by {sign.by if state.NAME.fullmatch(sign.by) else 'nobody known'}")
     _log("the mute file is there" if places.mute().on() else "the mute file is not there")
     return 0
 
@@ -178,8 +179,10 @@ def _check(places: Places) -> int:
 
 
 def _ended(places: Places) -> int:
-    places.board().put(state.MUTED)
-    _light(places.settings()).off()
+    try:
+        places.board().put(state.MUTED)
+    finally:
+        _light(places.settings()).off()
     return 0
 
 

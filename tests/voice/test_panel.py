@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 import time
 import unittest
 from unittest import mock
@@ -7,6 +9,18 @@ from scripts.voice.panel import Unwatched
 from tests.voice.room import Room
 
 ON, OFF = "27=1", "27=0"
+BURN = """
+import os, signal, sys
+from pathlib import Path
+from scripts.voice.config import Panel
+from scripts.voice.panel import Light
+room = Path(sys.argv[1])
+light = Light(Panel(chip="gpiochip0", button=-1, light=27), "Coolpo Pana Audio", room / "asound")
+light.step()
+while not (room / "lamp").exists():
+    pass
+os.kill(os.getpid(), signal.SIGKILL)
+"""
 
 
 class LightTest(Room):
@@ -51,6 +65,22 @@ class LightTest(Room):
         self.until(lambda: self.lamp() == ON and self.shown() == "idle")
         self.light.lamp.kill()
         self.until(lambda: self.device() == "closed" and self.shown() == "muted")
+
+    def test_burns_when_a_second_card_has_the_same_name(self):
+        self.start()
+        self.until(lambda: self.lamp() == ON)
+        with (self.path / "asound/cards").open("a") as cards:
+            cards.write(" 5 [Audio_1        ]: USB-Audio - Coolpo Pana Audio\n")
+        time.sleep(0.5)
+        self.assertNotEqual(self.device(), "closed")
+        self.assertEqual(self.lamp(), ON)
+
+    def test_frees_the_pin_when_the_service_is_killed(self):
+        (self.path / "asound/card2/pcm0c/sub0/status").write_text("state: RUNNING\n")
+        ended = subprocess.run([sys.executable, "-c", BURN, str(self.path)], timeout=20, check=False)
+        self.assertEqual((ended.returncode, self.lamp()), (-9, ON))
+        dark = ["gpioset", "--chip", "gpiochip0", "-t", "0", OFF]
+        self.until(lambda: subprocess.run(dark, capture_output=True, check=False).returncode == 0)
 
     def test_the_service_ends_when_nobody_switches_the_light(self):
         self.start()

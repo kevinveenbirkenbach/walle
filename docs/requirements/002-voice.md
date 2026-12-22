@@ -90,7 +90,7 @@ A false alarm means that he looks up and the recogniser in the box gets the sent
 | Restart of the box while muted | the device is never opened, the sign says `muted` |
 | Unplugged for 15 seconds | one line in the log, no restart of the service; back under another card number after at most 2 s |
 | Service killed or frozen | the recorder ends with it, the sign says `muted`, back after 10 to 20 s |
-| Full round, three times German and twice English | from the last word to the first sound of the answer 2.0 to 2.6 s, with a stand-in for his API |
+| Full round, three times German and twice English | from the last word to the first sound of the answer 2.0 to 2.6 s, with a stand-in for his API; up to 3.7 s while the machine was busy |
 
 Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** about one German question in three has to be said again. The four German calls he missed came from three voices of low quality, two of them women. So test it with high voices. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
 

@@ -18,7 +18,7 @@ GUEST, HOT, UNREADABLE = "guest", "hot", "unreadable"
 STATES = (IDLE, LISTENING, THINKING, SPEAKING, MUTED, GUEST, HOT, UNREADABLE)
 READABLE = 0o644
 MOST_BYTES = 4096
-OWNER = re.compile(rb"[A-Za-z0-9_.-]{1,64}")
+NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 LIBC = ctypes.CDLL(None, use_errno=True)
 HERE = -100
 EXCHANGE = 2
@@ -44,17 +44,23 @@ def _read(path: Path) -> bytes:
         return file.read(MOST_BYTES)
 
 
-def _draft(path: Path, data: bytes, mode: int) -> Path:
+def _draft(path: Path, data: bytes) -> Path:
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    fresh = Path(name)
     try:
         with open(handle, "wb") as file:
             file.write(data)
-            os.fchmod(file.fileno(), mode)
-    except OSError:
-        fresh.unlink()
-        raise
-    return fresh
+            os.fchmod(file.fileno(), READABLE)
+    except OSError as error:
+        Path(name).unlink()
+        raise OSError(error.errno, error.strerror, str(path)) from error
+    return Path(name)
+
+
+def _make(path: Path) -> None:
+    try:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, READABLE))
+    except FileExistsError:
+        pass
 
 
 def _swap(one: Path, other: Path) -> None:
@@ -102,6 +108,19 @@ class Board:
         """
         return self.read().state in (GUEST, UNREADABLE)
 
+    def try_write(self) -> None:
+        """Raises:
+            OSError: a new state could not be written now.
+        """
+        _draft(self.path, bytes(MOST_BYTES)).unlink()
+
+    def mend(self) -> None:
+        """Raises:
+            OSError: a state file that tells nothing cannot be removed.
+        """
+        if self.read().state == UNREADABLE:
+            self.path.unlink(missing_ok=True)
+
     def put(self, state: str) -> None:
         """Args:
             state: the new state; guest of another service stays, a file nobody can read too, and hot stays while he is only idle.
@@ -112,7 +131,7 @@ class Board:
         shown = self.read()
         if shown.state in (state, GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE):
             return
-        fresh = _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode(), READABLE)
+        fresh = _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode())
         try:
             os.link(fresh, self.path)
         except FileExistsError:
@@ -151,24 +170,18 @@ class Mute:
         """Raises:
             OSError: the mute file cannot be written.
         """
-        try:
-            os.close(os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, READABLE))
-        except FileExistsError:
-            pass
+        _make(self.file)
         self.follow()
 
     def open(self) -> bool:
         """Returns:
-            True when he may hear again, False while guest mode or another service keeps him deaf; only that service ends it.
+            True when he may hear again, False while guest mode or another service keeps him deaf, also when nobody can tell.
 
         Raises:
             OSError: a file cannot be removed.
         """
-        shown = self.board.read().state
-        if shown == GUEST or self._owner(self.file):
+        if self.board.guest() or not self._of_a_person():
             return False
-        if shown == UNREADABLE:
-            self.board.path.unlink(missing_ok=True)
         self.kept.unlink(missing_ok=True)
         self.file.unlink(missing_ok=True)
         return True
@@ -189,25 +202,32 @@ class Mute:
         """Raises:
             OSError: the mute file cannot be written.
         """
-        if os.path.lexists(self.kept) and not self.on():
-            _draft(self.file, self._owner(self.kept), READABLE).replace(self.file)
+        if os.path.lexists(self.kept):
+            _make(self.file)
 
     def follow(self) -> None:
         try:
             if not self.on():
                 self.kept.unlink(missing_ok=True)
-            elif not os.path.lexists(self.kept):
-                fresh = _draft(self.kept, self._owner(self.file), READABLE)
-                _settle(fresh)
-                fresh.replace(self.kept)
-                _settle(self.kept.parent)
+            elif self._of_a_person() and not os.path.lexists(self.kept):
+                self._keep()
             self.fault = ""
         except OSError as error:
             self.fault = f"mute will not survive a restart, because {self.kept} cannot be changed: {error.strerror}"
 
-    def _owner(self, path: Path) -> bytes:
+    def _keep(self) -> None:
+        _make(self.kept)
         try:
-            words = _read(path).strip()
+            for path in (self.kept, self.kept.parent):
+                _settle(path)
         except OSError:
-            return b""
-        return words if OWNER.fullmatch(words) else b""
+            self.kept.unlink()
+            raise
+
+    def _of_a_person(self) -> bool:
+        try:
+            return not _read(self.file).strip()
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False

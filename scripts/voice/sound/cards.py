@@ -12,6 +12,24 @@ class Missing(Exception):
     pass
 
 
+def numbers(name: str, asound: Path) -> list[int]:
+    """Args:
+        name: part of the name the sound card shows.
+        asound: folder where the kernel lists its sound cards.
+
+    Returns:
+        The number of every card with that name.
+
+    Raises:
+        Missing: the kernel lists no sound card at all.
+    """
+    try:
+        lines = (asound / "cards").read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        raise Missing(f"no sound card is there, so {name} is missing too") from error
+    return [int(card[1]) for card in map(CARD.match, lines) if card and name in card[2]]
+
+
 def number(name: str, asound: Path) -> int:
     """Args:
         name: part of the name the sound card shows, such as "Coolpo Pana Audio".
@@ -23,11 +41,7 @@ def number(name: str, asound: Path) -> int:
     Raises:
         Missing: no card, or more than one, has that name.
     """
-    try:
-        lines = (asound / "cards").read_text(encoding="utf-8").splitlines()
-    except OSError as error:
-        raise Missing(f"no sound card is there, so {name} is missing too") from error
-    found = [int(card[1]) for card in map(CARD.match, lines) if card and name in card[2]]
+    found = numbers(name, asound)
     if len(found) == 1:
         return found[0]
     raise Missing(f"no sound card is named {name}" if not found else f"{len(found)} sound cards are named {name}")

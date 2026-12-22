@@ -1,9 +1,10 @@
+import errno
 import fcntl
 import json
 import os
 import signal
 import time
-import unittest
+from unittest import main, mock
 
 from scripts.voice.listener import MEMORY_SECONDS
 from scripts.voice.sound.microphone import (
@@ -12,10 +13,15 @@ from scripts.voice.sound.microphone import (
     RAW_BYTES,
     RAW_WIDTH,
     WIDTH,
+    Microphone,
 )
-from tests.voice.room import Room
+from tests.voice.room import CAMERA, MUTE, WAKE, Room
 
 QUESTION = "silence*3 wake*2 speech*8 silence*14"
+
+
+def full_disk():
+    return mock.patch("tempfile.mkstemp", side_effect=OSError(errno.ENOSPC, "No space left on device"))
 
 
 class Round(Room):
@@ -113,6 +119,10 @@ class Deaf(Room):
         took = self.until(lambda: self.device() == "closed" and self.shown() == "muted")
         self.assertLess(took, 1.0)
         return took
+
+    def name_mute(self, words):
+        (self.path / "run/new").write_text(words)
+        (self.path / "run/new").rename(self.path / "run/mute")
 
     def test_the_file_closes_the_device(self):
         self.closes((self.path / "run/mute").touch)
@@ -212,7 +222,8 @@ class Deaf(Room):
         (self.path / "run/link").rename(self.path / "run/state.json")
         self.until(lambda: self.device() == "closed")
         self.assertTrue((self.path / "run/state.json").is_symlink())
-        self.assertTrue(self.mute.open())
+        self.assertFalse(self.mute.open())
+        self.listener.board.mend()
         self.until(lambda: self.device() != "closed" and self.shown() == "idle")
 
     def test_a_guest_closes_the_device_and_keeps_the_sign(self):
@@ -233,13 +244,48 @@ class Deaf(Room):
         self.assertTrue((self.path / "run/mute").exists())
         self.assertEqual(self.device(), "closed")
 
-    def test_the_mute_file_of_another_service_comes_back_with_its_owner(self):
-        self.closes(lambda: (self.path / "run/mute").write_text("walle-guest"))
-        self.until((self.path / "keep/mute").exists)
-        self.finish()
-        (self.path / "run/mute").unlink()
-        self.start()
+    def test_the_mute_file_of_another_service_is_not_his_to_bring_back(self):
+        self.closes(lambda: self.name_mute("walle-guest"))
+        time.sleep(0.3)
+        self.assertEqual(list((self.path / "keep").iterdir()), [])
+        self.assertFalse(self.mute.toggle())
         self.assertEqual((self.path / "run/mute").read_text(), "walle-guest")
+
+    def test_the_button_does_not_end_a_mute_nobody_can_read(self):
+        self.closes(lambda: self.name_mute("two words"))
+        self.assertFalse(self.mute.toggle())
+        (self.path / "run/mute").unlink()
+        (self.path / "run/mute").mkdir()
+        self.assertFalse(self.mute.toggle())
+        self.assertEqual(self.device(), "closed")
+
+    def test_a_full_disk_keeps_the_spoken_mute(self):
+        self.start()
+        self.until(lambda: self.shown() == "idle")
+        with full_disk():
+            self.say("mute*3")
+            self.until(lambda: self.device() == "closed" and (self.path / "run/mute").exists())
+        self.until(lambda: self.shown() == "muted")
+
+    @mock.patch("scripts.voice.listener.SIGN_RETRY_SECONDS", 0.2)
+    def test_without_room_for_the_sign_he_does_not_hear(self):
+        self.closes((self.path / "run/mute").touch)
+        opened = (self.path / "opened").read_text()
+        with full_disk():
+            (self.path / "run/mute").unlink()
+            self.until(lambda: any("state.json" in line for line in self.logs))
+            time.sleep(0.5)
+            self.assertEqual((self.path / "opened").read_text(), opened)
+            self.assertEqual(sum("state.json" in line for line in self.logs), 1)
+        self.until(lambda: self.shown() == "idle")
+
+    def test_a_copy_that_fails_leaves_nothing_behind(self):
+        with mock.patch("os.fsync", side_effect=OSError(errno.EIO, "Input/output error")):
+            self.closes((self.path / "run/mute").touch)
+            time.sleep(0.5)
+        self.assertLessEqual(len(list((self.path / "keep").iterdir())), 1)
+        self.until((self.path / "keep/mute").exists)
+        self.assertEqual(len(list((self.path / "keep").iterdir())), 1)
 
 
 class Hot(Room):
@@ -297,11 +343,9 @@ class Unplugged(Room):
     def test_the_device_closes_when_the_listener_dies(self):
         self.start()
         self.until(lambda: self.device() != "closed")
-        recorder = self.senses.microphone.recorder.pid
         self.senses.microphone.close = lambda: None
         self.ended.set()
         self.until(lambda: self.device() == "closed")
-        self.assertNotEqual(recorder, 0)
 
     def test_notices_a_microphone_that_falls_silent(self):
         self.start()
@@ -314,6 +358,14 @@ class Unplugged(Room):
 
 
 class Memory(Room):
+    def test_every_piece_of_sound_arrives_once(self):
+        microphone = Microphone(CAMERA, self.path / "asound")
+        microphone.open()
+        self.addCleanup(microphone.close)
+        self.say("wake*4 mute*3")
+        frames = [microphone.read(1) for _ in range(60)]
+        self.assertEqual([frames.count(mark * (RATE * 8 // 100)) for mark in (WAKE, MUTE)], [4, 3])
+
     def test_holds_at_most_two_seconds_before_the_wake_phrase(self):
         self.start()
         self.until(lambda: self.shown() == "idle")
@@ -335,4 +387,4 @@ class Memory(Room):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

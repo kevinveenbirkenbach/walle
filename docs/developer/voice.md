@@ -25,7 +25,8 @@ One Python program runs as `walle-voice.service` directly in the box, not in Doc
 - **Nothing outlives the listener.** `arecord` and `gpioset` start through `setpriv --pdeathsig KILL`, so the kernel ends them with it.
 - **The light is a process.** `gpioset` holds the line while the kernel reports an open microphone. The pin keeps its level after the process, so a second call writes the 0, also after a crash. The same call runs before every opening: when it fails, the microphone stays closed.
 - **A guest sign is never lost.** The state file is swapped, not overwritten. When the old file turns out to be `guest`, it is swapped back.
-- **Files of others are not trusted.** No link is followed in `/run/walle`, and only a plain name is copied from the mute file. A state file that cannot be read keeps him deaf until `walle-voice unmute`.
+- **Files of others are not trusted.** No link is followed in `/run/walle`. A mute file that is not empty, or cannot be read, belongs to another service. A state file that cannot be read keeps him deaf until `walle-voice unmute`.
+- **No sign, no hearing.** Before every opening he tries whether the state can be written and the light switched. When one fails, the microphone stays closed.
 - **No transcript in the log.** The log says what happened, never what was said.
 - **Main loop never waits for a service.** Network, piper and playback run in the thread of the turn, a card for the screen in its own. systemd kills the service when the loop is silent for ten seconds.
 
@@ -34,8 +35,8 @@ One Python program runs as `walle-voice.service` directly in the box, not in Doc
 | File | Written by | Rule |
 | --- | --- | --- |
 | `/run/walle/state.json` | this service: `idle`, `listening`, `thinking`, `speaking`, `muted` | replaced by rename. `guest` of another service stays and closes the microphone. `hot` stays while he is only idle; a question replaces it |
-| `/run/walle/mute` | this service and every service that runs as root | while it exists nobody records. It holds the name of the service that made it, or nothing when a person did. The button and `unmute` remove only one without a name |
-| `/var/lib/walle-voice/keep/mute` | this service | the copy that brings the mute file back after a restart, before any service starts |
+| `/run/walle/mute` | this service and every service that runs as root | while it exists nobody records. It holds the name of the service that made it, or nothing when a person did. The button and `unmute` remove only an empty one |
+| `/var/lib/walle-voice/keep/mute` | this service | brings the mute of a person back after a restart, before any service starts. A service that mutes him brings its own file back |
 
 `muted` means that he cannot hear, also when the microphone is unplugged. Every other state than `muted` and `guest` means that he hears. While the microphone is closed, an answer that has begun may still end; the state stays `muted` then.
 
