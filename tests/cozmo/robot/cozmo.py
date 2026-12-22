@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+from collections import Counter
+
+from pycozmo import protocol_encoder as wire
+from pycozmo.conn import Connection
+from pycozmo.robot import RobotStatusFlag as Flag
+
+from . import lens
+from .cable import Cable
+from .world import Step, World, wrap
+
+GRAVITY = 9810.0
+TICK = 0.005
+REPORTS = 1 / 30
+PICTURES = 1 / 15
+CHUNK = 1000
+FIRMWARE = {"version": 2381, "git-rev": "simulated", "build": "SIMULATED"}
+
+
+class SimulatedCozmo:
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.voltage = 4.0
+        self.head = 0.0
+        self.streaming = False
+        self.pictures = 0
+        self.last_picture = 0.0
+        self.sound = bytearray()
+        self.screen = b""
+        self.received: Counter[str] = Counter()
+        self._reporting = False
+        self._enabled = 0
+        self._image_id = 0
+        self._frame, self._origin = 0, 0
+        self._base = (0.0, 0.0, 0.0)
+        self._quit = threading.Event()
+        self._conn = Connection(("127.0.0.1", 0), server=True)
+        self.cable = Cable(self._conn.sock.getsockname())
+        self._listen()
+        self._conn.start()
+        self._thread = threading.Thread(target=self._live, daemon=True)
+        self._thread.start()
+
+    def wake(self) -> None:
+        self.cable.plugged.set()
+
+    def cut(self) -> None:
+        self.cable.plugged.clear()
+
+    def close(self) -> None:
+        self._quit.set()
+        self._thread.join()
+        self._conn.stop()
+        self.cable.close()
+
+    def lift(self) -> None:
+        with self.world.lock:
+            self.world.lifted = True
+
+    def put_down(self, x: float, y: float, degrees: float) -> None:
+        with self.world.lock:
+            self.world.place(x, y, degrees)
+            self.world.lifted = False
+
+    def _listen(self) -> None:
+        handlers = {
+            wire.Connect: self._on_connect,
+            wire.Disconnect: self._on_disconnect,
+            wire.Enable: self._on_enable,
+            wire.SetOrigin: self._on_origin,
+            wire.SyncTime: self._on_sync,
+            wire.StopAllMotors: lambda _: self.world.stop(),
+            wire.EnableStopOnCliff: self._on_cliff_stop,
+            wire.AppendPathSegLine: self._on_line,
+            wire.AppendPathSegPointTurn: self._on_turn,
+            wire.ExecutePath: self._on_execute,
+            wire.EnableCamera: self._on_camera,
+            wire.SetHeadAngle: self._on_head,
+            wire.NvStorageOp: self._on_storage,
+            wire.OutputAudio: lambda packet: self.sound.extend(packet.samples),
+            wire.DisplayImage: self._on_screen,
+        }
+        self._waiting: list[wire.Packet] = []
+        for kind, handler in handlers.items():
+            self._conn.add_handler(kind, self._counted(handler))
+
+    def _counted(self, handler: object) -> object:
+        def handle(_: Connection, packet: wire.Packet) -> None:
+            self.received[type(packet).__name__] += 1
+            handler(packet)
+
+        return handle
+
+    def _on_connect(self, _: wire.Packet) -> None:
+        self._enabled, self._reporting, self.streaming = 0, False, False
+        self._conn.send(wire.HardwareInfo())
+        self._conn.send(wire.FirmwareSignature(signature=json.dumps(FIRMWARE)))
+
+    def _on_disconnect(self, _: wire.Packet) -> None:
+        self._reporting = self.streaming = False
+        self.world.stop()
+
+    def _on_enable(self, _: wire.Packet) -> None:
+        self._enabled += 1
+        if self._enabled == 2:
+            self._conn.send(wire.BodyInfo(serial_number=1, body_hw_version=5, body_color=2))
+
+    def _on_origin(self, packet: wire.SetOrigin) -> None:
+        with self.world.lock:
+            self._base = (self.world.x, self.world.y, self.world.heading)
+            self._frame, self._origin = packet.pose_frame_id, packet.pose_origin_id
+
+    def _on_sync(self, _: wire.Packet) -> None:
+        self._reporting = True
+
+    def _on_cliff_stop(self, packet: wire.EnableStopOnCliff) -> None:
+        self.world.stop_on_edge = packet.enable
+
+    def _to_world(self, x: float, y: float) -> tuple[float, float]:
+        c, s = math.cos(self._base[2]), math.sin(self._base[2])
+        return self._base[0] + c * x - s * y, self._base[1] + s * x + c * y
+
+    def _on_line(self, packet: wire.AppendPathSegLine) -> None:
+        self._waiting.append(packet)
+
+    def _on_turn(self, packet: wire.AppendPathSegPointTurn) -> None:
+        self._waiting.append(packet)
+
+    def _on_execute(self, packet: wire.ExecutePath) -> None:
+        for part in self._waiting:
+            if isinstance(part, wire.AppendPathSegLine):
+                x, y = self._to_world(part.to_x, part.to_y)
+                self.world.follow(Step(packet.event_id, x, y, None, part.speed_mmps))
+            else:
+                heading = wrap(self._base[2] + part.angle_rad)
+                self.world.follow(Step(packet.event_id, 0.0, 0.0, heading, part.speed_mmps))
+        self._waiting.clear()
+
+    def _on_camera(self, packet: wire.EnableCamera) -> None:
+        self.streaming = packet.image_send_mode == wire.ImageSendMode.Stream
+
+    def _on_head(self, packet: wire.SetHeadAngle) -> None:
+        self.head = packet.angle_rad
+
+    def _on_storage(self, packet: wire.NvStorageOp) -> None:
+        data = lens.calibration()
+        self._conn.send(
+            wire.NvStorageOpResult(tag=packet.tag, length=len(data), op=packet.op, result=0, data=tuple(data))
+        )
+
+    def _on_screen(self, packet: wire.DisplayImage) -> None:
+        self.screen = bytes(packet.image)
+
+    def _live(self) -> None:
+        last = time.perf_counter()
+        next_report = next_picture = last
+        while not self._quit.wait(TICK):
+            now = time.perf_counter()
+            self.world.tick(now - last)
+            last = now
+            self._report_paths()
+            if self._reporting and now >= next_report:
+                next_report = now + REPORTS
+                self._conn.send(self._state())
+            if self.streaming and now >= next_picture:
+                next_picture = now + PICTURES
+                self._send_picture()
+
+    def _report_paths(self) -> None:
+        with self.world.lock:
+            ended, self.world.ended = self.world.ended, []
+        for event_id, completed in ended:
+            self._conn.send(wire.PathFollowingEvent(event_id=event_id, event_type=2 if completed else 1))
+
+    def _status(self) -> int:
+        world = self.world
+        flags = {
+            Flag.IS_PICKED_UP: world.lifted,
+            Flag.IS_ON_CHARGER: world.on_charger,
+            Flag.IS_CHARGING: world.on_charger,
+            Flag.CLIFF_DETECTED: world.edge,
+            Flag.ARE_WHEELS_MOVING: world.rolling,
+        }
+        return sum(flag for flag, raised in flags.items() if raised)
+
+    def _state(self) -> wire.RobotState:
+        with self.world.lock:
+            world = self.world
+            dx, dy = world.x - self._base[0], world.y - self._base[1]
+            c, s = math.cos(self._base[2]), math.sin(self._base[2])
+            side = -world.spin * 22.5
+            return wire.RobotState(
+                pose_frame_id=self._frame,
+                pose_origin_id=self._origin,
+                pose_x=dx * c + dy * s,
+                pose_y=dy * c - dx * s,
+                pose_angle_rad=wrap(world.heading - self._base[2]),
+                lwheel_speed_mmps=world.speed + side,
+                rwheel_speed_mmps=world.speed - side,
+                head_angle_rad=self.head,
+                accel_y=GRAVITY if world.tipped else 0.0,
+                accel_z=0.0 if world.tipped else GRAVITY,
+                battery_voltage=self.voltage,
+                status=self._status(),
+                cliff_data_raw=(0, 0, 0, 0),
+            )
+
+    def _send_picture(self) -> None:
+        self.pictures += 1
+        self.last_picture = time.perf_counter()
+        self._image_id += 1
+        with self.world.lock:
+            picture = lens.photograph(self.world, self.head)
+        data = lens.pack(picture)
+        chunks = [data[start : start + CHUNK] for start in range(0, len(data), CHUNK)]
+        for number, chunk in enumerate(chunks):
+            self._conn.send(
+                wire.ImageChunk(
+                    image_id=self._image_id,
+                    image_encoding=wire.ImageEncoding.JPEGMinimizedGray.value,
+                    image_resolution=wire.ImageResolution.QVGA.value,
+                    image_chunk_count=len(chunks),
+                    chunk_id=number,
+                    data=tuple(chunk),
+                )
+            )
+
