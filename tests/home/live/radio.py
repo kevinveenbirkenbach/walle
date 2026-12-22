@@ -1,5 +1,6 @@
 import asyncio
 import json
+import random
 from pathlib import Path
 
 import zigpy.application
@@ -13,6 +14,7 @@ from zigpy.config import CONF_DEVICE, CONF_DEVICE_PATH
 
 AIR = Path("/config/air.json")
 PRESSED = Path("/config/pressed")
+BY_HAND = Path("/config/by-hand")
 OK, NOT_THERE, NOT_KNOWN = b"\x00", b"\x86", b"\x81"
 MODELS = {
     "lamp": {"type": 0x0100, "in": [0, 3, 4, 6], "mains": True},
@@ -52,7 +54,7 @@ class Air:
         raise zigpy.exceptions.DeliveryError("no device with this network key answers")
 
 
-def _zdo(device: dict, nwk: int, command: int, body: bytes) -> bytes:
+def _zdo(device: dict, nwk: int, command: int) -> bytes:
     model, address = MODELS[device["kind"]], nwk.to_bytes(2, "little")
     if command == zdo.ZDOCmd.Node_Desc_req:
         router = model["mains"]
@@ -97,7 +99,7 @@ def _read(device: dict, cluster: int, body: bytes) -> bytes:
     return reply
 
 
-def _zcl(device: dict, cluster: int, body: bytes) -> bytes | None:
+def _zcl(device: dict, cluster: int, body: bytes) -> bytes:
     control, rest = body[0], body[3:] if body[0] & 4 else body[1:]
     number, command, values = rest[0], rest[1], rest[2:]
 
@@ -214,35 +216,65 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         while True:
             await asyncio.sleep(0.1)
             if PRESSED.exists() and self._open_until > asyncio.get_running_loop().time():
-                ieee = PRESSED.read_text().strip()
+                self._join(PRESSED.read_text().strip())
                 PRESSED.unlink()
-                air = Air()
-                air.devices[ieee]["network"] = self._key
-                air.save()
-                self.handle_join(air.devices[ieee]["nwk"], t.EUI64.convert(ieee), 0)
+            if BY_HAND.exists():
+                self._by_hand(BY_HAND.read_text().strip())
+                BY_HAND.unlink()
+
+    def _join(self, ieee: str) -> None:
+        air, nwk = Air(), random.randrange(1, 0xFFF0)
+        air.devices[ieee] |= {"network": self._key, "nwk": nwk}
+        air.save()
+        self.handle_join(t.NWK(nwk), t.EUI64.convert(ieee), 0)
+
+    def _by_hand(self, ieee: str) -> None:
+        air = Air()
+        device = air.devices[ieee]
+        device["on"] = not device["on"]
+        air.save()
+        if device["network"] == self._key:
+            report = b"\x18\x01\x0a\x00\x00\x10" + bytes([device["on"]])
+            self._hear(device["nwk"], 1, 1, 260, 6, report)
+
+    def _hear(
+        self, nwk: int, src: int, dst: int, profile: int, cluster: int, data: bytes
+    ) -> None:
+        packet = t.ZigbeePacket(
+            src=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(nwk)),
+            src_ep=src,
+            dst=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=t.NWK(0)),
+            dst_ep=dst,
+            tsn=data[1],
+            profile_id=profile,
+            cluster_id=cluster,
+            data=t.SerializableBytes(data),
+            lqi=200,
+            rssi=-50,
+        )
+        asyncio.get_running_loop().call_later(0.01, self.packet_received, packet)
+
+    def _who_is(self, body: bytes) -> None:
+        nwk = int.from_bytes(body[1:3], "little")
+        for ieee, device in Air().devices.items():
+            if device["nwk"] == nwk and device["network"] == self._key:
+                address = t.EUI64.convert(ieee).serialize()
+                data = body[:1] + OK + address + body[1:3]
+                self._hear(nwk, 0, 0, 0, zdo.ZDOCmd.IEEE_addr_rsp, data)
 
     async def send_packet(self, packet: t.ZigbeePacket) -> None:
-        if packet.dst.addr_mode != t.AddrMode.NWK or packet.dst.address == 0:
+        body, nwk = packet.data.serialize(), packet.dst.address
+        if packet.dst.addr_mode != t.AddrMode.NWK or nwk == 0:
+            if packet.cluster_id == zdo.ZDOCmd.IEEE_addr_req and packet.dst_ep == 0:
+                self._who_is(body)
             return
-        air, body = Air(), packet.data.serialize()
-        nwk = packet.dst.address
+        air = Air()
         device = air.find(nwk, self._key)
         if packet.dst_ep == 0:
-            answer = body[:1] + _zdo(device, nwk, packet.cluster_id, body[1:])
+            answer = body[:1] + _zdo(device, nwk, packet.cluster_id)
             cluster = packet.cluster_id | 0x8000
         else:
             answer, cluster = _zcl(device, packet.cluster_id, body), packet.cluster_id
         air.save()
-        reply = t.ZigbeePacket(
-            src=packet.dst,
-            src_ep=packet.dst_ep,
-            dst=t.AddrModeAddress(addr_mode=t.AddrMode.NWK, address=0),
-            dst_ep=packet.src_ep,
-            tsn=packet.tsn,
-            profile_id=packet.profile_id,
-            cluster_id=cluster,
-            data=t.SerializableBytes(answer),
-            lqi=200,
-            rssi=-50,
-        )
-        asyncio.get_running_loop().call_later(0.01, self.packet_received, reply)
+        ends = packet.dst_ep, packet.src_ep
+        self._hear(nwk, *ends, packet.profile_id, cluster, answer)

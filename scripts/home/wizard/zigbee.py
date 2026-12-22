@@ -146,8 +146,10 @@ def restore(hub: Hub, port: str, saved: str) -> None:
     before = entries.of(hub, ZHA)
     walk = _Walk(hub, port, saved)
     if before:
-        first = hub.rest("POST", OPTIONS, {"handler": before[0]["entry_id"]})
-        walk.run(OPTIONS, first)
+        entry = before[0]["entry_id"]
+        # A dead stick that Home Assistant still counts as alive breaks the options flow; the reload makes it notice.
+        hub.rest("POST", f"{entries.ENTRIES}/{entry}/reload", None)
+        walk.run(OPTIONS, hub.rest("POST", OPTIONS, {"handler": entry}))
     else:
         walk.run(entries.FLOW, entries.begin(hub, ZHA))
     _wait(hub)

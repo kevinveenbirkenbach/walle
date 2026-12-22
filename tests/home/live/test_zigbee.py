@@ -4,11 +4,10 @@ import time
 
 from scripts.home.wizard import entries, zigbee
 from scripts.home.wizard.book import Book
-from scripts.home.wizard.hub import HubError
 from scripts.home.wizard.pairing import Pairing
 from scripts.home.wizard.terminal import Terminal
 
-from .stand import HERE, ROOT, Stand
+from .stand import HERE, ROOT, Stand, until
 
 LIBRARY = "/usr/local/lib/python3.14/site-packages"
 DRIVER = f"{LIBRARY}/zigpy_znp/zigbee/application.py"
@@ -38,12 +37,12 @@ class Zigbee(Stand):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        for name, last in (("a", "0a"), ("b", "0b"), ("c", "0c")):
-            stick = {"ieee": f"00:12:4b:00:00:00:00:{last}", "network": None}
+        for name in "abcd":
+            stick = {"ieee": f"00:12:4b:00:00:00:00:0{name}", "network": None}
             (cls.config / f"stick-{name}").write_text(json.dumps(stick))
         air = {
-            ieee: {"kind": kind, "nwk": 0x1000 + index, "network": None, "on": False}
-            for index, (ieee, kind) in enumerate(KINDS.items())
+            ieee: {"kind": kind, "nwk": 0, "network": None, "on": False}
+            for ieee, kind in KINDS.items()
         }
         (cls.config / "air.json").write_text(json.dumps(air))
         cls.home = cls.start_home()
@@ -81,35 +80,59 @@ class Zigbee(Stand):
             before = self.book.text
             self.pair(LAMP, ["yes"])
             self.assertEqual(self.book.text, before)
+        with self.subTest("the lamp keeps working by hand"):
+            self.by_hand()
+            self.shown("on")
         saved = zigbee.save(self.hub)
         (self.config / "stick-a").unlink()
-        with self.subTest("a stick with a new network reaches no old device"):
-            self.reaches_nothing()
         with self.subTest("the saved network on a new stick reaches the lamp"):
-            zigbee.restore(self.hub, "/config/stick-c", saved)
+            zigbee.restore(self.hub, "/config/stick-b", saved)
+            self.switch_lamp("off")
+            self.lamp_is(False)
+        (self.config / "stick-b").unlink()
+        with self.subTest("a stick with a new network does not hear the lamp"):
+            self.forget_everything()
+            self.by_hand()
+            self.lamp_is(True)
+            self.assertNotIn(f"zha:{LAMP}", self.answering())
+        (self.config / "stick-c").unlink()
+        with self.subTest("the lamp comes back unpaired as soon as it speaks"):
+            zigbee.restore(self.hub, "/config/stick-d", saved)
+            self.by_hand()
+            until("the return of the lamp", 60, lambda: self.answering())
             self.switch_lamp("on")
             self.lamp_is(True)
-            self.assertIn(f"zha:{LAMP}", self.keys())
 
-    def keys(self) -> set[str]:
-        return {unit["key"] for unit in self.hub.ask("walle_home/units")}
+    def by_hand(self) -> None:
+        (self.config / "by-hand").write_text(LAMP)
+        time.sleep(1)
+
+    def lamp(self) -> str:
+        units = self.hub.ask("walle_home/units")
+        return next(u["switch"] for u in units if u["key"] == f"zha:{LAMP}")
+
+    def shown(self, state: str) -> None:
+        found = self.hub.rest("GET", f"/api/states/{self.lamp()}", None)
+        self.assertEqual(found["state"], state)
+
+    def answering(self) -> set[str]:
+        return {
+            f"zha:{device['ieee']}"
+            for device in self.hub.ask("zha/devices")
+            if device["ieee"] in KINDS and device["available"]
+        }
 
     def switch_lamp(self, action: str) -> None:
-        units = self.hub.ask("walle_home/units")
-        lamp = next(unit for unit in units if unit["key"] == f"zha:{LAMP}")
-        self.hub.switch(lamp["switch"], action)
+        self.hub.switch(self.lamp(), action)
 
-    def reaches_nothing(self) -> None:
+    def forget_everything(self) -> None:
         entry = entries.of(self.hub, "zha")[0]["entry_id"]
+        self.hub.rest("POST", f"{entries.ENTRIES}/{entry}/reload", None)
         first = self.hub.rest("POST", zigbee.OPTIONS, {"handler": entry})
-        walk = zigbee._Walk(self.hub, "/config/stick-b", None)
+        walk = zigbee._Walk(self.hub, "/config/stick-c", None)
         walk._wanted = (
             "intent_reconfigure",
             "migration_strategy_advanced",
             "form_initial_network",
         )
         walk.run(zigbee.OPTIONS, first)
-        time.sleep(5)
-        with self.assertRaises(HubError):
-            self.switch_lamp("on")
-        self.lamp_is(False)
