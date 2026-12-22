@@ -47,6 +47,7 @@ class Director:
         self.unit_since = 0.0
         self.kiosk = False
         self.standby = False
+        self.owed = False
 
     def _control(self) -> controls.Control:
         try:
@@ -55,12 +56,13 @@ class Director:
             _log(f"{error}; the control file starts again with the face")
             return controls.reset(self.config.run_dir, self.clock())
 
-    def _face(self, text: str) -> None:
+    def _face(self, text: str, unit: str) -> None:
         now = self.clock()
 
         def change(control: controls.Control) -> controls.Control:
-            face = controls.to_face(control, now)
-            return controls.with_card(face, text, "", now + self.config.card_seconds) if text else face
+            if control.run != unit:
+                return control
+            return controls.fallen(control, text, now, now + self.config.card_seconds)
 
         controls.update(self.config.run_dir, change)
 
@@ -83,8 +85,8 @@ class Director:
     def _native(self, control: controls.Control) -> None:
         unit = control.run
         if unit not in self.config.run_units:
-            _log(f"{unit} is not in SCREEN_RUN_UNITS; the face stays")
-            self._face("That program may not take the screen.")
+            _log("a unit that is not in SCREEN_RUN_UNITS was asked for; the face stays")
+            self._face("That program may not take the screen.", unit)
         elif unit != self.unit:
             self._release()
             self._kiosk(False)
@@ -93,36 +95,61 @@ class Director:
             _log(f"{unit} takes the screen")
             if not self.system.start(unit):
                 self.unit = ""
-                self._face("That program did not start.")
+                self._face("That program did not start.", unit)
         elif self.clock() - self.unit_since >= GRACE_SECONDS and not self.system.alive(unit):
             _log(f"{unit} ended; the face comes back")
             self.unit = ""
-            self._face("")
+            self._face("", unit)
+
+    def _cec(self, action: str) -> None:
+        heard = self.system.cec(self.config.cec_device, action)
+        _log(f"projector {action}: {'acknowledged' if heard else 'no HDMI-CEC answer'}")
+        self.owed = action == "standby"
 
     def _power(self, off: bool) -> None:
         if off != self.standby:
-            action = "standby" if off else "wake"
-            heard = self.system.cec(self.config.cec_device, action)
-            _log(f"projector {action}: {'acknowledged' if heard else 'no HDMI-CEC answer'}")
+            self._cec("standby" if off else "wake")
             self.standby = off
+
+    def sweep(self) -> None:
+        """Raises:
+            OSError: the control file cannot be written.
+        """
+        wanted = self._control().run
+        for unit in self.config.run_units:
+            if unit != wanted and self.system.alive(unit):
+                _log(f"{unit} still holds the screen from an earlier start; it stops")
+                self.system.stop(unit)
+
+    def close(self) -> None:
+        self._release()
+        self.system.stop(self.config.kiosk_unit)
+
+    def _unplugged(self, control: controls.Control) -> None:
+        self._release()
+        self._kiosk(False)
+        self.standby = False
+        if control.run:
+            self._face("", control.run)
+        if self.owed and control.show != "off":
+            self._cec("wake")
 
     def step(self) -> None:
         """Raises:
             OSError: the control file cannot be written.
         """
-        control = self._control()
-        if not self.system.connected(self.config.connector):
-            self._release()
-            self._kiosk(False)
-            self.standby = False
-            if control.run:
-                self._face("")
-        elif control.run:
-            self._native(control)
-        else:
-            self._release()
-            self._kiosk(True)
-            self._power(control.show == "off")
+        try:
+            control = self._control()
+            if not self.system.connected(self.config.connector):
+                self._unplugged(control)
+            elif control.run:
+                self._native(control)
+            else:
+                self._release()
+                self._kiosk(True)
+                self._power(control.show == "off")
+        except controls.ControlError as error:
+            _log(f"{error}; the next round tries again")
 
 
 def _systemctl(*arguments: str) -> tuple[bool, str]:
@@ -147,11 +174,12 @@ def _system() -> System:
 def _loop(config: settings.Config, stop: threading.Event) -> None:
     director = Director(config, _system(), time.time)
     try:
+        director.sweep()
         while not stop.is_set():
             director.step()
             stop.wait(TICK)
     finally:
-        director.system.stop(config.kiosk_unit)
+        director.close()
 
 
 def main() -> int:

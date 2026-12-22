@@ -10,6 +10,7 @@ const photos = (() => {
   let front = 0;
   let timer = 0;
   let running = false;
+  let turn = 0;
 
   const present = (row, layer) => {
     layers[front].classList.remove("front");
@@ -26,34 +27,44 @@ const photos = (() => {
   };
 
   const load = async () => {
-    const answer = await fetch("/photos.json");
-    rows = await answer.json();
+    try {
+      const answer = await fetch("/photos.json");
+      rows = await answer.json();
+    } catch (error) {
+      window.console.warn(`photo list cannot be loaded: ${error}`);
+    }
     box.classList.toggle("empty", rows.length === 0);
   };
 
-  const step = async () => {
+  const step = async (mine) => {
     index += 1;
     if (index >= rows.length) {
       await load();
       index = 0;
     }
-    if (rows.length > 0) {
+    if (mine === turn && rows.length > 0) {
       draw();
     }
   };
 
   const start = async (seconds) => {
     running = true;
+    turn += 1;
+    const mine = turn;
     await load();
+    if (mine !== turn) {
+      return;
+    }
     index = 0;
+    timer = window.setInterval(() => step(mine), seconds * 1000);
     if (rows.length > 0) {
       draw();
     }
-    timer = window.setInterval(step, seconds * 1000);
   };
 
   const stop = () => {
     running = false;
+    turn += 1;
     window.clearInterval(timer);
     layers.forEach((layer) => layer.classList.remove("front"));
     date.textContent = "";

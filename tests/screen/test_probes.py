@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -38,6 +39,34 @@ class Reach(unittest.TestCase):
             with self.subTest(status=status):
                 self.web.server.status = status
                 self.assertFalse(reach.answers(self.web.url, 2))
+
+    def test_address_that_sends_on_answers_and_the_other_host_is_never_asked(self) -> None:
+        other = bench.Web(200)
+        self.addCleanup(other.close)
+        self.web.forward(other.url)
+        self.assertTrue(reach.answers(self.web.url, 2))
+        self.assertEqual(other.server.hits, 0)
+
+    def test_walk_stops_at_the_first_host_the_browser_may_not_find(self) -> None:
+        other = bench.Web(200)
+        self.addCleanup(other.close)
+        self.web.forward(f"http://localhost:{other.port}/")
+        self.assertEqual(reach.stray(self.web.url, 2, lambda host: host == "127.0.0.1"), "localhost")
+        self.assertEqual(other.server.hits, 0)
+        self.assertEqual(reach.stray(self.web.url, 2, lambda host: True), "")
+        self.assertEqual(other.server.hits, 1)
+
+    def test_question_that_never_waits_tells_running_from_answered(self) -> None:
+        heard = reach.ask(self.web.url, 2)
+        end = time.monotonic() + 5
+        while heard() is None and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertIs(heard(), True)
+        dead = f"http://127.0.0.1:{bench.free_port()}/"
+        gone = reach.ask(dead, 1)
+        while gone() is None and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertIs(gone(), False)
 
     def test_closed_port_does_not_answer(self) -> None:
         self.assertFalse(reach.answers(f"http://127.0.0.1:{bench.free_port()}/", 2))

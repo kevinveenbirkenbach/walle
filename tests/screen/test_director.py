@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import io
+import os
 import tempfile
 import unittest
+import unittest.mock
 from dataclasses import replace
 from pathlib import Path
 
@@ -120,6 +123,31 @@ class Projector(Stage):
         self.steps(3)
         self.assertEqual(self.machine.count(("cec", "standby")), 2)
 
+    def test_projector_that_drops_its_plug_signal_while_off_is_still_woken(self) -> None:
+        self.put(show="off")
+        self.steps(2)
+        bench.plug(self.folder, "disconnected")
+        self.steps(3)
+        self.assertEqual(self.machine.count(("cec", "wake")), 0)
+        self.put(show="face")
+        self.steps(5)
+        self.assertEqual(self.machine.count(("cec", "wake")), 1)
+        bench.plug(self.folder, "connected")
+        self.steps(3)
+        self.assertEqual((self.machine.count(("cec", "wake")), self.machine.count(("cec", "standby"))), (1, 1))
+
+    def test_folder_that_another_program_keeps_locked_never_ends_the_director(self) -> None:
+        self.put(run="other.service")
+        holder = os.open(self.box.run_dir, os.O_RDONLY)
+        self.addCleanup(os.close, holder)
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        with unittest.mock.patch.object(control, "LOCK_SECONDS", 0.1):
+            self.steps(2)
+        self.assertEqual(self.on().run, "other.service")
+        fcntl.flock(holder, fcntl.LOCK_UN)
+        self.steps(2)
+        self.assertEqual((self.on().run, self.on().show), ("", "face"))
+
     def test_broken_control_file_starts_again_with_the_face(self) -> None:
         for broken in ("", "{", "[]", '{"show": "cinema", "run": "", "card": "", "alarm": "", "card_until": 0, "news": 0}'):
             with self.subTest(text=broken):
@@ -173,6 +201,52 @@ class NativeProgram(Stage):
         self.assertEqual(self.machine.count(("start", "ssh.service")), 0)
         self.assertEqual((self.on().show, self.on().run), ("face", ""))
         self.assertEqual(self.machine.alive, {KIOSK})
+
+    def test_alarm_that_arrives_while_the_program_fails_stays_on_the_face(self) -> None:
+        self.steps(2)
+        self.machine.refused.add(MENU)
+        self.put(run=MENU)
+        until = self.now + 600
+
+        def stop_and_warn(unit: str) -> bool:
+            control.update(self.box.run_dir, lambda current: control.with_card(control.to_face(current, self.now), "Leave the house", "fire", until))
+            return self.machine.stop(unit)
+
+        self.director.system = replace(self.director.system, stop=stop_and_warn)
+        self.steps(1)
+        self.assertEqual((self.on().card, self.on().alarm, self.on().card_until), ("Leave the house", "fire", until))
+
+    def test_program_that_ends_under_an_alarm_keeps_the_alarm(self) -> None:
+        self.put(run=MENU)
+        self.steps(2)
+        until = self.now + 600
+        self.put(card="Water in the cellar", alarm="water", card_until=until)
+        self.machine.alive.discard(MENU)
+        self.steps(director.GRACE_SECONDS + 3)
+        self.assertEqual((self.on().run, self.on().card, self.on().alarm), ("", "Water in the cellar", "water"))
+
+    def test_new_director_stops_a_program_left_over_from_the_last_one(self) -> None:
+        self.machine.alive.add(MENU)
+        self.director.sweep()
+        self.steps(3)
+        self.assertNotIn(MENU, self.machine.alive)
+        self.assertIn(KIOSK, self.machine.alive)
+
+    def test_new_director_keeps_the_program_that_has_the_screen(self) -> None:
+        self.put(run=MENU)
+        self.machine.alive.add(MENU)
+        self.director.sweep()
+        self.assertEqual(self.machine.count(("stop", MENU)), 0)
+
+    def test_director_that_ends_takes_its_program_and_the_kiosk_along(self) -> None:
+        self.put(run=MENU)
+        self.steps(2)
+        self.director.close()
+        self.assertEqual(self.machine.alive, set())
+        self.steps(2)
+        self.machine.alive.add(KIOSK)
+        self.director.close()
+        self.assertEqual(self.machine.alive, set())
 
     def test_switching_the_picture_takes_the_screen_back(self) -> None:
         self.put(run=MENU)

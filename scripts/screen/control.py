@@ -63,6 +63,33 @@ def with_card(control: Control, text: str, alarm: str, until: float) -> Control:
     return replace(control, card=text, alarm=alarm, card_until=until)
 
 
+def live(control: Control, now: float) -> str:
+    """Args:
+        control: what is on.
+        now: the time.
+
+    Returns:
+        The alarm whose card is still shown, or an empty text.
+    """
+    return control.alarm if control.alarm and now < control.card_until else ""
+
+
+def fallen(control: Control, text: str, now: float, until: float) -> Control:
+    """Args:
+        control: what is on.
+        text: what the face says about the picture that failed, or an empty text.
+        now: the time.
+        until: the time that card leaves.
+
+    Returns:
+        The face with that card. An alarm that is still shown stays in its place.
+    """
+    face = to_face(control, now)
+    if live(control, now):
+        return with_card(face, control.card, control.alarm, control.card_until)
+    return with_card(face, text, "", until) if text else face
+
+
 def to_face(control: Control, now: float) -> Control:
     """Args:
         control: what is on.

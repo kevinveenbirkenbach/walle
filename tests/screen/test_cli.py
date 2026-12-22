@@ -101,6 +101,26 @@ class Show(Command):
         self.assertEqual(now.alarm, "")
         self.assertGreater(now.card_until, before)
 
+    def test_failed_switch_leaves_a_running_film_alone(self) -> None:
+        self.put(show="films")
+        self.assertEqual(self.call("show", "games")[0], 1)
+        self.assertEqual((self.on().show, self.on().card), ("films", ""))
+
+    def test_address_that_sends_the_browser_to_a_host_it_may_not_find_is_refused(self) -> None:
+        other = bench.Web(200)
+        self.addCleanup(other.close)
+        self.web.forward(f"http://localhost:{other.port}/sign-in")
+        code, _, err = self.call("show", "films")
+        self.assertEqual(code, 1)
+        self.assertIn("localhost", err)
+        self.assertEqual(self.on().show, "face")
+        self.assertEqual(other.server.hits, 0)
+
+    def test_address_that_sends_the_browser_on_within_its_own_host_is_shown(self) -> None:
+        self.web.forward(f"{self.web.url}web/")
+        self.assertEqual(self.call("show", "films")[0], 0)
+        self.assertEqual(self.on().show, "films")
+
     def test_server_error_counts_as_no_answer(self) -> None:
         self.web.server.status = 503
         self.assertEqual(self.call("show", "films")[0], 1)
@@ -117,6 +137,18 @@ class Show(Command):
         self.box.photos_dir.rmdir()
         self.assertEqual(self.call("show", "photos")[0], 1)
         self.assertEqual(self.on().show, "face")
+
+    def test_photos_that_the_kiosk_user_cannot_read_are_refused(self) -> None:
+        (self.box.photos_dir / "one.png").write_bytes(b"x")
+        pages = bench.Web(200)
+        self.addCleanup(pages.close)
+        pages.server.body = b"[]"
+        bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_PORT": str(pages.port)})
+        self.assertEqual(self.call("show", "photos")[0], 1)
+        self.assertEqual(self.on().show, "face")
+        pages.server.body = b'[{"name": "one.png", "date": "2020-02-02"}]'
+        self.assertEqual(self.call("show", "photos")[0], 0)
+        self.assertEqual(self.on().show, "photos")
 
     def test_switch_without_a_projector_is_kept_and_noted(self) -> None:
         bench.plug(self.folder, "disconnected")
@@ -174,6 +206,22 @@ class Say(Command):
         self.assertEqual(self.call("say", "--alarm", "fire", "Leave the house")[0], 0)
         self.assertEqual((self.on().card, self.on().alarm), ("Leave the house", "fire"))
 
+    def test_live_alarm_gives_way_to_the_all_clear_only(self) -> None:
+        (self.box.photos_dir / "one.png").write_bytes(b"x")
+        self.call("say", "--alarm", "smoke", "Smoke in the kitchen")
+        for words in (("show", "films"), ("show", "games"), ("show", "photos"), ("show", "off"), ("run", "menu.service")):
+            with self.subTest(words=words):
+                self.assertEqual(self.call(*words)[0], 1)
+                self.assertEqual((self.on().show, self.on().run, self.on().card, self.on().alarm), ("face", "", "Smoke in the kitchen", "smoke"))
+        self.assertEqual(self.call("show", "face")[0], 0)
+        self.assertEqual((self.on().card, self.on().alarm), ("", ""))
+        self.assertEqual(self.call("show", "off")[0], 0)
+
+    def test_alarm_whose_time_is_over_holds_nothing_back(self) -> None:
+        self.put(card="Smoke", alarm="smoke", card_until=time.time() - 1)
+        self.assertEqual(self.call("show", "films")[0], 0)
+        self.assertEqual(self.on().show, "films")
+
     def test_plain_card_shows_again_once_the_alarm_time_is_over(self) -> None:
         self.put(card="Leave the flat", alarm="smoke", card_until=time.time() - 1)
         self.assertEqual(self.call("say", "Dinner is ready")[0], 0)
@@ -206,6 +254,13 @@ class Run(Command):
         self.put(show="photos")
         self.assertEqual(self.call("run", "menu.service")[0], 0)
         self.assertEqual((self.on().show, self.on().run), ("face", "menu.service"))
+
+    def test_program_is_refused_while_no_projector_is_plugged_in(self) -> None:
+        bench.plug(self.folder, "disconnected")
+        code, _, err = self.call("run", "menu.service")
+        self.assertEqual(code, 1)
+        self.assertTrue(err)
+        self.assertEqual(self.on().run, "")
 
     def test_other_unit_is_refused(self) -> None:
         for unit in ("ssh.service", "menu.service.evil", "", "../menu.service"):

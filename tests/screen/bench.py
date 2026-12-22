@@ -107,9 +107,13 @@ class _Answer(http.server.BaseHTTPRequestHandler):
         return
 
     def do_GET(self) -> None:
+        self.server.hits += 1
         self.send_response(self.server.status)
-        self.send_header("Content-Length", "0")
+        if self.server.target:
+            self.send_header("Location", self.server.target)
+        self.send_header("Content-Length", str(len(self.server.body)))
         self.end_headers()
+        self.wfile.write(self.server.body)
 
 
 class Web:
@@ -118,9 +122,16 @@ class Web:
             status: the HTTP status this loopback web server answers every request with.
         """
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Answer)
-        self.server.status = status
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/"
+        self.server.status, self.server.target, self.server.body, self.server.hits = status, "", b"", 0
+        self.port = self.server.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}/"
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+
+    def forward(self, target: str) -> None:
+        """Args:
+            target: the address every answer sends the asker on to from now on.
+        """
+        self.server.status, self.server.target = 302, target
 
     def close(self) -> None:
         self.server.shutdown()

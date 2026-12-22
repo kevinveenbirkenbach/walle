@@ -61,6 +61,23 @@ class Settings(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(self._loads({"SCREEN_IDLE_SECONDS": value}))
 
+    def test_number_outside_what_can_work_is_refused(self) -> None:
+        odd = (
+            ("SCREEN_PORT", "0"),
+            ("SCREEN_PORT", "80"),
+            ("SCREEN_PORT", "99999"),
+            ("SCREEN_REACH_SECONDS", "0"),
+            ("SCREEN_REACH_SECONDS", "3600"),
+            ("SCREEN_PHOTO_SECONDS", "0"),
+            ("SCREEN_CARD_SECONDS", "0"),
+            ("SCREEN_IDLE_SECONDS", "\u00b2"),
+            ("SCREEN_IDLE_SECONDS", "\u0663"),
+            ("SCREEN_ALARM_SECONDS", "9" * 5000),
+        )
+        for key, value in odd:
+            with self.subTest(key=key, value=value[:12]):
+                self.assertFalse(self._loads({key: value}))
+
     def test_address_must_be_a_web_address_with_a_plain_host(self) -> None:
         for value in ("jellyfin.example", "file:///etc/passwd", "javascript:alert(1)", "http://", "http://a b/", "http://exa_mple , EXCLUDE */", "ftp://films.example/"):
             with self.subTest(value=value):

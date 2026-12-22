@@ -9,9 +9,10 @@ from dataclasses import replace
 
 from scripts.screen import config as settings
 from scripts.screen import control, projector, reach
-from scripts.screen.kiosk import photos
+from scripts.screen.kiosk import photos, server, session
 
 UNPLUGGED = "unplugged"
+PAGE_SECONDS = 2
 
 
 class Refusal(Exception):
@@ -49,11 +50,32 @@ def _status(_arguments: argparse.Namespace, config: settings.Config) -> int:
     return 0
 
 
+def _calm(current: control.Control, now: float, word: str) -> None:
+    alarm = control.live(current, now)
+    if alarm:
+        raise Refusal(f"{word}: the {alarm} alarm is on the screen; run 'walle-screen show face' when the danger is over")
+
+
 def _down(config: settings.Config, what: str, address: str) -> None:
     now = time.time()
     text = f"The {what} do not answer."
-    control.update(config.run_dir, lambda current: control.with_card(control.to_face(current, now), text, "", now + config.card_seconds))
-    raise Refusal(f"{what}: {address} does not answer within {config.reach_seconds} seconds, the face says so; check the address in the settings file and the server")
+
+    def change(current: control.Control) -> control.Control:
+        if control.live(current, now) or _covered(current):
+            return current
+        return control.with_card(control.to_face(current, now), text, "", now + config.card_seconds)
+
+    control.update(config.run_dir, change)
+    raise Refusal(f"{what}: {address} does not answer within {config.reach_seconds} seconds; check the address in the settings file and the server")
+
+
+def _remote(config: settings.Config, what: str) -> None:
+    address = config.films_url if what == "films" else config.games_url
+    if not reach.answers(address, config.reach_seconds):
+        _down(config, what, address)
+    host = reach.stray(address, config.reach_seconds, lambda name: session.finds(config, address, name))
+    if host:
+        raise Refusal(f"{what}: {address} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
 
 
 def _pictures(config: settings.Config) -> None:
@@ -63,19 +85,26 @@ def _pictures(config: settings.Config) -> None:
         raise Refusal(f"photos: {config.photos_dir} cannot be read ({error.strerror}); create the folder or set SCREEN_PHOTOS_DIR") from error
     if not rows:
         raise Refusal(f"photos: {config.photos_dir} holds no picture; put .jpg, .png or .webp files there")
+    if reach.rows(f"http://{server.HOST}:{config.port}/photos.json", PAGE_SECONDS) == []:
+        raise Refusal(f"photos: the user walle-screen can read no picture in {config.photos_dir}; make the folder and its pictures readable for that user")
 
 
 def _show(arguments: argparse.Namespace, config: settings.Config) -> int:
     what = arguments.what
-    control.read(config.run_dir)
+    if what != "face":
+        _calm(control.read(config.run_dir), time.time(), "show")
     if what in control.REMOTE:
-        address = config.films_url if what == "films" else config.games_url
-        if not reach.answers(address, config.reach_seconds):
-            _down(config, what, address)
+        _remote(config, what)
     if what == "photos":
         _pictures(config)
     now = time.time()
-    control.update(config.run_dir, lambda current: replace(control.to_face(current, now), show=what))
+
+    def change(current: control.Control) -> control.Control:
+        if what != "face":
+            _calm(current, now, "show")
+        return replace(control.to_face(current, now), show=what)
+
+    control.update(config.run_dir, change)
     if not projector.connected(config.connector):
         sys.stderr.write(f"walle-screen: no projector is plugged in; {what} shows once one is\n")
     return 0
@@ -100,10 +129,10 @@ def _say(arguments: argparse.Namespace, config: settings.Config) -> int:
         covered = _covered(current)
         if not alarm and covered:
             raise Refusal(f"say: {covered} is on and only --alarm smoke, water or fire may cover it; speak instead")
-        if not alarm and current.alarm and now < current.card_until:
+        if not alarm and control.live(current, now):
             raise Refusal(f"say: the {current.alarm} alarm is on the screen and a plain card may not replace it; speak instead")
         if not alarm and current.show == "off":
-            raise Refusal("say: the screen is off; run 'walle-screen show face' first or speak instead")
+            raise Refusal("say: the screen is off, so no card shows; wait until it is on again or tell the person another way")
         base = control.to_face(current, now) if covered or current.show == "off" else replace(current, news=now)
         return control.with_card(base, text, alarm, until)
 
@@ -116,8 +145,15 @@ def _run(arguments: argparse.Namespace, config: settings.Config) -> int:
     if unit not in config.run_units:
         allowed = ", ".join(config.run_units) if config.run_units else "none"
         raise Refusal(f"run: {unit} may not take the screen, allowed are: {allowed}; add it to SCREEN_RUN_UNITS in the settings file")
+    if not projector.connected(config.connector):
+        raise Refusal("run: no projector is plugged in, so no program can take the screen; plug it in and run the command again")
     now = time.time()
-    control.update(config.run_dir, lambda current: replace(control.to_face(current, now), run=unit))
+
+    def change(current: control.Control) -> control.Control:
+        _calm(current, now, "run")
+        return replace(control.to_face(current, now), run=unit)
+
+    control.update(config.run_dir, change)
     return 0
 
 

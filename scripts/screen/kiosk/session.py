@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 
 from scripts.screen import config as settings
 from scripts.screen import control as controls
@@ -27,6 +28,8 @@ FLAGS = (
     "--disable-background-networking",
     "--no-pings",
     "--no-proxy-server",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--disable-component-update",
     "--disable-sync",
     "--disable-domain-reliability",
@@ -59,6 +62,18 @@ def reachable(config: settings.Config, url: str) -> list[str]:
     return list(dict.fromkeys([f"[{host}]" if ":" in host else host, *config.hosts]))
 
 
+def finds(config: settings.Config, url: str, host: str) -> bool:
+    """Args:
+        config: the settings of the screen.
+        url: the address the browser opens.
+        host: a host that address may lead to.
+
+    Returns:
+        True when the browser that shows the address may look this host up.
+    """
+    return any(fnmatchcase(host, pattern.strip("[]")) for pattern in reachable(config, url))
+
+
 def command(config: settings.Config, url: str) -> list[str]:
     """Args:
         config: the settings of the screen.
@@ -79,7 +94,7 @@ def _log(text: str) -> None:
 @dataclass(frozen=True)
 class Hands:
     spawn: Callable[[list[str]], subprocess.Popen]
-    answers: Callable[[str, int], bool]
+    ask: Callable[[str, int], Callable[[], bool | None]]
     viewers: Callable[[], int]
     clock: Callable[[], float]
 
@@ -88,7 +103,7 @@ class Session:
     def __init__(self, config: settings.Config, hands: Hands) -> None:
         """Args:
             config: the settings of the screen.
-            hands: starts the browser, tells whether a web address answers within some seconds, counts the pages that listen to the page server, and answers a steady time in seconds.
+            hands: starts the browser, asks a web address without waiting (the function it returns answers None while the question runs, then whether a web server answered within the seconds), counts the pages that listen to the page server, and answers a steady time in seconds.
         """
         self.config = config
         self.hands = hands
@@ -101,19 +116,20 @@ class Session:
         self.checked = 0.0
         self.seen = 0.0
         self.misses = 0
+        self.asked: tuple[str, Callable[[], bool | None]] | None = None
 
     def _target(self, control: controls.Control) -> str:
         remote = {"films": self.config.films_url, "games": self.config.games_url}
         return remote[control.show] if control.show in remote else self.home
 
-    def _to_face(self, text: str) -> None:
+    def _to_face(self, text: str, show: str) -> None:
         now = time.time()
         until = now + self.config.card_seconds
 
         def change(control: controls.Control) -> controls.Control:
-            if control.show not in controls.REMOTE:
+            if control.show != show or show not in controls.REMOTE:
                 return control
-            return controls.with_card(controls.to_face(control, now), text, "", until)
+            return controls.fallen(control, text, now, until)
 
         controls.update(self.config.run_dir, change)
 
@@ -131,7 +147,7 @@ class Session:
     def _open(self, url: str, now: float) -> None:
         self.close()
         self.browser = self.hands.spawn(command(self.config, url))
-        self.url, self.opened, self.checked, self.seen, self.misses = url, now, now, now, 0
+        self.url, self.opened, self.checked, self.seen, self.misses, self.asked = url, now, now, now, 0, None
         _log(f"browser opens {url}")
 
     def _died(self, control: controls.Control, now: float) -> None:
@@ -140,21 +156,41 @@ class Session:
         self.quick = 1 if now - self.opened >= STEADY_SECONDS else self.quick + 1
         self.retry_at = now + PAUSES[min(self.quick, len(PAUSES)) - 1]
         _log(f"browser ended with {code} on {control.show}; the face comes back")
-        self._to_face(f"The {control.show} stopped.")
+        if self._target(control) == self.url:
+            self._to_face(f"The {control.show} stopped.", control.show)
 
     def _lost(self, now: float) -> bool:
         if self.url != self.home or self.hands.viewers() > 0:
             self.seen = now
         return now - self.seen >= LOST_SECONDS
 
+    def _heard(self, address: str) -> bool | None:
+        if self.asked is None or self.asked[0] != address:
+            self.asked = (address, self.hands.ask(address, self.config.reach_seconds))
+        answer = self.asked[1]()
+        if answer is not None:
+            self.asked = None
+        return answer
+
+    def _switch(self, control: controls.Control, target: str, now: float) -> None:
+        heard = True if target == self.home else self._heard(target)
+        if heard:
+            self._open(target, now)
+        elif heard is False:
+            _log(f"{control.show} do not answer; the face stays")
+            self._to_face(f"The {control.show} do not answer.", control.show)
+
     def _watch(self, control: controls.Control, now: float) -> None:
-        if control.show not in controls.REMOTE or now - self.checked < CHECK_SECONDS:
+        if control.show not in controls.REMOTE or (self.asked is None and now - self.checked < CHECK_SECONDS):
             return
         self.checked = now
-        self.misses = 0 if self.hands.answers(self.url, self.config.reach_seconds) else self.misses + 1
+        heard = self._heard(self.url)
+        if heard is None:
+            return
+        self.misses = 0 if heard else self.misses + 1
         if self.misses >= MISSES:
             _log(f"{control.show} stopped answering; the face comes back")
-            self._to_face(f"The {control.show} do not answer.")
+            self._to_face(f"The {control.show} do not answer.", control.show)
 
     def step(self) -> None:
         """Raises:
@@ -169,7 +205,7 @@ class Session:
         target = self._target(control)
         if self.browser is None or target != self.url:
             if now >= self.retry_at:
-                self._open(target, now)
+                self._switch(control, target, now)
         elif self._lost(now):
             _log("the page stopped listening; the browser starts again")
             self._open(target, now)
@@ -183,7 +219,7 @@ def _spawn(command_line: list[str]) -> subprocess.Popen:
 
 def _loop(config: settings.Config, stop: threading.Event) -> None:
     pages = server.serve(config, time.time)
-    session = Session(config, Hands(spawn=_spawn, answers=reach.answers, viewers=lambda: pages.site.viewers, clock=time.monotonic))
+    session = Session(config, Hands(spawn=_spawn, ask=reach.ask, viewers=lambda: pages.site.viewers, clock=time.monotonic))
     try:
         while not stop.is_set():
             session.step()

@@ -11,6 +11,8 @@ EXAMPLE = "scripts/screen/box/screen.env.example"
 SCHEMES = ("http://", "https://")
 HOST = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?|[0-9a-f:]+")
 PATTERN = re.compile(r"(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
+DIGITS = 9
+DAY = 86400
 
 
 class ConfigError(Exception):
@@ -70,10 +72,11 @@ class _Reader:
             raise ConfigError(f"{key} is empty in {self.path}; give it a value as {EXAMPLE} shows")
         return value
 
-    def number(self, key: str) -> int:
+    def number(self, key: str, low: int, high: int) -> int:
         value = self.filled(key)
-        if not value.isdigit():
-            raise ConfigError(f"{key} in {self.path} is '{value}'; set a whole number")
+        plain = value.isascii() and value.isdigit() and len(value) <= DIGITS
+        if not plain or not low <= int(value) <= high:
+            raise ConfigError(f"{key} in {self.path} is '{value[:DIGITS]}'; set a whole number from {low} to {high}")
         return int(value)
 
     def address(self, key: str) -> str:
@@ -128,17 +131,17 @@ def load(path: Path) -> Config:
         state_file=Path(reader.filled("SCREEN_STATE_FILE")),
         run_dir=Path(reader.filled("SCREEN_RUN_DIR")),
         page_dir=Path(reader.filled("SCREEN_PAGE_DIR")),
-        port=reader.number("SCREEN_PORT"),
+        port=reader.number("SCREEN_PORT", 1024, 65535),
         browser=reader.filled("SCREEN_BROWSER"),
         browser_flags=reader.words("SCREEN_BROWSER_FLAGS"),
         profile_dir=Path(reader.filled("SCREEN_PROFILE_DIR")),
         connector=reader.filled("SCREEN_CONNECTOR"),
         cec_device=reader.filled("SCREEN_CEC_DEVICE"),
-        idle_seconds=reader.number("SCREEN_IDLE_SECONDS"),
-        card_seconds=reader.number("SCREEN_CARD_SECONDS"),
-        alarm_seconds=reader.number("SCREEN_ALARM_SECONDS"),
-        photo_seconds=reader.number("SCREEN_PHOTO_SECONDS"),
-        reach_seconds=reader.number("SCREEN_REACH_SECONDS"),
+        idle_seconds=reader.number("SCREEN_IDLE_SECONDS", 10, DAY),
+        card_seconds=reader.number("SCREEN_CARD_SECONDS", 1, DAY),
+        alarm_seconds=reader.number("SCREEN_ALARM_SECONDS", 1, DAY),
+        photo_seconds=reader.number("SCREEN_PHOTO_SECONDS", 5, DAY),
+        reach_seconds=reader.number("SCREEN_REACH_SECONDS", 1, 60),
         run_units=reader.words("SCREEN_RUN_UNITS"),
         kiosk_unit=reader.filled("SCREEN_KIOSK_UNIT"),
     )
