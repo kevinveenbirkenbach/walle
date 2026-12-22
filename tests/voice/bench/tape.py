@@ -17,6 +17,8 @@ from scripts.voice.state import Board, Mute, now
 from scripts.voice.turn import Tools
 from scripts.voice.wake.spotter import Ear, Spotter
 
+PAUSE_SECONDS = 0.02
+
 
 class Tape:
     def __init__(self, sound: bytes) -> None:
@@ -48,7 +50,10 @@ class Tape:
             The next 80 ms, or None at the end.
         """
         self.played += 1
-        return self.frames[self.played - 1] if self.played <= len(self.frames) else None
+        if self.played > len(self.frames):
+            time.sleep(PAUSE_SECONDS)
+            return None
+        return self.frames[self.played - 1]
 
 
 class Agent:

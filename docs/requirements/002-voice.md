@@ -26,16 +26,18 @@ Facts behind the table, read in the source of Hermes v1.0.8 and tried in its ima
 
 ## Decisions
 
-1. **Proposal: way B.** A service in walle's box hands the text to `/v1/responses` with a named conversation, as [scripts/host/ask.sh](../../scripts/host/ask.sh) does. So the charter, the skills and the memory of his chats apply. Every day starts a new conversation.
+1. **Proposal: way B.** A service in walle's box hands the text to his API. It asks a Hermes profile of its own, named `room`, that has its own key, the same charter and only the tools `web_search` and `web_extract`. So nobody can start a command, change a file or make a job by talking, whatever the words are. The service has no key for the main profile. It asks for the list of tools before every question and sends nothing when there is one more than the settings allow.
 2. **Proposal: sherpa-onnx with the phone based keyword model** `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` (Apache-2.0 upstream). It spells a phrase in sounds, so German and English "walle" are both on the list. It can only answer with a listed phrase, so no transcript exists before the wake phrase.
 3. **Proposal: the transcript confirms the wake phrase.** After the wake phrase the local recogniser writes down the whole sentence. If the sentence does not start with the wake phrase, it is dropped and never reaches the agent.
 4. **Proposal: sound stays in the box, checked for every question.** The listener asks the model gateway where `whisper-1` and `tts-1` lead, second choices included. It sends nothing when a way leads out of the containers named in the config. Only `speech.cloud = true` changes this.
 5. **Proposal: German is spoken by the piper voice `de_DE-thorsten-medium`** (data set CC0). The core role `svc-ai-speech` has one English voice and ignores the field `voice`. `piper-tts` (GPL-3.0-or-later) runs as its own process and only while he speaks.
 6. **Proposal: `muted` means that the device is closed,** whatever the reason: mute file, button, spoken word, pulled plug, broken light or stopped service. So the sign on the screen cannot lie.
 7. **Proposal: the state `guest` closes the microphone too,** and the button does not end it. Only who set `guest` or wrote its name into the mute file ends it. An answer that has begun may end, so a guest is welcomed aloud.
-8. **Proposal: a voice proves nothing.** Every question from the room carries the mark `[spoken in the room, speaker unknown]`. His instructions say what needs a chat account, and that nothing from the room goes into his memory.
-9. **Proposal: "walle, mute" works at any time,** also while he speaks. In 339 recordings with "Hey walle, mach bitte ..." and other questions it was never heard by mistake.
-10. **Proposal: no sign, no hearing.** Without a light and without a screen the service refuses to start.
+8. **Proposal: a voice proves nothing.** Every question from the room carries the mark `[spoken in the room, speaker unknown]`, and the profile `room` cannot do what needs a chat account. The owner can give it more tools; then anybody in the room has them.
+9. **Proposal: every question stands alone.** Nobody knows who speaks, so nobody hears what somebody else asked before. The price: "and tomorrow?" has to be a full question. What everybody in the flat may hear, such as the dinner plan, stands in a notebook that only the main profile and the owner write.
+10. **Proposal: "walle, mute" works at any time,** also while he speaks. In 339 recordings with "Hey walle, mach bitte ..." and other questions it was never heard by mistake.
+11. **Proposal: no sign, no hearing.** The microphone is open only while the light burns, or, when no light is fitted, while the screen shows his face or photos. A film, a dark screen or a pulled screen cable closes it.
+12. **Proposal: a mute holds for every program.** A second service, `walle-mute`, closes the device files of microphones and cameras while the mute file or `guest` is there, and ends every program that still records after one second.
 
 Left out: the German streaming model of Kroko heard German best, but its licence is unclear and some sources call it non-commercial. Also left out: follow-up questions without the wake phrase, and recognising who speaks.
 
@@ -53,7 +55,7 @@ flowchart TD
     where -->|yes| words[whisper-1 writes the words]
     words --> named{Starts with the wake phrase?}
     named -->|no| drop
-    named -->|yes| agent[walle's own API]
+    named -->|yes| agent["walle's API, profile room"]
     agent --> hours{Quiet hours?}
     hours -->|no| speak[Speak in the language of the question]
     hours -->|soft| soft[Speak softly]
@@ -61,6 +63,7 @@ flowchart TD
     button[Button] --> file["/run/walle/mute"]
     chat[Chat or command] --> file
     file --> deaf
+    file --> guard[Every other recorder is closed too]
     mic -.->|the kernel says it is open| light[Light]
 ```
 
@@ -106,7 +109,11 @@ One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds
 - [x] Mute by file, button and spoken word closes the device within one second and survives a restart.
 - [x] A pulled plug gives one message, no crash loop, and he hears again when it is back.
 - [x] The light follows the device as the kernel sees it. When the light cannot be switched, the microphone stays closed.
-- [x] Without a light and without a screen the service does not start.
+- [x] Without a light he hears only while the screen shows it. Without both the service does not start.
+- [x] While the mute file is there, no program in the box records sound or pictures. A program that still does is ended.
+- [x] A spoken question can only talk and look things up. It starts no command, and it finds nothing of an earlier question.
+- [x] What was said before the wake phrase is cut off before the sound goes to the speech service.
+- [x] A deploy that fails leaves the voice off, also after a restart.
 - [x] `/run/walle/state.json` holds the agreed states and is replaced by rename.
 - [x] In quiet hours he speaks softly or only shows the answer.
 - [ ] On the Pi: all steps of [tests/on-pi/voice.md](../../tests/on-pi/voice.md) come out as written.

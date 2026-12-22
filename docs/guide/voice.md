@@ -6,7 +6,7 @@ Say "Hey walle, what is for dinner?" and walle answers aloud, in German or in En
 
 - walle runs and answers in the chat, as the setup guide shows.
 - A microphone and a speaker on his computer. The conference camera of this build has both.
-- A sign that everybody sees: [a light](#the-button-and-the-light) or walle's screen. Without one of them he does not listen.
+- A sign that everybody sees: [a light](#the-button-and-the-light) or walle's screen. He listens only while one of them shows it.
 - The core role `svc-ai-speech` in his box, so that your voice stays there. For a new build, add `svc-ai-speech` to `INSTANCE_APPS` in `config.env` before `make provision`. For a running build, put his host into the group `svc-ai-speech` in `inventory/live/servers.yml`, as it stands in the group `web-app-hermes`, and run `make deploy-instance`.
 
 ## 1. Give him the microphone
@@ -25,7 +25,7 @@ On your computer:
 make deploy-voice
 ```
 
-It downloads about 200 MB and starts the service. At the end you should see `OK: walle-voice.service runs`. When you see `NEXT:` or `FAIL:`, do what the line says and run it again. The first run without a screen always stops, because you have to name the light.
+It downloads about 200 MB and starts the service. At the end you should see `OK: walle-voice.service runs`. When you see `NEXT:` or `FAIL:`, do what the line says and run it again. Until then he does not listen, also not with the version from before. The first run without a screen always stops, because you have to name the light.
 
 The settings are in his box in `/etc/walle-voice/voice.toml`. To change them, run `make tunnel` and leave it open. Then open a shell in his box from a second terminal:
 
@@ -44,6 +44,19 @@ Is your sound card not the camera? Look up its name with `cat /proc/asound/cards
 2. He shows that he listens, thinks and speaks.
 3. Say "Hey walle, stop" when he talks too long.
 
+Ask in full sentences. He does not remember the question before, because somebody else may have asked it.
+
+## What he can do by voice
+
+He talks and searches the web. He does not switch, order, save or send anything by voice, because he cannot know who speaks. For that, write to him.
+
+Two things you can change:
+
+- **What he knows.** Ask him in your chat to write it into his notes for the room, for example the dinner plan. Everybody in the room can ask for it.
+- **What he may use.** In his box, `docker exec hermes hermes -p room config set platform_toolsets.api_server '["web","no_mcp"]'` sets the list of tool groups. Then name every tool of these groups in `tools` in the table `[agent]` of the settings. Anybody who talks in the room can use them then, also a guest or a film.
+
+Did you change his model or its key? Run `make deploy-voice` again.
+
 ## Make him deaf
 
 | How | What happens |
@@ -52,6 +65,8 @@ Is your sound card not the camera? Look up its name with `cat /proc/asound/cards
 | Press the button | the same, but he ends his sentence; press again and he hears again |
 | Ask him in the chat | the same as the button |
 | Pull or switch off the camera cable | the surest way: no microphone, no camera. He says so once and hears again when it comes back |
+
+While he is muted, no other program in his box can use a microphone or the camera either. A program that still records is ended after a second.
 
 > [!IMPORTANT]
 > A muted walle cannot hear "unmute". Press the button or write to him in the chat. He also stays muted after a restart. While guest mode is on, the button does not make him hear; end guest mode first.
@@ -67,7 +82,9 @@ Watch the light or the screen after "walle, mute". When he missed it, press the 
 
 The light burns as long as any program holds the microphone open. When walle cannot switch the light, he keeps the microphone closed.
 
-With a screen alone you see his face follow what he does. After ten minutes without news the screen can go dark while he still waits for his name. If you want a lasting sign, use the light. Did you install the screen after the voice? Set `command` in the table `[screen]` of the settings and run `make deploy-voice` again.
+Without a light his face on the screen is the sign, so he hears only while the screen shows his face or photos. During a film or a game, or when the screen is off, he is deaf. He keeps the face lit while he waits. When you switch off a projector with its own button, his box may not notice it. If you want a sure sign, use the light.
+
+Did you install the screen after the voice? Set `command` and `seen` in the table `[screen]` of the settings as the comments there say. Then run `make deploy-voice` again.
 
 ## Quiet hours
 
@@ -76,9 +93,10 @@ The table `[quiet]` sets when he is quiet. `mode = "soft"` makes him speak softl
 ## What happens to your voice
 
 - Before "Hey walle" the box keeps at most two seconds of sound, in memory only. Nothing is stored and nothing is sent.
+- What was said before "Hey walle" is cut off. When somebody talks right into it without a pause, a piece of up to half a second can stay.
 - After it, the question goes to the speech service in the same box. That service writes it into a temporary file and deletes the file when the text is there. If the text does not start with his name, walle throws it away too.
 - The text of your question goes to walle like a chat message. So the model that answers him reads it, and that can be a cloud model.
-- walle does not know who speaks. Things only the owner may decide still need the owner's chat account. What is said in the room does not go into his memory.
+- walle does not know who speaks. Things only the owner may decide still need the owner's chat account. What is said in the room does not go into his memory. Hermes keeps the text of each question in the list of sessions of the profile `room`, which the room cannot read.
 
 ## When something is wrong
 
@@ -91,4 +109,7 @@ Type these commands in his box.
 | `no sound card is named ...` | plug the camera in, or correct the name in the settings |
 | He listens, but never answers | `journalctl -u walle-voice -n 20`; the last line names the service that did not answer |
 | `the gateway may send whisper-1 to a service that is not in speech.containers` | your model gateway uses a recogniser outside his box. Deploy `svc-ai-speech`. Only if you want your voice to leave the flat, set `cloud = true` in the table `[speech]` |
+| `no screen shows when he hears` | fit a light, or let the screen show his face: `walle-screen show face` |
+| `... may use ..., which agent.tools does not name` | the profile `room` has more tools than the settings allow. Take them away, or name them in `tools` in the table `[agent]` |
+| `nobody may open the microphone although he is not muted` | `systemctl status walle-mute`; this service opens the microphone again after a mute |
 | `the light ... cannot be switched` | check chip and pin in `[panel]`; another program may use the same pin |
