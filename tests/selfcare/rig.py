@@ -20,7 +20,8 @@ from . import PROGRAM
 
 HERE = Path(__file__).resolve().parent
 COMMANDS = (
-    "vcgencmd incus docker systemctl curl ping ssh btrfs journalctl speak".split()
+    *("vcgencmd", "incus", "docker", "systemctl", "curl"),
+    *("ping", "ssh", "btrfs", "journalctl", "speak"),
 )
 FIRST, SECOND = "a" * 32, "b" * 32
 START = 1_800_000_000

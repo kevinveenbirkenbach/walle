@@ -11,11 +11,15 @@ DIR=/etc/walle-locked
 . "$DIR/target.env"
 export HOME="$DIR"
 (
+  rest=0
   while :; do
-    if dbclient -T -I 30 -i "$DIR/key" -p "$PORT" "$TARGET" locked; then
-      sleep 300
+    if [ "$rest" -gt 0 ]; then
+      rest=$((rest - 1))
+      sleep 5
+    elif dbclient -T -I 30 -i "$DIR/key" -p "$PORT" "$TARGET" locked; then
+      rest=60
     else
-      sleep 20
+      rest=4
     fi
   done
 ) </dev/null >/dev/null 2>&1 &

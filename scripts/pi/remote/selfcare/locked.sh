@@ -18,7 +18,7 @@ remove() {
 
 undo() {
   remove
-  update-initramfs -u
+  update-initramfs -u -k all
   fail "$1; the boot sign is removed again and the start is as before"
 }
 
@@ -41,11 +41,13 @@ awk -v host="$address" -v port="$port" '{ $1 = (port == 22 ? host : "[" host "]:
 install -m 0755 "$BOOT/hook.sh" "$TOOLS/hooks/walle-locked" &&
   install -m 0755 "$BOOT/start.sh" "$TOOLS/scripts/init-premount/walle-locked" &&
   install -m 0755 "$BOOT/stop.sh" "$TOOLS/scripts/init-bottom/walle-locked" || undo "could not install the boot scripts"
-update-initramfs -u || undo "the start image could not be built"
-image="$(find /boot -maxdepth 2 \( -name "initrd.img-$(uname -r)" -o -name 'initramfs_2712' \) | head -n 1)"
-[ -n "$image" ] || undo "no start image found under /boot"
-files="$(lsinitramfs "$image")" || undo "the start image cannot be read"
-for need in bin/dbclient etc/walle-locked/key scripts/init-premount/walle-locked cryptroot-unlock; do
-  grep -q "$need" <<<"$files" || undo "$need is not in the start image"
+update-initramfs -u -k all || undo "the start image could not be built"
+mapfile -t images < <(find /boot -maxdepth 2 -type f \( -name 'initrd.img-*' -o -name 'initramfs*' \) -newer "$LOCKED/target.env")
+[ "${#images[@]}" -gt 0 ] || undo "no new start image found under /boot"
+for image in "${images[@]}"; do
+  files="$(lsinitramfs "$image")" || undo "$image cannot be read"
+  for need in bin/dbclient etc/walle-locked/key scripts/init-premount/walle-locked bin/cryptroot-unlock; do
+    grep -q "$need" <<<"$files" || undo "$need is not in $image"
+  done
 done
 echo "OK: from the next start on he says when he waits for the passphrase"

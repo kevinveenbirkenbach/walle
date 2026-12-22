@@ -1,6 +1,7 @@
 import time
 
 from walle_selfcare.pi import heat
+from walle_selfcare.shell import CommandError
 
 from .rig import ILL, Rig
 
@@ -60,7 +61,7 @@ class WarmDay(Rig):
         self.minute(85)
         self.minute(85)
         for _ in range(2):
-            with self.assertRaises(Exception):
+            with self.assertRaises(CommandError):
                 self.minute(85)
         self.assertEqual(len(self.calls(POWER_OFF)), 2)
         self.assertEqual(len([t for t in self.messages() if "button" in t]), 1)
