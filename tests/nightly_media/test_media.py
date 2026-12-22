@@ -103,6 +103,13 @@ class MediaTest(NightCase):
                 self.assertEqual(0, self.render()[0])
                 self.assert_no_video(self.check(limits))
 
+    def test_a_new_check_takes_the_old_manifest_away(self):
+        self.speak()
+        self.assertEqual((0, 0), (self.render()[0], self.manifest()[0]))
+        self.speak(3.5)
+        self.assertEqual(0, self.check()[0])
+        self.assertEqual([], list(self.run_path.glob("*manifest.json")))
+
     def test_results_changed_after_the_check_get_no_manifest(self):
         self.speak()
         self.assertEqual(0, self.render()[0])

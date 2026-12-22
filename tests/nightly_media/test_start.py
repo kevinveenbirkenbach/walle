@@ -117,6 +117,14 @@ class StartTest(NightCase):
                 self.assertEqual(1, step("clear", "--run", path)[0])
         self.assertEqual(["photo"], os.listdir(self.run_path))
 
+    def test_a_link_to_a_run_is_not_cleared(self):
+        self.start()
+        (self.base / "link").symlink_to(self.run_path)
+        before = set(os.listdir(self.base))
+        self.assertEqual(1, step("clear", "--run", self.base / "link")[0])
+        self.assertEqual(before, set(os.listdir(self.base)))
+        self.assertEqual(DAY, run_folder.load(self.run_path).day)
+
     def test_a_missing_parent_folder_is_named(self):
         self.run_path = self.base / "absent" / "run"
         code, _output, errors = self.start()
