@@ -156,6 +156,7 @@ class Say(Command):
                 self.assertEqual(self.call("say", "--alarm", alarm, "Leave the house")[0], 0)
                 now = self.on()
                 self.assertEqual((now.show, now.run, now.card, now.alarm), ("face", "", "Leave the house", alarm))
+                self.assertAlmostEqual(now.card_until, time.time() + self.box.alarm_seconds, delta=5)
 
     def test_alarm_takes_the_screen_from_a_native_program_and_from_off(self) -> None:
         for covered in ({"run": "menu.service"}, {"show": "off"}):

@@ -45,6 +45,7 @@ def pairs(folder: Path) -> dict[str, str]:
         "SCREEN_CEC_DEVICE": "none",
         "SCREEN_IDLE_SECONDS": "600",
         "SCREEN_CARD_SECONDS": "12",
+        "SCREEN_ALARM_SECONDS": "120",
         "SCREEN_PHOTO_SECONDS": "20",
         "SCREEN_REACH_SECONDS": "2",
         "SCREEN_RUN_UNITS": "menu.service",

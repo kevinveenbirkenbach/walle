@@ -95,6 +95,7 @@ def _say(arguments: argparse.Namespace, config: settings.Config) -> int:
     text = _card_text(arguments.text)
     alarm = arguments.alarm if arguments.alarm else ""
     now = time.time()
+    until = now + (config.alarm_seconds if alarm else config.card_seconds)
 
     def change(current: control.Control) -> control.Control:
         covered = _covered(current)
@@ -103,7 +104,7 @@ def _say(arguments: argparse.Namespace, config: settings.Config) -> int:
         if not alarm and current.show == "off":
             raise Refusal("say: the screen is off; run 'walle-screen show face' first or speak instead")
         base = control.to_face(current, now) if covered or current.show == "off" else replace(current, news=now)
-        return control.with_card(base, text, alarm, now + config.card_seconds)
+        return control.with_card(base, text, alarm, until)
 
     control.update(config.run_dir, change)
     return 0

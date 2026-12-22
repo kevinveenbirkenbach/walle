@@ -34,6 +34,7 @@ class Config:
     cec_device: str
     idle_seconds: int
     card_seconds: int
+    alarm_seconds: int
     photo_seconds: int
     reach_seconds: int
     run_units: tuple[str, ...]
@@ -135,6 +136,7 @@ def load(path: Path) -> Config:
         cec_device=reader.filled("SCREEN_CEC_DEVICE"),
         idle_seconds=reader.number("SCREEN_IDLE_SECONDS"),
         card_seconds=reader.number("SCREEN_CARD_SECONDS"),
+        alarm_seconds=reader.number("SCREEN_ALARM_SECONDS"),
         photo_seconds=reader.number("SCREEN_PHOTO_SECONDS"),
         reach_seconds=reader.number("SCREEN_REACH_SECONDS"),
         run_units=reader.words("SCREEN_RUN_UNITS"),

@@ -1,10 +1,7 @@
-.PHONY: screen-install screen-test screen-shots
+.PHONY: screen-install screen-test
 
 screen-install:
-	bash scripts/screen/box/install.sh "$(SCREEN_USER)"
+	bash scripts/screen/box/install.sh "$(SCREEN_USERS)"
 
 screen-test:
 	python3 -m unittest discover -s tests/screen -t .
-
-screen-shots:
-	python3 -m scripts.screen.shots "$(BROWSER)" "$(OUT)"
