@@ -44,6 +44,7 @@ class Control:
     guests: str
     keys: str
     keys_at: float
+    asked: float
 
 
 def first(now: float) -> Control:
@@ -53,7 +54,7 @@ def first(now: float) -> Control:
     Returns:
         The face with no card and no native program.
     """
-    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="", keys="", keys_at=0.0)
+    return Control(show="face", run="", card="", alarm="", card_until=0.0, news=now, guests="", keys="", keys_at=0.0, asked=0.0)
 
 
 def with_card(control: Control, text: str, alarm: str, until: float) -> Control:
@@ -121,7 +122,7 @@ def _texts(control: Control) -> bool:
 
 
 def _times(control: Control) -> bool:
-    times = (control.card_until, control.news, control.keys_at)
+    times = (control.card_until, control.news, control.keys_at, control.asked)
     return all(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= FAR for value in times)
 
 

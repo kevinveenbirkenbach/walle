@@ -194,6 +194,31 @@ class Show(Command):
                 self.assertTrue(err)
                 self.assertEqual((self.on().show, self.on().card), ("off", ""))
 
+    def test_later_of_two_slow_switches_wins(self) -> None:
+        games = bench.web(self, 200)
+        bench.write(self.folder, {**bench.pairs(self.folder), "SCREEN_FILMS_URL": self.web.url, "SCREEN_GAMES_URL": games.url})
+        self.web.server.pause = games.server.pause = 0.6
+        codes: list[int] = []
+        later = threading.Timer(0.2, lambda: codes.append(cli.main(["show", "games"], self.environment)))
+        later.start()
+        first = self.call("show", "films")[0]
+        later.join()
+        self.assertEqual((first, codes, self.on().show), (0, [0], "games"))
+
+    def test_slow_switch_holds_when_the_kiosk_wrote_meanwhile(self) -> None:
+        self.put(show="games")
+        self.web.server.pause = 0.6
+
+        def kiosk() -> None:
+            now = time.time()
+            control.update(self.box.run_dir, lambda current: control.fallen(current, "The games do not answer.", now, now + 12))
+
+        other = threading.Timer(0.2, kiosk)
+        other.start()
+        code = self.call("show", "films")[0]
+        other.join()
+        self.assertEqual((code, self.on().show, self.on().card), (0, "films", ""))
+
     def test_switch_without_a_projector_is_kept_and_noted(self) -> None:
         bench.plug(self.folder, "disconnected")
         code, _, err = self.call("show", "off")

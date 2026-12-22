@@ -4,7 +4,7 @@ import argparse
 import os
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 from scripts.screen import config as settings
@@ -60,27 +60,35 @@ def _calm(current: control.Control, now: float, word: str) -> None:
         raise Refusal(f"{word}: the {alarm} alarm is on the screen; run 'walle-screen show face' when the danger is over")
 
 
-def _down(config: settings.Config, what: str, before: control.Control) -> None:
+def _store(config: settings.Config, began: float, change: Callable[[control.Control], control.Control]) -> None:
+    def stamped(current: control.Control) -> control.Control:
+        wanted = change(current)
+        return current if wanted == current else replace(wanted, asked=max(began, current.asked))
+
+    control.update(config.run_dir, stamped)
+
+
+def _down(config: settings.Config, what: str, began: float) -> None:
     now = time.time()
     text = f"The {what} do not answer."
     address = config.films_url if what == "films" else config.games_url
 
     def change(current: control.Control) -> control.Control:
-        if current != before or control.live(current, now) or _covered(current):
+        if current.asked > began or control.live(current, now) or _covered(current):
             return current
         return control.with_card(control.to_face(current, now), text, "", now + config.card_seconds)
 
-    control.update(config.run_dir, change)
+    _store(config, began, change)
     raise Refusal(f"{what}: {address} does not answer within {config.reach_seconds} seconds; check the address in the settings file and the server")
 
 
-def _remote(config: settings.Config, what: str, before: control.Control) -> None:
+def _remote(config: settings.Config, what: str, began: float) -> None:
     address = config.films_url if what == "films" else config.games_url
     heard, host = reach.visit(address, config.reach_seconds, lambda name: session.finds(config, address, name))
     if host:
         raise Refusal(f"{what}: {address} sends the browser on to {host}, which it may not find; add {host} to SCREEN_HOSTS in the settings file")
     if not heard:
-        _down(config, what, before)
+        _down(config, what, began)
 
 
 def _visit(config: settings.Config) -> str:
@@ -107,22 +115,21 @@ def _pictures(config: settings.Config) -> str:
 
 def _show(arguments: argparse.Namespace, config: settings.Config) -> int:
     what = arguments.what
-    before = control.read(config.run_dir)
     if what != "face":
-        _calm(before, time.time(), "show")
+        _calm(control.read(config.run_dir), time.time(), "show")
     if what in control.REMOTE:
-        _remote(config, what, before)
+        _remote(config, what, arguments.began)
     visit = _pictures(config) if what == "photos" else ""
     now = time.time()
 
     def change(current: control.Control) -> control.Control:
-        if what in SLOW and current != before:
+        if what in SLOW and current.asked > arguments.began:
             raise Refusal(f"show: another command changed the screen while the {what} were looked for, so it stays as it is; run the command again when you still want the {what}")
         if what != "face":
             _calm(current, now, "show")
         return replace(control.to_face(current, now), show=what, guests=visit)
 
-    control.update(config.run_dir, change)
+    _store(config, arguments.began, change)
     if not projector.connected(config.connector):
         sys.stderr.write(f"walle-screen: no projector is plugged in; {what} shows once one is\n")
     return 0
@@ -154,7 +161,7 @@ def _say(arguments: argparse.Namespace, config: settings.Config) -> int:
         base = control.to_face(current, now) if covered or current.show == "off" else replace(current, news=now)
         return control.with_card(base, text, alarm, until)
 
-    control.update(config.run_dir, change)
+    _store(config, arguments.began, change)
     return 0
 
 
@@ -171,7 +178,7 @@ def _run(arguments: argparse.Namespace, config: settings.Config) -> int:
         _calm(current, now, "run")
         return replace(control.to_face(current, now), run=unit)
 
-    control.update(config.run_dir, change)
+    _store(config, arguments.began, change)
     return 0
 
 
@@ -189,7 +196,7 @@ def _press(arguments: argparse.Namespace, config: settings.Config) -> int:
             raise Refusal("press: keys go to the film page or the games page only; run 'walle-screen show films' first")
         return replace(current, keys=" ".join(keys), keys_at=now)
 
-    control.update(config.run_dir, change)
+    _store(config, arguments.began, change)
     return 0
 
 
@@ -205,6 +212,7 @@ def main(argv: list[str], environment: Mapping[str, str]) -> int:
         0 when the command took effect, 1 when it was refused; an unknown word ends with 2 and the choices.
     """
     arguments = _parser().parse_args(argv)
+    arguments.began = time.time()
     try:
         config = settings.from_environment(environment)
         return ACTIONS[arguments.command](arguments, config)
