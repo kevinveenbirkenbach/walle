@@ -1,0 +1,234 @@
+{
+ "lamp": {
+  "events": [
+   {
+    "type": "device_joined",
+    "device_info": {
+     "nwk": 55401,
+     "ieee": "02:00:00:00:00:00:00:01",
+     "pairing_status": "PAIRED"
+    }
+   },
+   {
+    "type": "log_output",
+    "log_entry": {
+     "message": "['New device 0xd869 (02:00:00:00:00:00:00:01) joined the network']"
+    }
+   },
+   {
+    "type": "raw_device_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:01",
+     "model": "lamp",
+     "manufacturer": "Virtual",
+     "pairing_status": "INTERVIEW_COMPLETE"
+    }
+   },
+   {
+    "type": "device_fully_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:01",
+     "manufacturer": "Virtual",
+     "model": "lamp",
+     "device_reg_id": "1921878612c25d9aa7601a063294eb9c",
+     "pairing_status": "CONFIGURED"
+    }
+   }
+  ],
+  "units": [
+   {
+    "key": "zha:02:00:00:00:00:00:00:01",
+    "label": "lamp",
+    "kind": "lamp",
+    "forbidden": false,
+    "switch": "light.virtual_lamp",
+    "readings": {},
+    "battery": null
+   }
+  ]
+ },
+ "plug": {
+  "events": [
+   {
+    "type": "log_output",
+    "log_entry": {
+     "message": "['02:00:00:00:00:00:00:01-1: transition complete - future attribute reports will"
+    }
+   },
+   {
+    "type": "device_joined",
+    "device_info": {
+     "nwk": 2208,
+     "ieee": "02:00:00:00:00:00:00:02",
+     "pairing_status": "PAIRED"
+    }
+   },
+   {
+    "type": "raw_device_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:02",
+     "model": "plug",
+     "manufacturer": "Virtual",
+     "pairing_status": "INTERVIEW_COMPLETE"
+    }
+   },
+   {
+    "type": "device_fully_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:02",
+     "manufacturer": "Virtual",
+     "model": "plug",
+     "device_reg_id": "aed4bb8d97dd89f850d5c6d2b96fce7f",
+     "pairing_status": "CONFIGURED"
+    }
+   }
+  ],
+  "units": [
+   {
+    "key": "zha:02:00:00:00:00:00:00:01",
+    "label": "lamp",
+    "kind": "lamp",
+    "forbidden": false,
+    "switch": "light.virtual_lamp",
+    "readings": {},
+    "battery": null
+   },
+   {
+    "key": "zha:02:00:00:00:00:00:00:02",
+    "label": "corner",
+    "kind": "socket",
+    "forbidden": false,
+    "switch": "switch.virtual_plug",
+    "readings": {},
+    "battery": null
+   }
+  ]
+ },
+ "smoke": {
+  "events": [
+   {
+    "type": "device_joined",
+    "device_info": {
+     "nwk": 65135,
+     "ieee": "02:00:00:00:00:00:00:03",
+     "pairing_status": "PAIRED"
+    }
+   },
+   {
+    "type": "log_output",
+    "log_entry": {
+     "message": "['New device 0xfe6f (02:00:00:00:00:00:00:03) joined the network']"
+    }
+   },
+   {
+    "type": "raw_device_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:03",
+     "model": "smoke",
+     "manufacturer": "Virtual",
+     "pairing_status": "INTERVIEW_COMPLETE"
+    }
+   },
+   {
+    "type": "device_fully_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:03",
+     "manufacturer": "Virtual",
+     "model": "smoke",
+     "device_reg_id": "7d1eaa2199f053d9fcb5cc696d03f1cf",
+     "pairing_status": "CONFIGURED"
+    }
+   }
+  ],
+  "units": [
+   {
+    "key": "zha:02:00:00:00:00:00:00:01",
+    "label": "lamp",
+    "kind": "lamp",
+    "forbidden": false,
+    "switch": "light.virtual_lamp",
+    "readings": {},
+    "battery": null
+   },
+   {
+    "key": "zha:02:00:00:00:00:00:00:02",
+    "label": "corner",
+    "kind": "socket",
+    "forbidden": false,
+    "switch": "switch.virtual_plug",
+    "readings": {},
+    "battery": null
+   },
+   {
+    "key": "zha:02:00:00:00:00:00:00:03",
+    "label": "smoke",
+    "kind": "sensor",
+    "forbidden": false,
+    "switch": null,
+    "readings": {
+     "smoke": "binary_sensor.virtual_smoke"
+    },
+    "battery": "sensor.virtual_smoke_battery"
+   }
+  ]
+ },
+ "lamp again": {
+  "events": [
+   {
+    "type": "device_joined",
+    "device_info": {
+     "nwk": 3750,
+     "ieee": "02:00:00:00:00:00:00:01",
+     "pairing_status": "PAIRED"
+    }
+   },
+   {
+    "type": "log_output",
+    "log_entry": {
+     "message": "['Device 0x0ea6 (02:00:00:00:00:00:00:01) joined the network']"
+    }
+   },
+   {
+    "type": "device_fully_initialized",
+    "device_info": {
+     "ieee": "02:00:00:00:00:00:00:01",
+     "manufacturer": "Virtual",
+     "model": "lamp",
+     "device_reg_id": "1921878612c25d9aa7601a063294eb9c",
+     "pairing_status": "CONFIGURED"
+    }
+   }
+  ],
+  "units": [
+   {
+    "key": "zha:02:00:00:00:00:00:00:01",
+    "label": "lamp",
+    "kind": "lamp",
+    "forbidden": false,
+    "switch": "light.virtual_lamp",
+    "readings": {},
+    "battery": null
+   },
+   {
+    "key": "zha:02:00:00:00:00:00:00:02",
+    "label": "corner",
+    "kind": "socket",
+    "forbidden": false,
+    "switch": "switch.virtual_plug",
+    "readings": {},
+    "battery": null
+   },
+   {
+    "key": "zha:02:00:00:00:00:00:00:03",
+    "label": "smoke",
+    "kind": "sensor",
+    "forbidden": false,
+    "switch": null,
+    "readings": {
+     "smoke": "binary_sensor.virtual_smoke"
+    },
+    "battery": "sensor.virtual_smoke_battery"
+   }
+  ]
+ }
+}

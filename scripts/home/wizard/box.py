@@ -84,7 +84,7 @@ def fits(meminfo: str, limits: dict[str, int], own: str, reserve: int) -> None:
     if sum(limits.values()) + reserve <= total:
         return
     boxes = ", ".join(f"{name} {limit} MiB" for name, limit in sorted(limits.items()))
-    others = {name: limit for name, limit in limits.items() if name != own}
+    others = {name: limit for name, limit in limits.items() if name != own} or limits
     biggest = max(others, key=others.__getitem__)
     rest = total - reserve - (sum(limits.values()) - limits[biggest])
     raise Stop(

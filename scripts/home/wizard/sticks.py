@@ -79,10 +79,10 @@ def _leader(terminal: Terminal, found: list[Stick]) -> Stick:
     if len(found) == 1:
         return found[0]
     lines = [f"{stick.name}, {stick.usb.label}" for stick in found]
-    chosen = terminal.choose("Two sticks are in. Which one leads your network?", lines)
+    chosen = terminal.choose("More than one stick is in. Which one leads your network?", lines)
     for index, stick in enumerate(found):
         if index != chosen:
-            terminal.tell(f"The other one, {stick.name}: {good_for[stick.radio]}")
+            terminal.tell(f"Not leading, {stick.name}: {good_for[stick.radio]}")
     return found[chosen]
 
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# Param: $1 - folder where the kernel lists the USB devices
 set -uo pipefail
 
-SYSFS=/sys/bus/usb/devices
+[ $# -eq 1 ] || { echo "FAIL: name the folder with the USB devices" >&2; exit 1; }
+SYSFS="$1"
 [ -d "$SYSFS" ] || { echo "FAIL: $SYSFS is missing on this machine" >&2; exit 1; }
 
 value() {

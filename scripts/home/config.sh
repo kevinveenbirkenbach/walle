@@ -46,7 +46,7 @@ wizard() {
 
 find_stick() {
   wizard stick -- ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SYSTEM_KNOWN_HOSTS" \
-    "$PI_TARGET" "$(<"$WALLE_ROOT/scripts/home/remote/usb-list.sh")"
+    "$PI_TARGET" "set -- /sys/bus/usb/devices; $(<"$WALLE_ROOT/scripts/home/remote/usb-list.sh")"
 }
 
 put_box() {

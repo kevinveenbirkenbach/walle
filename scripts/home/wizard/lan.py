@@ -84,7 +84,7 @@ def usable(listing: str, integrations: list[dict[str, Any]]) -> list[Found]:
             continue
         kind, name = f"{fields[4]}.local.", _plain(fields[3])
         for entry in local:
-            if entry["kind"] == kind and _fits(entry, name, fields[9]):
+            if entry["kind"] == kind and _fits(entry, f"{name}.{kind}", fields[9]):
                 found.add(Found(name, fields[7], entry["title"]))
     return sorted(found, key=lambda one: (one.title, one.name))
 

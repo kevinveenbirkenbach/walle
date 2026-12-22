@@ -1,0 +1,185 @@
+- kind: _hue._tcp.local.
+  domain: hue
+  title: Philips Hue
+  class: local_push
+- kind: _http._tcp.local.
+  domain: airq
+  properties:
+    device: air-q
+  title: air-Q
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: awair
+  name: awair*
+  title: Awair
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: bosch_shc
+  name: bosch shc*
+  title: Bosch SHC
+  class: local_push
+- kind: _http._tcp.local.
+  domain: bsblan
+  name: bsb-lan*
+  title: BSB-LAN
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: duco
+  name: duco [[][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][]].*
+  title: Duco
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: eheimdigital
+  name: eheimdigital._http._tcp.local.
+  title: EHEIM Digital
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: hdfury
+  name: diva-*
+  title: HDFury
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: hdfury
+  name: vertex2-*
+  title: HDFury
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: hdfury
+  name: vrroom-*
+  title: HDFury
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: homevolt
+  name: homevolt*
+  title: Homevolt
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: indevolt
+  name: igen_fw*
+  title: Indevolt
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: lektrico
+  name: lektrico*
+  title: Lektrico Charging Station
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: liebherr
+  name: liebherr*
+  title: Liebherr
+  class: cloud_polling
+- kind: _http._tcp.local.
+  domain: loqed
+  name: loqed*
+  title: LOQED Touch Smart Lock
+  class: local_push
+- kind: _http._tcp.local.
+  domain: lunatone
+  properties:
+    manufacturer: lunatone industrielle elektronik gmbh
+    type: dali-2-*
+    uid: '*'
+  title: Lunatone
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: nam
+  name: nam-*
+  title: Nettigo Air Monitor
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: nam
+  properties:
+    manufacturer: nettigo
+  title: Nettigo Air Monitor
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: peblar
+  name: pblr-*
+  title: Peblar
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: powerfox
+  name: powerfox*
+  title: Powerfox Cloud
+  class: cloud_polling
+- kind: _http._tcp.local.
+  domain: powerfox_local
+  name: powerfox*
+  title: Powerfox Local
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: pure_energie
+  name: smartbridge*
+  title: Pure Energie
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: rachio
+  name: rachio*
+  title: Rachio
+  class: cloud_push
+- kind: _http._tcp.local.
+  domain: rainmachine
+  name: rainmachine*
+  title: RainMachine
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: shelly
+  name: shelly*
+  title: Shelly
+  class: local_push
+- kind: _http._tcp.local.
+  domain: slide_local
+  name: slide*
+  title: Slide Local
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: synology_dsm
+  properties:
+    vendor: synology*
+  title: Synology DSM
+  class: local_polling
+- kind: _http._tcp.local.
+  domain: tailwind
+  properties:
+    vendor: tailwind
+  title: Tailwind
+  class: local_polling
+- kind: _axis-video._tcp.local.
+  domain: axis
+  properties:
+    macaddress: 00408c*
+  title: Axis
+  class: local_push
+- kind: _axis-video._tcp.local.
+  domain: axis
+  properties:
+    macaddress: accc8e*
+  title: Axis
+  class: local_push
+- kind: _axis-video._tcp.local.
+  domain: axis
+  properties:
+    macaddress: b8a44f*
+  title: Axis
+  class: local_push
+- kind: _axis-video._tcp.local.
+  domain: axis
+  properties:
+    macaddress: e82725*
+  title: Axis
+  class: local_push
+- kind: _axis-video._tcp.local.
+  domain: doorbird
+  properties:
+    macaddress: 1ccae3*
+  title: DoorBird
+  class: local_push
+- kind: _kizboxdev._tcp.local.
+  domain: overkiz
+  name: gateway*
+  title: Overkiz
+  class: local_polling
+- kind: _googlecast._tcp.local.
+  domain: cast
+  title: Google Cast
+  class: local_polling
