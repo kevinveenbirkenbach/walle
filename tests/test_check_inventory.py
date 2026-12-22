@@ -225,6 +225,49 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertIn("WARN:", out)
         self.assertNotIn("BLOCK:", out)
 
+    def share(self, in_access, **granted):
+        shared = {"source": "/srv/disk/shared", "path": "/srv/shared"}
+        rule = {"readonly": in_access, "reason": "films"}
+        self.access["storage"]["shared_directory"] = {**shared, **rule}
+        instance_of(self.pi)["shared_directory"] = {**shared, **granted}
+
+    def test_shared_directory_without_access_blocks(self):
+        self.share(True, readonly=True)
+        self.access["storage"]["shared_directory"] = None
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("shared_directory", out)
+
+    def test_shared_directory_as_in_access_passes(self):
+        for readonly in (True, False):
+            with self.subTest(readonly=readonly):
+                self.share(readonly, readonly=readonly)
+                code, out, _ = self.run_check()
+                self.assertEqual(code, 0)
+                self.assertNotIn("shared_directory", out)
+
+    def test_shared_directory_one_folder_higher_blocks(self):
+        self.share(True, readonly=True, source="/srv/disk")
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("shared_directory.source", out)
+
+    def test_shared_directory_writable_or_silent_blocks(self):
+        for granted in ({}, {"readonly": False}, {"readonly": "no"}):
+            with self.subTest(granted=granted):
+                self.share(True, **granted)
+                code, out, _ = self.run_check()
+                self.assertEqual(code, 1)
+                self.assertIn("shared_directory", out)
+
+    def test_missing_shared_directory_warns(self):
+        self.share(True)
+        instance_of(self.pi)["shared_directory"] = None
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertIn("shared_directory", out)
+        self.assertIn("WARN:", out)
+
     def test_vault_value_never_printed(self):
         vaulted_allowlist = f"""
 ROBOT_DEVICE_ALLOWLIST:

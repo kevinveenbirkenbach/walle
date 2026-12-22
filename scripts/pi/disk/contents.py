@@ -8,6 +8,7 @@ from host import RefusedError, attempt, human, printable, run
 LUKS = "crypto_LUKS"
 LVM = "LVM2_member"
 WRONG_PASSPHRASE = 2
+CLOSE_TRIES = 3
 EXT_RECOVER = 0x4
 GUARDS = "ro,nosuid,nodev,noexec,noatime"
 FILE_SYSTEMS = {
@@ -67,8 +68,36 @@ def opened(path, secret):
     try:
         yield lsblk(f"/dev/mapper/{name}")[0]
     finally:
-        run(["udevadm", "settle"])
-        run(["cryptsetup", "close", name])
+        close(name)
+
+
+def close(name):
+    """
+    Args:
+        name: mapping of an opened disk. The system may start an LVM on it at
+            any moment, so a busy one is tried again.
+
+    Raises:
+        RefusedError: it stays open.
+    """
+    for _ in range(CLOSE_TRIES):
+        close_lvm(f"/dev/mapper/{name}")
+        result = attempt(["cryptsetup", "close", name])
+        if result.returncode == 0:
+            return
+    reason = result.stderr.decode(errors="replace").strip()
+    raise RefusedError(f"/dev/mapper/{name} stays open: {reason}")
+
+
+def close_lvm(path):
+    """
+    Args:
+        path: an opened device; every LVM volume on it is stopped.
+    """
+    if lsblk(path)[0].get("children"):
+        fields = run(["pvs", "--noheadings", "--options", "vg_uuid", path])
+        select = ["--select", f"vg_uuid={fields.strip()}"]
+        run(["vgchange", "--activate", "n", *select])
 
 
 @contextmanager
@@ -84,13 +113,13 @@ def lvm_opened(path):
     if len(fields) != 2:
         raise RefusedError("its LVM belongs to no volume group")
     group, identity = fields
-    select = ["--select", f"vg_uuid={identity}"]
     config = f'activation {{ read_only_volume_list = [ "{group}" ] }}'
     try:
+        select = ["--select", f"vg_uuid={identity}"]
         run(["vgchange", "--activate", "y", "--config", config, *select])
         yield lsblk(path)[0].get("children", [])
     finally:
-        run(["vgchange", "--activate", "n", *select])
+        close_lvm(path)
 
 
 @contextmanager

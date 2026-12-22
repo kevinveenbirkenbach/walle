@@ -34,7 +34,9 @@ def disks():
     return [
         disk
         for disk in lsblk()
-        if disk["type"] == "disk" and int(disk["size"]) > 0 and is_physical(disk["name"])
+        if disk["type"] == "disk"
+        and int(disk["size"]) > 0
+        and is_physical(disk["name"])
     ]
 
 

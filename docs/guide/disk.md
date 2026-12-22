@@ -1,0 +1,82 @@
+# The big disk: films, music, games and photos
+
+Four commands, all started on your computer. They work on the Pi over SSH, and you need its disk unlocked and running.
+
+| Command | Does |
+| --- | --- |
+| `make disk-look` | shows what is on every attached disk, changes nothing |
+| `make disk-prepare SERIAL=<serial>` | **erases** the disk and makes it the home for your media |
+| `make disk-adopt SERIAL=<serial>` | makes a disk the home and keeps what is on it |
+| `make media-copy FROM=<folder> KIND=films` | copies from your computer; `KIND` is `films`, `music`, `games` or `photos` |
+
+## 1. Install two small programs once
+
+On the Pi: `sudo apt install smartmontools rsync`. The first one asks a disk for its health, the second one copies. On your computer you need `rsync` too.
+
+## 2. Look
+
+Run `make disk-look`. For an encrypted disk it asks for the passphrase; press Enter alone to skip it. You see the free space and the size of each top folder. It never prints the name of a file.
+
+- `health: good` is the disk's own verdict. Numbers other than 0 for replaced, waiting or unreadable sectors mean: copy what you love, soon.
+- `Its journal was not replayed` means that the disk was pulled while it was in use. The newest files may be missing in the list. Do not take it for empty.
+- `USB case ...: separate` or `joined` tells how the switch on the back of the case stands. Joined means that one broken disk loses everything. Never move that switch while you still want what is on the disks: it can make both unreadable.
+
+## 3. Make it ready
+
+You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. At the end it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone.
+
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Move what the box may see into `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+
+Both make the same folders under `/srv/homedisk`:
+
+| Folder | Who |
+| --- | --- |
+| `shared/films`, `shared/music`, `shared/games`, `shared/photos` | you write, the box only reads |
+| `backup` | root of the Pi only, never the box |
+
+From now on the disk opens by itself after you unlocked the Pi. When it is missing, the start takes half a minute longer and everything else runs.
+
+## 4. Show it to the box
+
+1. Set `HOME_DISK: true` in `inventory/vars.yml` and run `make render`.
+2. Copy the line `shared_directory` from `inventory/live/vars/<PI_HOST>.yml` to the same place in `inventory/live/host_vars/<PI_HOST>.yml`.
+3. Run `make check-inventory`, then `make deploy-pi`. The box sees the folder as `/srv/shared`.
+
+## 5. Copy
+
+`make media-copy FROM=~/Videos KIND=films` copies what is inside of `~/Videos`. Stop it with Ctrl-C whenever you like. The same command goes on where it stopped. In the end it compares the checksums of all files.
+
+It never deletes and never overwrites. When a file with the same name but other content is there already, it says so and leaves it.
+
+## Unplug
+
+Never pull the disk while the Pi runs. Shut the Pi down first. If it happened: plug it in again and restart the Pi. The same helps when you plugged it in late and the box still sees an empty folder.
+
+## Lost the paper?
+
+As long as the Pi opens the disk, you can add a new passphrase. On the Pi, `sudo ls /etc/homedisk` names the key, `<id>.key`. Then `sudo cryptsetup luksAddKey --key-file /etc/homedisk/<id>.key /dev/disk/by-uuid/<id>` asks for the new passphrase.
+
+## Which films play
+
+The Pi 5 has no video encoder. It cannot convert a film while you watch, so conversion stays off, and a film must come in a format your device plays directly.
+
+**The safe choice for every device: an `.mp4` file with H.264 video (8 bit), AAC sound and subtitles as `.srt` text.**
+
+| Format | Phones | Browsers | Projector on the Pi |
+| --- | --- | --- | --- |
+| H.264, 8 bit | yes | yes | up to 1080p |
+| H.265 (HEVC) | iPhone yes, Android most | Safari yes, others only on some computers | yes, also 4K: the Pi has a decoder for it |
+| AV1 | newer ones | Chrome, Edge and Firefox yes, Safari only on new devices | small ones only |
+| AAC, MP3 or FLAC sound | yes | yes | yes |
+| AC3 and E-AC3 sound | the app often, the browser rarely | Safari yes, Chrome and Firefox no | yes |
+| DTS sound | Android some, iPhone no | no | yes |
+| Subtitles as text (`.srt`) | yes | yes | yes |
+| Subtitles as pictures (PGS, VobSub) | the app some | no | yes |
+
+`ffprobe <film>` on your computer shows what a film holds. Convert it there, before you copy it.
+
+Conversion is a right of every user in Jellyfin. In its dashboard open each user and take away the three rights that allow playback with transcoding of sound, of video, and with conversion without re-encoding.
+
+## The film page
+
+`web-app-jellyfin` in `INSTANCE_APPS` of `config.env` is prepared, but core does not allow it next to walle yet, and its `/media` cannot read `/srv/shared` yet. [Requirement 005](../requirements/005-disk.md) lists what is missing. Leave it out until then: with it, `make deploy-instance` stops with an error.

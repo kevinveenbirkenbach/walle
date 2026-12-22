@@ -8,6 +8,7 @@ from host import RefusedError, human, printable, run
 
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LABEL = "homedisk"
+LOCKED_LABEL = "homedisk-locked"
 
 
 def show_loss(disk):
@@ -68,7 +69,7 @@ def encrypt(path, passphrase):
     """
     identity = str(uuid.uuid4())
     key = str(home.write_key(identity))
-    naming = ["--uuid", identity, "--label", LABEL, "--key-file", key]
+    naming = ["--uuid", identity, "--label", LOCKED_LABEL, "--key-file", key]
     command = ["cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2"]
     run([*command, *naming, *home.KEY_COST, path])
     adding = ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", key, path, "-"]

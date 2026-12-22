@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from . import disks
-
 import enclosure
 import health
 from host import human, printable
+
+from . import disks
 
 TB = 1000**4
 

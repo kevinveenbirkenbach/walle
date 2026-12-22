@@ -44,11 +44,15 @@ def box_root(box, project):
     Raises:
         RefusedError: the box does not exist or is not unprivileged.
     """
-    state = json.loads(run(["incus", "query", f"/1.0/instances/{box}?project={project}"]))
+    state = json.loads(
+        run(["incus", "query", f"/1.0/instances/{box}?project={project}"])
+    )
     for entry in json.loads(state["config"].get("volatile.idmap.next") or "[]"):
         if entry["Isuid"] and entry["Nsid"] == 0:
             return entry["Hostid"]
-    raise RefusedError(f"Incus names no shifted user ids for {box}; is it unprivileged?")
+    raise RefusedError(
+        f"Incus names no shifted user ids for {box}; is it unprivileged?"
+    )
 
 
 def key_of(uuid):
@@ -84,6 +88,8 @@ def write_units(uuid, fstype):
     device = run([*escape, f"/dev/disk/by-uuid/{uuid}"]).strip()
     values = {"device": device, "uuid": uuid, "fstype": fstype, "key": key_of(uuid)}
     attempt(["systemctl", "disable", MOUNT_UNIT])
+    for old in UNITS.glob("*.device.d/homedisk.conf"):
+        old.unlink()
     targets = {
         "homedisk-unlock.service": UNITS / "homedisk-unlock.service",
         MOUNT_UNIT: UNITS / MOUNT_UNIT,

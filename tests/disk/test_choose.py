@@ -2,11 +2,11 @@ import json
 import unittest
 from unittest import mock
 
-from .disks import device, system_disk
-
 import attached
 import choose
 from host import RefusedError
+
+from .disks import device, system_disk
 
 
 def incus(pools=(), boxes=()):

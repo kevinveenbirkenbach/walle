@@ -1,10 +1,3 @@
-import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / "scripts" / "pi" / "disk"
-sys.path.insert(0, str(TOOL))
-
 EMPTY = {
     "size": 1000**4,
     "model": "Example",

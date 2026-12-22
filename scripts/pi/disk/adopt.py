@@ -72,10 +72,12 @@ def adopt(serial, owner, admin):
     disk = choose(serial)
     volume = encrypted_volume(disk)
     path, identity = volume["path"], volume["uuid"]
-    print("Its content stays. A key for this computer is added to its header.")
     key = home.key_of(identity)
     test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]
     known = key.exists() and attempt(test).returncode == 0
+    print(
+        "Its content stays. This computer", "has" if known else "gets", "its own key."
+    )
     secret = key.read_bytes() if known else ask(path)
     with frozen(disk):
         fstype = refuse_unfit(volume, secret)
