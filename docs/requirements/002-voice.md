@@ -57,7 +57,7 @@ flowchart TD
     hours -->|no| speak[Speak in the language of the question]
     hours -->|soft| soft[Speak softly]
     hours -->|text| card[Show it on the screen]
-    button[Button] --> file[/run/walle/mute/]
+    button[Button] --> file["/run/walle/mute"]
     chat[Chat or command] --> file
     file --> deaf
     mic -.->|the kernel says it is open| light[Light]

@@ -5,7 +5,7 @@ import unicodedata
 
 WORD = re.compile(r"[^\W\d_]+")
 GREETING = r"(?:h?e[ijy]|[hpt]?ai|[hp]?ay|hi|high|he|eh)"
-NAME = r"[wv](?:a{1,2}l{1,2}(?:e|a|i|y|ey|ie|ee|er)?|ol{1,2}(?:e|i|y))"
+NAME = r"[wv](?:a{1,2}r?l{1,2}(?:e|a|i|y|u|ey|ie|ee|er|et)?|ol{1,2}(?:e|i|y))"
 PHRASE = re.compile(f"{GREETING}{NAME}|awally|awalle")
 ENDING = re.compile(r"e|i|y|li|le|lee")
 LEAD = 4
