@@ -1,5 +1,4 @@
 import json
-import time
 from uuid import uuid4
 
 from walle_selfcare.pi.words import HOME as NOBODY_HOME
@@ -325,21 +324,13 @@ class Goodbye(Rig):
         self.assertEqual(self.read("signs"), "")
 
     def test_a_shutdown_because_of_heat_keeps_its_cause(self):
-        self.now = int(time.time())
-        for _ in range(3):
-            self.minute(85)
-        self.write("jobs", "7 poweroff.target start waiting\n")
-        self.assertEqual(self.finish("goodbye")[0], 0)
+        self.assertEqual(self.get_too_hot(), 0)
         self.assertEqual(self.store().goodbye("a" * 32)["cause"], "heat")
         self.assertEqual(json.loads(self.read("signs"))["told"], "yes")
 
     def test_a_farewell_the_owner_never_got_is_no_farewell(self):
-        self.now = int(time.time())
         self.write("closed/default", "")
-        for _ in range(3):
-            self.minute(85)
-        self.write("jobs", "7 poweroff.target start waiting\n")
-        self.finish("goodbye")
+        self.assertEqual(self.get_too_hot(), 0)
         self.assertEqual(json.loads(self.read("signs"))["told"], "no")
 
 

@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from argparse import Namespace
@@ -222,6 +223,16 @@ class Rig(unittest.TestCase):
         with self.start_program(task) as program:
             said, complained = program.communicate(timeout=60)
         return program.returncode, said, complained
+
+    def get_too_hot(self):
+        """Returns:
+            Exit status of the goodbye while the system goes down because of heat.
+        """
+        self.now = int(time.time())
+        for _ in range(3):
+            self.minute(85)
+        self.write("jobs", "7 poweroff.target start waiting\n")
+        return self.finish("goodbye")[0]
 
     def messages(self):
         """Returns:

@@ -88,12 +88,8 @@ class NoDisk(Rig):
         self.assertFalse(spare.exists())
 
     def test_a_goodbye_because_of_heat_outlives_a_full_disk(self):
-        self.now = int(time.time())
         with self.full():
-            for _ in range(3):
-                self.minute(85)
-        self.write("jobs", "7 poweroff.target start waiting\n")
-        self.assertEqual(self.finish("goodbye")[0], 0)
+            self.assertEqual(self.get_too_hot(), 0)
         self.assertEqual(self.store().goodbye("a" * 32)["cause"], "heat")
 
     def test_a_disk_that_comes_back_leaves_nothing_paused(self):
