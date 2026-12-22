@@ -97,16 +97,13 @@ class Listener:
         """
         self.senses.light.watch()
         self._keep_mute()
-        if self._barred():
+        if self.tools.mute.bars():
             self._deaf()
         elif not self.senses.microphone.is_open():
             self._try_open()
         else:
             self._hear()
         self._show(self._shown())
-
-    def _barred(self) -> bool:
-        return self.tools.mute.on() or self.board.guest()
 
     def _show(self, word: str) -> None:
         try:
@@ -190,7 +187,7 @@ class Listener:
         except Missing as error:
             self._lost(str(error), RETRY_SECONDS)
             return
-        if self._barred():
+        if self.tools.mute.bars():
             self._deaf()
         elif self.senses.light.fault:
             self._lost(self.senses.light.fault, LIGHT_RETRY_SECONDS)

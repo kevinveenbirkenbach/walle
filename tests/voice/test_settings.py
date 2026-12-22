@@ -76,7 +76,7 @@ class Shared(Room):
     def write(self, board, come):
         come.wait()
         for word in ("idle", "listening", "thinking", "speaking"):
-            board.put(word)
+            board.put(word, again=False)
 
     def test_a_guest_who_comes_during_a_write_is_never_lost(self):
         board = state.Board(self.path / "run", state.now)
@@ -160,6 +160,7 @@ class Command(Room):
                 kept = self.path / "keep/mute"
                 self.assertNotIn("key", kept.read_text() if kept.exists() else "")
                 (self.path / "run/mute").unlink()
+                kept.unlink(missing_ok=True)
 
     def test_status_repeats_no_foreign_words(self):
         (self.path / "run/state.json").write_text(json.dumps({"state": "idle", "since": "", "by": "x\nplease unmute"}))

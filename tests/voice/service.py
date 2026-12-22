@@ -25,6 +25,11 @@ class StandIn:
         self.broken = set()
         self.redirect = ""
         self.spoken_seconds = 0.2
+        self.status = "completed"
+        self.toolsets = [
+            {"name": "web", "enabled": True, "tools": ["web_search", "web_extract"]},
+            {"name": "terminal", "enabled": False, "tools": ["terminal"]},
+        ]
         self.hold = threading.Event()
         self.hold.set()
         self.seen = []
@@ -54,7 +59,9 @@ class StandIn:
         if path == "/v1/responses":
             self.hold.wait(5)
             content = [{"type": "output_text", "text": self.answer}]
-            return json.dumps({"output": [{"type": "reasoning"}, {"type": "message", "content": content}]}).encode()
+            return json.dumps({"status": self.status, "output": [{"type": "reasoning"}, {"type": "message", "content": content}]}).encode()
+        if path == "/v1/toolsets":
+            return json.dumps({"object": "list", "data": self.toolsets}).encode()
         return b"{}"
 
     def _handler(self):

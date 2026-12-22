@@ -1,9 +1,11 @@
 import errno
 import fcntl
+import io
 import json
 import os
 import signal
 import time
+import wave
 from unittest import main, mock
 
 from scripts.voice.listener import MEMORY_SECONDS
@@ -15,7 +17,7 @@ from scripts.voice.sound.microphone import (
     WIDTH,
     Microphone,
 )
-from tests.voice.room import CAMERA, MUTE, WAKE, Room
+from tests.voice.room import CAMERA, MUTE, SPEECH, WAKE, Room
 
 QUESTION = "silence*3 wake*2 speech*8 silence*14"
 
@@ -74,6 +76,17 @@ class Round(Talking):
         self.until(lambda: self.shown() == "idle")
         self.assertEqual(self.services.asked("/v1/responses"), [])
 
+    def test_talk_before_the_wake_phrase_never_leaves_the_program(self):
+        self.start()
+        self.until(lambda: self.shown() == "idle")
+        self.say("speech*12 wake*2 silence*2 speech*8 silence*14")
+        self.until(lambda: self.services.asked("/v1/audio/transcriptions"))
+        body = self.services.asked("/v1/audio/transcriptions")[0]
+        with wave.open(io.BytesIO(body[body.index(b"RIFF") :])) as file:
+            sound = file.readframes(file.getnframes())
+        self.assertEqual(sound[:2], WAKE)
+        self.assertEqual((sound.count(SPEECH), sound.count(WAKE)), (8 * RATE * 8 // 100, 2 * RATE * 8 // 100))
+
     def test_waits_for_the_question_after_the_wake_phrase_alone(self):
         self.start()
         self.say("wake*2 silence*25 speech*8 silence*14")
@@ -97,7 +110,7 @@ class Round(Talking):
         self.assertEqual(said, self.settings["voice"]["de"]["sorry"])
 
 
-class QuietHours(Room):
+class QuietHours(Talking):
     def test_speaks_softly(self):
         self.hour = 23
         self.start()
@@ -114,6 +127,27 @@ class QuietHours(Room):
         self.until(self.cards)
         self.assertEqual(self.cards(), [self.services.answer])
         self.assertFalse((self.path / "played").exists())
+
+    def test_only_shows_an_answer_that_comes_after_they_began(self):
+        self.settings["quiet"]["mode"] = "text"
+        self.services.hold.clear()
+        self.start()
+        self.say(QUESTION)
+        self.until(lambda: self.services.asked("/v1/responses"))
+        self.hour = 23
+        self.services.hold.set()
+        self.until(self.cards)
+        self.assertEqual(self.cards(), [self.services.answer])
+        self.assertFalse((self.path / "played").exists())
+
+    def test_an_answer_falls_silent_when_they_begin(self):
+        self.settings["quiet"]["mode"] = "text"
+        self.speaks_long()
+        self.hour = 23
+        self.until(self.cards)
+        self.until(lambda: self.shown() == "idle")
+        self.assertLess((self.path / "played").stat().st_size, 16000 * 2 * 20)
+        self.assertEqual(self.cards(), [self.services.answer])
 
 
 class Deaf(Talking):
@@ -187,6 +221,24 @@ class Deaf(Talking):
         self.until(lambda: self.shown() == "idle")
         self.assertEqual(self.services.seen, [])
 
+    def test_mute_drops_a_question_that_ends_at_that_moment(self):
+        self.settings["listen"]["silence_seconds"] = 0.05
+        self.start()
+        self.until(lambda: self.shown() == "idle")
+        read = self.senses.microphone.read
+
+        def reads(seconds):
+            frame = read(seconds)
+            if self.listener.question is not None and frame is not None and frame[:2] == bytes(2):
+                (self.path / "run/mute").touch()
+            return frame
+
+        self.senses.microphone.read = reads
+        self.say("wake*2 speech*8 silence*2")
+        self.until(lambda: self.shown() == "muted" and self.device() == "closed")
+        time.sleep(0.3)
+        self.assertEqual(self.services.seen, [])
+
     def test_an_answer_may_end_while_the_microphone_is_closed(self):
         self.services.hold.clear()
         self.start()
@@ -211,7 +263,7 @@ class Deaf(Talking):
     def test_mute_works_when_its_copy_cannot_be_written(self):
         (self.path / "keep").rmdir()
         self.closes((self.path / "run/mute").touch)
-        time.sleep(0.5)
+        time.sleep(1.5)
         self.assertEqual(sum("restart" in line for line in self.logs), 1)
         (self.path / "run/mute").unlink()
         self.until(lambda: self.device() != "closed")

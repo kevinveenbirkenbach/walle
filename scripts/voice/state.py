@@ -142,12 +142,7 @@ class Board:
         """
         if self.read().state != UNREADABLE:
             return
-        self.recover()
-        os.rename(self.path, self.aside)
-        if _sign(self.aside).state != UNREADABLE:
-            _put_back(self.aside, self.path)
-        else:
-            self.aside.unlink()
+        self._exchange(self._line(MUTED), (GUEST,))
 
     def recover(self) -> None:
         """Raises:
@@ -186,21 +181,24 @@ class Board:
         shown = self.read()
         if shown.state in (GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE) or (shown.state == state and not again):
             return False
-        fresh = _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode())
+        fresh = self._line(state)
         try:
             os.link(fresh, self.path)
         except FileExistsError:
-            self._exchange(fresh)
+            self._exchange(fresh, (GUEST, UNREADABLE))
         finally:
             fresh.unlink(missing_ok=True)
         return True
 
-    def _exchange(self, fresh: Path) -> None:
+    def _line(self, state: str) -> Path:
+        return _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode())
+
+    def _exchange(self, fresh: Path, stays: tuple[str, ...]) -> None:
         # Exception: another service may write guest at any moment. A swap hands out what was there last, under a name that recover finds after a crash.
         os.rename(fresh, self.aside)
         placed = self.aside.lstat().st_ino
         _move(self.aside, self.path, EXCHANGE)
-        if _sign(self.aside).state in (GUEST, UNREADABLE):
+        if _sign(self.aside).state in stays:
             self._give_back(placed)
         else:
             self.aside.unlink()
@@ -230,6 +228,12 @@ class Mute:
         if self.wish or any(_there(path) for path in (self.file, self.leaving, self.file)):
             return True
         return self.seen != PERSON and _there(self.kept)
+
+    def bars(self) -> bool:
+        """Returns:
+            True while he may neither record nor send what he recorded, for a mute or for a guest.
+        """
+        return self.on() or self.board.guest()
 
     def close(self) -> bool:
         """Returns:

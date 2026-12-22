@@ -4,8 +4,8 @@ import sys
 import time
 from unittest import main, mock
 
-from scripts.voice.panel import Unwatched
-from tests.voice.room import Room
+from scripts.voice.panel import Light, Unwatched
+from tests.voice.room import CAMERA, Room
 
 ON, OFF = "27=1", "27=0"
 BURN = """
@@ -47,6 +47,34 @@ class LightTest(Room):
         self.assertNotEqual(self.lamp(), ON)
         (self.path / "asound/card2/pcm0c/sub0/status").write_text("state: RUNNING\n")
         self.until(lambda: self.lamp() == ON)
+
+    def test_burns_while_nobody_knows_whether_the_microphone_is_open(self):
+        for name in ("status", "cards"):
+            with self.subTest(name):
+                path = self.path / ("asound/card2/pcm0c/sub0/status" if name == "status" else "asound/cards")
+                self.light = Light(self.config().panel, CAMERA, self.path / "asound")
+                (self.path / "asound/card2/pcm0c/sub0/status").write_text("closed\n")
+                self.light.step()
+                self.assertNotEqual(self.lamp(), ON)
+                path.unlink()
+                path.mkdir()
+                self.light.step()
+                self.until(lambda: self.lamp() == ON)
+                self.light.off()
+                path.rmdir()
+                self.unplug()
+                self.plug(2)
+
+    @mock.patch("scripts.voice.listener.DARK_SECONDS", 0.2)
+    def test_hears_nothing_while_the_light_is_dark(self):
+        self.start()
+        self.until(lambda: self.lamp() == ON and self.shown() == "idle")
+        with mock.patch.object(self.light, "_open", return_value=False):
+            self.until(lambda: self.lamp() == OFF)
+            self.say("wake*2 speech*8 silence*14")
+            self.until(lambda: self.device() == "closed" and self.shown() == "muted")
+            time.sleep(0.3)
+        self.assertEqual(self.services.seen, [])
 
     @mock.patch("scripts.voice.listener.LIGHT_RETRY_SECONDS", 0.2)
     def test_no_working_light_means_the_microphone_never_opens(self):

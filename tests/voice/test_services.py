@@ -65,18 +65,38 @@ class Answers(Room):
     def brain(self):
         return Brain(self.config().agent)
 
-    def test_keeps_the_thread_and_the_rules(self):
-        self.assertEqual(self.brain().ask("Hallo", "rules", "thread"), self.services.answer)
-        asked = json.loads(self.services.asked("/v1/responses")[0])
-        self.assertEqual((asked["input"], asked["instructions"], asked["conversation"]), ("Hallo", "rules", "thread"))
+    def test_every_question_stands_alone(self):
+        self.assertEqual([self.brain().ask(text, "rules") for text in ("Hallo", "Und jetzt?")], [self.services.answer] * 2)
+        for body, text in zip(self.services.asked("/v1/responses"), ("Hallo", "Und jetzt?"), strict=True):
+            asked = json.loads(body)
+            self.assertEqual((asked["input"], asked["instructions"], asked["store"]), (text, "rules", False))
+            self.assertFalse({"conversation", "previous_response_id", "conversation_history"} & set(asked))
+
+    def test_asks_nobody_who_may_do_more_than_the_room(self):
+        self.services.toolsets[1]["enabled"] = True
+        for toolsets in (self.services.toolsets, None, [{"name": "web"}]):
+            with self.subTest(toolsets):
+                self.services.toolsets = toolsets
+                with self.assertRaises(ServiceError):
+                    self.brain().ask("Hallo", "rules")
+        self.services.broken = {"/v1/toolsets"}
+        with self.assertRaises(ServiceError):
+            self.brain().ask("Hallo", "rules")
+        self.assertEqual(self.services.asked("/v1/responses"), [])
+
+    def test_an_answer_he_could_not_finish_is_an_error(self):
+        self.services.status = "failed"
+        with self.assertRaises(ServiceError) as caught:
+            self.brain().ask("Hallo", "rules")
+        self.assertNotIn(self.services.answer, str(caught.exception))
 
     def test_an_empty_or_failed_answer_is_an_error(self):
         self.services.answer = " "
         with self.assertRaises(ServiceError):
-            self.brain().ask("Hallo", "rules", "thread")
+            self.brain().ask("Hallo", "rules")
         self.services.broken = {"/v1/responses"}
         with self.assertRaises(ServiceError):
-            self.brain().ask("Hallo", "rules", "thread")
+            self.brain().ask("Hallo", "rules")
 
     def test_a_missing_or_wrong_header_file_is_named(self):
         for name, content in (("gone", None), ("wrong", "just-a-key")):

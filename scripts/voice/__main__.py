@@ -133,7 +133,9 @@ def _listen(places: Places) -> int:
 def _set_mute(places: Places) -> int:
     mute = places.mute()
     closed = mute.close()
-    _log(mute.fault if mute.fault else "walle is deaf")
+    if mute.fault:
+        sys.stderr.write(f"walle-voice: {mute.fault}\n")
+    _log("walle is deaf" if closed else "nothing tells the other services that walle shall be deaf")
     return 0 if closed else 1
 
 

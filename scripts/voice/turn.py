@@ -115,6 +115,8 @@ class Turn(threading.Thread):
             self.state = state.IDLE
 
     def _answer(self) -> None:
+        if self.tools.mute.bars():
+            return
         heard = self.tools.gateway.hear(self.sound)
         self.sound = b""
         request = phrase.request(heard.text)

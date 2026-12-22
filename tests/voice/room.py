@@ -27,6 +27,8 @@ WAKE, MUTE, SPEECH = b"\x01\x00", b"\x02\x00", b"\x03\x00"
 
 
 class Marks:
+    behind = 0.08
+
     def __init__(self):
         self.last = b""
 
@@ -81,7 +83,9 @@ class Room(TestCase):
         return config.load(path)
 
     def plug(self, card):
-        (self.path / "asound" / f"card{card}/pcm0c/sub0").mkdir(parents=True)
+        microphone = self.path / "asound" / f"card{card}/pcm0c/sub0"
+        microphone.mkdir(parents=True)
+        (microphone / "status").write_text("closed\n")
         lines = f" {card} [Audio          ]: USB-Audio - {CAMERA}\n                      Coolpo {CAMERA} at usb\n"
         (self.path / "asound/cards").write_text(" 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n" + lines)
 
@@ -96,6 +100,7 @@ class Room(TestCase):
         gateway = Gateway(settings.speech)
         mouth = Mouth(gateway, Speaker(settings.sound.speaker, asound))
         board = state.Board(self.path / "run", state.now)
+        board.recover()
         self.mute = state.Mute(board, self.path / "keep")
         self.mute.restore()
         self.tools = Tools(settings, gateway, Brain(settings.agent), mouth, self.mute, self.logs.append, self.time)

@@ -39,12 +39,12 @@ containers = ["speech", "piper"]
 cloud = false
 
 [agent]
-# Param: agent.url - walle's own API inside the box, up to and including /v1
-url = "http://127.0.0.1:8092/v1"
-# Param: agent.header_file - file with the line "Authorization: Bearer <key of his API>"
-header_file = "/etc/walle-voice/agent.header"
-# Param: agent.conversation - name of the thread he keeps for the room; the day is added, so every day starts a new one
-conversation = "walle-voice"
+# Param: agent.url - the API of walle's profile for the room inside the box, up to and including /v1
+url = "http://127.0.0.1:8092/p/room/v1"
+# Param: agent.header_file - file with the line "Authorization: Bearer <key of that profile>"
+header_file = "/etc/walle-voice/room.header"
+# Param: agent.tools - every tool a spoken question may start; when the profile has one more, no question goes there
+tools = ["web_search", "web_extract"]
 # Param: agent.timeout_seconds - longest wait for his answer
 timeout_seconds = 180
 
