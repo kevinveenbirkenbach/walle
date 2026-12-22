@@ -1,10 +1,8 @@
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
 from tests.vpn import samples, terminal
-from tests.vpn.workspace import ROOT, Workspace
+from tests.vpn.workspace import ROOT, WorkspaceTest
 
 BIN = ROOT / "tests" / "vpn" / "bin"
 START = "[yes/no]: "
@@ -17,11 +15,9 @@ GOOD = {
 }
 
 
-class CheckTest(unittest.TestCase):
+class CheckTest(WorkspaceTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.space = Workspace(Path(folder.name))
+        super().setUp()
         self.pi = self.space.root / "pi"
         self.pi.mkdir()
         for name, text in GOOD.items():

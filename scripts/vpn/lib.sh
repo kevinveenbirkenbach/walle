@@ -2,6 +2,13 @@
 # Param: VPN_PI_VARS - live host_vars file of the Pi, the only place the tunnel is described
 # Param: VPN_ACCESS - access.yml with the devices at home the box may reach
 
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../config.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/../setup/wizard.sh"
+
 VPN_ACCESS="$WALLE_ROOT/access.yml"
 VPN_PI_VARS="$INVENTORY_DIR/host_vars/$PI_HOST.yml"
 VPN_CORE_TUNNEL="$INFINITO_DIR/roles/svc-net-wireguard/templates/provider.conf.j2"

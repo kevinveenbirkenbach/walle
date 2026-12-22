@@ -1,19 +1,15 @@
-import tempfile
 import unittest
 from functools import partial
-from pathlib import Path
 
 from tests.vpn import samples, terminal
-from tests.vpn.workspace import BLOCKED, Workspace
+from tests.vpn.workspace import BLOCKED, WorkspaceTest
 
 MISSING, DESTROY = "[yes/no]: ", "[yes/no]: "
 
 
-class SetupTest(unittest.TestCase):
+class SetupTest(WorkspaceTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.space = Workspace(Path(folder.name))
+        super().setUp()
         self.file = self.space.root / "my download.conf"
         self.private, self.public, self.preshared = (samples.key() for _ in range(3))
         self.save(samples.airvpn(self.private, self.public, self.preshared))
@@ -31,6 +27,14 @@ class SetupTest(unittest.TestCase):
             60,
         )
 
+    def credentials(self):
+        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")], self.file)
+        self.assertEqual(status, 0, shown)
+        found = self.space.role()["secrets"]["credentials"]
+        return [
+            found[f"provider_{name}_key"] for name in ("private", "preshared")
+        ], shown
+
     def switch(self, value):
         command = ["bash", "scripts/vpn/switch.sh", value]
         return terminal.run(command, self.space.environment(), self.space.root, [], 60)
@@ -44,17 +48,9 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(self.file.exists())
 
     def test_values_land_in_the_inventory_and_no_key_is_seen(self):
-        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")], self.file)
-        self.assertEqual(status, 0, shown)
-        role = self.space.role()
-        self.assertEqual(
-            role["secrets"]["credentials"],
-            {
-                "provider_private_key": self.private,
-                "provider_preshared_key": self.preshared,
-            },
-        )
-        provider = role["networks"]["provider"]
+        keys, shown = self.credentials()
+        self.assertEqual(keys, [self.private, self.preshared])
+        provider = self.space.role()["networks"]["provider"]
         self.assertIs(provider["enabled"], True)
         self.assertEqual(provider["forwards"], [])
         self.assertEqual(
@@ -81,14 +77,9 @@ class SetupTest(unittest.TestCase):
         first = self.space.pi_vars.read_text()
         private, public = samples.key(), samples.key()
         self.save(samples.mullvad(private, public))
-        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")], self.file)
-        self.assertEqual(status, 0, shown)
-        role = self.space.role()
-        self.assertEqual(
-            role["secrets"]["credentials"]["provider_private_key"], private
-        )
-        self.assertEqual(role["secrets"]["credentials"]["provider_preshared_key"], "")
-        self.assertEqual(role["networks"]["provider"]["public_key"], public)
+        self.assertEqual(self.credentials()[0], [private, ""])
+        provider = self.space.role()["networks"]["provider"]
+        self.assertEqual(provider["public_key"], public)
         second = self.space.pi_vars.read_text()
         self.assertNotIn(self.public, second)
         marker = "  svc-net-wireguard:"

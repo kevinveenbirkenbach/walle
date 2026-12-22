@@ -1,7 +1,6 @@
 import contextlib
 import io
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -11,14 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "vpn"))
 import vpn_inventory
 
 from tests.vpn import samples
-from tests.vpn.workspace import DEVICE, PI_VARS, ROOT, Workspace
+from tests.vpn.workspace import DEVICE, PI_VARS, ROOT, WorkspaceTest
 
 
-class InventoryTest(unittest.TestCase):
+class InventoryTest(WorkspaceTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.space = Workspace(Path(folder.name))
+        super().setUp()
         self.file = self.space.root / "tunnel.conf"
         self.file.write_text(samples.proton(samples.key(), samples.key()))
         self.file.chmod(0o600)

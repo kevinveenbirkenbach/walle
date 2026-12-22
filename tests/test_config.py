@@ -18,7 +18,7 @@ def load_config(overrides):
     with tempfile.TemporaryDirectory() as root:
         (Path(root) / "scripts").mkdir()
         shutil.copy(ROOT / "scripts" / "config.sh", Path(root) / "scripts")
-        shutil.copy(ROOT / "config.env.example", Path(root) / "config.env")
+        shutil.copy(ROOT / "inventory/config.env.example", Path(root) / "config.env")
         environment = {
             "HOME": root,
             "PATH": os.environ["PATH"],

@@ -6,7 +6,7 @@ For developers: every settings file, the access list and the placeholders.
 
 | File | Holds | Read by |
 | --- | --- | --- |
-| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../../config.env.example); a value set in the environment wins over the file | every script |
+| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../../inventory/config.env.example); a value set in the environment wins over the file | every script |
 | `access.yml` | every access of the box, each with its reason: type, image, limits, nesting, devices, ports, LAN egress, volumes, terminal rights, accounts and secrets | `make render`, `make check-inventory` |
 | `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |

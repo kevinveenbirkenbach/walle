@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 from typing import Any
 
@@ -68,9 +70,7 @@ class Workspace:
             root / "scripts",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
-        examples = [*ROOT.glob("*.example"), *ROOT.glob("inventory/*.example")]
-        example = next(path for path in examples if path.name.startswith("config.env"))
-        shutil.copy(example, root / "config.env")
+        shutil.copy(ROOT / "inventory/config.env.example", root / "config.env")
         self.pi_vars.parent.mkdir(parents=True)
         self.pi_vars.write_text(PI_VARS, encoding="utf-8")
         self.servers.write_text(SERVERS, encoding="utf-8")
@@ -124,3 +124,10 @@ class Workspace:
         """
         data = yaml.safe_load(self.servers.read_text(encoding="utf-8"))
         return data["all"]["children"].get("svc-net-wireguard", {}).get("hosts", {})
+
+
+class WorkspaceTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.space = Workspace(Path(folder.name))
