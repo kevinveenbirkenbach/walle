@@ -59,7 +59,7 @@ class AccountTest(unittest.TestCase):
         found |= {"ANSIBLE_VAULT_BIN": str(self.place / "vault"), "VAULT_PASSWORD_FILE": str(self.place / "password")}
         return found | {"PATH": f"{self.place}:{os.environ['PATH']}"} | changes
 
-    def paste(self, token, changes, sure="yes"):
+    def paste(self, token, changes, sure):
         environment = self.settings(changes)
         child, terminal = pty.fork()
         if child == 0:
@@ -80,7 +80,7 @@ class AccountTest(unittest.TestCase):
         cases = ((MATRIX, "good-token", "@alarm:example.org"), (TELEGRAM, GOOD_BOT, "12345"))
         for changes, token, account in cases:
             with self.subTest(account):
-                status, shown = self.paste(token, changes)
+                status, shown = self.paste(token, changes, "yes")
                 self.assertEqual(status, 0, shown)
                 text = self.target.read_text(encoding="utf-8")
                 self.assertNotIn(token, shown + text)
@@ -89,7 +89,7 @@ class AccountTest(unittest.TestCase):
                 self.assertEqual(len(text.splitlines()), 7)
 
     def test_a_new_bot_shows_the_number_that_gets_the_messages(self):
-        status, shown = self.paste(GOOD_BOT, TELEGRAM | {"BACKUP_NEWS_TO": "none"})
+        status, shown = self.paste(GOOD_BOT, TELEGRAM | {"BACKUP_NEWS_TO": "none"}, "yes")
         self.assertEqual(status, 0, shown)
         self.assertIn("4242", shown)
 
@@ -97,17 +97,17 @@ class AccountTest(unittest.TestCase):
         real = self.place / "real.yml"
         self.target.rename(real)
         self.target.symlink_to(real)
-        self.assertEqual(self.paste("good-token", MATRIX)[0], 0)
+        self.assertEqual(self.paste("good-token", MATRIX, "yes")[0], 0)
         self.assertTrue(self.target.is_symlink())
         self.assertIn("@alarm:example.org", real.read_text(encoding="utf-8"))
 
     def test_a_wrong_token_and_a_no_change_nothing(self):
         before = self.target.read_text(encoding="utf-8")
-        cases = ((MATRIX, "bad-token"), (MATRIX, 'x"y'), (TELEGRAM, OTHER_BOT), (TELEGRAM, "good-token"))
-        cases += ((TELEGRAM, SILENT_BOT), (MATRIX, "good-token", "no"), (MATRIX, "good-token", ""))
-        for changes, token, *sure in cases:
+        wrong = ((MATRIX, "bad-token"), (MATRIX, 'x"y'), (TELEGRAM, OTHER_BOT), (TELEGRAM, SILENT_BOT), (TELEGRAM, "x"))
+        cases = [(*pair, "yes") for pair in wrong] + [(MATRIX, "good-token", "no"), (MATRIX, "good-token", "")]
+        for changes, token, sure in cases:
             with self.subTest(token=token, sure=sure):
-                self.assertNotEqual(self.paste(token, changes, *sure)[0], 0)
+                self.assertNotEqual(self.paste(token, changes, sure)[0], 0)
                 self.assertEqual(self.target.read_text(encoding="utf-8"), before)
 
     def test_a_setting_that_makes_no_account_is_named(self):
@@ -117,7 +117,7 @@ class AccountTest(unittest.TestCase):
             MATRIX | {"BACKUP_NEWS_SERVER": "https://website.example.org"},
         ):
             with self.subTest(changes):
-                status, shown = self.paste("good-token", changes)
+                status, shown = self.paste("good-token", changes, "yes")
                 self.assertNotEqual(status, 0)
                 self.assertIn(next(reversed(changes)) if len(changes) == 1 else "BACKUP_NEWS_SERVER", shown)
 
