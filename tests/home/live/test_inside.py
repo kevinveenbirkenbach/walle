@@ -15,8 +15,7 @@ class InsideHomeAssistant(unittest.TestCase):
             "-v",
             f"{part}:/part/walle_home:ro",
             "-v",
-            f"{HERE}/inside.py:/inside.py:ro",
+            f"{HERE}/inside:/inside:ro",
             IMAGE,
-            "-B",
-            "/inside.py",
+            *("-B", "-m", "unittest", "discover", "-s", "/inside", "-p", "*.py"),
         )

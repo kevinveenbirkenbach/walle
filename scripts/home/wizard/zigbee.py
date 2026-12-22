@@ -19,7 +19,7 @@ FROM_FILE = (
     "upload_manual_backup",
     "skip_reset_old_radio",
 )
-FRAMES_A_DAY = 20_000
+FRAMES_A_DAY = 200_000
 DONE = ("create_entry", "reconfigure_successful")
 
 

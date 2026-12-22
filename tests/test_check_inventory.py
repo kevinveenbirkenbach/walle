@@ -125,6 +125,7 @@ class CheckInventoryTest(unittest.TestCase):
         self.access = copy.deepcopy(ACCESS)
         self.pi_extra = VAULT_BLOCK
         self.instance_extra = VAULT_BLOCK
+        self.more = []
 
     def write(self, name, data, extra=""):
         path = Path(self.tmp.name) / name
@@ -141,6 +142,7 @@ class CheckInventoryTest(unittest.TestCase):
             self.write("instance.yml", self.instance, self.instance_extra),
             "--instance-host",
             HOST,
+            *self.more,
         ]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -184,7 +186,10 @@ class CheckInventoryTest(unittest.TestCase):
             "box": {"type": "container", "limits": limits},
             "network": {"proxies": [door | {"reason": "web"}]},
         }
+        ways = [{"cidr": "192.0.2.9/32", "proto": "tcp", "port": 80}]
+        self.more = ["--home-host", "home", "--home-lan", self.write("lan.yml", ways)]
         incus = self.pi["applications"]["svc-virt-incus"]["services"]["incus"]
+        incus["instances"]["third"] = {"type": "container"}
         incus["instances"]["home"] = {
             "type": "container",
             "limits": limits,
@@ -198,6 +203,8 @@ class CheckInventoryTest(unittest.TestCase):
             ({}, None),
             ({"lan_egress": [lan | {"cidr": "192.0.2.9/32"}]}, None),
             ({"lan_egress": [lan]}, "lan_egress"),
+            ({"lan_egress": [lan | {"cidr": "192.0.2.8/32"}]}, "lan_egress"),
+            ({"lan_egress": [{"cidr": "192.0.2.9/32"}]}, "lan_egress"),
             ({"devices": {"proxy": [open_port]}}, "8123"),
             ({"devices": {"usb": ["10c4:ea60"]}}, "usb"),
             ({"limits": {"cpu": 2, "memory": "6GiB", "disk": "16GiB"}}, "memory"),

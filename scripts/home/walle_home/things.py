@@ -30,6 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 class Unit:
     key: str
     label: str
+    maker: str
     kind: str
     forbidden: bool
     switch: str | None
@@ -85,7 +86,7 @@ def _own(entity: entity_registry.RegistryEntry) -> str:
 
 
 def _units_of(
-    label: str,
+    names: tuple[str, str],
     key: str | None,
     entities: list[entity_registry.RegistryEntry],
     aliases: tuple[str, ...],
@@ -96,7 +97,8 @@ def _units_of(
     switches = [entity for entity in main if entity.domain in KINDS]
     whole = Unit(
         key=key or _own(entities[0]),
-        label=label,
+        label=names[0],
+        maker=names[0],
         kind=rulebook.SENSOR,
         forbidden=False,
         switch=None,
@@ -111,17 +113,22 @@ def _units_of(
         return [replace(whole, kind=OTHER, forbidden=True, readings={})]
     if not switches:
         return [whole] if readings else []
-    single = key is not None and len(switches) == 1
+    if key is not None and len(switches) == 1:
+        only = switches[0]
+        return [
+            replace(whole, kind=KINDS[only.domain], switch=only.entity_id, readings={})
+        ]
     return [
         replace(
             whole,
-            key=whole.key if single else _own(entity),
-            label=label if single else f"{label} {entity.name or entity.original_name}",
-            kind=KINDS[entity.domain],
-            switch=entity.entity_id,
+            key=_own(half),
+            label=f"{names[0]} {half.name or half.original_name}",
+            maker=f"{names[1]} {half.name or half.original_name}",
+            kind=KINDS[half.domain],
+            switch=half.entity_id,
             readings={},
         )
-        for entity in switches
+        for half in switches
     ]
 
 
@@ -172,9 +179,9 @@ def units(hass: HomeAssistant) -> list[Unit]:
         if device and device.entry_type is device_registry.DeviceEntryType.SERVICE:
             continue
         key = _device_key(device) if device and device.identifiers else None
-        label = device and (device.name_by_user or device.name)
-        name = label or entities[0].original_name or OTHER
-        found += _units_of(name, key, entities, _aliases(device, group))
+        maker = (device and device.name) or entities[0].original_name or OTHER
+        names = ((device and device.name_by_user) or maker, maker)
+        found += _units_of(names, key, entities, _aliases(device, group))
     return found
 
 
@@ -195,7 +202,8 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
         name = entry.name if entry else f"{unit.label} ({unit.key[-5:]})"
         rule = rulebook.rule_for(unit.kind, unit.forbidden, entry)
         changed = entry is None and not lost.isdisjoint(unit.aliases)
-        if changed or rulebook.sounds_hot(unit.kind, unit.label):
+        known = unit.maker if entry else f"{unit.maker} {unit.label}"
+        if changed or rulebook.sounds_hot(unit.kind, known):
             rule = rulebook.NEVER
         result.append(
             Thing(

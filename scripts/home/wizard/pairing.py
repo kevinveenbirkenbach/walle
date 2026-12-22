@@ -137,8 +137,8 @@ class Pairing:
         what = ", ".join(sorted(unit["readings"]))
         self._terminal.tell(f"It is {words} {what}".rstrip() + ".")
         line = self._rule(unit)
-        here = {other["key"] for other in self._hub.ask("walle_home/units")}
-        gone = [key for key in unit["aliases"] if key not in here]
+        units = self._hub.ask("walle_home/units")
+        gone = self._gone(unit, units)
         while True:
             place = self._place()
             try:
@@ -149,8 +149,18 @@ class Pairing:
         rule = self._real_rule(unit)
         self._hub.save("policy.yml", self._book.text)
         if unit["device_id"] is not None:
-            self._show(unit["device_id"], place)
+            halves = sum(one["device_id"] == unit["device_id"] for one in units)
+            self._show(unit, place, halves > 1)
         self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
+
+    def _gone(self, unit: dict[str, Any], units: list[dict[str, Any]]) -> list[str]:
+        # The line of a device that fell into two halves keeps the second half on its old rule until it has a name.
+        known = {*self._book.open().devices, unit["key"]}
+        needed = {one["key"] for one in units}
+        for one in units:
+            if one["key"] not in known:
+                needed.update(one["aliases"])
+        return [key for key in unit["aliases"] if key not in needed]
 
     def _real_rule(self, unit: dict[str, Any]) -> str:
         entry = self._book.open().devices[unit["key"]]
@@ -229,7 +239,7 @@ class Pairing:
         lines = [line for _, line in RULES]
         return RULES[self._terminal.choose("What may walle do with it?", lines)][0]
 
-    def _show(self, device_id: str, place: dict[str, str]) -> None:
+    def _show(self, unit: dict[str, Any], place: dict[str, str], half: bool) -> None:
         areas = self._hub.ask("config/area_registry/list")
         found = [
             area["area_id"]
@@ -239,9 +249,16 @@ class Pairing:
         if not found:
             fresh = self._hub.ask("config/area_registry/create", name=place["room"])
             found = [fresh["area_id"]]
+        own = {} if half else {"name_by_user": place["name"]}
         self._hub.ask(
             "config/device_registry/update",
-            device_id=device_id,
+            device_id=unit["device_id"],
             area_id=found[0],
-            name_by_user=place["name"],
+            **own,
         )
+        if half and unit["switch"] is not None:
+            self._hub.ask(
+                "config/entity_registry/update",
+                entity_id=unit["switch"],
+                name=place["name"],
+            )

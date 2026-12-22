@@ -14,6 +14,7 @@ from .terminal import Stop, Terminal
 
 PORT = "/dev/zigbee"
 SETTLE_SECONDS = 6
+NO_ZONE = "UTC"
 ZONE = "Your time zone, like Europe/Berlin:"
 
 
@@ -57,6 +58,7 @@ class Stages:
         self.sign_in()
         if not self._book.exists:
             self._night()
+        self._zone()
         if self._book.open().chat is None or not self._secrets.talks:
             self._chat()
         self._save()
@@ -65,6 +67,7 @@ class Stages:
             self._terminal.tell("I set up the stick. This takes a minute.")
             old = self._safe.read(self._network) if self._network.exists() else None
             zigbee.begin(self._hub, PORT, old)
+        self._network_now()
         pairing = Pairing(self._terminal, self._hub, self._book)
         pairing.run()
         pairing.others()
@@ -95,10 +98,14 @@ class Stages:
         self._terminal.tell("At night I warn of smoke, water and an open fridge only.")
         begin = _clock(self._terminal, "When does your night begin, like 22:00?")
         end = _clock(self._terminal, "When does it end, like 07:00?")
+        self._book.begin({"from": begin, "to": end})
+
+    def _zone(self) -> None:
+        if self._hub.ask("get_config")["time_zone"] != NO_ZONE:
+            return
         while (zone := self._terminal.text(ZONE)) not in available_timezones():
             self._terminal.tell("I do not know that one. Look for your capital.")
         self._hub.ask("config/core/update", time_zone=zone)
-        self._book.begin({"from": begin, "to": end})
 
     def _chat(self) -> None:
         self._terminal.step("Who may say yes")
@@ -108,7 +115,7 @@ class Stages:
         self._secrets.matrix(token)
         self._book.talk(settings)
 
-    def _keep_network(self) -> None:
+    def _network_now(self) -> str:
         fresh = zigbee.save(self._hub)
         if self._network.exists() and not zigbee.same(
             fresh, self._safe.read(self._network)
@@ -118,7 +125,10 @@ class Stages:
                 "overwrite it: run make home-restore to bring it back, or move the "
                 "file away if you want to keep the new network"
             )
-        self._safe.write(self._network, fresh)
+        return fresh
+
+    def _keep_network(self) -> None:
+        self._safe.write(self._network, self._network_now())
         self._terminal.tell(
             f"Your Zigbee network is saved, encrypted, in {self._network}.",
             "Copy your live inventory to a second place, for example a USB disk.",

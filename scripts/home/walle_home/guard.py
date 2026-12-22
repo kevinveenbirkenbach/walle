@@ -38,6 +38,7 @@ HOW = (
     "Use Reply on this message: quiet stops the noise for 10 minutes, "
     "over ends the alarm when somebody looked and all is well."
 )
+JUDGED = "a resident ended the alarm. I ignore this sensor until it was calm once"
 HIDDEN = "A device that walle must not see needs care. Look into Home Assistant."
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ class Guard:
     def _look(self, entity_id: str) -> None:
         state = self._hass.states.get(entity_id)
         if state is None:
+            self._judged.pop(entity_id, None)
             self._over(entity_id, "the alarm is over")
             return
         kind = self._danger(entity_id, state.attributes.get("device_class"))
@@ -174,7 +176,7 @@ class Guard:
         """
         for entity_id in sensors:
             self._judged[entity_id] = time.time()
-            self._over(entity_id, "a resident ended the alarm")
+            self._over(entity_id, JUDGED)
         if sensors:
             self._hass.async_create_task(self._save())
 

@@ -105,15 +105,11 @@ def compare_limits(report, where, limits, allowed):
             report.warn(f"{key} {limits[name]} is below access.yml {allowed.get(name)}")
 
 
+INSTANCES = ["applications", "svc-virt-incus", "services", "incus", "instances"]
+
+
 def check_pi(report, access, data, source, instance_host):
-    path = [
-        "applications",
-        "svc-virt-incus",
-        "services",
-        "incus",
-        "instances",
-        instance_host,
-    ]
+    path = [*INSTANCES, instance_host]
     instance = dig(data, path, source)
     if not isinstance(instance, dict):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}")
@@ -126,15 +122,7 @@ def check_pi(report, access, data, source, instance_host):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")
     check_devices(report, where, devices, access)
     check_reach(report, where, instance, access)
-    instances = dig(data, path[:-1], source)
-    check_shared_ipv4(report, source, instances, instance_host)
-    for name, other in sorted(instances.items()):
-        if name == instance_host or not isinstance(other, dict):
-            continue
-        if "home" in access:
-            check_home(report, f"{source}: instances.{name}", other, access["home"])
-        else:
-            report.warn(f"{source}: instances.{name} is not described in access.yml")
+    check_shared_ipv4(report, source, dig(data, path[:-1], source), instance_host)
 
 
 def check_shared_ipv4(report, source, instances, instance_host):
@@ -153,8 +141,17 @@ def check_shared_ipv4(report, source, instances, instance_host):
             )
 
 
-def check_home(report, where, instance, access):
-    box, network = access["box"], access["network"]
+def check_home(report, access, data, args):
+    instances = dig(data, INSTANCES, args.pi)
+    if args.home_host not in instances:
+        report.warn(f"{args.pi}: instances.{args.home_host} is not there yet")
+        return
+    ways = load(args.home_lan) if args.home_lan else []
+    instance, where = (
+        instances[args.home_host],
+        f"{args.pi}: instances.{args.home_host}",
+    )
+    box, network = access["home"]["box"], access["home"]["network"]
     for key in sorted(set(instance) - KNOWN_INSTANCE_KEYS):
         report.warn(f"{where}.{key} is unknown to this check")
     if instance.get("type") != box["type"]:
@@ -173,11 +170,15 @@ def check_home(report, where, instance, access):
         if instance.get(key):
             report.block(f"{where}.{key} is set; access.yml grants none")
     for way in instance.get("lan_egress") or []:
-        rule = describe_rule("lan_egress", way)
-        if str(way.get("cidr")).endswith("/32"):
-            report.warn(f"{where}.lan_egress: {rule} was allowed by make setup-home")
-        else:
-            report.block(f"{where}.lan_egress: {rule} opens more than one address")
+        if way not in ways or not str(way.get("cidr")).endswith("/32"):
+            rule = describe_rule("lan_egress", way)
+            report.block(f"{where}.lan_egress: {rule} was not allowed by the owner")
+
+
+def check_boxes(report, access, data, args):
+    check_pi(report, access, data, args.pi, args.instance_host)
+    if args.home_host is not None:
+        check_home(report, access, data, args)
 
 
 def check_box(report, where, instance, box):
@@ -328,12 +329,14 @@ def main(argv=None):
     parser.add_argument("--pi", required=True)
     parser.add_argument("--instance", required=True)
     parser.add_argument("--instance-host", required=True)
+    parser.add_argument("--home-host", help="the second box, when there is one")
+    parser.add_argument("--home-lan", help="the ways that make setup-home opened")
     args = parser.parse_args(argv)
     blocked = False
     try:
         access = load(args.access)
         checks = (
-            (args.pi, lambda r, d: check_pi(r, access, d, args.pi, args.instance_host)),
+            (args.pi, lambda r, d: check_boxes(r, access, d, args)),
             (args.instance, lambda r, d: check_instance(r, access, d, args.instance)),
         )
         for source, check in checks:

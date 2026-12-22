@@ -15,6 +15,9 @@ from .owner import Owner
 RECORDED = json.loads((Path(__file__).parent / "recorded" / "pairing.json").read_text())
 LAMP = RECORDED["lamp"]["units"][0]["key"]
 QUIET = {"from": "22:00", "to": "07:00"}
+ENTITY = "config/entity_registry/update"
+RADIO = ("radio", "no", "no", "1", "hall", "radio")
+FAN = ("fan", "no", "no", "2", "hall", "fan")
 
 
 class Playback:
@@ -157,6 +160,28 @@ class PairingTest(unittest.TestCase):
         self.assertEqual(owner.left, [])
         self.assertEqual(self.rule(LAMP), "never")
 
+    def halves(self) -> list[dict]:
+        socket = RECORDED["plug"]["units"][1]
+        both = ("one", "two")
+        return [
+            socket
+            | {"key": half, "switch": f"switch.{half}", "aliases": [*both, "old"]}
+            for half in both
+        ]
+
+    def test_a_double_socket_keeps_two_names_and_its_old_rule_until_then(self):
+        self.book.put("old", {"name": "iron", "room": "hall", "rule": "never"}, [])
+        hub = Playback()
+        hub._units = self.halves()
+        wizard = pairing.Pairing(Owner(*RADIO, *FAN).terminal(), hub, self.book)
+        wizard.introduce(hub._units[0])
+        self.assertEqual(self.rule("old"), "never")
+        wizard.introduce(hub._units[1])
+        self.assertEqual(set(self.book.open().devices), {"one", "two"})
+        names = [v["name"] for kind, v in hub.asked if kind == ENTITY]
+        self.assertEqual(names, ["radio", "fan"])
+        self.assertNotIn("name_by_user", [key for _, v in hub.asked for key in v])
+
 
 class StagesTest(unittest.TestCase):
     def setUp(self):
@@ -274,9 +299,28 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(self.book.open().stages, {"lamps": True, "sockets": True})
 
     def test_home_assistant_gets_the_time_zone_of_the_flat(self):
-        hub = Playback()
-        self.work(hub, "22:00", "7", "07:00", "Berlin", "Europe/Berlin")._night()
-        self.assertIn(("config/core/update", {"time_zone": "Europe/Berlin"}), hub.asked)
+        for now, answers in (("UTC", ["Berlin", "Europe/Berlin"]), ("Europe/Rome", [])):
+            hub = mock.Mock(ask=mock.Mock(return_value={"time_zone": now}))
+            self.work(hub, *answers)._zone()
+            self.assertEqual(self.owner.left, [])
+            set_to = [call.kwargs for call in hub.ask.call_args_list if call.kwargs]
+            self.assertEqual(set_to, [{"time_zone": answers[1]}] if answers else [])
+
+    def test_no_device_is_paired_into_another_network_than_the_saved_one(self):
+        self.book.begin(QUIET)
+        (self.folder / "zigbee-network.json").write_text(self.network("a"))
+        work = self.work(mock.MagicMock())
+        with (
+            mock.patch.object(work, "sign_in"),
+            mock.patch.object(work, "_chat"),
+            mock.patch.object(work, "_zone"),
+            mock.patch.object(work, "_save"),
+            mock.patch.object(stages.zigbee, "ready", return_value=True),
+            mock.patch.object(stages.zigbee, "save", return_value=self.network("b")),
+            mock.patch.object(stages, "Pairing") as wizard,
+        ):
+            self.assertRaises(stages.Stop, work.run)
+        wizard.return_value.run.assert_not_called()
 
     def test_the_wizard_goes_on_when_the_home_network_cannot_be_searched(self):
         stop = stages.Stop("avahi-browse is missing")

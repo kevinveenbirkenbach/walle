@@ -75,12 +75,12 @@ Traps, all found by running it:
 - `incus exec ... | grep -q` hangs, because Incus does not notice that grep left.
 - ZHA answers with an error when a dead stick still counts as alive. The restore reloads it first.
 - Before its first setup is finished, Home Assistant forms a new Zigbee network without asking for the saved one. The wizard stops then.
-- A stick with a saved network must count on from the old one, or the devices drop its messages. The saved copy gets 20 000 for every day since it was made.
+- A stick with a saved network must count on from the old one, or the devices drop its messages. The saved copy gets 200 000 for every day since it was made; one socket that measures power is asked some 5 000 times a day.
 - An access token of Home Assistant ends after 30 minutes, and pairing takes longer. `bridge.py` renews it.
 
 ## Tests
 
 - `python -m unittest discover -s tests -t .` runs without Docker. The pairing events in `tests/home/recorded/` come from a real Home Assistant with an emulated radio. The USB names are the ones Home Assistant ships in its manifests; they were not read from a stick.
 - `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 9 minutes.
-- `tests/home/live/inside.py` runs within that image and moves the clock, so ten minutes of quiet or a day of silence take no time.
+- `tests/home/live/inside/` runs within that image and moves the clock, so ten minutes of quiet or a day of silence take no time.
 - [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md) is the test on the real Pi.
