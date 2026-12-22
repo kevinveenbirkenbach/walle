@@ -10,6 +10,7 @@ from scripts.voice.sound import cards
 
 TICK_SECONDS = 0.05
 RETRY_SECONDS = 5.0
+LINE_SECONDS = 2.0
 
 
 class Button(threading.Thread):
@@ -23,26 +24,37 @@ class Button(threading.Thread):
         self.panel = panel
         self.pressed = pressed
         self.log = log
+        self.watcher: subprocess.Popen[str] | None = None
         self.ended = threading.Event()
 
     def run(self) -> None:
         if self.panel.chip == NONE or self.panel.button < 0:
             return
-        command = ["stdbuf", "-oL", "gpiomon", "--chip", self.panel.chip, "--bias", "pull-up", "--edges", "falling"]
-        command += ["--debounce-period", "50ms", "--format", "%e", str(self.panel.button)]
         told = False
         while not self.ended.is_set():
             try:
-                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as watcher:
-                    assert watcher.stdout is not None
-                    for _ in watcher.stdout:
-                        self.pressed()
-            except OSError:
-                self.log("gpiomon is missing; run make voice-install again")
-            if not told:
-                self.log(f"the button on {self.panel.chip} line {self.panel.button} cannot be read; mute by voice and by file still work")
+                self._watch()
+                trouble = "gpiomon ended"
+            except OSError as error:
+                trouble = f"{error.filename}: {error.strerror}"
+            if not told and not self.ended.is_set():
+                self.log(f"the button on {self.panel.chip} line {self.panel.button} cannot be read ({trouble}); mute by voice and by file still work")
                 told = True
             self.ended.wait(RETRY_SECONDS)
+
+    def _watch(self) -> None:
+        command = ["stdbuf", "-oL", "gpiomon", "--chip", self.panel.chip, "--bias", "pull-up", "--edges", "falling"]
+        command += ["--debounce-period", "50ms", "--format", "%e", str(self.panel.button)]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as watcher:
+            self.watcher = watcher
+            assert watcher.stdout is not None
+            for _ in watcher.stdout:
+                self.pressed()
+
+    def end(self) -> None:
+        self.ended.set()
+        if self.watcher is not None:
+            self.watcher.kill()
 
 
 class Light(threading.Thread):
@@ -58,6 +70,7 @@ class Light(threading.Thread):
         self.asound = asound
         self.lamp: subprocess.Popen[bytes] | None = None
         self.fault = ""
+        self.lock = threading.Lock()
         self.ended = threading.Event()
 
     def fitted(self) -> bool:
@@ -66,6 +79,18 @@ class Light(threading.Thread):
         """
         return self.panel.chip != NONE and self.panel.light >= 0
 
+    def ready(self) -> bool:
+        """Returns:
+            True when the light can be switched, or when there is none; else fault says why.
+        """
+        if not self.fitted():
+            return True
+        with self.lock:
+            self.fault = ""
+            if self.lamp is None or self.lamp.poll() is not None:
+                self._dark()
+            return not self.fault
+
     def _open(self) -> bool:
         try:
             return cards.recording(cards.number(self.microphone, self.asound), self.asound)
@@ -73,30 +98,51 @@ class Light(threading.Thread):
             return False
 
     def step(self) -> None:
-        if self.lamp is not None and self.lamp.poll() is not None:
-            self.fault = f"the light on {self.panel.chip} line {self.panel.light} went out"
-            self.lamp = None
-        wanted = self._open()
-        if wanted and self.lamp is None:
-            command = ["gpioset", "--chip", self.panel.chip, f"{self.panel.light}=1"]
-            try:
-                self.lamp = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError:
-                self.fault = "gpioset is missing; run make voice-install again"
-        elif not wanted and self.lamp is not None:
-            self.off()
+        with self.lock:
+            if self.lamp is not None and self.lamp.poll() is not None:
+                self.fault = f"the light on {self.panel.chip} line {self.panel.light} went out"
+                self.lamp = None
+            wanted = self._open()
+            if wanted and self.lamp is None:
+                self._burn()
+            elif not wanted and self.lamp is not None:
+                self._off()
 
-    def off(self) -> None:
+    def _burn(self) -> None:
+        command = ["gpioset", "--chip", self.panel.chip, f"{self.panel.light}=1"]
+        try:
+            self.lamp = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            self.fault = f"the light cannot be switched ({error.filename}: {error.strerror})"
+
+    def _dark(self) -> None:
+        # The pin driver of the Raspberry Pi 5 keeps the last level after gpioset ends, so somebody has to write the 0.
+        command = ["gpioset", "--chip", self.panel.chip, "-t", "0", f"{self.panel.light}=0"]
+        try:
+            subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=LINE_SECONDS, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            self.fault = f"the light on {self.panel.chip} line {self.panel.light} cannot be switched off ({type(error).__name__})"
+
+    def _off(self) -> None:
         if self.lamp is not None:
             self.lamp.kill()
             self.lamp.wait()
             self.lamp = None
+        self._dark()
+
+    def off(self) -> None:
+        if self.fitted():
+            with self.lock:
+                self._off()
 
     def run(self) -> None:
         if not self.fitted():
             return
-        try:
-            while not self.ended.wait(TICK_SECONDS):
-                self.step()
-        finally:
-            self.off()
+        while not self.ended.wait(TICK_SECONDS):
+            self.step()
+
+    def end(self) -> None:
+        self.ended.set()
+        if self.is_alive():
+            self.join(LINE_SECONDS * 2)
+        self.off()

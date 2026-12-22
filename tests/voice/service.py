@@ -21,6 +21,7 @@ class StandIn:
         self.language = "german"
         self.answer = "Es gibt Suppe."
         self.api_base = "http://speech:8080/v1"
+        self.fallbacks = []
         self.broken = set()
         self.redirect = ""
         self.spoken_seconds = 0.2
@@ -42,6 +43,9 @@ class StandIn:
     def reply(self, path):
         if path == "/v1/model/info":
             rows = [{"model_name": name, "litellm_params": {"api_base": self.api_base}} for name in ("whisper-1", "tts-1")]
+            return json.dumps({"data": rows}).encode()
+        if path.startswith("/v1/models?"):
+            rows = [{"id": name, "metadata": {"fallbacks": self.fallbacks}} for name in ("whisper-1", "tts-1")]
             return json.dumps({"data": rows}).encode()
         if path == "/v1/audio/transcriptions":
             return json.dumps({"text": self.text, "language": self.language}).encode()

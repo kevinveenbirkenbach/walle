@@ -27,6 +27,7 @@ class Microphone:
         self.asound = asound
         self.recorder: subprocess.Popen[bytes] | None = None
         self.rest = b""
+        self.behind = 0.0
 
     def is_open(self) -> bool:
         """Returns:
@@ -43,7 +44,9 @@ class Microphone:
         command.append(f"--buffer-time={CARD_MICROSECONDS}")
         self.recorder = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         assert self.recorder.stdout is not None
-        fcntl.fcntl(self.recorder.stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+        # A pipe holds at least one memory page, and that is 16384 bytes on a Raspberry Pi 5.
+        pipe = fcntl.fcntl(self.recorder.stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+        self.behind = (pipe + FRAME_BYTES) / WIDTH / RATE + CARD_MICROSECONDS / 1_000_000
         self.rest = b""
 
     def read(self, seconds: float) -> bytes | None:

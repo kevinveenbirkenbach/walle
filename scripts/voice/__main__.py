@@ -46,11 +46,13 @@ def _mute(config: settings.Config) -> state.Mute:
     return state.Mute(_board(config), Path(config.files.keep_dir))
 
 
-def _toggle(mute: state.Mute) -> None:
-    if not mute.on():
-        mute.close()
-    elif not mute.open():
+def _press(mute: state.Mute) -> None:
+    if not mute.toggle():
         _log(GUEST_STAYS)
+
+
+def _light(config: settings.Config) -> Light:
+    return Light(config.panel, config.sound.microphone, cards.ASOUND)
 
 
 def _tools(config: settings.Config) -> Tools:
@@ -77,10 +79,11 @@ def _listen(config: settings.Config) -> int:
         signal.signal(number, lambda *_: stop.set())
     tools = _tools(config)
     tools.mute.restore()
-    light = Light(config.panel, config.sound.microphone, cards.ASOUND)
+    light = _light(config)
     listener = _listener(config, tools, light)
     light.start()
-    Button(config.panel, lambda: _toggle(tools.mute), _log).start()
+    button = Button(config.panel, lambda: _press(tools.mute), _log)
+    button.start()
     told = 0.0
     _tell_systemd("READY=1")
     try:
@@ -91,15 +94,15 @@ def _listen(config: settings.Config) -> int:
                 told = time.monotonic()
     finally:
         listener.close()
-        _board(config).put(state.MUTED)
-        light.ended.set()
-        light.off()
+        button.end()
+        light.end()
     return 0
 
 
 def _set_mute(config: settings.Config) -> int:
-    _mute(config).close()
-    _log("walle is deaf")
+    mute = _mute(config)
+    mute.close()
+    _log(mute.fault or "walle is deaf")
     return 0
 
 
@@ -111,8 +114,14 @@ def _set_unmute(config: settings.Config) -> int:
 
 def _status(config: settings.Config) -> int:
     sign = _board(config).read()
-    _log(f"state {sign.state}, written by {sign.by}" if sign.state else "nobody wrote a state yet")
+    known = f"state {sign.state}" if sign.state in state.STATES else "no known state"
+    _log(f"{known}, written by {sign.by if state.OWNER.fullmatch(sign.by.encode()) else 'nobody known'}")
     _log("the mute file is there" if _mute(config).on() else "the mute file is not there")
+    return 0
+
+
+def _settings(config: settings.Config) -> int:
+    _log(f"every setting is there; he waits on {config.sound.microphone}")
     return 0
 
 
@@ -137,6 +146,8 @@ def _check(config: settings.Config) -> int:
         problems.append(str(error))
     for problem in problems:
         _log(f"FAIL: {problem}")
+    if tools.mute.on():
+        _log("NOTE: he is muted; unmute him with sudo walle-voice unmute")
     if not problems:
         _log("OK: sound cards, speech service and walle's API answer")
     return 1 if problems else 0
@@ -144,6 +155,7 @@ def _check(config: settings.Config) -> int:
 
 def _ended(config: settings.Config) -> int:
     _board(config).put(state.MUTED)
+    _light(config).off()
     return 0
 
 
@@ -152,6 +164,7 @@ COMMANDS = {
     "mute": (_set_mute, "close the microphone until unmute, also after a restart"),
     "unmute": (_set_unmute, "open the microphone again"),
     "status": (_status, "print the shared state"),
+    "settings": (_settings, "only read the settings and name the first wrong one"),
     "check": (_check, "look for the sound cards and ask both services"),
     "ended": (_ended, "say that nobody listens; systemd runs this after the service ended"),
 }

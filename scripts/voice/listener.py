@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
@@ -14,11 +15,11 @@ from scripts.voice.turn import Tools, Turn
 from scripts.voice.wake.question import Question
 
 WAKE, MUTE = "wake", "mute"
-BEFORE_SECONDS = 1.5
+MEMORY_SECONDS = 2.0
 WAIT_SECONDS = 0.1
 PATIENCE_SECONDS = 3.0
 RETRY_SECONDS = 2.0
-LIGHT_RETRY_SECONDS = 60.0
+LONG_RETRY_SECONDS = 60.0
 PAUSE_SECONDS = 0.2
 DOUBT_SECONDS = 0.6
 
@@ -49,9 +50,10 @@ class Listener:
         self.tools = tools
         self.board = board
         self.clock = clock
-        self.before: deque[bytes] = deque(maxlen=int(BEFORE_SECONDS / FRAME_SECONDS))
+        self.before: deque[bytes] = deque()
         self.question: Question | None = None
         self.maybe_mute: float | None = None
+        self.mutes = 0
         self.turn: Turn | None = None
         self.trouble = ""
         self.next_try = 0.0
@@ -83,58 +85,72 @@ class Listener:
             self.turn = None
 
     def close(self) -> None:
+        """Raises:
+            OSError: the state cannot be written.
+        """
+        self._shut()
+        self._hush()
+
+    def _shut(self) -> None:
         self.senses.microphone.close()
         self.hears = False
         self.before.clear()
         self.question = None
         self.maybe_mute = None
-        self._hush()
+        self.board.put(state.MUTED)
+
+    def _keep_mute(self) -> None:
+        known = self.tools.mute.fault
+        self.tools.mute.follow()
+        if self.tools.mute.fault and not known:
+            self.tools.log(self.tools.mute.fault)
 
     def _deaf(self) -> None:
         if self.senses.microphone.is_open():
-            self.close()
-            self.board.put(state.MUTED)
+            self._shut()
             self.tools.log("the microphone is closed")
-        self.tools.mute.follow()
+        self._keep_mute()
         self.next_try = 0.0
         time.sleep(WAIT_SECONDS)
 
     def _try_open(self) -> None:
-        self.tools.mute.follow()
+        self._keep_mute()
         if self.clock() < self.next_try:
             time.sleep(WAIT_SECONDS)
+            return
+        if not self.senses.light.ready():
+            self._lost(self.senses.light.fault, LONG_RETRY_SECONDS)
             return
         try:
             self.senses.microphone.open()
         except Missing as error:
-            self._lost(str(error))
+            self._lost(str(error), RETRY_SECONDS)
             return
         self.senses.spotter.forget()
-        self.senses.light.fault = ""
+        self.before = deque(maxlen=int((MEMORY_SECONDS - self.senses.microphone.behind) / FRAME_SECONDS))
         self.last_sound = self.clock()
 
-    def _lost(self, trouble: str) -> None:
-        self.close()
+    def _lost(self, trouble: str, wait: float) -> None:
+        self._shut()
         if not self.trouble:
             self.tools.log(f"{trouble}; he is deaf until it is back")
-            self.tools.card(self.tools.config.sound.lost)
+            threading.Thread(target=self.tools.card, args=(self.tools.config.sound.lost,), daemon=True).start()
         self.trouble = trouble
-        self.next_try = self.clock() + RETRY_SECONDS
+        self.next_try = self.clock() + wait
 
     def _hear(self) -> None:
         try:
             frame = self.senses.microphone.read(WAIT_SECONDS)
         except Missing as error:
-            self._lost(str(error))
+            self._lost(str(error), RETRY_SECONDS)
             return
         if self.senses.light.fault:
-            self._lost(self.senses.light.fault)
-            self.next_try = self.clock() + LIGHT_RETRY_SECONDS
+            self._lost(self.senses.light.fault, LONG_RETRY_SECONDS)
         elif frame is not None:
             self._found()
             self._listen(frame)
         elif self.clock() - self.last_sound > PATIENCE_SECONDS:
-            self._lost(f"the microphone {self.senses.microphone.name} gives no sound")
+            self._lost(f"the microphone {self.senses.microphone.name} gives no sound", LONG_RETRY_SECONDS if self.trouble else RETRY_SECONDS)
 
     def _found(self) -> None:
         self.last_sound = self.clock()
@@ -149,6 +165,7 @@ class Listener:
         heard = self.senses.spotter.feed(frame)
         if self.question is not None:
             if heard == MUTE:
+                self.mutes += 1
                 self.maybe_mute = self.question.age
             self._collect(self.question, frame)
         elif heard == MUTE:
@@ -159,6 +176,8 @@ class Listener:
                 self._hush()
                 self.question = Question(b"".join(self.before), self.tools.config.listen, self.senses.new_ear())
                 self.before.clear()
+                self.maybe_mute = None
+                self.mutes = 0
 
     def _mute(self) -> None:
         self.close()
@@ -166,7 +185,7 @@ class Listener:
 
     def _collect(self, question: Question, frame: bytes) -> None:
         over = question.add(frame)
-        if self.maybe_mute is not None and question.quiet >= PAUSE_SECONDS:
+        if self.mutes > 1 or (self.maybe_mute is not None and question.quiet >= PAUSE_SECONDS):
             self._mute()
             return
         if self.maybe_mute is not None and question.age - self.maybe_mute > DOUBT_SECONDS:

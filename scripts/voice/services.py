@@ -32,6 +32,7 @@ LANGUAGES = {
 }
 ANSWER_BYTES = 50_000_000
 JSON_TYPE = "application/json"
+FALLBACKS = "/models?include_metadata=true&fallback_type=general"
 
 
 class ServiceError(Exception):
@@ -49,21 +50,19 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def is_local(url: str) -> bool:
+def in_box(url: str, containers: tuple[str, ...]) -> bool:
     """Args:
         url: address of a service.
+        containers: names of the containers of this box that may hear.
 
     Returns:
-        True when it names this machine, its container network or the home network, never the internet.
+        True when it names this machine or one of the containers.
     """
-    host = urlsplit(url).hostname
-    if not host:
-        return False
     try:
-        address = ipaddress.ip_address(host)
+        host = urlsplit(url).hostname
+        return bool(host) and (host in (*containers, "localhost") or ipaddress.ip_address(str(host)).is_loopback)
     except ValueError:
-        return "." not in host
-    return address.is_loopback or (address.is_private and not address.is_unspecified)
+        return False
 
 
 class Client:
@@ -170,15 +169,17 @@ class Gateway:
         """
         if self.speech.cloud:
             return
-        if not is_local(self.speech.url):
-            raise ServiceError("speech.url is not on this machine or in the home network, and speech.cloud is false")
-        info = self.client.json("/model/info", None)
-        rows = info.get("data") if isinstance(info, dict) else None
-        routes = [row for row in rows if row.get("model_name") == model] if isinstance(rows, list) else []
-        if not routes:
+        if not in_box(self.speech.url, ()):
+            raise ServiceError("speech.url is not on this machine, and speech.cloud is false")
+        try:
+            routes = [row["litellm_params"]["api_base"] for row in self.client.json("/model/info", None)["data"] if row["model_name"] == model]
+            others = [row["metadata"]["fallbacks"] for row in self.client.json(FALLBACKS, None)["data"] if row["id"] == model]
+        except (KeyError, TypeError) as error:
+            raise ServiceError(f"the gateway does not say where {model} leads, and speech.cloud is false") from error
+        if not routes or not others:
             raise ServiceError(f"the gateway has no speech model {model}; deploy the core role svc-ai-speech")
-        if not all(is_local(str((row.get("litellm_params") or {}).get("api_base") or "")) for row in routes):
-            raise ServiceError(f"the gateway would send {model} to a service outside, and speech.cloud is false")
+        if any(others) or not all(in_box(str(route), self.speech.containers) for route in routes):
+            raise ServiceError(f"the gateway may send {model} to a service that is not in speech.containers, and speech.cloud is false")
 
     def hear(self, sound: bytes) -> Heard:
         """Args:

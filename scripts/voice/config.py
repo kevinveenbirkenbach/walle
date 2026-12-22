@@ -49,6 +49,7 @@ class Speech:
     hear_model: str
     speak_model: str
     timeout_seconds: float
+    containers: tuple[str, ...]
     cloud: bool
 
 
@@ -167,7 +168,17 @@ def _choice(where: str, value: str, choices: tuple[str, ...]) -> None:
         raise ConfigError(f"{where} must be one of {', '.join(choices)}, not {value}")
 
 
+def _check_signs(panel: Panel, screen: Screen) -> None:
+    if panel.chip == NONE and (panel.button >= 0 or panel.light >= 0):
+        raise ConfigError("panel.chip is none, but panel.button or panel.light names a line")
+    if panel.chip != NONE and panel.button < 0 and panel.light < 0:
+        raise ConfigError("panel.chip names a chip, but neither panel.button nor panel.light names a line")
+    if panel.light < 0 and not screen.command:
+        raise ConfigError("neither panel.light nor screen.command is set, so nobody would see when he hears")
+
+
 def _check(config: Config) -> None:
+    _check_signs(config.panel, config.screen)
     if config.language.fallback not in config.language.allowed:
         raise ConfigError("language.fallback is not in language.allowed")
     for language in config.language.allowed:

@@ -1,11 +1,12 @@
+import fcntl
 import json
 import os
 import signal
 import time
 import unittest
 
-from scripts.voice.listener import BEFORE_SECONDS
-from scripts.voice.sound.microphone import CARD_MICROSECONDS, PIPE_BYTES, RATE, WIDTH
+from scripts.voice.listener import MEMORY_SECONDS
+from scripts.voice.sound.microphone import CARD_MICROSECONDS, RATE, WIDTH
 from tests.voice.room import Room
 
 QUESTION = "silence*3 wake*2 speech*8 silence*14"
@@ -161,16 +162,60 @@ class Deaf(Room):
         self.until(lambda: self.device() != "closed" and self.shown() == "idle")
         self.assertFalse((self.path / "keep/mute").exists())
 
-    def test_mute_ends_a_running_question(self):
+    def test_mute_drops_a_question_that_is_not_over(self):
+        self.start()
+        self.say("wake*2 speech*200")
+        self.until(lambda: self.shown() == "listening")
+        (self.path / "run/mute").touch()
+        self.until(lambda: self.shown() == "muted")
+        (self.path / "run/mute").unlink()
+        self.until(lambda: self.shown() == "idle")
+        self.assertEqual(self.services.seen, [])
+
+    def test_an_answer_may_end_while_the_microphone_is_closed(self):
         self.services.hold.clear()
         self.start()
         self.say(QUESTION)
         self.until(lambda: self.services.asked("/v1/responses"))
         (self.path / "run/mute").touch()
-        self.until(lambda: self.shown() == "muted")
+        self.until(lambda: self.shown() == "muted" and self.device() == "closed")
         self.services.hold.set()
+        self.until(lambda: (self.path / "played").exists())
+        self.assertEqual((self.shown(), self.device()), ("muted", "closed"))
+
+    def test_the_spoken_word_also_ends_an_answer(self):
+        (self.path / "slow").touch()
+        self.services.spoken_seconds = 20
+        self.start()
+        self.say(QUESTION)
+        self.until(lambda: self.shown() == "speaking" and (self.path / "played").exists())
+        self.say("mute*3")
+        self.until(lambda: self.device() == "closed" and self.shown() == "muted")
+        self.until(lambda: self.listener.turn is None)
+        time.sleep(0.2)
+        played = (self.path / "played").stat().st_size
         time.sleep(0.3)
-        self.assertFalse((self.path / "played").exists())
+        self.assertEqual((self.path / "played").stat().st_size, played)
+
+    def test_a_second_mute_in_loud_talk_counts(self):
+        self.closes(lambda: self.say("wake*2 mute*1 speech*12 mute*1 speech*60"))
+        self.assertEqual(self.services.seen, [])
+
+    def test_mute_works_when_its_copy_cannot_be_written(self):
+        (self.path / "keep").rmdir()
+        self.closes((self.path / "run/mute").touch)
+        time.sleep(0.5)
+        self.assertEqual(sum("restart" in line for line in self.logs), 1)
+        (self.path / "run/mute").unlink()
+        self.until(lambda: self.device() != "closed")
+
+    def test_a_state_nobody_can_read_counts_as_guest(self):
+        self.start()
+        self.until(lambda: self.device() != "closed" and self.shown() == "idle")
+        (self.path / "run/link").symlink_to(self.path / "run/state.json")
+        (self.path / "run/link").rename(self.path / "run/state.json")
+        self.until(lambda: self.device() == "closed")
+        self.assertTrue((self.path / "run/state.json").is_symlink())
 
     def test_a_guest_closes_the_device_and_keeps_the_sign(self):
         self.start()
@@ -199,7 +244,28 @@ class Deaf(Room):
         self.assertEqual((self.path / "run/mute").read_text(), "walle-guest")
 
 
+class Hot(Room):
+    def test_stays_until_somebody_asks(self):
+        self.start()
+        self.until(lambda: self.shown() == "idle")
+        self.sign("hot")
+        time.sleep(0.2)
+        self.assertEqual(self.shown(), "hot")
+        self.say(QUESTION)
+        self.until(lambda: self.shown() == "speaking")
+        self.until(lambda: self.shown() == "idle")
+
+
 class Unplugged(Room):
+    def test_a_slow_screen_holds_nothing_up(self):
+        (self.path / "slow-card").touch()
+        self.start()
+        self.until(lambda: self.shown() == "idle")
+        self.unplug()
+        self.assertLess(self.until(lambda: self.shown() == "muted"), 0.5)
+        self.plug(5)
+        self.assertLess(self.until(lambda: self.shown() == "idle"), 3)
+
     def test_says_it_once_and_hears_again_under_another_number(self):
         self.start()
         self.until(lambda: self.shown() == "idle" and self.device() != "closed")
@@ -239,9 +305,11 @@ class Memory(Room):
         self.until(lambda: self.shown() == "idle")
         self.say("speech*200")
         self.until(lambda: len(self.listener.before) == self.listener.before.maxlen)
-        kept = sum(map(len, self.listener.before)) + PIPE_BYTES + RATE * WIDTH * CARD_MICROSECONDS // 1_000_000
+        pipe = fcntl.fcntl(self.senses.microphone.recorder.stdout, fcntl.F_GETPIPE_SZ)
+        kept = sum(map(len, self.listener.before)) + pipe + RATE * WIDTH * CARD_MICROSECONDS // 1_000_000
+        self.assertEqual(MEMORY_SECONDS, 2)
         self.assertLessEqual(kept, 2 * RATE * WIDTH)
-        self.assertGreaterEqual(BEFORE_SECONDS, 1)
+        self.assertGreaterEqual(kept, 1.8 * RATE * WIDTH)
 
     def test_a_muted_listener_holds_no_sound(self):
         self.start()

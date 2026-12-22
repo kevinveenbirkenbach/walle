@@ -10,7 +10,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)" || fail "cannot fi
 box="$root/scripts/voice/box"
 target=/usr/local/lib/walle-voice
 python=/opt/walle-voice
-settings=/etc/walle/voice
+settings=/etc/walle-voice
 home=/var/lib/walle-voice
 account=walle-voice
 group=walle
@@ -46,11 +46,11 @@ if getent group walle-screen >/dev/null; then
   usermod -aG walle-screen "$account" || fail "cannot let $account show cards"
 fi
 
-install -d -m 0755 "$target/scripts" /etc/walle "$home" || fail "cannot create $target"
+install -d -m 0755 "$target/scripts" "$home" || fail "cannot create $target"
 install -d -m 0750 -o root -g "$account" "$settings" || fail "cannot create $settings"
-install -d -m 2775 -o root -g "$group" /var/lib/walle || fail "cannot create /var/lib/walle"
+install -d -m 0750 -o "$account" -g "$account" "$home/keep" || fail "cannot create $home/keep"
 bash "$box/models.sh" "$home/models" || exit 1
-[ -x "$python/bin/python" ] || python3 -m venv "$python" || fail "cannot create $python"
+[ -x "$python/bin/pip" ] || python3 -m venv --clear "$python" || fail "cannot create $python"
 "$python/bin/pip" install --quiet --require-hashes --only-binary :all: --requirement "$box/requirements.txt" \
   || fail "the Python packages could not be installed"
 rm -rf "$target/scripts/voice"
@@ -64,7 +64,13 @@ systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run
 
 header agent.header API_SERVER_KEY && header speech.header OLLAMA_API_KEY || exit 1
 
+if ! walle-voice settings; then
+  printf 'NEXT: correct %s, then run this again\n' "$settings/voice.toml"
+  exit 1
+fi
+
 systemctl daemon-reload || fail "systemctl daemon-reload failed"
 systemctl enable walle-voice.service || fail "cannot enable walle-voice.service"
 systemctl restart walle-voice.service || fail "walle-voice.service did not start; read journalctl -u walle-voice.service"
-printf 'OK: walle listens; mute him with "walle-voice mute" and try it with make voice-check\n'
+walle-voice check || exit 1
+printf 'OK: walle-voice.service runs; say "Hey walle", or mute him with sudo walle-voice mute\n'

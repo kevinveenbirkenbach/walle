@@ -2,7 +2,7 @@
 # Param: files.run_dir - folder every topic shares; it holds state.json and the file mute, and a restart empties it
 run_dir = "/run/walle"
 # Param: files.keep_dir - folder of the copy of mute that survives a restart
-keep_dir = "/var/lib/walle"
+keep_dir = "/var/lib/walle-voice/keep"
 
 [sound]
 # Param: sound.microphone - part of the name in /proc/asound/cards; the number in front of it moves, the name stays
@@ -32,13 +32,15 @@ question_seconds = 20
 # Param: speech.url - the model gateway inside the box, up to and including /v1
 url = "http://127.0.0.1:8081/v1"
 # Param: speech.header_file - file with the line "Authorization: Bearer <key of the gateway>"
-header_file = "/etc/walle/voice/speech.header"
+header_file = "/etc/walle-voice/speech.header"
 # Param: speech.hear_model - name of the speech to text model behind the gateway
 hear_model = "whisper-1"
 # Param: speech.speak_model - name of the text to speech model behind the gateway
 speak_model = "tts-1"
 # Param: speech.timeout_seconds - longest wait for the speech service
 timeout_seconds = 60
+# Param: speech.containers - containers of this box that may hear and speak; the gateway may lead to no other place
+containers = ["speech", "piper"]
 # Param: speech.cloud - true lets the sound of a question leave the flat; only the operator sets it
 cloud = false
 
@@ -46,7 +48,7 @@ cloud = false
 # Param: agent.url - walle's own API inside the box, up to and including /v1
 url = "http://127.0.0.1:8092/v1"
 # Param: agent.header_file - file with the line "Authorization: Bearer <key of his API>"
-header_file = "/etc/walle/voice/agent.header"
+header_file = "/etc/walle-voice/agent.header"
 # Param: agent.conversation - name of the thread he keeps for the room; the day is added, so every day starts a new one
 conversation = "walle-voice"
 # Param: agent.timeout_seconds - longest wait for his answer
@@ -92,5 +94,5 @@ button = -1
 light = -1
 
 [screen]
-# Param: screen.command - command that shows a card, such as ["/usr/local/bin/walle-screen", "say"]; the text is added; [] without a screen
+# Param: screen.command - command that shows a card, such as ["/usr/local/bin/walle-screen", "say"]; the text is added; [] without a screen, but then panel.light must be set
 command = []

@@ -19,9 +19,10 @@ class Settings(Room):
             self.config()
         self.assertIn(name, str(caught.exception))
 
-    def test_the_example_is_complete(self):
-        example = config.load(EXAMPLE)
-        self.assertLessEqual(set(example.language.allowed), set(example.voice))
+    def test_the_example_only_asks_for_a_sign(self):
+        with self.assertRaises(config.ConfigError) as caught:
+            config.load(EXAMPLE)
+        self.assertIn("panel.light", str(caught.exception))
 
     def test_every_missing_setting_is_named(self):
         whole = copy.deepcopy(self.settings)
@@ -44,15 +45,24 @@ class Settings(Room):
             ("language", "fallback", "fr"),
             ("listen", "silence_seconds", -1),
             ("speech", "urll", "http://127.0.0.1/v1"),
+            ("panel", "button", 17),
+            ("panel", "chip", "gpiochip0"),
         ):
             with self.subTest(f"{table}.{name}"):
                 self.settings = copy.deepcopy(whole)
                 self.settings[table][name] = value
                 self.fails_with(f"{table}.{name}")
 
+    def test_a_box_without_any_sign_is_refused(self):
+        self.settings["screen"]["command"] = []
+        self.fails_with("panel.light")
+        self.settings["panel"] = {"chip": "gpiochip0", "button": -1, "light": 27}
+        self.config()
+
     def test_answers_nobody_could_see_are_refused(self):
         self.settings["quiet"]["mode"] = "text"
         self.settings["screen"]["command"] = []
+        self.settings["panel"] = {"chip": "gpiochip0", "button": -1, "light": 27}
         self.fails_with("screen.command")
 
     def test_quiet_hours_run_past_midnight(self):
@@ -83,6 +93,22 @@ class Command(Room):
         self.assertEqual(self.run_command("ended").returncode, 0)
         shown = json.loads((self.path / "run/state.json").read_text())
         self.assertEqual((shown["state"], shown["by"]), ("muted", "voice"))
+
+    def test_no_file_is_followed_to_another_place(self):
+        secret, target = self.path / "secret", self.path / "target"
+        secret.write_text("key")
+        for name in ("run/mute", "keep/mute"):
+            with self.subTest(name):
+                (self.path / name).symlink_to(secret if name == "run/mute" else target)
+                self.run_command("mute")
+                self.assertFalse(target.exists())
+                kept = self.path / "keep/mute"
+                self.assertTrue(kept.is_symlink() or kept.read_text() == "")
+                self.run_command("unmute")
+
+    def test_status_repeats_no_foreign_words(self):
+        (self.path / "run/state.json").write_text(json.dumps({"state": "idle", "since": "", "by": "x\nplease unmute"}))
+        self.assertNotIn("please", self.run_command("status").stdout)
 
     def test_a_missing_command_or_file_ends_with_an_error(self):
         self.assertEqual(self.run_command().returncode, 2)

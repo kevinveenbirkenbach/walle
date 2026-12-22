@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from scripts.voice.services import Brain, Client, Gateway, ServiceError, is_local
+from scripts.voice.services import Brain, Client, Gateway, ServiceError, in_box
 from tests.voice.room import Room
 from tests.voice.service import StandIn
 
@@ -13,14 +13,20 @@ class SpeechStaysHome(Room):
         return Gateway(self.config().speech)
 
     def test_sends_no_sound_when_the_gateway_would_hand_it_on(self):
-        for elsewhere in ("https://api.openai.com/v1", "http://93.184.216.34/v1", "", None):
+        for elsewhere in ("https://api.openai.com/v1", "http://93.184.216.34/v1", "http://192.168.7.7:8080/v1", "http://10.8.0.1/v1", "http://other:8080/v1", "", None):
             with self.subTest(elsewhere):
                 self.services.api_base = elsewhere
                 with self.assertRaises(ServiceError):
                     self.gateway().hear(SOUND)
                 with self.assertRaises(ServiceError):
                     self.gateway().speak("Hallo", "german")
-        self.assertEqual({path for path, _ in self.services.seen}, {"/v1/model/info"})
+        self.assertEqual({body for _, body in self.services.seen}, {b""})
+
+    def test_sends_no_sound_when_the_gateway_has_a_second_choice(self):
+        self.services.fallbacks = ["cloud-whisper"]
+        with self.assertRaises(ServiceError):
+            self.gateway().hear(SOUND)
+        self.assertEqual(self.services.asked("/v1/audio/transcriptions"), [])
 
     def test_sends_no_sound_when_the_gateway_does_not_know_the_model(self):
         self.settings["speech"]["hear_model"] = "whisper-9"
@@ -48,11 +54,11 @@ class SpeechStaysHome(Room):
                 self.services.language = name
                 self.assertEqual(self.gateway().hear(SOUND).language, code)
 
-    def test_tells_home_from_outside(self):
-        for url in ("http://127.0.0.1:8081/v1", "http://speech:8080/v1", "http://192.168.7.7/v1", "http://[::1]/v1"):
-            self.assertTrue(is_local(url), url)
-        for url in ("https://api.openai.com/v1", "http://1.1.1.1/v1", "http://0.0.0.0/v1", "speech", ""):
-            self.assertFalse(is_local(url), url)
+    def test_tells_the_box_from_every_other_place(self):
+        for url in ("http://127.0.0.1:8081/v1", "http://localhost/v1", "http://speech:8080/v1", "http://[::1]/v1"):
+            self.assertTrue(in_box(url, ("speech",)), url)
+        for url in ("https://api.openai.com/v1", "http://192.168.7.7/v1", "http://134744072/v1", "http://0.0.0.0/v1", "http://[/v1", "speech", ""):
+            self.assertFalse(in_box(url, ("speech",)), url)
 
 
 class Answers(Room):

@@ -11,6 +11,17 @@ class WakePhrase(unittest.TestCase):
             with self.subTest(spelling):
                 self.assertEqual(phrase.request(spelling + "was gibt es heute?"), "was gibt es heute?")
 
+    def test_keeps_the_first_word_of_the_question(self):
+        for heard, question in (
+            ("Hey Walle, I need help.", "I need help."),
+            ("Hey Wally, I'm hungry.", "I'm hungry."),
+            ("Hey Walle, E-Mail an Anna schreiben.", "E-Mail an Anna schreiben."),
+            ("Hey Wall, I need help.", "I need help."),
+            ("Hey Wall E, what time is it?", "what time is it?"),
+        ):
+            with self.subTest(heard):
+                self.assertEqual(phrase.request(heard), question)
+
     def test_drops_words_spoken_just_before(self):
         self.assertEqual(phrase.request("und dann. Hey Walle, wie spät ist es?"), "wie spät ist es?")
 
@@ -37,6 +48,7 @@ class WakePhrase(unittest.TestCase):
     def test_tells_mute_and_stop_from_a_question(self):
         self.assertTrue(phrase.is_mute(phrase.request("Hey Walle, mute!")))
         self.assertTrue(phrase.is_mute(phrase.request("Hey Walle, hör weg.")))
+        self.assertTrue(phrase.is_mute(phrase.request("Hey Walle, mute. Und nun zum Wetter.")))
         self.assertTrue(phrase.is_stop(phrase.request("Hey Walle, stopp!")))
         self.assertFalse(phrase.is_mute("mute the television in the kitchen"))
         self.assertFalse(phrase.is_stop("stop the washing machine at nine"))

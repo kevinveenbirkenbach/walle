@@ -104,7 +104,7 @@ class Room(TestCase):
         self.senses = Senses(Microphone(settings.sound.microphone, asound), Marks(), lambda: speech, self.light)
         self.listener = Listener(self.senses, self.tools, board, time.monotonic)
         self.light.start()
-        self.button = Button(settings.panel, lambda: self.mute.open() if self.mute.on() else self.mute.close(), self.logs.append)
+        self.button = Button(settings.panel, self.mute.toggle, self.logs.append)
         self.button.start()
         self.ended = threading.Event()
         self.states = []
@@ -125,22 +125,29 @@ class Room(TestCase):
 
     def finish(self):
         self.ended.set()
-        self.light.ended.set()
-        self.button.ended.set()
         self.thread.join(5)
-        self.light.join(5)
+        self.button.end()
+        self.light.end()
+        self.button.join(5)
 
     def shown(self):
         try:
             return json.loads((self.path / "run/state.json").read_text())["state"]
-        except FileNotFoundError:
+        except OSError:
             return ""
 
-    def guest(self):
-        text = json.dumps({"state": "guest", "since": "2026-01-31T12:00:00Z", "by": "somebody"})
+    def sign(self, name):
+        text = json.dumps({"state": name, "since": "2026-01-31T12:00:00Z", "by": "somebody"})
         (self.path / "run/new").write_text(text)
         (self.path / "run/new").rename(self.path / "run/state.json")
         return text
+
+    def guest(self):
+        return self.sign("guest")
+
+    def lamp(self):
+        path = self.path / "lamp"
+        return path.read_text() if path.exists() else ""
 
     def device(self):
         found = [status.read_text().strip() for status in (self.path / "asound").glob("card*/pcm0c/sub0/status")]

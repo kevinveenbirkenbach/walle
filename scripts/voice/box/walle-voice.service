@@ -1,6 +1,6 @@
 [Unit]
 Description=walle hears the wake phrase and answers aloud
-After=docker.service sound.target systemd-tmpfiles-setup.service
+After=docker.service sound.target systemd-tmpfiles-setup.service walle-screen.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -12,8 +12,8 @@ Group=walle
 SupplementaryGroups=walle-voice audio video
 WorkingDirectory=/usr/local/lib/walle-voice
 Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1
-ExecStart=/opt/walle-voice/bin/python -m scripts.voice /etc/walle/voice/voice.toml listen
-ExecStopPost=/opt/walle-voice/bin/python -m scripts.voice /etc/walle/voice/voice.toml ended
+ExecStart=/opt/walle-voice/bin/python -m scripts.voice /etc/walle-voice/voice.toml listen
+ExecStopPost=/opt/walle-voice/bin/python -m scripts.voice /etc/walle-voice/voice.toml ended
 Restart=always
 RestartSec=10
 KillMode=mixed
@@ -26,7 +26,8 @@ IPAddressAllow=localhost
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
-ReadWritePaths=/run/walle /var/lib/walle -/run/walle-screen
+ReadWritePaths=/run/walle /var/lib/walle-voice/keep -/run/walle-screen
+InaccessiblePaths=-/dev/video0 -/dev/video1 -/dev/dri
 ProtectHome=yes
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
