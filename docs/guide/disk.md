@@ -24,9 +24,9 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 
 ## 3. Make it ready
 
-You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. When something fails after that, run the same command again: you get a new passphrase, and the old paper is worth nothing.
+You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Leave the disk plugged in meanwhile: when it was changed, the command stops. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. After that it formats the disk. When something fails there, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
-You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box, and nobody on the Pi can read more of them than before. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
 
 When the disk already has a folder `shared` with other things in it, the command stops, because the box would see them. Move them on the Pi, then run the command again. `<part>` is the name in the passphrase question, for example `/dev/sda1`:
 
@@ -37,6 +37,13 @@ sudo mv /mnt/shared /mnt/old-shared
 sudo umount /mnt
 sudo cryptsetup close move
 ```
+
+Both commands stop when something on the Pi is in their way, and name it:
+
+- `does not open ..., so it may be the only key of another disk`: two disks have the same UUID, for example because one is a copy. Move the key to a safe place, for example `sudo mv /etc/homedisk/<id>.key /root/`. Never delete it.
+- `was not written by this command`: somebody made a systemd file with the same name.
+- `on the system disk is not empty`: files lie in the folder where the disk will appear. Move them away.
+- `pvs is not installed`: the disk holds LVM, and only that program can tell whether Incus uses it. `sudo apt install lvm2` brings it.
 
 Both make the same folders under `/srv/homedisk`:
 
@@ -49,7 +56,7 @@ From now on the disk opens by itself after you unlocked the Pi. When it is missi
 
 ## 4. Show it to the box
 
-1. Set `HOME_DISK: true` in `inventory/vars.yml` and run `make render`.
+1. Set `HOME_DISK: true` in `inventory/vars.yml` and run `make render`. A file from before this guide has no such line yet: add it. Without a home disk it is `HOME_DISK: false`.
 2. Copy the line `shared_directory` from `inventory/live/vars/<PI_HOST>.yml` to the same place in `inventory/live/host_vars/<PI_HOST>.yml`.
 3. Run `make check-inventory`, then `make deploy-pi`. The box sees the folder as `/srv/shared`.
 

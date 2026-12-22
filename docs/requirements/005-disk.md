@@ -27,6 +27,8 @@ Each one is a **proposal** until the owner accepts it.
 | 8 | `make disk-adopt` takes only encrypted disks with ext4, xfs or btrfs. | The disk leaves the house one day. And only these file systems keep the owners the box needs. |
 | 9 | `make disk-adopt` refuses a disk whose `shared/` holds anything but the four media folders. | The box would see it without anybody having decided so. |
 | 10 | The commands bring their code along and leave nothing on the Pi but the key and three unit files. | Nothing on the Pi gets old. |
+| 11 | A key is never replaced, and a file these commands did not write is never changed or removed. They stop and name it. | The key can be the only way into another disk. What the file is for only the owner knows. |
+| 12 | A disk that was adopted keeps out whoever it kept out before. Only the owner's login gets a way through to the four media folders. | Old letters on it must not become readable for others on the Pi. |
 
 ## Approach
 
@@ -64,9 +66,17 @@ An unprivileged container sees shifted owners: its root is a high number on the 
 
 A read-only mount is not enough: ext4 replays its journal even then. So the disk is closed for writing in the kernel (`blockdev --setro`), opened with `cryptsetup --readonly` and mounted with `ro,noload`, or with the same option of xfs and btrfs. When a journal waits, the report says that the newest files may be missing.
 
+### The same disk until the end
+
+Between the question and the answer somebody can pull the disk and plug in another one. Its name, size and even its serial can be the same, because many cases show their own serial. So the command keeps the disk open from the first look on, which stops the kernel from giving its name away. After the answer it compares everything again: the number the kernel gives to each disk only once, the partitions, the labels, and the first and last MiB. Any difference stops it.
+
+### What Incus uses
+
+Incus can name a disk by its path, UUID or label, by its two device numbers, by the name of an LVM group or a ZFS pool on it, by its SCSI device or by the USB case it hangs in. All of them count. A disk with LVM is refused when `pvs` is missing, because then nobody can tell.
+
 ### What a disk says is only data
 
-Labels, folder names, models and even the UUID in an encryption header are free text that somebody else may have written. Names are cleaned before they reach the terminal. A UUID that is none stops the command, because it would become a path. A link to a folder inside a media folder stops the copy, because it could lead elsewhere.
+Labels, folder names, models and even the UUID in an encryption header are free text that somebody else may have written. Names are cleaned before they reach the terminal. A UUID that is none stops the command, because it would become a path. A link to a folder inside a media folder, or another disk mounted there, stops the copy, because it could lead elsewhere.
 
 ### The switch of the case
 
@@ -96,8 +106,11 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] What will be lost is shown. Only the same serial, typed again, goes on. There is no force flag.
 - [ ] After a restart the disk opens and mounts by itself, also under another device name.
 - [ ] With the disk missing, the Pi, Incus and the box still start.
-- [ ] The second passphrase opens the disk and is stored nowhere.
-- [ ] `make disk-adopt` keeps every file and formats nothing. It refuses a disk with a copy of itself next to it.
+- [ ] The second passphrase opens the disk and is stored nowhere. It is shown as soon as the disk knows it, before anything else can fail.
+- [ ] Another disk that takes the place of the chosen one while the owner types is not touched.
+- [ ] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
+- [ ] While the disk is missing, the box sees an empty folder and nothing of the system disk.
+- [ ] `make disk-adopt` keeps every file and formats nothing. Nobody gets to read more of the old files than before, outside of `shared/`. It refuses a disk with a copy of itself next to it.
 - [ ] A second Ctrl-C, a lost connection or a damaged file system leaves no disk open and hides no other disk.
 - [ ] The box reads `shared/`, cannot write it, and does not see `backup/`.
 
