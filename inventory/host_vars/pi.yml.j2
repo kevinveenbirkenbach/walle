@@ -5,7 +5,7 @@ ansible_user: "{{ PI_ADMIN_USER }}"
 DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
 TLS_MODE: "{{ TLS_MODE }}"
 applications:
-  sys-ctl-hlth-runtime:
+  svc-ctl-hlth-runtime:
     services:
       runtime:
         host_excludes: {{ PI_RUNTIME_HOST_EXCLUDES | to_json }}

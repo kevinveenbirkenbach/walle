@@ -81,6 +81,7 @@ The guide walks you through every step, one command at a time.
 | Inventories and vault | [Inventories](docs/developer/inventories.md) |
 | Matrix and Telegram channels | [Channels](docs/developer/channels.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
+| Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |
 
