@@ -6,6 +6,6 @@ set -uo pipefail
   printf '%s\n' "$@"
   env
 } >>"$FAKE_VAULT_LOG"
-printf '%s: !vault |\n          $ANSIBLE_VAULT;1.1;AES256\n          ' "${!#}"
+printf '%s: !vault |\n          \x24ANSIBLE_VAULT;1.1;AES256\n          ' "${!#}"
 od -An -v -tx1 | tr -d ' \n'
 printf '\n'

@@ -73,8 +73,9 @@ class Box:
         return answer(command, self.program, limit)
 
     def interfaces(self) -> set[str]:
-        """Returns:
-        The bridge and its members, where a packet has not left the box yet.
+        """
+        Returns:
+            The bridge and its members, where a packet has not left the box yet.
         """
         members = INTERFACES / self.bridge / "brif"
         return {self.bridge, *(entry.name for entry in members.iterdir())}
@@ -89,8 +90,9 @@ def run(*command: str) -> bool:
 
 
 class Watch:
-    """Args:
-    marks: texts looked for in every packet of every interface.
+    """
+    Args:
+        marks: texts looked for in every packet of every interface.
     """
 
     def __init__(self, *marks: str):

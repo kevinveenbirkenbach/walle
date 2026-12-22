@@ -21,17 +21,18 @@ class SetupTest(unittest.TestCase):
         self.file.write_text(text, encoding="utf-8")
         self.file.chmod(0o644)
 
-    def setup(self, answers, file=None):
+    def setup(self, answers, file):
         return terminal.run(
-            ["bash", "scripts/vpn/setup.sh", str(file or self.file)],
+            ["bash", "scripts/vpn/setup.sh", str(file)],
             self.space.environment(),
             self.space.root,
             answers,
+            60,
         )
 
     def switch(self, value):
         command = ["bash", "scripts/vpn/switch.sh", value]
-        return terminal.run(command, self.space.environment(), self.space.root, [])
+        return terminal.run(command, self.space.environment(), self.space.root, [], 60)
 
     def unchanged(self, run):
         before = self.space.pi_vars.read_text(), self.space.servers.read_text()
@@ -42,7 +43,7 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(self.file.exists())
 
     def test_values_land_in_the_inventory_and_no_key_is_seen(self):
-        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")])
+        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")], self.file)
         self.assertEqual(status, 0, shown)
         role = self.space.role()
         self.assertEqual(
@@ -74,12 +75,12 @@ class SetupTest(unittest.TestCase):
                     self.assertNotIn(secret.encode(), path.read_bytes(), path)
 
     def test_second_file_replaces_the_first_and_nothing_else(self):
-        self.setup([(MISSING, "no"), (DESTROY, "no")])
+        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
         first = self.space.pi_vars.read_text()
         private, public = samples.key(), samples.key()
         self.save(samples.mullvad(private, public))
-        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")])
+        status, shown = self.setup([(MISSING, "no"), (DESTROY, "yes")], self.file)
         self.assertEqual(status, 0, shown)
         role = self.space.role()
         self.assertEqual(
@@ -94,17 +95,17 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(first.split("\nusers:")[1], second.split("\nusers:")[1])
 
     def test_missing_device_stops_before_anything_is_written(self):
-        self.unchanged(lambda: self.setup([(MISSING, "yes")]))
+        self.unchanged(lambda: self.setup([(MISSING, "yes")], self.file))
 
     def test_core_that_locks_the_box_in_is_refused(self):
         self.space.rules.write_text(BLOCKED, encoding="utf-8")
-        self.unchanged(lambda: self.setup([]))
+        self.unchanged(lambda: self.setup([], self.file))
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
 
     def test_file_with_two_servers_is_refused(self):
         text = self.file.read_text(encoding="utf-8")
         self.save(text + text[text.index("[Peer]") :])
-        self.unchanged(lambda: self.setup([]))
+        self.unchanged(lambda: self.setup([], self.file))
 
     def test_linked_file_is_destroyed_behind_the_link(self):
         link = self.space.root / "link.conf"
@@ -116,11 +117,13 @@ class SetupTest(unittest.TestCase):
     def test_no_file_named(self):
         command = ["bash", "scripts/vpn/setup.sh"]
         self.unchanged(
-            lambda: terminal.run(command, self.space.environment(), self.space.root, [])
+            lambda: terminal.run(
+                command, self.space.environment(), self.space.root, [], 60
+            )
         )
 
     def test_switch_changes_one_line(self):
-        self.setup([(MISSING, "no"), (DESTROY, "no")])
+        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
         on = self.space.pi_vars.read_text().splitlines()
         self.assertEqual(self.switch("off")[0], 0)
         off = self.space.pi_vars.read_text().splitlines()

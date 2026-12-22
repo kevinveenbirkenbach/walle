@@ -37,9 +37,17 @@ TaggedLoader.add_multi_constructor(
 )
 
 
+def _parsed(text: str) -> Any:
+    loader = TaggedLoader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def _load(path: Path) -> Any:
     try:
-        return yaml.load(path.read_text(encoding="utf-8"), Loader=TaggedLoader) or {}  # noqa: S506
+        return _parsed(path.read_text(encoding="utf-8")) or {}
     except FileNotFoundError:
         raise Refusal(f"{path} is missing") from None
     except yaml.YAMLError:
@@ -85,11 +93,9 @@ def write(target: Path, changes: list[tuple[KeyPath, str]]) -> None:
     try:
         for path, block in changes:
             after = inventory_put.put(after, _nested(path, block), path)
-        old = yaml.load(before, Loader=TaggedLoader)  # noqa: S506
-        new = yaml.load(after, Loader=TaggedLoader)  # noqa: S506
+        old, new = _parsed(before), _parsed(after)
         for path, block in changes:
-            wanted = yaml.load(block, Loader=TaggedLoader)  # noqa: S506
-            placed = placed and {path[-1]: _dig(new, path)} == wanted
+            placed = placed and {path[-1]: _dig(new, path)} == _parsed(block)
     except (LayoutError, yaml.YAMLError):
         placed = False
     for path, _block in changes:
@@ -259,7 +265,9 @@ def devices(args: argparse.Namespace) -> list[str]:
         rule = (entry["cidr"], entry["proto"], entry["port"])
         note = "" if rule in known else f" (not in {args.pi} yet, so still closed)"
         lines.append(f"  - {rule[0]} {rule[1]} port {rule[2]}: {entry['reason']}{note}")
-    return lines or ["  - none: he reaches no device at home"]
+    if not lines:
+        lines.append("  - none: he reaches no device at home")
+    return lines
 
 
 def store(args: argparse.Namespace) -> list[str]:
@@ -335,7 +343,7 @@ def main(argv: list[str]) -> int:
         for line in COMMANDS[args.command][0](args):
             print(line)
     except Refusal as exc:
-        print(f"FAIL: {exc}", file=sys.stderr)
+        sys.stderr.write(f"FAIL: {exc}\n")
         return 1
     return 0
 

@@ -26,17 +26,17 @@ class OnPiTest(unittest.TestCase):
         self.box("address", {"address": "198.51.100.9", "ipv6": False})
         self.box("lookup", True)
         self.box("escape", QUIET)
-        self.packets("instbr0", "veth1", "wg-provider")
+        self.packets("instbr0", "veth1", "wg-provider", lost=False)
         (self.pi / "handshake").write_text("5")
 
     def box(self, task, answer):
         (self.pi / f"box-{task}").write_text(json.dumps(answer))
 
-    def packets(self, *seen, lost=False):
+    def packets(self, *seen, lost):
         text = json.dumps({"seen": seen, "lost": lost})
         (self.pi / "packets").write_text(text)
 
-    def start(self, phase, program=FLAT):
+    def start(self, phase, program):
         code = base64.b64encode(program).decode()
         return subprocess.Popen(
             [sys.executable, "-m", "tests.vpn.fake_pi", phase]
@@ -51,7 +51,7 @@ class OnPiTest(unittest.TestCase):
             text=True,
         )
 
-    def answers(self, phase, program=FLAT):
+    def answers(self, phase, program):
         lines = self.start(phase, program).communicate()[0].splitlines()
         return {line.split("|")[1]: line.split("|")[2] for line in lines}
 
@@ -65,14 +65,14 @@ class OnPiTest(unittest.TestCase):
         return (self.pi / "armed").exists()
 
     def test_all_good(self):
-        self.assertEqual(self.answers("look"), {"1": "yes", "2": "yes"})
-        self.packets("instbr0", "veth1")
-        self.assertEqual(self.answers("stop"), {"3": "yes", "tunnel": "yes"})
+        self.assertEqual(self.answers("look", FLAT), {"1": "yes", "2": "yes"})
+        self.packets("instbr0", "veth1", lost=False)
+        self.assertEqual(self.answers("stop", FLAT), {"3": "yes", "tunnel": "yes"})
         self.assertTrue(self.tunnel())
         self.assertFalse(self.armed())
 
     def test_timer_is_armed_before_the_tunnel_stops(self):
-        self.answers("stop")
+        self.answers("stop", FLAT)
         steps = [call.split()[0] for call in self.calls()]
         self.assertEqual(steps, ["cat", "arm", "stop", "start", "stop"])
 
@@ -84,11 +84,11 @@ class OnPiTest(unittest.TestCase):
         ):
             with self.subTest(answer=answer):
                 self.box("address", answer)
-                self.assertEqual(self.answers("look")["1"], "no")
+                self.assertEqual(self.answers("look", FLAT)["1"], "no")
 
     def test_no_address_is_ever_printed(self):
         for phase in ("look", "stop"):
-            shown = self.start(phase).communicate()[0]
+            shown = self.start(phase, FLAT).communicate()[0]
             self.assertNotIn("192.0.2.1", shown)
             self.assertNotIn("198.51.100.9", shown)
 
@@ -99,26 +99,26 @@ class OnPiTest(unittest.TestCase):
     def test_lookups_seen_elsewhere_or_not_in_the_tunnel_are_no(self):
         for seen in (("wg-provider", "eth0"), ("wg-provider", "lo"), ("instbr0",)):
             with self.subTest(seen=seen):
-                self.packets(*seen)
-                self.assertEqual(self.answers("look")["2"], "no")
+                self.packets(*seen, lost=False)
+                self.assertEqual(self.answers("look", FLAT)["2"], "no")
         self.packets("wg-provider", lost=True)
-        self.assertEqual(self.answers("look")["2"], "no")
-        self.packets("wg-provider")
+        self.assertEqual(self.answers("look", FLAT)["2"], "no")
+        self.packets("wg-provider", lost=False)
         self.box("lookup", False)
-        self.assertEqual(self.answers("look")["2"], "no")
+        self.assertEqual(self.answers("look", FLAT)["2"], "no")
 
     def test_whatever_gets_out_is_no(self):
-        self.packets("instbr0")
+        self.packets("instbr0", lost=False)
         self.box("escape", {"out": ["a ping"], "broken": []})
-        self.assertEqual(self.answers("stop")["3"], "no")
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         self.box("escape", {"out": [], "broken": ["a ping"]})
-        self.assertEqual(self.answers("stop")["3"], "no")
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         self.box("escape", QUIET)
-        self.packets("instbr0", "eth0")
-        self.assertEqual(self.answers("stop")["3"], "no")
+        self.packets("instbr0", "eth0", lost=False)
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         (self.pi / "box-escape").write_text("")
-        self.packets("instbr0")
-        self.assertEqual(self.answers("stop")["3"], "no")
+        self.packets("instbr0", lost=False)
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
 
     def test_signals_start_the_tunnel_again(self):
         (self.pi / "box-escape.wait").touch()
@@ -137,7 +137,7 @@ class OnPiTest(unittest.TestCase):
 
     def interrupted(self, number):
         (self.pi / "busy").unlink(missing_ok=True)
-        running = self.start("stop")
+        running = self.start("stop", FLAT)
         end = time.time() + 20
         while not (self.pi / "busy").exists() and time.time() < end:
             time.sleep(0.05)
@@ -147,26 +147,26 @@ class OnPiTest(unittest.TestCase):
 
     def test_tunnel_that_does_not_start_keeps_the_timer(self):
         (self.pi / "broken").touch()
-        self.assertEqual(self.answers("stop")["tunnel"], "no")
+        self.assertEqual(self.answers("stop", FLAT)["tunnel"], "no")
         self.assertTrue(self.armed())
 
     def test_second_check_leaves_the_tunnel_alone(self):
         (self.pi / "armed").touch()
-        self.assertEqual(self.answers("stop")["3"], "no")
+        self.assertEqual(self.answers("stop", FLAT)["3"], "no")
         self.assertTrue(self.tunnel())
         self.assertTrue(self.armed())
 
     def test_restore_starts_the_tunnel_and_ends_the_timer(self):
         (self.pi / "net" / "wg-provider").rmdir()
         (self.pi / "armed").touch()
-        self.assertEqual(self.answers("restore"), {"tunnel": "yes"})
+        self.assertEqual(self.answers("restore", FLAT), {"tunnel": "yes"})
         self.assertTrue(self.tunnel())
         self.assertFalse(self.armed())
 
     def test_tunnel_that_was_never_deployed(self):
         (self.pi / "missing").touch()
-        self.assertEqual(self.answers("look"), {"installed": "no"})
-        self.assertEqual(self.answers("stop"), {"installed": "no"})
+        self.assertEqual(self.answers("look", FLAT), {"installed": "no"})
+        self.assertEqual(self.answers("stop", FLAT), {"installed": "no"})
 
 
 if __name__ == "__main__":

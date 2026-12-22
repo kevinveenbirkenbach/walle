@@ -27,7 +27,7 @@ class CheckTest(unittest.TestCase):
             (self.pi / name).write_text(text, encoding="utf-8")
         self.environment = {
             **self.space.environment(),
-            "ANSIBLE_BIN": str(BIN / "fake_ansible.sh"),
+            "ANSIBLE_BIN": str(BIN / "ansible.sh"),
             "FAKE_PI": str(self.pi),
         }
         self.environment["PATH"] = f"{BIN}:{self.environment['PATH']}"
@@ -41,7 +41,7 @@ class CheckTest(unittest.TestCase):
 
     def run_script(self, script, answers, *args):
         command = ["bash", f"scripts/vpn/{script}", *args]
-        return terminal.run(command, self.environment, self.space.root, answers)
+        return terminal.run(command, self.environment, self.space.root, answers, 60)
 
     def check(self, *answers):
         return self.run_script("check.sh", [(START, "yes"), *answers])

@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -35,14 +36,16 @@ SILENT = {
     errno.EAFNOSUPPORT,
     errno.ECONNREFUSED,
 }
+TELEGRAM = "https://api.telegram.org"
 CHAT_APPS = ("matrix", "telegram")
 
 Probe = Callable[[], bool]
 
 
 def seen_address() -> str:
-    """Returns:
-    The IPv4 address the internet sees from here, or an empty text.
+    """
+    Returns:
+        The IPv4 address the internet sees from here, or an empty text.
     """
     context = ssl.create_default_context()
     found = socket.getaddrinfo(ECHO_HOST, 443, socket.AF_INET, socket.SOCK_STREAM)
@@ -148,18 +151,16 @@ def ways_out(mark: str) -> dict[str, list[Probe]]:
     return {
         "a web page": [lambda: bool(seen_address())],
         "a connection": [
-            lambda a=address, p=port: connects(a, p)
-            for address in PUBLIC_V4
+            partial(connects, server, port)
+            for server in PUBLIC_V4
             for port in (80, 443)
         ],
-        "a connection over IPv6": [lambda: connects(PUBLIC_V6, 443)],
+        "a connection over IPv6": [partial(connects, PUBLIC_V6, 443)],
         "a name lookup": [
-            lambda s=server, k=kind: lookup(s, mark, k)
-            for server in servers
-            for kind in kinds
+            partial(lookup, server, mark, kind) for server in servers for kind in kinds
         ],
-        "a UDP packet": [lambda: udp(mark)],
-        "a ping": [lambda: ping(mark)],
+        "a UDP packet": [partial(udp, mark)],
+        "a ping": [partial(ping, mark)],
     }
 
 
@@ -222,12 +223,11 @@ def chat() -> dict[str, bool]:
 
 
 def chat_reachable(name: str) -> bool:
-    home = os.environ.get("MATRIX_HOMESERVER", "") if name == "matrix" else ""
+    home = os.environ["MATRIX_HOMESERVER"] if name == "matrix" else TELEGRAM
     host, _, port = home.split("://")[-1].split("/")[0].partition(":")
-    fallback = 80 if home.startswith("http://") else 443
+    usual = 80 if home.startswith("http://") else 443
     try:
-        address = (host or "api.telegram.org", int(port or fallback))
-        socket.create_connection(address, timeout=10).close()
+        socket.create_connection((host, int(port or usual)), timeout=10).close()
     except OSError:
         return False
     return True
@@ -242,5 +242,5 @@ TASKS: dict[str, Callable[..., Any]] = {
 
 if __name__ == "__main__":
     print(json.dumps(TASKS[sys.argv[1]](*sys.argv[2:])), flush=True)
-    # A lookup that still hangs in its thread would keep the interpreter alive.
+    # Exception: a lookup that still hangs in its thread would keep the interpreter alive.
     os._exit(0)

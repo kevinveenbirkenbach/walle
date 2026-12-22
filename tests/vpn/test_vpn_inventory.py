@@ -26,7 +26,7 @@ class InventoryTest(unittest.TestCase):
         vault = self.space.root / "vault.sh"
         vault.write_text(
             f"#!/bin/sh\nFAKE_VAULT_LOG='{self.space.vault_log}' "
-            f'exec "{ROOT}/tests/vpn/bin/fake_vault.sh" "$@"\n'
+            f'exec "{ROOT}/tests/vpn/bin/vault.sh" "$@"\n'
         )
         vault.chmod(0o755)
         values = {
@@ -48,9 +48,9 @@ class InventoryTest(unittest.TestCase):
             status = vpn_inventory.main([command, *argv])
         return status, out.getvalue() + err.getvalue()
 
-    def refused(self, command="store", **options):
+    def refused(self, **options):
         before = self.space.pi_vars.read_text()
-        self.assertEqual(self.call(command, **options)[0], 1)
+        self.assertEqual(self.call("store", **options)[0], 1)
         self.assertEqual(self.space.pi_vars.read_text(), before)
 
     def access(self, old, new):

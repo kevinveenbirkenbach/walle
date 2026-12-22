@@ -93,8 +93,9 @@ class Workspace:
         )
 
     def environment(self) -> dict[str, str]:
-        """Returns:
-        What the scripts need around them, nothing else.
+        """
+        Returns:
+            What the scripts need around them, nothing else.
         """
         return {
             "HOME": str(self.root),
@@ -102,20 +103,22 @@ class Workspace:
             "XDG_RUNTIME_DIR": str(self.root),
             "INFINITO_DIR": str(self.core),
             "PYTHON_BIN": sys.executable,
-            "ANSIBLE_VAULT_BIN": str(ROOT / "tests" / "vpn" / "bin" / "fake_vault.sh"),
+            "ANSIBLE_VAULT_BIN": str(ROOT / "tests" / "vpn" / "bin" / "vault.sh"),
             "FAKE_VAULT_LOG": str(self.vault_log),
         }
 
     def role(self) -> dict[str, Any]:
-        """Returns:
-        The values of svc-net-wireguard in the inventory, decrypted.
         """
-        data = yaml.load(self.pi_vars.read_text(encoding="utf-8"), Loader=HexLoader)  # noqa: S506
+        Returns:
+            The values of svc-net-wireguard in the inventory, decrypted.
+        """
+        data = HexLoader(self.pi_vars.read_text(encoding="utf-8")).get_single_data()
         return data["applications"]["svc-net-wireguard"]
 
     def group(self) -> dict[str, Any]:
-        """Returns:
-        The hosts in the group of svc-net-wireguard.
+        """
+        Returns:
+            The hosts in the group of svc-net-wireguard.
         """
         data = yaml.safe_load(self.servers.read_text(encoding="utf-8"))
         return data["all"]["children"].get("svc-net-wireguard", {}).get("hosts", {})

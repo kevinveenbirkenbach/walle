@@ -15,7 +15,7 @@ stopping=false
 # Param: $1 - phase of on_pi.py; its lines go into answer and reason
 phase() {
   local key value why
-  # bash 5.2 loses a Ctrl+C that arrives while it parses a command substitution, so none may stand here.
+  # Exception: bash 5.2 loses a Ctrl+C that arrives while it parses a command substitution, so none may stand here.
   ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
     -a "$WALLE_ROOT/scripts/vpn/on_pi.py $1 $INSTANCE_HOST $INCUS_PROJECT $bridge $program" >"$work/output" 2>&1 ||
     grep -aE 'FAIL|ERROR|UNREACHABLE' "$work/output" | head -n 3 >&2

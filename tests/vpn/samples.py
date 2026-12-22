@@ -7,8 +7,9 @@ SERVER = "server.example.org"
 
 
 def key() -> str:
-    """Returns:
-    A freshly made WireGuard key.
+    """
+    Returns:
+        A freshly made WireGuard key.
     """
     raw = bytearray(secrets.token_bytes(32))
     raw[0] &= 248

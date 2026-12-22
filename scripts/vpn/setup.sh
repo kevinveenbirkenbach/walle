@@ -25,8 +25,9 @@ wizard_require
 command -v shred >/dev/null || fail "shred is not installed; install the package coreutils"
 file="${1:-}"
 [ -n "$file" ] || fail "FILE is missing; run make setup-vpn FILE=<path of the file you downloaded>"
-# shellcheck disable=SC2088
-[[ "$file" != "~/"* ]] || file="$HOME/${file:2}"
+case "$file" in
+  \~/*) file="$HOME/${file#\~/}" ;;
+esac
 
 step "1 of 4: read the file"
 vpn_inventory inspect --file="$file" || exit 1

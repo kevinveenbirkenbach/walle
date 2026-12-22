@@ -27,7 +27,7 @@ def run(
     env: dict[str, str],
     cwd: Path,
     answers: list[tuple[str, str]],
-    limit: float = 60,
+    limit: float,
 ) -> tuple[int, str]:
     """Args:
         command: program and arguments.
