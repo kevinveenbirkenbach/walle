@@ -85,7 +85,15 @@ class Silence(Lookout):
         (self.root / "closed/default").unlink()
         self.assertEqual(len(self.watch(60)), 1)
 
-    def test_a_second_silence_in_the_same_hour_waits(self):
+    def test_a_different_silence_in_the_same_hour_is_told(self):
+        self.alive(FIRST)
+        self.assertEqual(len(self.watch(20)), 1)
+        self.alive(FIRST)
+        self.watch(5)
+        self.hear(kind="restart", boot=FIRST, cause="planned")
+        self.assertEqual(len(self.watch(20)), 1)
+
+    def test_the_same_silence_in_the_same_hour_waits(self):
         self.alive(FIRST)
         self.assertEqual(len(self.watch(20)), 1)
         self.alive(FIRST)

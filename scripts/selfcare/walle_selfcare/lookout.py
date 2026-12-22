@@ -27,7 +27,7 @@ EMPTY = {
     "locked": None,
     "speaks": False,
     "told": None,
-    "last": None,
+    "last": {},
     "checked": None,
     "awake": 0,
     "retry": 0,
@@ -230,7 +230,10 @@ def judge(state, config, now):
             if same
             else "Run make why to see what happened."
         )
-        return f"walle is back. {way}", {"told": None, "last": told["at"]}
+        return f"walle is back. {way}", {
+            "told": None,
+            "last": state["last"] | {told["case"]: told["at"]},
+        }
     if now - max(since, state["awake"]) < config["silent_minutes"] * 60:
         return None
     return fell_silent(state, config, now, since)
@@ -249,13 +252,13 @@ def fell_silent(state, config, now, since):
     told = state["told"]
     if told and (told["case"] == "locked" or not waits(state, config, now)):
         return None
-    last = state["last"]
-    quiet = config["message"]["quiet_minutes"] * 60
-    if not told and last is not None and 0 <= now - last < quiet:
-        return None
     if now < state["retry"]:
         return None
     name = case(state, config, now)
+    last = state["last"].get(name)
+    quiet = config["message"]["quiet_minutes"] * 60
+    if not told and last is not None and 0 <= now - last < quiet:
+        return None
     boot = state["alive"]["boot"] if state["alive"] else None
     clock = time.strftime("%H:%M", time.localtime(since))
     change = {"told": {"case": name, "at": now, "boot": boot}}
