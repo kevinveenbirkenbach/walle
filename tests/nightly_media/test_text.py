@@ -36,6 +36,7 @@ class TextTest(NightCase):
             "It was 1984. The rug (e.g. the red one) cost 1,200 coins at 12:30:15",
             "“Wait… what?” said the half-asleep, not-quite-convinced houseplant",
             "On 2020-02-29 the internationalisation of cushions took 1/2 an hour",
+            "An early-20th-century lamp met a late-1980s-style chair",
         ):
             with self.subTest(body=body):
                 code, _output, errors = self.text(body=f"{body}, and all was well.")
@@ -51,6 +52,8 @@ class TextTest(NightCase):
             "zéphyra-wrenfield",
             "Zéphyra\nWrenfield",
             "Tamsin,",
+            "tamsin_7",
+            "zephyrawrenfield",
         ):
             with self.subTest(spelling=spelling):
                 errors = self.assert_refused(4, body=f"{BODY}\nThen {spelling} slept.")
@@ -75,6 +78,8 @@ class TextTest(NightCase):
             "call 0170 0000000",
             "ping 192.0.2.7.",
             "ping 2001:db8::1",
+            "from 2001:db8::1: no answer",
+            "address:2001:db8::1",
             "a zero\u200bwidth sign",
             *TOKENS,
         ):
@@ -116,38 +121,38 @@ class TextTest(NightCase):
         self.text()
         for suffix in (".ogg", ".png", ".mp4"):
             self.result(".md").with_suffix(suffix).write_text("old", encoding="utf-8")
+        (self.run_path / f"{DAY}-manifest.json").write_text("{}", encoding="utf-8")
         self.assertEqual(0, self.text(title="The Second Lamp")[0])
         names = {path.name for path in self.run_path.iterdir()}
         self.assertEqual({"scratch", f"{DAY}-the-second-lamp-en.md"}, names)
 
 
-class FactsTest(NightCase):
-    def facts(self, text, limit="3"):
-        path = self.base / "facts.txt"
+class PromptTest(NightCase):
+    def prompt(self, text):
+        path = self.base / "prompt.txt"
         path.write_text(text, encoding="utf-8")
-        return step(
-            "facts", "--names", self.names, "--facts", path, "--max-facts", limit
-        )
+        return step("prompt", "--names", self.names, "--prompt", path)
 
     def test_neutral_facts_pass(self):
-        code, _output, errors = self.facts(
-            "The snapshot at 03:10 worked.\nOne test ran.\n"
-        )
-        self.assertEqual((0, ""), (code, errors))
+        for fact in (
+            "The snapshot at 03:10 worked and had 1.2 GB.",
+            "The check of the cloud ran on 2020-02-29 at 04:00:12 UTC.",
+            "Use at most 60 characters, no *lists* and no # signs.",
+        ):
+            with self.subTest(fact=fact):
+                code, _output, errors = self.prompt(f"Rules.\n{fact}\n")
+                self.assertEqual((0, ""), (code, errors))
 
     def test_names_and_private_data_never_reach_the_outside_model(self):
         for fact in ("Tamsin called.", "Mail from lamp@example.org.", TOKENS[0]):
             with self.subTest(fact=fact):
-                code, _output, errors = self.facts(f"One test ran.\n{fact}\n")
+                code, _output, errors = self.prompt(f"One test ran.\n{fact}\n")
                 self.assertEqual(1, code)
                 self.assertRegex(errors, r"line 2\b")
                 self.assertNotIn(fact, errors)
 
-    def test_the_number_of_facts_is_limited(self):
-        self.assertEqual(0, self.facts("One.\nTwo.\nThree.\n")[0])
-        self.assertEqual(1, self.facts("One.\nTwo.\nThree.\nFour.\n")[0])
-        self.assertEqual(1, self.facts("")[0])
-        self.assertEqual(1, self.facts("\n\n")[0])
+    def test_an_empty_prompt_is_refused(self):
+        self.assertEqual(1, self.prompt("")[0])
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import unicodedata
 
 from failure import Failure
 from name_list import find_names, fold
-from run_folder import LANGUAGE, TEXT, place
+from run_folder import LANGUAGE, TEXT, place, read_file
 
 TITLE_LIMIT = 60
 MARKUP = re.compile(
@@ -21,12 +21,25 @@ PRIVATE = {
     ),
     "a token-like string": re.compile(
         r"(?=[\w+/=]*(?:\d[+/=_]*[^\W\d_]|[^\W\d_][+/=_]*\d|[a-z][A-Z]))[\w+/=]{16,}"
-        r"|(?=[\w-]*(?:\d[^\W\d_]|[^\W\d_]\d|[a-z][A-Z]))(?:[^\W_]{4,}-){2,}[^\W_]{4,}"
+        r"|(?=[\w-]*(?:\d(?!(?:st|nd|rd|th|s)\b)[^\W\d_]|[^\W\d_]\d|[a-z][A-Z]))(?:[^\W_]{4,}-){2,}[^\W_]{4,}"
         r"|\d{9,}"
     ),
 }
 IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?!\.?\w)")
-IPV6 = re.compile(r"(?<![\w:])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:]*(?!\w)", re.I)
+IPV6 = re.compile(r"(?<![0-9a-f:])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:]*(?!\w)", re.I)
+
+
+def is_ipv6(value):
+    """Args:
+        value: a string of hex digits and colons.
+
+    Returns:
+        True when it is an IPv6 address with at least one digit.
+    """
+    try:
+        return ipaddress.IPv6Address(value) != ipaddress.IPv6Address("::")
+    except ValueError:
+        return False
 
 
 def has_ip_address(line):
@@ -36,15 +49,10 @@ def has_ip_address(line):
     Returns:
         True when the line holds an IPv4 or IPv6 address.
     """
-    if IPV4.search(line):
-        return True
-    for candidate in IPV6.findall(line):
-        try:
-            ipaddress.IPv6Address(candidate)
-        except ValueError:
-            continue
-        return True
-    return False
+    found = IPV6.findall(line)
+    found += [candidate.removesuffix(":") for candidate in found]
+    found += [candidate.removeprefix(":") for candidate in found]
+    return bool(IPV4.search(line)) or any(map(is_ipv6, found))
 
 
 def has_invisible(line):
@@ -155,22 +163,14 @@ def check_text(run, text, names, words):
     return place(run, name, text), count
 
 
-def check_facts(text, names, limit):
+def check_prompt(path, names):
     """Args:
-        text: the facts, one per line.
+        path: path of the prompt for the outside model.
         names: patterns from read_names.
-        limit: highest allowed number of facts.
-
-    Returns:
-        The number of facts.
 
     Raises:
-        Failure: the facts hold private data or are too many.
+        Failure: the prompt is missing, empty or holds private data.
     """
-    count = sum(1 for line in text.split("\n") if line.strip())
-    problems = describe(find_private(text, names))
-    if not 1 <= count <= limit:
-        problems.append(f"{count} facts instead of 1 to {limit}")
+    problems = describe(find_private(read_file(path), names))
     if problems:
-        raise Failure(f"The facts have {', '.join(problems)}.")
-    return count
+        raise Failure(f"The prompt has {', '.join(problems)}.")

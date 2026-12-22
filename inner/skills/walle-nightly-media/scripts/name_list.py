@@ -5,6 +5,7 @@ from failure import Failure
 from run_folder import read_file
 
 LETTER = r"[^\W\d_]"
+ONE_NAME = re.compile(r"\w+(?:(?:\. ?|[ _'’-])\w+)*\.?")
 SPECIAL = str.maketrans(
     {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "ı": "i", "æ": "ae", "œ": "oe", "þ": "th"}
 )
@@ -31,11 +32,12 @@ def pattern(name, line):
         Pattern that finds the name as a whole word in folded text.
 
     Raises:
-        Failure: the line holds no letter.
+        Failure: the line holds no name or more than one.
     """
     words = re.findall(f"{LETTER}+", fold(name))
-    if not words:
-        raise Failure(f"Line {line} of the name list has no letter in it.")
+    whole = unicodedata.normalize("NFC", name.strip())
+    if not words or not ONE_NAME.fullmatch(whole):
+        raise Failure(f"Line {line} of the name list is not just one name.")
     joined = r"[\W\d_]{0,3}".join(words)
     return re.compile(f"(?<!{LETTER}){joined}(?!{LETTER})")
 

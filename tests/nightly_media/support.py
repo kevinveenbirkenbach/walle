@@ -76,9 +76,12 @@ class NightCase(unittest.TestCase):
         paths = ("--run", self.run_path, "--template", template)
         return step("render", *paths, "--scene", scene, *limits)
 
-    def check(self, seconds=SECONDS):
+    def check(self, seconds=SECONDS, name="check"):
         limits = ("--min-seconds", seconds[0], "--max-seconds", seconds[1])
-        return step("check", "--run", self.run_path, *limits)
+        return step(name, "--run", self.run_path, *limits)
+
+    def manifest(self, seconds=SECONDS):
+        return self.check(seconds, "manifest")
 
     def result(self, suffix):
         found = list(self.run_path.glob(f"*{suffix}"))

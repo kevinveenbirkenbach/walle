@@ -12,6 +12,7 @@ from run_folder import (
     SOUND,
     TEXT,
     VIDEO,
+    clear,
     completed_day,
     create,
     discard,
@@ -19,7 +20,7 @@ from run_folder import (
     product,
     read_file,
 )
-from text_check import check_facts, check_text
+from text_check import check_prompt, check_text
 
 
 class Parser(argparse.ArgumentParser):
@@ -41,10 +42,9 @@ def start(options):
     return f"The run for {run.day} is open in {run.folder}."
 
 
-def facts(options):
-    names = read_names(options.names)
-    count = check_facts(read_file(options.facts), names, options.max_facts)
-    return f"The {count} facts are fine."
+def prompt(options):
+    check_prompt(options.prompt, read_names(options.names))
+    return "The prompt holds nothing private."
 
 
 def text(options):
@@ -70,31 +70,32 @@ def check_results(options):
 
 
 def manifest(options):
-    return f"The manifest is ready: {write_manifest(load(options.run))}."
+    limits = (options.min_seconds, options.max_seconds)
+    path = write_manifest(load(options.run), limits)
+    return f"The manifest is ready: {path}."
+
+
+def clear_run(options):
+    return f"The run in {clear(options.run)} is removed."
+
+
+LIMITS = {"min-seconds": float, "max-seconds": float}
 
 
 COMMANDS = {
     "start": (start, {"date": str, "names": str, "run": str}),
-    "facts": (facts, {"names": str, "facts": str, "max-facts": int}),
+    "prompt": (prompt, {"names": str, "prompt": str}),
     "text": (
         text,
         {"run": str, "names": str, "draft": str, "min-words": int, "max-words": int},
     ),
     "render": (
         picture_and_video,
-        {
-            "run": str,
-            "template": str,
-            "scene": str,
-            "min-seconds": float,
-            "max-seconds": float,
-        },
+        {"run": str, "template": str, "scene": str, **LIMITS},
     ),
-    "check": (
-        check_results,
-        {"run": str, "min-seconds": float, "max-seconds": float},
-    ),
-    "manifest": (manifest, {"run": str}),
+    "check": (check_results, {"run": str, **LIMITS}),
+    "manifest": (manifest, {"run": str, **LIMITS}),
+    "clear": (clear_run, {"run": str}),
 }
 
 

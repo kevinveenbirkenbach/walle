@@ -119,7 +119,11 @@ def make_video(run, picture, sound, seconds):
     voice = ["-i", str(sound), "-map", "0:v", "-map", "1:a", "-c:a", "aac"]
     voice += ["-b:a", "96k", "-t", f"{seconds:.3f}"]
     end = ["-map_metadata", "-1", "-movflags", "+faststart", str(target)]
-    run_tool(["ffmpeg", *options, *still, *voice, *image, *end])
+    try:
+        run_tool(["ffmpeg", *options, *still, *voice, *image, *end])
+    except Failure:
+        target.unlink(missing_ok=True)
+        raise
     return target
 
 

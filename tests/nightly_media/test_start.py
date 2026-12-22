@@ -1,11 +1,18 @@
-import json
 import os
+import shlex
+import subprocess
+import sys
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import run_folder
 
+from . import SKILL
 from .support import DAY, NAMES, NightCase, step
+
+PROGRAM = [sys.executable, "-B", str(SKILL / "scripts" / "nightly.py")]
 
 
 class StartTest(NightCase):
@@ -38,12 +45,19 @@ class StartTest(NightCase):
         self.assertIn(str(self.names), errors)
         self.assertFalse(self.run_path.exists())
 
-    def test_a_list_line_without_a_letter_is_named_by_its_number(self):
-        self.names.write_text(f"{NAMES[0]}\n---\n", encoding="utf-8")
-        code, _output, errors = self.start()
-        self.assertEqual(1, code)
-        self.assertIn("2", errors)
-        self.assertNotIn(NAMES[0], errors)
+    def test_a_list_line_that_is_not_one_name_is_told_by_its_number(self):
+        for line in ("---", "Tamsin, Ode", "Tamsin (guest)", "Tamsin - guest"):
+            with self.subTest(line=line):
+                self.names.write_text(f"{NAMES[0]}\n{line}\n", encoding="utf-8")
+                code, _output, errors = self.start()
+                self.assertEqual(1, code)
+                self.assertRegex(errors, r"\b2\b")
+                self.assertNotIn("Tamsin", errors)
+
+    def test_usual_ways_to_write_one_name_are_accepted(self):
+        lines = ("Ode O’Quill", "J. R. Wrenfield", "Anne-Tamsin", "tamsin_7", " Zé ")
+        self.names.write_text("\n".join(lines), encoding="utf-8")
+        self.assertEqual((0, ""), self.start()[::2])
 
     def test_a_second_start_leaves_the_open_run_alone(self):
         self.start()
@@ -53,25 +67,54 @@ class StartTest(NightCase):
             with self.subTest(day=day):
                 code, _output, errors = self.start(day)
                 self.assertEqual(1, code)
-                self.assertIn(f"rm -r {self.run_path}", errors)
+                self.assertIn(str(self.run_path), errors)
         self.assertEqual("mine", note.read_text(encoding="utf-8"))
+        self.assertEqual({"names.txt", "run"}, set(os.listdir(self.base)))
+
+    def test_a_rival_that_starts_a_moment_earlier_keeps_the_run(self):
+        rename = os.rename
+
+        def rival_first(source, target):
+            with mock.patch("os.rename", rename):
+                self.assertEqual(0, self.start("2020-02-28")[0])
+            rename(source, target)
+
+        with mock.patch("os.rename", rival_first):
+            self.assertEqual(1, self.start()[0])
+        self.assertEqual("2020-02-28", run_folder.load(self.run_path).day)
         self.assertEqual({"names.txt", "run"}, set(os.listdir(self.base)))
 
     def test_the_age_of_a_leftover_run_is_told(self):
         self.start()
-        marker = self.run_path / "scratch" / "run.json"
-        started = datetime.now(timezone.utc) - timedelta(hours=27, minutes=5)
-        content = {"day": DAY, "started": started.isoformat()}
-        marker.write_text(json.dumps(content), encoding="utf-8")
-        _code, _output, errors = self.start()
-        self.assertIn("27 hours and 5 minutes", errors)
+        marker = self.run_path / "scratch" / run_folder.MARKER
+        past = time.time() - (27 * 60 + 5) * 60
+        for content in (DAY, ""):
+            with self.subTest(content=content):
+                marker.write_text(content, encoding="utf-8")
+                os.utime(marker, (past, past))
+                code, _output, errors = self.start()
+                self.assertEqual(1, code)
+                self.assertRegex(errors, r"\b27\b.*\b5\b")
 
-    def test_a_foreign_folder_is_never_offered_for_removal(self):
+    def test_a_leftover_run_is_cleared_as_the_message_says(self):
+        self.start()
+        (self.run_path / "note").write_text("old", encoding="utf-8")
+        message = self.start()[2]
+        command = shlex.split(message[message.index("python3") :])
+        done = subprocess.run(command, capture_output=True, check=False)
+        self.assertEqual(0, done.returncode)
+        self.assertEqual(["names.txt"], os.listdir(self.base))
+        self.assertEqual(0, self.start()[0])
+
+    def test_a_foreign_folder_is_never_cleared(self):
         self.run_path.mkdir()
         (self.run_path / "photo").write_text("dear", encoding="utf-8")
-        code, _output, errors = self.start()
-        self.assertEqual(1, code)
-        self.assertNotIn("rm -r", errors)
+        self.assertEqual(1, self.start()[0])
+        link = self.base / "link"
+        link.symlink_to(self.run_path)
+        for path in (self.run_path, link, self.base, self.base / "absent"):
+            with self.subTest(path=path.name):
+                self.assertEqual(1, step("clear", "--run", path)[0])
         self.assertEqual(["photo"], os.listdir(self.run_path))
 
     def test_a_missing_parent_folder_is_named(self):
@@ -79,6 +122,21 @@ class StartTest(NightCase):
         code, _output, errors = self.start()
         self.assertEqual(1, code)
         self.assertIn(str(self.base / "absent"), errors)
+
+
+class ProcessTest(NightCase):
+    def test_the_program_tells_its_result_by_exit_code_and_one_line(self):
+        paths = ["--names", str(self.names), "--run", str(self.run_path)]
+        for code in (0, 1):
+            with self.subTest(code=code):
+                done = subprocess.run(
+                    [*PROGRAM, "start", "--date", DAY, *paths],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(code, done.returncode)
+                lines = [len(part.splitlines()) for part in (done.stdout, done.stderr)]
+                self.assertEqual([1 - code, code], lines)
 
 
 class ArgumentTest(NightCase):
@@ -95,7 +153,7 @@ class ArgumentTest(NightCase):
         self.assertEqual(1, self.text()[0])
         self.assertEqual(1, self.render()[0])
         self.assertEqual(1, self.check()[0])
-        self.assertEqual(1, step("manifest", "--run", self.run_path)[0])
+        self.assertEqual(1, self.manifest()[0])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from failure import Failure
 
 SIZE = (1280, 720)
 TOLERANCE = 1.0
+PATIENCE = 1800
 
 
 def run_tool(arguments):
@@ -15,7 +16,7 @@ def run_tool(arguments):
         What the command wrote to its standard output.
 
     Raises:
-        Failure: the command is not installed or fails.
+        Failure: the command is not installed, fails or never ends.
     """
     try:
         done = subprocess.run(
@@ -25,9 +26,15 @@ def run_tool(arguments):
             text=True,
             errors="replace",
             check=False,
+            timeout=PATIENCE,
         )
     except FileNotFoundError as error:
         raise Failure(f"The program {arguments[0]} is not installed.") from error
+    except subprocess.TimeoutExpired as error:
+        minutes = PATIENCE // 60
+        raise Failure(
+            f"The program {arguments[0]} took over {minutes} minutes."
+        ) from error
     if done.returncode:
         reason = " ".join(done.stderr.split())[-300:]
         raise Failure(f"The program {arguments[0]} failed: {reason}")

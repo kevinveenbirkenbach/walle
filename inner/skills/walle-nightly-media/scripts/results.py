@@ -50,6 +50,7 @@ def check(run, limits):
         Failure: a result breaks a rule; its video is then removed.
     """
     try:
+        run.manifest.unlink(missing_ok=True)
         files_of(run)
         sound = check_sound(probe(product(run, SOUND)), limits)
         return sound, check_video(probe(product(run, VIDEO)), sound)
@@ -69,16 +70,18 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def write_manifest(run):
+def write_manifest(run, limits):
     """Args:
         run: the open run.
+        limits: shortest and longest allowed length of the sound in seconds.
 
     Returns:
         Path of the manifest.
 
     Raises:
-        Failure: a result is missing or has a wrong name.
+        Failure: a result breaks a rule; its video is then removed.
     """
+    check(run, limits)
     files = {
         path.name: {"bytes": path.stat().st_size, "sha256": sha256(path)}
         for path in files_of(run)

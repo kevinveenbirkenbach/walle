@@ -22,10 +22,10 @@ Follow the skill `walle-nightly-media` from its first step to its last. This pag
 
 ## Seed
 
-The day decides what the story is about, so the same day always gives the same seed. `N` is the number of the day:
+The day decides what the story is about, so the same day always gives the same seed. `N` is the number of the day since 1970:
 
 ```bash
-python3 -c 'import datetime, sys; print(datetime.date.fromisoformat(sys.argv[1]).toordinal())' "$DAY"
+echo $(( $(date -u -d "$DAY" +%s) / 86400 ))
 ```
 
 - Object, number `N % 8` counted from 0: sofa cushion, floor lamp, wall clock, rug, bookcase, houseplant, curtain, remote control.

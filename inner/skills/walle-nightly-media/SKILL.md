@@ -9,6 +9,8 @@ You make one piece per run: a text, its sound and a video with one still picture
 
 A night ends in one of two ways: everything is complete and private, or the owner gets one clear message about what failed. There is nothing in between.
 
+The three nightly skills are yours alone and stay in your own repository.
+
 ## Rules
 
 - When a step fails, stop. Do not repair the result by hand, do not lower a limit, do not skip the step.
@@ -17,12 +19,16 @@ A night ends in one of two ways: everything is complete and private, or the owne
 - Never overwrite an earlier night, neither in the cloud nor on PeerTube.
 - Never write a name into a prompt, a title, a report or a log. When a step finds a listed name, it tells you the line, not the name. Keep it that way.
 - A run has two hours. After that, stop it and report.
+- Claim only what you checked. A click or a notice on a page is no proof.
 
 ## Once, before the first night
 
 1. Make the folder: `mkdir -p -m 700 /opt/data/nightly-media`.
-2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line. Give first name, last name and nickname a line each, and every spelling too. The list never leaves the box.
-3. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill.
+2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line and nothing else in that line. Give first name, last name, nickname and account name a line each, and every spelling too. The list never leaves the box.
+3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`.
+4. Create both `TARGET` folders in your Nextcloud, with the folders above them, and an empty `README.md` in each.
+5. Ask the owner to give the text model below no replacement in LiteLLM. The command does not show when another model answered.
+6. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
 
 ## Values
 
@@ -31,6 +37,8 @@ A night ends in one of two ways: everything is complete and private, or the owne
 | `DAY` | the UTC day that is over: `date -u -d yesterday +%F`, or the day the owner named |
 | `SKILL` | the folder of this file |
 | `NAMES` | `/opt/data/nightly-media/names.txt` |
+| `PEERTUBE` | the address in `/opt/data/nightly-media/peertube.txt` |
+| `SOUND` | the second path in the answer of the step `text` |
 | `RUN`, `SCENE`, `TARGET` | from the table of the piece |
 | `MIN_WORDS`, `MAX_WORDS`, `MIN_SECONDS`, `MAX_SECONDS` | from the table of the piece |
 
@@ -42,11 +50,11 @@ Every step of the program ends with 0 when it worked. Otherwise it ends with 1 a
 python3 "$SKILL/scripts/nightly.py" start --date "$DAY" --names "$NAMES" --run "$RUN"
 ```
 
-The run folder is the lock. When an older run is still open, the sentence tells its age. Older than six hours means nobody works on it any more: clear it as the sentence says, start again and mention it in your report. Younger than that: stop and report.
+The run folder is the lock. When an older run is still open, the sentence tells its age and the command that clears it. Older than two hours means nobody works on it any more: clear it, start again and mention it in your report. Younger than that: stop and report, unless the owner tells you to clear it.
 
 Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look for a folder in `$TARGET` that begins with `$DAY`:
 
-- It holds a manifest: the night is already done. Remove the run folder and stop.
+- It holds a manifest: the night is already done. Clear the run folder as in step 7 and stop.
 - It holds no manifest: an earlier night broke off. Stop and report, the owner decides.
 
 ## 2. Text
@@ -55,29 +63,36 @@ Now sign in to your Nextcloud with the skill `secure-browser-inputs` and look fo
    - Plain English text only: the title in the first line with at most 60 characters, an empty line, then paragraphs.
    - No Markdown, no lists, no stage directions, no preface, no comment.
    - No name of any person, no handle, no place. People are "the household" or "someone".
-2. Make one call to the text model, without tools:
+2. Check the prompt, because it goes to a model outside the house:
 
    ```bash
-   hermes chat -Q -q "$(cat "$RUN/scratch/prompt.txt")" -m anthropic/claude-fable-5.2 > "$RUN/scratch/draft.txt"
+   python3 "$SKILL/scripts/nightly.py" prompt --names "$NAMES" --prompt "$RUN/scratch/prompt.txt"
    ```
 
-   A model pinned in the cron job is not enough, so name it here.
-3. Check the draft:
+   Here you may write the line it tells you anew, without the private part, and check again. After the second refusal the night fails.
+3. Make one call to the text model:
+
+   ```bash
+   hermes chat -Q --ignore-rules -t todo -q "$(cat "$RUN/scratch/prompt.txt")" -m anthropic/claude-fable-5.2 > "$RUN/scratch/draft.txt"
+   ```
+
+   Change nothing in this command. `--ignore-rules` keeps your charter and your memory at home, `-t todo` keeps files, terminal and web away from the call. A model pinned in the cron job is not enough, so it is named here.
+4. Check the draft:
 
    ```bash
    python3 "$SKILL/scripts/nightly.py" text --run "$RUN" --names "$NAMES" --draft "$RUN/scratch/draft.txt" --min-words "$MIN_WORDS" --max-words "$MAX_WORDS"
    ```
 
-4. Read the draft against the piece's own rules.
+5. Read the draft against the piece's own rules.
 
-When the check or the reading fails, add the reason to the prompt and make one second call. There is only one second text per night, whatever the reason. After that the night fails.
+When the check or the reading fails, add the reason to the prompt, check the prompt and make one second call. There is only one second text per night, whatever the reason. After that the night fails.
 
 The answer of the check names two paths: the transcript to speak and the sound file to make.
 
 ## 3. Sound
 
 1. Speak the transcript, unchanged and complete, with the voice configured for you in Hermes. Write the result to `$RUN/scratch/speech.wav`.
-2. Turn it into the sound file from step 2:
+2. Turn it into the sound file:
 
    ```bash
    ffmpeg -nostdin -y -i "$RUN/scratch/speech.wav" -ac 1 -ar 48000 -c:a libopus -b:a 48k -map_metadata -1 "$SOUND"
@@ -90,7 +105,7 @@ Start a job that may take longer than four minutes in the background and look at
 ```bash
 python3 "$SKILL/scripts/nightly.py" render --run "$RUN" --template "$SKILL/templates/living-room.svg" --scene "$SCENE" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
 python3 "$SKILL/scripts/nightly.py" check --run "$RUN" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
-python3 "$SKILL/scripts/nightly.py" manifest --run "$RUN"
+python3 "$SKILL/scripts/nightly.py" manifest --run "$RUN" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
 ```
 
 - Run them one after the other, and stop at the first that fails.
@@ -100,14 +115,15 @@ python3 "$SKILL/scripts/nightly.py" manifest --run "$RUN"
 
 ## 5. Nextcloud
 
-1. Create the folder `$TARGET/<name>` with `MKCOL`. `<name>` is the name of the transcript without `-en.md`.
-2. Upload every file the manifest lists with an authenticated WebDAV `PUT` and the header `If-None-Match: *`. Send the bytes of the file, not a selection in the web page. Do not upload the manifest yet.
-3. Read each file back. Its size and its sha256 are the ones in the manifest.
+1. Look at the sharing of `$TARGET` and the folders above it. When one has a public link, stop and report.
+2. Create the folder `$TARGET/<name>` with `MKCOL`. `<name>` is the name of the transcript without `-en.md`.
+3. Upload every file the manifest lists by WebDAV `PUT` from your signed-in browser session, with the header `If-None-Match: *`. Send each one as a `File` body and check its size before you send it: a selection in the web page can arrive empty. Do not upload the manifest yet.
+4. Read each file back. Its size and its sha256 are the ones in the manifest.
 
 ## 6. PeerTube
 
-1. Sign in to your PeerTube account `walle` with its entry in your browser vault. The entry holds the exact address.
-2. Upload the MP4 on the page `/videos/publish` with the CDP command `DOM.setFileInputFiles` on `#videofile`. Set:
+1. Open `$PEERTUBE` and sign in to your account `walle` with the button for single sign-on and the skill `secure-browser-inputs`.
+2. Upload the MP4 on the page `/videos/publish` with the CDP command `DOM.setFileInputFiles` on `#videofile`. Use a path your browser can see in its own file system. Set:
    - channel `walle_channel`, title `<title> (<DAY>)`, description `Made by walle, an AI agent.`, tag `walle`;
    - privacy **Private**, chosen by hand, because the form may keep another value;
    - comments and downloads off, publish after transcoding on.
@@ -121,11 +137,16 @@ When the video is ever anything but private, set it to private at once, or delet
 
 1. Upload the manifest into the same Nextcloud folder, in the same way, and read it back. It comes last: a night without a manifest is not complete.
 2. Add one line to `$TARGET/README.md`: day, title, length, folder and the address of the private video. Keep all other lines, and send `If-Match` with the version you read.
-3. Remove the run folder: `rm -r "$RUN"`.
-4. Report at most one line to the owner: day, title and folder.
+3. Clear the run folder. The program does it, because a cron job may not run `rm -r`:
+
+   ```bash
+   python3 "$SKILL/scripts/nightly.py" clear --run "$RUN"
+   ```
+
+4. Report at most one line to the owner over Matrix: day, title and folder.
 
 ## When the night fails
 
-- Send the owner one message: the day, the piece, the step and the sentence of the step. Never paste the text of the piece.
-- Say what is already in the cloud, and that it is private.
-- Leave the run folder as it is. The next start tells its age.
+- Send the owner one message over Matrix: the day, the piece, the step and the sentence of the step. Never paste the text of the piece.
+- Say what is already in the cloud, what of it you checked as private, and what you did not check.
+- Leave the run folder as it is. The next start tells its age and clears it.

@@ -1,16 +1,17 @@
-import json
 import os
+import re
 import shlex
 import shutil
 import tempfile
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from failure import Failure
 
 SCRATCH = "scratch"
-MARKER = "run.json"
+MARKER = "day.txt"
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 LANGUAGE = "en"
 TEXT, SOUND, PICTURE, VIDEO = ".md", ".ogg", ".png", ".mp4"
 MANIFEST = "manifest.json"
@@ -70,8 +71,7 @@ def create(folder, day, now):
     staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
     try:
         (staging / SCRATCH).mkdir()
-        marker = json.dumps({"day": day, "started": now.isoformat()})
-        (staging / SCRATCH / MARKER).write_text(marker, encoding="utf-8")
+        (staging / SCRATCH / MARKER).write_text(day, encoding="utf-8")
         os.rename(staging, folder)
     except OSError as error:
         shutil.rmtree(staging)
@@ -79,24 +79,6 @@ def create(folder, day, now):
             raise Failure(describe_open(folder, now)) from error
         raise
     return Run(folder, day)
-
-
-def read_marker(folder):
-    """Args:
-        folder: path of a run folder.
-
-    Returns:
-        The day and the start time of the run.
-
-    Raises:
-        Failure: the path is not a run folder.
-    """
-    try:
-        text = (folder / SCRATCH / MARKER).read_text(encoding="utf-8")
-        marker = json.loads(text)
-        return marker["day"], datetime.fromisoformat(marker["started"])
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise Failure(f"The path {folder} is not an open run folder.") from error
 
 
 def describe_open(folder, now):
@@ -110,13 +92,46 @@ def describe_open(folder, now):
     Raises:
         Failure: the path is not a run folder.
     """
-    day, started = read_marker(folder)
-    minutes = max(0, int((now - started).total_seconds() // 60))
+    started = marker_of(folder).stat().st_mtime
+    minutes = max(0, int((now.timestamp() - started) // 60))
     age = f"{minutes // 60} hours and {minutes % 60} minutes"
-    return (
-        f"The run for {day} in {folder} is still open and {age} old, "
-        f"clear it with: rm -r {shlex.quote(str(folder))}"
-    )
+    program = Path(__file__).with_name("nightly.py")
+    command = shlex.join(["python3", str(program), "clear", "--run", str(folder)])
+    return f"The run in {folder} is still open and {age} old, clear it with: {command}"
+
+
+def marker_of(folder):
+    """Args:
+        folder: path of a run folder.
+
+    Returns:
+        Path of the file that makes it a run folder and holds its day.
+
+    Raises:
+        Failure: the path is not a run folder.
+    """
+    marker = folder / SCRATCH / MARKER
+    if folder.is_symlink() or not marker.is_file():
+        raise Failure(f"The path {folder} is not an open run folder.")
+    return marker
+
+
+def clear(folder):
+    """Args:
+        folder: path of the run folder to remove with everything in it.
+
+    Returns:
+        The absolute path of the removed folder.
+
+    Raises:
+        Failure: the path is not a run folder.
+    """
+    folder = Path(folder).absolute()
+    marker_of(folder)
+    waste = tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent)
+    os.rename(folder, waste)
+    shutil.rmtree(waste)
+    return folder
 
 
 def load(folder):
@@ -130,7 +145,9 @@ def load(folder):
         Failure: the path is not a run folder.
     """
     folder = Path(folder).absolute()
-    day, _started = read_marker(folder)
+    day = read_file(marker_of(folder))
+    if not DAY.fullmatch(day):
+        raise Failure(f"The run in {folder} does not know its day, start it again.")
     return Run(folder, day)
 
 

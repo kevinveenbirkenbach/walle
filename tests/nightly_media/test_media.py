@@ -6,8 +6,9 @@ from unittest import mock
 
 import media_check
 import render
+import run_folder
 
-from .support import DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, step
+from .support import DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase
 
 
 @NEEDS_FFMPEG
@@ -22,15 +23,12 @@ class MediaTest(NightCase):
         self.assertEqual((1, ""), (code, output))
         self.assertTrue(errors.strip())
         self.assertEqual([], self.videos())
-        self.assertEqual(1, step("manifest", "--run", self.run_path)[0])
+        self.assertEqual(1, self.manifest()[0])
+        self.assertEqual([], list(self.run_path.glob("*manifest.json")))
 
     def test_a_night_goes_from_start_to_manifest(self):
         self.speak()
-        for answer in (
-            self.render("bookcase"),
-            self.check(),
-            step("manifest", "--run", self.run_path),
-        ):
+        for answer in (self.render("bookcase"), self.check(), self.manifest()):
             self.assertEqual((0, ""), (answer[0], answer[2]))
         manifest = json.loads(self.result("manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((DAY, "Salt & Pepper"), (manifest["date"], manifest["title"]))
@@ -46,11 +44,24 @@ class MediaTest(NightCase):
     def test_the_video_is_as_long_as_an_uneven_sound(self):
         sound = self.speak(3.37)
         self.assertEqual(0, self.render()[0])
-        lengths = [
-            media_check.seconds_of(media_check.probe(path)["format"])
-            for path in (sound, self.result(".mp4"))
-        ]
+        heard, seen = map(media_check.probe, (sound, self.result(".mp4")))
+        lengths = [media_check.seconds_of(found["format"]) for found in (heard, seen)]
         self.assertAlmostEqual(*lengths, delta=0.3)
+        colours = [part.get("pix_fmt") for part in seen["streams"]]
+        self.assertIn("yuv420p", colours)
+
+    def test_the_picture_depends_on_the_scene_and_the_title(self):
+        pictures = set()
+        for title, scene in (
+            ("Salt & Pepper", "sofa"),
+            ("Salt & Pepper", "bookcase"),
+            ("Pepper & Salt", "sofa"),
+        ):
+            self.assertEqual(0, self.text(title=title)[0])
+            self.speak()
+            self.assertEqual(0, self.render(scene)[0])
+            pictures.add(self.result(".png").read_bytes())
+        self.assertEqual(3, len(pictures))
 
     def test_a_sound_of_the_wrong_length_never_becomes_a_video(self):
         for seconds in (1, 5):
@@ -84,6 +95,28 @@ class MediaTest(NightCase):
         self.assertEqual(0, self.check()[0])
         self.speak(1.5)
         self.assert_no_video(self.check(("1", "4")))
+
+    def test_the_check_has_its_own_limits(self):
+        for limits in (("1", "2"), ("4", "5")):
+            with self.subTest(limits=limits):
+                self.speak()
+                self.assertEqual(0, self.render()[0])
+                self.assert_no_video(self.check(limits))
+
+    def test_results_changed_after_the_check_get_no_manifest(self):
+        self.speak()
+        self.assertEqual(0, self.render()[0])
+        self.assertEqual((0, 0), (self.check()[0], self.manifest()[0]))
+        self.speak(4)
+        self.assert_no_video(self.manifest(("1", "9")))
+
+    def test_a_broken_encoder_leaves_no_video(self):
+        self.speak()
+        run = run_folder.load(self.run_path)
+        (run.scratch / "video.mp4").write_text("half", encoding="utf-8")
+        with self.assertRaises(run_folder.Failure):
+            render.make_video(run, self.base / "absent.png", self.result(".ogg"), 3)
+        self.assertEqual([], self.videos())
 
     def test_a_file_without_the_day_fails_the_check(self):
         self.speak()
@@ -162,8 +195,10 @@ class TemplateTest(unittest.TestCase):
         root = render.ElementTree.fromstring(svg)
         space = "{http://www.w3.org/2000/svg}"
         shown = [part.get("href") for part in root.findall(f"{space}use")]
-        lines = [part.text for part in root.iter(f"{space}tspan")]
-        return shown, lines
+        parts = list(root.iter(f"{space}tspan"))
+        for part in parts[1:]:
+            self.assertGreaterEqual(float(part.get("dy").removesuffix("em")), 1)
+        return shown, [part.text for part in parts]
 
     def test_every_scene_shows_itself_and_the_title(self):
         scenes = render.scenes_of(self.template)

@@ -22,24 +22,18 @@ Follow the skill `walle-nightly-media` from its first step to its last. This pag
 
 ## Facts, before the text
 
-The prompt goes to a model outside the house. So the facts are checked before that call, not only the text after it.
+The prompt goes to a model outside the house. So the facts are checked before that call, as part of the prompt, not only the text after it.
 
 1. Collect at most 12 facts of `DAY`, from midnight to midnight UTC. Use only these sources:
-   - results of your own cron jobs;
+   - results of your own cron jobs, also failed ones;
    - your own commits and pull requests;
    - records of snapshots, deploys and rollbacks.
 
    Never read gateway logs or chats for this: they hold what people said.
-2. Write them to `$RUN/$DAY-facts.txt`, one neutral sentence per line, in your own words. Do not copy a commit subject or a title: others may have written it.
+2. Write them to `$RUN/$DAY-facts.txt`, one neutral sentence per line, in your own words. Do not copy a commit subject or a title: others may have written it. Name no repository by its owner.
 3. When a source cannot be read, stop and report. When all were read and nothing happened, write one line: `Quiet day, nothing notable verified.`
-4. Check the file:
-
-   ```bash
-   python3 "$SKILL/scripts/nightly.py" facts --names "$NAMES" --facts "$RUN/$DAY-facts.txt" --max-facts 12
-   ```
-
-   When it finds something, write that line anew without it and check again.
-5. Put exactly this file into the prompt, and nothing else about the day. It goes to the cloud with the other files.
+4. Put exactly these lines into the prompt, and nothing else about the day. When the check of the prompt refuses one, change it in both files.
+5. The file goes to the cloud with the others: after the step `manifest`, look that the manifest lists it.
 
 ## Prompt rules
 
@@ -52,3 +46,5 @@ The prompt goes to a model outside the house. So the facts are checked before th
 - End quietly.
 
 When you read the draft, compare each event in it with the facts. An event without a fact is a reason for the second text.
+
+When the sound was too long, ask for 450 to 500 words in the second text. When it was too short, ask for 650 to 720.
