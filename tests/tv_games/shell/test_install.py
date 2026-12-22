@@ -14,7 +14,7 @@ from tests.tv_games.box import BOX
 FAKE = Path(__file__).with_name("fake_system.sh")
 COMMANDS = ("id", "dpkg", "dpkg-query", "apt-get", "apt-cache", "curl", "useradd", "usermod", "getent", "runuser", "install", "chown", "systemctl")
 MENU = "#!/bin/sh\nmkdir squashfs-root\nprintf menu >squashfs-root/AppRun\nchmod 755 squashfs-root/AppRun\n"
-SYSTEM = ("/etc/", "/opt/", "/usr/local/", "/var/lib/")
+SYSTEM = ("/dev/input/", "/etc/", "/opt/", "/usr/local/", "/var/lib/")
 
 
 class InstallTest(unittest.TestCase):
@@ -104,6 +104,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn(self.pin_rows()[0][3], done.stderr)
         self.assertEqual(list((self.system / "opt/walle-tv-games").iterdir()), [])
+        self.assertEqual(self.calls("apt-get install"), [])
 
     def test_a_package_other_than_the_tested_one_is_named_and_not_installed(self):
         rows = self.pin_rows()
@@ -139,6 +140,15 @@ class InstallTest(unittest.TestCase):
         done = self.install()
         self.assertEqual((done.returncode, self.files()), (1, before))
         self.assertIn(f"{self.system}/srv/gone", done.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
+    def test_games_on_a_disk_the_box_can_only_read(self):
+        games = self.system / "srv/games/roms"
+        games.mkdir()
+        games.chmod(0o555)
+        done = self.install()
+        self.assertEqual((done.returncode, list(games.iterdir())), (0, []), done.stderr)
+        self.assertTrue((self.system / "srv/games/saves/gbc").is_dir())
 
     def test_a_save_folder_of_somebody_else_is_named(self):
         locked = f"{self.system}/srv/games/saves/gbc"

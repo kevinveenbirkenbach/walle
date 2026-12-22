@@ -22,12 +22,13 @@ class SkillTest(unittest.TestCase):
             used |= set(re.findall(r"\bGAMES_[A-Z_]+\b", path.read_text(encoding="utf-8")))
         self.assertEqual(used, named)
 
-    def test_the_games_see_the_projector_and_no_other_device_of_the_box(self):
+    def test_the_games_get_the_projector_the_sound_and_the_gamepads_only(self):
         passed = {device["path"]: device["reason"] for device in yaml.safe_load((ROOT / "access.yml").read_text(encoding="utf-8"))["devices"]["unix_char"]}
-        needed = {path for path, reason in passed.items() if reason.startswith("HDMI")} | {"/dev/snd/timer"}
+        sound = {path for path, reason in passed.items() if reason.startswith("HDMI")} | {"/dev/snd/timer"}
         unit = (BOX / "units/menu.service").read_text(encoding="utf-8")
-        hidden = {path.removeprefix("-") for line in re.findall(r"^InaccessiblePaths=(.*)$", unit, re.MULTILINE) for path in line.split()}
-        self.assertEqual(hidden, (set(passed) - needed) | {"/dev/bus/usb"})
+        given = {path.removeprefix("-") for line in re.findall(r"^BindPaths=(.*)$", unit, re.MULTILINE) for path in line.split()}
+        self.assertEqual(given, sound | {"/dev/dri", "/dev/input"})
+        self.assertIn("PrivateDevices=yes", unit.splitlines())
 
 
 if __name__ == "__main__":

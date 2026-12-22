@@ -62,6 +62,15 @@ class GameNightTest(unittest.TestCase):
         self.assertEqual(self.do("table"), empty)
         self.refuse("undo")
 
+    def test_a_mistake_seen_after_the_end_can_be_corrected(self):
+        self.begin("Ada", "Bo")
+        self.do("win", "Bo")
+        self.do("end")
+        self.do("undo")
+        self.do("undo")
+        self.do("win", "Ada")
+        self.assertIn("Ada", self.do("end"))
+
     def test_wins_come_before_points_and_points_decide_a_tie(self):
         self.begin("Ada", "Bo", "Cy")
         self.do("points", "Ada", "100")
@@ -179,7 +188,7 @@ class GameNightTest(unittest.TestCase):
         self.begin("Ada")
         self.refuse("start")
         self.do("end")
-        for words in (("undo",), ("end",), ("add", "Ada"), ("win", "Ada")):
+        for words in (("end",), ("add", "Ada"), ("win", "Ada")):
             with self.subTest(words=words):
                 self.refuse(*words)
 

@@ -98,8 +98,8 @@ class FindTest(unittest.TestCase):
                 self.assertEqual(parse(f"device\t1-1\t045e:028e\tGame{odd}pad\nend\n")[0].name, "Game pad")
 
     def test_a_list_that_is_cut_off_is_an_error(self):
-        for text in ("", "device\t1-1\t045e:028e\tPad\n", "what\nend\n", "keys\t1-1\t1\nend\n"):
-            with self.subTest(text=text), self.assertRaises((LookError, ValueError)):
+        for text in ("", "device\t1-1\t045e:028e\tPad\n", "what\nend\n", "Welcome to walle\ndevice\t1-1\t045e:028e\tPad\nend\n", "keys\t1-1\t1\nend\n"):
+            with self.subTest(text=text), self.assertRaises(LookError):
                 parse(text)
 
     def test_the_listing_script_prints_what_the_finder_reads(self):

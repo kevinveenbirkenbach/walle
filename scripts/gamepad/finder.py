@@ -37,7 +37,8 @@ def _name(text: str) -> str:
 
 
 def _read(line: str, found: dict[str, Device]) -> Device:
-    kind, port, *rest = line.split("\t")
+    kind, _, rest_of_line = line.partition("\t")
+    port, *rest = rest_of_line.split("\t")
     if kind == "device" and len(rest) == 2 and USB_ID.fullmatch(rest[0]):
         return Device(port, rest[0], _name(rest[1]), has_buttons=False)
     if kind == "keys" and len(rest) == 1 and port in found:

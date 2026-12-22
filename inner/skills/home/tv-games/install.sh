@@ -99,26 +99,29 @@ install_packages() {
   changed "packages: ${missing[*]}"
 }
 
+fetch_menu() {
+  local sha url
+  sha="$(pinned es-de 3)" url="$(pinned es-de 4)"
+  [ ! -d "$menu" ] || return 0
+  install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
+  work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
+  curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url; nothing was installed"
+  printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
+}
+
 install_menu() {
-  local version sha url target
-  version="$(pinned es-de 2)" sha="$(pinned es-de 3)" url="$(pinned es-de 4)"
-  target="/opt/walle-tv-games/es-de-$version"
-  if [ ! -d "$target" ]; then
-    install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
-    work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
-    curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url"
-    printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
+  if [ -n "$work" ]; then
     chmod 755 "$work/menu.AppImage" || fail "cannot make $work/menu.AppImage executable"
     chown nobody "$work" || fail "cannot hand $work to the user nobody"
     (cd "$work" && runuser -u nobody -- ./menu.AppImage --appimage-extract >/dev/null) || fail "cannot unpack $work/menu.AppImage"
     chown -R root:root "$work" || fail "cannot take $work back from the user nobody"
-    [ -x "$work/squashfs-root/AppRun" ] || fail "$url unpacks to something else than the tested file; nothing was installed"
+    [ -x "$work/squashfs-root/AppRun" ] || fail "$work/menu.AppImage holds no menu"
     chmod -R u=rwX,go=rX "$work/squashfs-root/" || fail "cannot open $work/squashfs-root for reading"
-    mv "$(realpath "$work/squashfs-root")" "$target" || fail "cannot create $target"
-    changed "$target"
+    mv "$(realpath "$work/squashfs-root")" "$menu" || fail "cannot create $menu"
+    changed "$menu"
   fi
-  if [ "$(readlink /opt/walle-tv-games/es-de)" != "$target" ]; then
-    ln -sfn "$target" /opt/walle-tv-games/es-de || fail "cannot link /opt/walle-tv-games/es-de"
+  if [ "$(readlink /opt/walle-tv-games/es-de)" != "$menu" ]; then
+    ln -sfn "$menu" /opt/walle-tv-games/es-de || fail "cannot link /opt/walle-tv-games/es-de"
     changed /opt/walle-tv-games/es-de
   fi
 }
@@ -173,6 +176,11 @@ install_files() {
   done
   place 644 "$box/units/menu.service" /etc/systemd/system/walle-tv-games.service
   place 644 "$box/units/models.service" /etc/systemd/system/walle-tv-games-models.service
+  place 644 "$box/units/gamepads.conf" /etc/tmpfiles.d/walle-tv-games.conf
+  if [ ! -d /dev/input/walle-tv-games ]; then
+    mkdir -p /dev/input/walle-tv-games || fail "cannot create /dev/input/walle-tv-games"
+    changed /dev/input/walle-tv-games
+  fi
   if [ "$changes" -ne "$before" ] && [ -d /run/systemd/system ]; then
     systemctl daemon-reload || fail "systemctl daemon-reload failed"
   fi
@@ -181,8 +189,10 @@ install_files() {
 settings="${1:?pass the settings file, a filled copy of box/games.env.example}"
 [ -f "$settings" ] || fail "the settings file $settings is missing; copy box/games.env.example there and fill it in"
 box="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/box" || fail "cannot find the folder of ${BASH_SOURCE[0]}"
+menu="/opt/walle-tv-games/es-de-$(pinned es-de 2)"
 check_machine
 read_settings
+fetch_menu
 set_non_free_source
 install_packages
 install_menu

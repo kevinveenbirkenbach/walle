@@ -104,7 +104,7 @@ def _last(state: dict) -> dict:
 def _tonight(state: dict) -> dict:
     night = _last(state)
     if night["ended"]:
-        raise NightError("the night is over; start the next one first")
+        raise NightError("the night is over; undo takes the end back, start begins the next night and deletes this one")
     return night
 
 
@@ -166,7 +166,19 @@ def enter(state: dict, name: str, kind: str, amount: int) -> str:
 
 
 def undo(state: dict) -> str:
-    night = _tonight(state)
+    """Args:
+        state: everything the file holds; the night loses its newest entry, or its end when it is over.
+
+    Returns:
+        What was taken back.
+
+    Raises:
+        NightError: there is no night or no entry.
+    """
+    night = _last(state)
+    if night["ended"]:
+        night["ended"] = ""
+        return "the end is taken back, the night is on again"
     if not night["entries"]:
         raise NightError("there is no entry to take back")
     entry = night["entries"].pop()

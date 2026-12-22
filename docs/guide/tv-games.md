@@ -47,11 +47,11 @@ The settings live in `/etc/walle/games.env` inside the box. Every line there has
 
 ## 3. Copy your games in
 
-The install made one folder for each platform. The name of the folder counts. On your control computer, keep `make tunnel` open in one terminal. In a second one, copy a folder of games, here the one for the Game Boy, with the names from your `config.env`:
+The install made one folder for each platform. The name of the folder counts. On your control computer, keep `make tunnel` open in one terminal. In a second one, copy a folder of games, here the one for the Game Boy, with `PI_HOST` and `INSTANCE_HOST` from your `config.env`:
 
 ```bash
 chmod -R a+rX ~/my-games/gb
-incus file push --recursive ~/my-games/gb <INCUS_REMOTE>:<INSTANCE_HOST>/srv/games/roms/ --project <INCUS_PROJECT>
+incus file push --recursive ~/my-games/gb <PI_HOST>:<INSTANCE_HOST>/srv/games/roms/ --project home-<INSTANCE_HOST>
 ```
 
 | Folder | Platform | Files |
@@ -70,7 +70,7 @@ incus file push --recursive ~/my-games/gb <INCUS_REMOTE>:<INSTANCE_HOST>/srv/gam
 
 New games appear when the menu starts the next time.
 
-**Pictures.** Put a photo of the box or a screenshot into `<pictures>/<platform>/covers/`, with the same name as the game. For `snes/My Game.sfc` that is `snes/covers/My Game.png`. A game without a picture shows its name.
+**Pictures.** Put a photo of the box or a screenshot into `<pictures>/<platform>/covers/`, with the same name as the game. For `snes/My Game.sfc` that is `snes/covers/My Game.png`. Copy them with the same command, into `/srv/games/pictures/`. A game without a picture shows its name.
 
 **A BIOS file.** None of the platforms above needs one. These do, and they are not in the menu yet: Famicom Disk System, Mega CD, PC Engine CD, PlayStation, Saturn, Neo Geo. When one of them is added, you must bring the file from your own console. walle does not look for it, and no such file belongs in this repository.
 

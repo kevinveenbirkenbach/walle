@@ -14,7 +14,7 @@ quick=0
 
 while [ ! -e "$XDG_RUNTIME_DIR/stop" ]; do
   began=$SECONDS
-  "$menu" --home "$HOME" --no-update-check --no-splash
+  "$menu" --home "$HOME" --force-kiosk --no-update-check --no-splash
   code=$?
   [ "$code" -ne 0 ] || exit 0
   bash "$here/stop.sh" game
