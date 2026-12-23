@@ -111,6 +111,13 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
                 self.assertLessEqual({("data",), ("snapshots",)}, self.writable(self.now))
 
+    def test_a_disk_nobody_can_measure_takes_nothing_new(self):
+        self.month(self.now, copies=1)
+        self.program("df", "#!/bin/sh\nexit 1\n")
+        self.assertNotEqual(self.run_script("serve.sh", asked="room").returncode, 0)
+        self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+        self.assertEqual(self.writable(self.now), set())
+
     def test_a_disk_that_fills_up_ends_the_connection(self):
         self.program("rclone", '#!/bin/sh\ntouch "$HOME/asked"\nexec /bin/sleep 20\n')
         self.program("sleep", "#!/bin/sh\nexec /bin/sleep 0.1\n")

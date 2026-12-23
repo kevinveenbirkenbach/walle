@@ -4,7 +4,7 @@ set -uo pipefail
 umask 077
 STORE="$HOME/walle-copies"
 FULL=95
-NO_ROOM="the disk of this server is nearly full, so it takes no new copy"
+NO_ROOM="the disk of this server is nearly full, or df cannot tell, so it takes no new copy"
 USAGE="the Pi may only ask for months, room, check <month> or month <month>"
 
 fail() {
@@ -31,7 +31,7 @@ check() {
 room() {
   local used
   used="$(df --output=pcent,ipcent "$STORE" | tail -n 1 | grep -oE '[0-9]+' | sort -n | tail -n 1)"
-  [ "${used:-100}" -lt "$FULL" ]
+  [ -n "$used" ] && [ "$used" -lt "$FULL" ]
 }
 
 prepare() {
