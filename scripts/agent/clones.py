@@ -30,6 +30,7 @@ HONEST = (
     "core.ignoreCase=false",
 )
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
+FILTER = re.compile(r"filter\.(?!lfs\.).*\.clean")
 LIMIT_SECONDS = "300"
 
 
@@ -205,20 +206,24 @@ def worktree_note(clone):
     return ["a worktree in another place needs it"]
 
 
-def hidden_files(clone):
+def submodule_notes(clone):
     """Args:
         clone: the Clone to look at.
 
     Returns:
-        Why files in it may be there that git does not speak of.
+        A note for every submodule that was never fetched and whose folder
+        holds files all the same. Git does not speak of them.
     """
     rows = git(clone.path, "ls-files", "-s", "-z").split("\0")
-    folders = [os.path.join(clone.path, row.split("\t", 1)[1]) for row in rows if row.startswith("160000 ")]
-    odd = [name for name in folders if name not in clone.known and os.path.isdir(name) and os.listdir(name)]
-    notes = [f"files in the empty submodule {plain(os.path.relpath(name, clone.path))}" for name in odd]
+    names = [row.split("\t", 1)[1] for row in rows if row.startswith("160000 ")]
+    folders = [(name, os.path.join(clone.path, name)) for name in names]
+    empty = [(name, folder) for name, folder in folders if folder not in clone.known and os.path.isdir(folder)]
+    return [f"files in the empty submodule {plain(name)}" for name, folder in empty if os.listdir(folder)]
+
+
+def filter_notes(clone):
     names = git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
-    filters = [name for name in names if re.fullmatch(r"filter\.(?!lfs\.).*\.clean", name)]
-    return notes + [f"{plain(name)} may hide changes" for name in filters]
+    return [f"{plain(name)} may hide changes" for name in names if FILTER.fullmatch(name)]
 
 
 def obstacles(clone):
@@ -231,7 +236,7 @@ def obstacles(clone):
     if not fits:
         return ["git works in another folder"]
     left = [name for name in LEFT_OVER if os.path.lexists(os.path.join(data, name))]
-    return [f"unfinished: {name}" for name in left] + worktree_note(clone) + hidden_files(clone)
+    return [f"unfinished: {name}" for name in left] + worktree_note(clone) + submodule_notes(clone) + filter_notes(clone)
 
 
 def answer(question, about, unknown, notes):

@@ -1,3 +1,4 @@
+import functools
 import mmap
 import os
 import shutil
@@ -285,14 +286,19 @@ class TestChangesDuringTheRun(BenchCase):
         self.assertIn("late changed meanwhile", self.removed_while(change))
         self.assertTrue((self.tmp / "folder" / "deep" / "late").exists())
 
+    def someone_writes(self, path, _tree):
+        self.write(path, "newer")
+        return "needed"
+
     def test_a_new_entry_of_the_same_name_is_never_replaced(self):
         for name in ("file", "folder/file"):
             with self.subTest(name):
                 self.fresh_bench()
                 path = self.work_in(self.tmp / name)
                 entry = self.tmp / name.partition("/")[0]
+                needed = functools.partial(self.someone_writes, path)
                 with self.assertRaises(OSError):
-                    entries.remove(entries.look(str(entry)), lambda tree, place=path: self.write(place, "newer") and "needed")
+                    entries.remove(entries.look(str(entry)), needed)
                 self.assertEqual("newer", path.read_text(encoding="utf-8"))
                 self.assertEqual(["newer", "work"], sorted(self.texts()))
                 self.assertIn("File exists" if name == "file" else "not empty", self.run_program("--apply").out)
@@ -306,7 +312,7 @@ class TestChangesDuringTheRun(BenchCase):
         result = self.run_program("--apply")
         self.assertEqual((0, ["work"]), (result.code, os.listdir(self.tmp)), result.out + result.err)
         self.assertIn("back   work", result.out)
-        self.assertIn("work", self.texts())
+        self.assertTrue((self.tmp / "work" / "new.txt").exists())
 
     def test_two_names_of_one_file_do_not_stop_the_deletion(self):
         first = self.work_in(self.tmp / "folder" / "first")

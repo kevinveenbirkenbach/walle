@@ -61,6 +61,12 @@ def docker(*args):
     return done.stdout
 
 
+def used_folders(container):
+    labels = container["Config"]["Labels"] or {}
+    folders = [mount["Source"] for mount in container["Mounts"] if "Source" in mount]
+    return {folder for folder in [*folders, labels.get(COMPOSE_FOLDER)] if folder}
+
+
 def container_folders():
     """Returns:
         Every folder that a container uses or was started from. Stopped
@@ -73,9 +79,6 @@ def container_folders():
     if not names:
         return set()
     try:
-        found = json.loads(docker("inspect", *names))
-        folders = {mount["Source"] for container in found for mount in container["Mounts"] if "Source" in mount}
-        labels = [container["Config"]["Labels"] or {} for container in found]
+        return set().union(*map(used_folders, json.loads(docker("inspect", *names))))
     except (ValueError, LookupError, TypeError) as error:
         raise Silent from error
-    return {folder for folder in folders | {label.get(COMPOSE_FOLDER) for label in labels} if folder}
