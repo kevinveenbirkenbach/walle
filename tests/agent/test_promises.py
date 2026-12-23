@@ -1,0 +1,183 @@
+import gzip
+import os
+import re
+import tarfile
+import unittest
+
+from tests.agent.bench import BenchCase, contents, later, listing
+
+PRIVATE = ("state.db", "vault/keys", "memories/day.md", "skills/walk/SKILL.md", "SOUL.md", "skills/walk/run.log.1")
+
+
+class TestWhenItActs(BenchCase):
+    def setUp(self):
+        super().setUp()
+        self.old = self.write(self.tmp / "old.txt")
+
+    def test_without_an_argument_it_deletes_nothing(self):
+        result = self.run_program()
+        self.assertTrue(self.old.exists())
+        self.assertEqual("would delete old.txt 4B", result.line("old.txt").strip())
+        self.assertEqual("DRY-RUN", result.record["mode"])
+
+    def test_apply_acts_at_once(self):
+        result = self.run_program("--apply")
+        self.assertFalse(self.old.exists())
+        self.assertEqual((0, "APPLY", "1"), (result.code, result.record["mode"], result.record["deleted"]))
+
+    def test_auto_acts_only_while_apply_enabled_lies_next_to_it(self):
+        self.assert_kept(self.old, "--auto")
+        self.write(self.program / "apply.enabled")
+        self.run_program("--auto")
+        self.assertFalse(self.old.exists())
+
+    def test_an_unknown_argument_is_named_and_nothing_happens(self):
+        result = self.assert_kept(self.old, "--apply", "--dry-run")
+        self.assertIn("--dry-run", result.err)
+        self.assertEqual((1, "ACTION_NEEDED=yes", "1"), (result.code, result.last, result.record["rc"]))
+
+    def test_the_dry_run_changes_nothing_at_all(self):
+        clone = self.clone(self.tmp / "clone")
+        self.clone(self.clones / "clone")
+        os.utime(clone / "code.txt")
+        self.age(self.write(self.data / "logs" / "a.log.1"), 20)
+        self.age(self.write(self.data / "sessions" / "old.json"), 100)
+        self.now = later(30, 3)
+        folders = (self.tmp, self.data, self.clones, self.root / "remotes", self.root / "home")
+        before = [listing(folder) for folder in folders]
+        for argv in ((), ("--auto",)):
+            result = self.run_program(*argv)
+            self.assertEqual(0, result.code, result.out + result.err)
+            self.assertEqual(before, [listing(folder) for folder in folders])
+
+
+class TestTempDirectory(BenchCase):
+    def test_entries_of_another_user_stay(self):
+        work = self.write(self.tmp / "work.txt")
+        self.constants["AGENT_USER"] = "nobody"
+        result = self.assert_kept(work)
+        self.assertEqual("", result.line("work.txt"))
+
+    def test_only_what_is_older_than_three_days_goes(self):
+        young = self.age(self.write(self.tmp / "young"), 2.9)
+        self.age(self.write(self.tmp / "old"), 3.1)
+        self.assert_kept(young)
+        self.assertEqual(["young"], os.listdir(self.tmp))
+
+    def test_one_young_file_deep_inside_keeps_the_whole_folder(self):
+        folder = self.tmp / "folder"
+        self.write(folder / "a" / "old")
+        self.age(self.write(folder / "a" / "b" / "c" / "d" / "e" / "f" / "young"), 1)
+        self.assert_kept(folder)
+
+    def test_a_folder_that_arrived_today_with_old_dates_stays(self):
+        self.now = later(0, self.today())
+        self.uptime_ahead = 0
+        folder = self.write(self.tmp / "unpacked" / "notes").parent
+        for path in (folder / "notes", folder):
+            self.age(path, 400)
+        self.assert_kept(folder)
+
+    def test_names_that_are_never_touched(self):
+        names = (".hidden", "walle-cleanup-old", "hermes-snap-1")
+        for name in names:
+            self.write(self.tmp / name / "file")
+        self.assert_kept(self.tmp)
+
+    def test_the_temp_directory_is_never_guessed(self):
+        for limited in (False, True):
+            result = self.show_constant("TMP_DIR", limited)
+            self.assertEqual("/tmp", result.stdout.strip(), result.stderr)
+
+
+class TestLogsAndSessions(BenchCase):
+    def test_a_rotated_log_older_than_14_days_is_packed_and_keeps_every_line(self):
+        logs = self.data / "logs"
+        for name, days in (("a.log.1", 13), ("a.log.2", 15), ("a.log", 15), ("deep/b.log.7", 15)):
+            self.age(self.write(logs / name, f"lines of {name}"), days)
+        self.assertEqual(0, self.run_program("--apply").code)
+        self.assertEqual({"a.log", "a.log.1", "a.log.2.gz", "deep"}, set(os.listdir(logs)))
+        self.assertEqual(b"lines of a.log.2", gzip.decompress((logs / "a.log.2.gz").read_bytes()))
+        self.assertEqual(b"lines of deep/b.log.7", gzip.decompress((logs / "deep" / "b.log.7.gz").read_bytes()))
+
+    def sessions(self):
+        folder = self.data / "sessions"
+        self.age(self.write(folder / "old.json", "long ago"), 91)
+        self.age(self.write(folder / "new.json", "lately"), 89)
+        return folder
+
+    def test_sessions_older_than_90_days_are_exported_in_the_first_week_and_stay(self):
+        for day in (1, 7):
+            with self.subTest(day):
+                self.setUp()
+                self.now = later(30, day)
+                result = self.assert_kept(self.sessions())
+                self.assertEqual(0, result.code, result.out)
+                (archive,) = (self.data / "archive").iterdir()
+                self.assertRegex(archive.name, r"^sessions-\d{8}\.tar\.gz$")
+                with tarfile.open(archive) as pack:
+                    (member,) = pack.getmembers()
+                    self.assertEqual("old.json", os.path.basename(member.name))
+                    self.assertEqual(b"long ago", pack.extractfile(member).read())
+
+    def test_after_the_first_week_no_session_is_exported(self):
+        self.now = later(30, 8)
+        self.assert_kept(self.sessions())
+        self.assertFalse((self.data / "archive").exists())
+
+
+class TestWhatIsOnlyReported(BenchCase):
+    def test_docker_is_only_asked_never_changed(self):
+        self.docker(("Images", "6GB (90%)"), ("Containers", "9GB"), ("Build Cache", "2.5GB"))
+        result = self.run_program("--apply")
+        asked = {line for line in self.calls() if line.startswith("docker")}
+        self.assertEqual(2, len(asked))
+        self.assertTrue(all(line.startswith("docker system df") for line in asked), asked)
+        self.assertIn("docker images reclaimable 6GB", result.out)
+        self.assertIn("docker build cache reclaimable 2.5GB", result.out)
+        self.assertNotIn("containers reclaimable", result.out)
+
+    def test_an_idle_clean_clone_is_proposed_and_stays(self):
+        self.clone(self.clones / "idle")
+        result = self.assert_kept(self.clones)
+        self.assertIn("clone idle is clean and pushed", result.out)
+
+    def test_a_clone_with_work_is_not_proposed(self):
+        self.write(self.clone(self.clones / "ignored") / "notes.db")
+        left = self.clone(self.clones / "left")
+        self.git(left, "checkout", "-q", "--detach")
+        self.commit(left, "on no branch")
+        result = self.assert_kept(self.clones)
+        for name in ("ignored", "left"):
+            self.assertTrue(result.line(name).endswith("KEEP (open work)"), result.out)
+        self.assertEqual("ACTION_NEEDED=no", result.last)
+
+    def test_the_private_files_of_hermes_are_never_touched(self):
+        for name in PRIVATE:
+            self.age(self.write(self.data / name), 400)
+        self.now = later(30, 3)
+        self.age(self.write(self.data / "sessions" / "old.json"), 100)
+        before = {name: contents(self.data / name) for name in PRIVATE}
+        self.run_program("--apply")
+        self.assertEqual(before, {name: contents(self.data / name) for name in PRIVATE})
+
+
+class TestLastRun(BenchCase):
+    def test_a_quiet_run_ends_with_no_and_a_deletion_with_yes(self):
+        for name, needed, deleted in (("young", "no", "0"), ("old", "yes", "1")):
+            with self.subTest(name):
+                self.age(self.write(self.tmp / name), 1 if name == "young" else 5)
+                result = self.run_program("--apply")
+                self.assertEqual(f"ACTION_NEEDED={needed}", result.last)
+                expected = {"mode": "APPLY", "deleted": deleted, "ACTION_NEEDED": needed, "rc": "0"}
+                self.assertEqual(expected, {name: result.record[name] for name in expected})
+
+    def test_the_file_keeps_its_three_lines(self):
+        self.run_program()
+        text = (self.program / "last-run.txt").read_text(encoding="utf-8")
+        day = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00"
+        self.assertRegex(text, re.compile(rf"\Atime={day}\nmode=DRY-RUN deleted=0\nACTION_NEEDED=no rc=0\n\Z"))
+
+
+if __name__ == "__main__":
+    unittest.main()
