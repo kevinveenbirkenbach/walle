@@ -112,8 +112,8 @@ def unchanged(tree):
 
 def put_back(hidden, place):
     """Args:
-    hidden: where an entry lies.
-    place: where it belongs. What lies there by now is never replaced.
+        hidden: where an entry lies.
+        place: where it belongs. What lies there by now is never replaced.
     """
     if stat.S_ISDIR(os.lstat(hidden).st_mode):
         os.rename(hidden, place)
@@ -219,8 +219,8 @@ def awake(place):
 
 def living():
     """Returns:
-    Where to look below the folder of the processes: every process, and
-    in the place of one that has ended the threads that still go on.
+        Where to look below the folder of the processes: every process, and
+        in the place of one that has ended the threads that still go on.
     """
     for pid in processes():
         if awake(pid):

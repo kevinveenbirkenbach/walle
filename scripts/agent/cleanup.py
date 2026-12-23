@@ -302,7 +302,7 @@ def apply_requested(argv):
 @contextlib.contextmanager
 def only_run():
     """Raises:
-    Busy: another run holds the lock.
+        Busy: another run holds the lock.
     """
     path = Path(__file__).resolve().with_name(".cleanup.lock")
     lock = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
