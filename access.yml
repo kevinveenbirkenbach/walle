@@ -82,7 +82,7 @@ rights:
 
 accounts:
   sso:
-    reason: the agent's own account on the operator's single sign-on, with two-factor login; the box never holds its password
+    reason: the agent's own account on the operator's single sign-on, with two-factor login; its password and TOTP seed live only in the agent's own KeePass, never in this repository or the inventory, and the agent signs in to Matrix with them by itself (skill matrix-login)
     secrets: []
   nextcloud:
     reason: files, the whole account synced into the box, and the agent's KeePass database; reached with its own revocable app password
