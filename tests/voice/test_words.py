@@ -1,5 +1,4 @@
-import unittest
-from unittest import mock
+from unittest import TestCase, main, mock
 
 from scripts.voice import phrase
 from scripts.voice.sound.microphone import RATE
@@ -27,7 +26,7 @@ class Engine:
     decode_stream = reset_stream = create_stream
 
 
-class Began(unittest.TestCase):
+class Began(TestCase):
     def test_knows_when_the_phrase_began_also_at_the_border_of_a_chunk(self):
         for times, behind in (([0.6, 0.88], 0.68), ([0.6, 0.96], 0.68), ([0.6, 1.0], 0.68)):
             with self.subTest(times), mock.patch("scripts.voice.wake.spotter.samples"):
@@ -38,7 +37,7 @@ class Began(unittest.TestCase):
                 self.assertAlmostEqual(spotter.behind, behind, delta=0.001)
 
 
-class WakePhrase(unittest.TestCase):
+class WakePhrase(TestCase):
     def test_finds_the_question_behind_every_spelling(self):
         for spelling in ("Hey Walle, ", "Hey, Wall-E, ", "Hey Wally. ", "Hi, Walle! ", "Hei, Walle, ", "Heiwalle, ", "Eivalle, ", "Kaiwale ", "Hey Warley, ", "Hey, Wal, Lee, ", "K. Wally, ", "Hey Wall, "):
             with self.subTest(spelling):
@@ -113,7 +112,7 @@ class WakePhrase(unittest.TestCase):
         self.assertFalse(phrase.is_stop("stop the washing machine at nine"))
 
 
-class Speech(unittest.TestCase):
+class Speech(TestCase):
     def test_leaves_out_markup_and_addresses(self):
         self.assertEqual(speakable("**Suppe** mit `Brot`, siehe [Rezept](https://example.org/a)"), "Suppe mit Brot, siehe Rezept")
 
@@ -127,4 +126,4 @@ class Speech(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

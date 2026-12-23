@@ -68,6 +68,17 @@ class Watcher(Thread):
             self.stop.wait(LOOK_SECONDS)
 
 
+def _pour(player: subprocess.Popen[bytes], pieces: Iterable[bytes], volume: Callable[[], float]) -> None:
+    assert player.stdin is not None
+    try:
+        for piece in _even(pieces):
+            player.stdin.write(softer(piece, volume()))
+        player.stdin.close()
+        player.wait()
+    except BrokenPipeError:
+        player.wait(CLOSING_SECONDS)
+
+
 class Speaker:
     def __init__(self, name: str, asound: Path) -> None:
         """Args:
@@ -100,12 +111,7 @@ class Speaker:
         watcher = Watcher(player, volume, stop)
         watcher.start()
         try:
-            for piece in _even(pieces):
-                player.stdin.write(softer(piece, volume()))
-            player.stdin.close()
-            player.wait()
-        except BrokenPipeError:
-            player.wait(CLOSING_SECONDS)
+            _pour(player, pieces, volume)
         finally:
             if player.poll() is None:
                 player.kill()

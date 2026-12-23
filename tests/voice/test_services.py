@@ -12,33 +12,33 @@ SOUND = b"\x01\x00" * 1600
 
 
 class Loudness(Room):
+    def words(self):
+        yield SOUND * 20
+        self.ready.wait(10)
+
+    def play(self):
+        self.ended.append(Speaker(CAMERA, self.path / "asound").play(16000, self.words(), lambda: self.loud, self.stop))
+
     def test_the_sound_ends_at_once_while_the_next_words_are_not_ready(self):
         for how in ("quiet hours", "stop"):
             with self.subTest(how):
                 (self.path / "slow").touch()
                 (self.path / "played").unlink(missing_ok=True)
-                ready, stop, loud, ended = threading.Event(), threading.Event(), [1.0], []
-
-                def words(ready=ready):
-                    yield SOUND * 20
-                    ready.wait(10)
-
-                def play(words=words, stop=stop, loud=loud, ended=ended):
-                    ended.append(Speaker(CAMERA, self.path / "asound").play(16000, words(), lambda: loud[0], stop))
-
-                player = threading.Thread(target=play)
+                self.ready, self.stop, self.loud, self.ended = threading.Event(), threading.Event(), 1.0, []
+                player = threading.Thread(target=self.play)
                 player.start()
                 self.until((self.path / "played").exists)
-                loud[0] = 0.0 if how == "quiet hours" else 1.0
                 if how == "stop":
-                    stop.set()
+                    self.stop.set()
+                else:
+                    self.loud = 0.0
                 time.sleep(0.3)
                 played = (self.path / "played").stat().st_size
                 time.sleep(0.3)
                 self.assertEqual((self.path / "played").stat().st_size, played)
-                ready.set()
+                self.ready.set()
                 player.join()
-                self.assertEqual(ended, [how == "stop"])
+                self.assertEqual(self.ended, [how == "stop"])
 
 
 class SpeechStaysHome(Room):

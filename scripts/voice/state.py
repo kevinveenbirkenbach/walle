@@ -341,15 +341,21 @@ class Mute:
             owner, before = self._owner(), self.seen
             self.seen = owner
             if self.wish and self.copied:
-                self.wish = _there(self.kept)
-                if self.wish:
-                    self._share()
-            elif self.wish or (owner == NOBODY and before != PERSON and _there(self.kept)):
+                self._share_again()
+            elif self.wish or self._outlives(owner, before):
                 self.close()
             elif owner == NOBODY:
                 self.fault = self._trouble(lambda: self.kept.unlink(missing_ok=True))
             elif owner == PERSON and self._settled() and not _there(self.kept):
                 self.fault = self._trouble(self._keep)
+
+    def _share_again(self) -> None:
+        self.wish = _there(self.kept)
+        if self.wish:
+            self._share()
+
+    def _outlives(self, owner: str, before: str) -> bool:
+        return owner == NOBODY and before != PERSON and _there(self.kept)
 
     def _settled(self) -> bool:
         number = _inode(self.file)
