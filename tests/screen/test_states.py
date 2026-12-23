@@ -94,24 +94,24 @@ class States(unittest.TestCase):
         self.assertEqual(self.run_states(self.settings), 0)
         self.assertEqual(self.left(), ([LOCK], []))
 
+    def refused(self, settings: Path, kept: list[str]) -> None:
+        self.assertEqual(self.run_states(settings), 1)
+        self.assertEqual((self.lines("calls"), self.left()), ([], (kept, [])))
+
     def test_second_run_at_the_same_time_is_refused(self) -> None:
         with (self.base / LOCK).open("w") as held:
             fcntl.flock(held, fcntl.LOCK_EX)
-            self.assertEqual(self.run_states(self.settings), 1)
-        self.assertEqual((self.lines("calls"), self.left()), ([], ([LOCK], [])))
+            self.refused(self.settings, [LOCK])
 
     def test_run_is_refused_unless_the_face_is_on(self) -> None:
         for word in ("photos", "films", "off", "unplugged", ""):
             with self.subTest(word=word):
                 self.tool("walle-screen", f"echo {word}")
-                self.assertEqual(self.run_states(self.settings), 1)
-                self.assertEqual((self.lines("calls"), self.left()), ([], ([LOCK], [])))
+                self.refused(self.settings, [LOCK])
 
     def test_settings_that_lack_what_the_run_needs_end_with_an_error_and_change_nothing(self) -> None:
         for key in ("SCREEN_STATE_FILE", "SCREEN_KIOSK_UNIT"):
             with self.subTest(key=key):
                 rest = {name: value for name, value in bench.pairs(self.folder).items() if name != key}
-                lacking = bench.write(self.folder, rest)
-                self.assertEqual(self.run_states(lacking), 1)
-                self.assertEqual((self.lines("calls"), self.left()), ([], ([], [])))
+                self.refused(bench.write(self.folder, rest), [])
         self.assertEqual(self.run_states(self.folder / "nowhere.env"), 1)
