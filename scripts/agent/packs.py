@@ -5,7 +5,7 @@ import stat
 import subprocess
 import time
 
-from entries import content, in_use, look, plain
+from entries import content, in_use, look, plain, put_back
 
 DATA_DIR = "/var/lib/docker/volumes/hermes_hermes_data/_data"
 ARCHIVE_OWNER = (10000, 10000)
@@ -55,11 +55,15 @@ def private(path, flags):
     return os.open(path, flags, 0o600)
 
 
-def pack(command, partial, names, rights):
+def no_link(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW)
+
+
+def pack(command, partial, source, rights):
     """Args:
         command: writes the pack to its output.
         partial: the unfinished pack, which carries this name until it is whole.
-        names: bytes for the input of the command.
+        source: an open file, the input of the command.
         rights: user, group and mode of the pack.
 
     Raises:
@@ -69,7 +73,7 @@ def pack(command, partial, names, rights):
         os.unlink(partial)
     user, group, mode = rights
     with open(partial, "xb", opener=private) as out:
-        checked(command, stdout=out, input=names)
+        checked(command, stdout=out, stdin=source)
         os.fchown(out.fileno(), user, group)
         os.fchmod(out.fileno(), mode)
         os.fsync(out.fileno())
@@ -78,21 +82,43 @@ def pack(command, partial, names, rights):
 
 
 @contextlib.contextmanager
-def finished(target):
+def unfinished(target):
     """Args:
         target: the name of the whole pack.
 
-    Yields:
-        The name to write to. Without an error it becomes the target, and
-        never in the place of a file that is already there.
+    Returns:
+        A context with the name to write to. That file is gone at the end.
     """
     partial = f"{target}.partial"
     try:
         yield partial
-        os.link(partial, target)
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(partial)
+
+
+@contextlib.contextmanager
+def taken_away(path, info):
+    """Args:
+        path: a log.
+        info: what is known of it.
+
+    Returns:
+        A context in which the log has another name. At its end the log is
+        deleted, or after an error it is back in its place.
+    """
+    aside = f"{path}.packed"
+    if os.path.lexists(aside):
+        raise NotPacked(f"{os.path.basename(aside)} is in the way")
+    os.rename(path, aside)
+    try:
+        if content(os.lstat(aside)) != content(info):
+            raise Waits("changed while it was packed")
+        yield
+        os.unlink(aside)
+    finally:
+        if os.path.lexists(aside):
+            put_back(aside, path)
 
 
 def free_name(path, date):
@@ -113,18 +139,41 @@ def pack_log(path, date):
         NotPacked: packing failed, the log stays as it is.
     """
     tree = look(path)
-    info = tree.stamps[path]
+    info = tree.stamps["."]
     if not stat.S_ISREG(info.st_mode) or abs(info.st_mtime - date) > 1:
         raise Waits("changed while it was listed")
     if in_use(tree):
         raise Waits("in use by a process")
-    with finished(free_name(path, info.st_mtime)) as partial:
-        rights = (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
-        pack(["sudo", "gzip", "-c", "--", path], partial, b"", rights)
+    target = free_name(path, info.st_mtime)
+    with unfinished(target) as partial:
+        with open(path, "rb", opener=no_link) as log:
+            if content(os.fstat(log.fileno())) != content(info):
+                raise Waits("changed while it was listed")
+            pack(["sudo", "gzip", "-c"], partial, log, (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)))
         os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
-        if in_use(tree) or content(os.lstat(path)) != content(info):
+        if in_use(tree):
             raise Waits("changed while it was packed")
-    os.unlink(path)
+        with taken_away(path, info):
+            os.link(partial, target)
+
+
+def open_archive():
+    """Returns:
+        The path of the folder for the archives. It is made when it is missing.
+    """
+    folder = f"{DATA_DIR}/archive"
+    made = not os.path.lexists(folder)
+    if made:
+        os.mkdir(folder, 0o755)
+    if not stat.S_ISDIR(os.lstat(folder).st_mode):
+        raise NotPacked(f"{folder} is not a folder")
+    handle = no_link(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if made:
+            os.fchown(handle, *ARCHIVE_OWNER)
+    finally:
+        os.close(handle)
+    return folder
 
 
 def export_sessions(old):
@@ -134,16 +183,13 @@ def export_sessions(old):
     Returns:
         False when an archive of today is already there.
     """
-    folder = f"{DATA_DIR}/archive"
-    if not os.path.lexists(folder):
-        os.mkdir(folder, 0o755)
-        os.chown(folder, *ARCHIVE_OWNER)
-    if not stat.S_ISDIR(os.lstat(folder).st_mode):
-        raise NotPacked(f"{folder} is not a folder")
-    target = f"{folder}/sessions-{time.strftime('%Y%m%d', time.localtime())}.tar.gz"
+    target = f"{open_archive()}/sessions-{time.strftime('%Y%m%d', time.localtime())}.tar.gz"
     if os.path.lexists(target):
         return False
     names = b"\0".join(os.fsencode(os.path.relpath(path, "/")) for path, _, _ in old)
-    with finished(target) as partial:
-        pack(["sudo", "tar", "-cz", "-C", "/", "--null", "-T", "-"], partial, names, (*ARCHIVE_OWNER, 0o644))
+    with open(os.memfd_create("names"), "w+b") as source, unfinished(target) as partial:
+        source.write(names)
+        source.seek(0)
+        pack(["sudo", "tar", "-cz", "-C", "/", "--null", "-T", "-"], partial, source, (*ARCHIVE_OWNER, 0o644))
+        os.link(partial, target)
     return True

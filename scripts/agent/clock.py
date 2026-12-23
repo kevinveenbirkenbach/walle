@@ -8,38 +8,23 @@ MEMORY = Path(__file__).resolve().with_name("clock.json")
 HOUR = 3600
 
 
-def reading():
-    now = time.time()
-    return {
-        "boot": Path(BOOT_ID).read_text(encoding="utf-8").strip(),
-        "seen": now,
-        "started": now - time.clock_gettime(time.CLOCK_BOOTTIME),
-    }
-
-
-def jumped(known, current, limit):
-    if known["boot"] == current["boot"]:
-        return abs(known["started"] - current["started"]) > HOUR
-    return not 0 <= current["seen"] - known["seen"] <= limit
-
-
-def check(limit):
-    """Args:
-        limit: seconds a machine may be off before its clock is in doubt.
-
-    Returns:
-        What to remember for the next run. `doubt` is the moment a jump was
-        noticed, or None.
+def check():
+    """Returns:
+        What to remember for the next run. `doubt` is the moment a run found
+        out that the machine had started again or that its clock had jumped,
+        or None. Without a memory of the last run nobody can tell, so that
+        counts as well.
     """
-    current = reading()
-    if not MEMORY.exists():
-        return current | {"doubt": None}
+    now = time.time()
+    boot = Path(BOOT_ID).read_text(encoding="utf-8").strip()
+    started = now - time.clock_gettime(time.CLOCK_BOOTTIME)
     try:
         known = json.loads(MEMORY.read_text(encoding="utf-8"))
-        doubt = current["seen"] if jumped(known, current, limit) else known["doubt"]
-    except (ValueError, KeyError, TypeError):
-        doubt = current["seen"]
-    return current | {"doubt": doubt}
+        steady = known["boot"] == boot and abs(known["started"] - started) <= HOUR
+        doubt = known["doubt"] if steady else now
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        doubt = now
+    return {"boot": boot, "started": started, "doubt": doubt}
 
 
 def remember(memory):

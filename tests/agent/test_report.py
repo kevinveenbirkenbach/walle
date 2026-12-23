@@ -30,7 +30,7 @@ class ReportCase(BenchCase):
         """
         self.clone(self.tmp / "m")
         waiting, go = self.root / "waiting", self.root / "go"
-        self.during = f"touch {waiting}; while [ ! -e {go} ]; do sleep 0.02; done"
+        self.during = f"touch {waiting}; while [ -e {waiting} ] && [ ! -e {go} ]; do sleep 0.02; done"
         process = self.start("--apply")
         self.addCleanup(process.kill)
         for _ in range(500):

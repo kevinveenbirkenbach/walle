@@ -94,7 +94,7 @@ class TestLogs(PackCase):
 
     def test_one_failed_log_does_not_stop_the_others(self):
         self.age(self.write(self.logs / "b.log.1", "other lines"), 20)
-        self.replace("gzip", f'case "$*" in *a.log.1) exit 1 ;; esac\nexec {self.real("gzip")} "$@"')
+        self.replace("gzip", f'mkdir {self.root / "once"} && exit 1\nexec {self.real("gzip")} "$@"')
         self.assert_failed(self.run_program("--apply"), "FAILED a.log.1")
         self.assertEqual({"a.log.1", "b.log.1.gz"}, set(os.listdir(self.logs)))
 

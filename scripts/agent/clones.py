@@ -1,15 +1,36 @@
 import os
+import re
 import subprocess
 from dataclasses import dataclass, field
 
-from entries import below, plain, repositories
+from entries import below, plain
 
 AGENT_USER = "hermes"
-REBUILT = ("node_modules/", ".venv/", "__pycache__/")
-UNFINISHED = ("rebase-apply", "rebase-merge", "sequencer", "MERGE_HEAD", "BISECT_LOG", "locked")
+GIT_FOLDER_PARTS = {"HEAD", "refs", "packed-refs"}
+OTHER_TOOLS = (".hg", ".svn", ".bzr", "_darcs", ".fslckout", ".pijul")
+REBUILT = ("/node_modules/", "/.venv/", "/__pycache__/")
+LEFT_OVER = (
+    "rebase-apply",
+    "rebase-merge",
+    "sequencer",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+    "locked",
+    "lfs/objects",
+)
 QUIET = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
-HONEST = ("core.fsmonitor=false", "core.untrackedCache=false", "core.trustctime=true", "core.checkStat=default")
+HONEST = (
+    "core.fsmonitor=false",
+    "core.untrackedCache=false",
+    "core.trustctime=true",
+    "core.checkStat=default",
+    "core.fileMode=true",
+    "core.ignoreCase=false",
+)
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
+LIMIT_SECONDS = "300"
 
 
 class Unreadable(Exception):
@@ -29,111 +50,244 @@ class State:
         return bool(self.dirty or self.unpushed or self.stash or self.remotes <= 0 or self.notes)
 
 
-def git(repo, *args):
+@dataclass
+class Clone:
+    path: str
+    entry: str
+    known: list
+
+
+def ask(repo, args, given):
     """Args:
         repo: the folder git works in.
         args: a git command that only reads.
+        given: what the command gets as its input.
 
     Returns:
         What git printed.
 
     Raises:
-        Unreadable: git failed or warned, so its answer may miss something.
+        Unreadable: git failed, warned or took too long, so its answer may miss something.
     """
     kept = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     settings = [word for setting in HONEST for word in ("-c", setting)]
-    command = ["runuser", "-u", AGENT_USER, "--", "git", "-C", repo, *settings, *args]
+    command = ["runuser", "-u", AGENT_USER, "--", "timeout", LIMIT_SECONDS, "git", "-C", repo, *settings, *args]
     try:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=kept | QUIET, check=False)
+        done = subprocess.run(
+            command, input=os.fsencode(given), capture_output=True, env=kept | QUIET, check=False, start_new_session=True
+        )
     except FileNotFoundError as error:
         raise Unreadable(f"{error.filename} is missing") from error
     if done.returncode != 0 or done.stderr:
-        said = os.fsdecode(done.stderr).strip().splitlines()
+        said = re.sub(r"//[^/@\s]*@", "//", os.fsdecode(done.stderr)).strip().splitlines()
         raise Unreadable(plain(said[0]) if said else f"git {args[0]} ended with {done.returncode}")
     return os.fsdecode(done.stdout)
 
 
-def changed_files(repo, _entry):
+def git(repo, *args):
+    return ask(repo, args, "")
+
+
+def changed_files(repo):
     lines = git(repo, "status", *STATUS).splitlines()
-    kept = [line for line in lines if not (line.startswith("!! ") and line.endswith(REBUILT))]
+    kept = [line for line in lines if not (line.startswith("!! ") and f"/{line[3:]}".endswith(REBUILT))]
     marked = [row for row in git(repo, "ls-files", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()]
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
-def survives(repo, entry, remote):
+def lenders(folder):
     """Args:
-        repo: the clone that has the remote.
-        entry: the entry that would go.
+        folder: a clone or a bare clone.
+
+    Returns:
+        The object folders of other clones that it reads from.
+    """
+    for objects in (os.path.join(folder, ".git", "objects"), os.path.join(folder, "objects")):
+        try:
+            with open(os.path.join(objects, "info", "alternates"), "rb") as names:
+                lent = [os.fsdecode(name) for name in names.read().splitlines()]
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        return [os.path.realpath(os.path.join(objects, name)) for name in lent]
+    return []
+
+
+def survives(clone, remote):
+    """Args:
+        clone: the Clone that has the remote.
         remote: the name of the remote.
 
     Returns:
         Whether what was pushed there is still there when the entry is gone.
     """
-    url = git(repo, "remote", "get-url", remote).removesuffix("\n")
+    url = git(clone.path, "remote", "get-url", remote).removesuffix("\n")
     if ":" in url.partition("/")[0] and not url.startswith("file:"):
         return True
-    folder = os.path.realpath(os.path.join(repo, url.removeprefix("file://")))
-    return not below(folder, entry) and bool(git(repo, "ls-remote", remote))
+    folder = os.path.realpath(os.path.join(clone.path, url.removeprefix("file://")))
+    needed = [folder, *lenders(folder)]
+    return os.path.isdir(folder) and not any(below(name, clone.entry) for name in needed)
 
 
-def live_remotes(repo, entry):
-    return [name for name in git(repo, "remote").splitlines() if survives(repo, entry, name)]
+def remote_refs(clone):
+    """Args:
+        clone: the Clone whose remotes are asked.
+
+    Returns:
+        For every remote that answers with something: its name, and what each
+        of its branches, tags and other refs points to right now.
+    """
+    found = {}
+    for remote in git(clone.path, "remote").splitlines():
+        if survives(clone, remote):
+            rows = [row.split("\t", 1) for row in git(clone.path, "ls-remote", remote).splitlines()]
+            if rows:
+                found[remote] = {name: commit for commit, name in rows}
+    return found
 
 
-def unpushed_commits(repo, entry):
-    pushed = [f"--remotes={name}" for name in live_remotes(repo, entry)]
-    return int(git(repo, "rev-list", "--count", "--all", "--reflog", "--not", *pushed))
+def moved_on(repo, remote, refs):
+    """Args:
+        repo: the clone.
+        remote: the name of a remote.
+        refs: what the remote has right now.
+
+    Returns:
+        Commits the remote says it has, for branches that moved on to a
+        commit this clone does not know.
+    """
+    asked = [f"refs/remotes/{remote}/{name.removeprefix('refs/heads/')}" for name in refs if name.startswith("refs/heads/")]
+    here = git(repo, "for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/").splitlines()
+    tips = [f"--negotiation-tip={name}" for name in here if name in asked]
+    return git(repo, "fetch", "--negotiate-only", *tips, remote).split() if tips else []
 
 
-def stashes(repo, _entry):
+def unpushed_commits(repo, found):
+    """Args:
+        repo: the clone.
+        found: what `remote_refs` found.
+
+    Returns:
+        How many commits no remote is known to have. Commits that nothing
+        names any more count too.
+    """
+    there = {commit for refs in found.values() for commit in refs.values()}
+    there.update(commit for remote, refs in found.items() for commit in moved_on(repo, remote, refs))
+    rows = git(repo, "fsck", "--no-progress", "--connectivity-only", "--dangling").splitlines()
+    lost = [row.split()[2] for row in rows if row.startswith("dangling commit ")]
+    limits = "".join(f"^{commit}\n" for commit in there)
+    everything = ask(repo, ("rev-list", "--count", "--ignore-missing", "--all", "--reflog", *lost, "--stdin"), limits)
+    return max(int(everything), int(git(repo, "rev-list", "--count", "--branches", "--not", "--remotes")))
+
+
+def unpushed_objects(repo, found):
+    there = {commit for refs in found.values() for commit in refs.values()}
+    rows = [row.split(" ") for row in git(repo, "for-each-ref", "--format=%(objecttype) %(objectname)").splitlines()]
+    return sum(kind != "commit" and name not in there for kind, name in rows)
+
+
+def unpushed(clone):
+    found = remote_refs(clone)
+    return unpushed_commits(clone.path, found) + unpushed_objects(clone.path, found), len(found)
+
+
+def stashes(repo):
     return len(git(repo, "stash", "list").splitlines())
 
 
-def remotes(repo, entry):
-    return len(live_remotes(repo, entry))
-
-
-def worktree_note(repo, entry):
-    shared = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").removesuffix("\n")
-    if not below(shared, entry):
+def worktree_note(clone):
+    shared = git(clone.path, "rev-parse", "--path-format=absolute", "--git-common-dir").removesuffix("\n")
+    if not below(shared, clone.entry):
         return []
-    rows = git(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+    rows = git(clone.path, "worktree", "list", "--porcelain", "-z").split("\0")
     trees = [row.removeprefix("worktree ") for row in rows if row.startswith("worktree ")]
-    return [] if all(below(tree, entry) for tree in trees) else ["a worktree in another place needs it"]
+    if all(below(tree, clone.entry) and os.path.exists(tree) for tree in trees):
+        return []
+    return ["a worktree in another place needs it"]
 
 
-def obstacles(repo, entry, known):
-    top = git(repo, "rev-parse", "--show-toplevel").removesuffix("\n")
-    data = git(repo, "rev-parse", "--absolute-git-dir").removesuffix("\n")
-    is_worktree = os.path.lexists(os.path.join(repo, ".git"))
-    if top != repo if is_worktree else data != repo or top not in known:
-        return ["git works in another folder"]
-    left = [f"unfinished: {name}" for name in UNFINISHED if os.path.lexists(os.path.join(data, name))]
-    return left + worktree_note(repo, entry)
-
-
-def repo_state(repo, entry, known):
+def hidden_files(clone):
     """Args:
-        repo: the real path of a folder git uses.
-        entry: the real path of the entry that holds it.
-        known: all such folders of the entry.
+        clone: the Clone to look at.
+
+    Returns:
+        Why files in it may be there that git does not speak of.
+    """
+    rows = git(clone.path, "ls-files", "-s", "-z").split("\0")
+    folders = [os.path.join(clone.path, row.split("\t", 1)[1]) for row in rows if row.startswith("160000 ")]
+    odd = [name for name in folders if name not in clone.known and os.path.isdir(name) and os.listdir(name)]
+    notes = [f"files in the empty submodule {plain(os.path.relpath(name, clone.path))}" for name in odd]
+    names = git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
+    filters = [name for name in names if re.fullmatch(r"filter\.(?!lfs\.).*\.clean", name)]
+    return notes + [f"{plain(name)} may hide changes" for name in filters]
+
+
+def obstacles(clone):
+    top = git(clone.path, "rev-parse", "--show-toplevel").removesuffix("\n")
+    data = git(clone.path, "rev-parse", "--absolute-git-dir").removesuffix("\n")
+    if os.path.lexists(os.path.join(clone.path, ".git")):
+        fits = top == clone.path
+    else:
+        fits = data == clone.path and top in clone.known
+    if not fits:
+        return ["git works in another folder"]
+    left = [name for name in LEFT_OVER if os.path.lexists(os.path.join(data, name))]
+    return [f"unfinished: {name}" for name in left] + worktree_note(clone) + hidden_files(clone)
+
+
+def answer(question, about, unknown, notes):
+    """Args:
+        question: a function that asks git.
+        about: what it gets.
+        unknown: the answer when git cannot tell.
+        notes: gets a line that says why git cannot tell.
+
+    Returns:
+        The answer.
+    """
+    try:
+        return question(about)
+    except Unreadable as error:
+        notes.append(str(error))
+        return unknown
+
+
+def clone_state(clone):
+    """Args:
+        clone: the Clone to look at.
 
     Returns:
         Its State. A number git cannot tell is -1, and a note says why.
     """
-    counts = []
     notes = []
-    for count in (changed_files, unpushed_commits, stashes, remotes):
-        try:
-            counts.append(count(repo, entry))
-        except Unreadable as error:
-            counts.append(-1)
-            notes.append(str(error))
-    try:
-        notes.extend(obstacles(repo, entry, known))
-    except Unreadable as error:
-        notes.append(str(error))
-    return State(*counts, list(dict.fromkeys(notes)))
+    dirty = answer(changed_files, clone.path, -1, notes)
+    commits, remotes = answer(unpushed, clone, (-1, -1), notes)
+    stash = answer(stashes, clone.path, -1, notes)
+    notes.extend(answer(obstacles, clone, [], notes))
+    return State(dirty, commits, stash, remotes, list(dict.fromkeys(notes)))
+
+
+def folders_inside(tree):
+    names = {}
+    for path in tree.stamps:
+        folder, name = os.path.split(path)
+        names.setdefault(folder, set()).add(name)
+    return names
+
+
+def repositories(tree):
+    """Args:
+        tree: what `entries.look` found.
+
+    Returns:
+        Every folder in it that git may use: working trees, bare clones and
+        the kept data of submodules.
+    """
+    return [
+        os.path.normpath(os.path.join(tree.real, folder))
+        for folder, inside in folders_inside(tree).items()
+        if ".git" in inside
+        or (os.path.basename(folder) != ".git" and "objects" in inside and inside & GIT_FOLDER_PARTS)
+    ]
 
 
 def states(tree):
@@ -143,7 +297,21 @@ def states(tree):
     Returns:
         Path inside the tree and State of every clone in it, read one by one.
     """
-    entry = os.path.realpath(tree.path)
-    known = [os.path.join(entry, os.path.relpath(repo, tree.path)) for repo in repositories(tree)]
-    real = [os.path.normpath(repo) for repo in known]
-    return ((os.path.relpath(repo, entry), repo_state(repo, entry, real)) for repo in real)
+    known = repositories(tree)
+    return ((os.path.relpath(path, tree.real), clone_state(Clone(path, tree.real, known))) for path in known)
+
+
+def other_tool(tree):
+    found = [path for path in tree.stamps if os.path.basename(path) in OTHER_TOOLS]
+    return f"holds a repository that is not git: {plain(found[0])}" if found else None
+
+
+def borrowed(folders):
+    """Args:
+        folders: where clones lie.
+
+    Returns:
+        Every clone in them that reads from another one, and what it reads.
+    """
+    found = [(root, lenders(root)) for folder in folders for root, dirs, _ in os.walk(folder) if {".git", "objects"} & set(dirs)]
+    return [(os.path.realpath(root), lent) for root, names in found for lent in names]

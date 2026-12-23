@@ -2,11 +2,17 @@ import errno
 import os
 import re
 import stat
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, replace
 
 PROC = "/proc"
 GONE = (errno.ENOENT, errno.ESRCH, errno.EINVAL)
-GIT_FOLDER_PARTS = {"HEAD", "refs", "packed-refs"}
+SHELF = ".walle-cleanup-"
+WORDS = (rb"[\0=:,]", rb"[\0=:,;'\"()\s]")
+
+
+class Kept(Exception):
+    pass
 
 
 class Halted(Exception):
@@ -17,6 +23,7 @@ class Halted(Exception):
 @dataclass
 class Tree:
     path: str
+    real: str
     stamps: dict
 
     @property
@@ -60,16 +67,20 @@ def stop(error):
 
 def walk(path):
     info = os.lstat(path)
-    yield path, info
+    yield ".", info
     if stat.S_ISDIR(info.st_mode):
         for root, dirs, files in os.walk(path, onerror=stop):
             for name in dirs + files:
                 inner = os.path.join(root, name)
-                yield inner, os.lstat(inner)
+                yield inner.removeprefix(f"{path}/"), os.lstat(inner)
+
+
+def glance(path):
+    return Tree(path, os.path.realpath(path), {".": os.lstat(path)})
 
 
 def look(path):
-    return Tree(path, dict(walk(path)))
+    return Tree(path, os.path.realpath(path), dict(walk(path)))
 
 
 def content(info):
@@ -77,46 +88,46 @@ def content(info):
 
 
 def unchanged(tree):
+    """Args:
+        tree: what `look` found, moved since then.
+
+    Returns:
+        Whether it is still the same. The move itself is the only change that
+        does not count.
+    """
     seen = 0
-    for path, info in walk(tree.path):
-        known = tree.stamps.get(path)
-        if known is None or (*content(known), known.st_ctime_ns) != (*content(info), info.st_ctime_ns):
+    for name, info in walk(tree.path):
+        known = tree.stamps.get(name)
+        if known is None or content(known) != content(info):
+            return False
+        if name != "." and known.st_ctime_ns != info.st_ctime_ns:
             return False
         seen += 1
     return seen == len(tree.stamps)
 
 
-def repositories(tree):
+def put_back(hidden, place):
     """Args:
-        tree: what `look` found.
-
-    Returns:
-        Every folder in it that git may use: working trees, bare clones and
-        the kept data of submodules.
+        hidden: where an entry lies.
+        place: where it belongs. What lies there by now is never replaced.
     """
-    names = {}
-    for path in tree.stamps:
-        if path != tree.path:
-            folder, name = os.path.split(path)
-            names.setdefault(folder, set()).add(name)
-    return [
-        folder
-        for folder, inside in names.items()
-        if ".git" in inside
-        or (os.path.basename(folder) != ".git" and "objects" in inside and inside & GIT_FOLDER_PARTS)
-    ]
+    if stat.S_ISDIR(os.lstat(hidden).st_mode):
+        os.rename(hidden, place)
+    else:
+        os.link(hidden, place, follow_symlinks=False)
+        os.unlink(hidden)
 
 
-def remove(tree):
+def delete(tree):
     """Args:
-        tree: what `look` found, checked and unchanged.
+        tree: what `look` found and nobody needs.
 
     Raises:
         Halted: something in it changed or cannot be deleted; the rest stays.
     """
     removed = 0
     try:
-        if not stat.S_ISDIR(tree.stamps[tree.path].st_mode):
+        if not stat.S_ISDIR(tree.stamps["."].st_mode):
             os.unlink(tree.path)
             return
         for root, dirs, files, folder in os.fwalk(tree.path, topdown=False, onerror=stop):
@@ -125,7 +136,7 @@ def remove(tree):
                 if stat.S_ISDIR(info.st_mode):
                     os.rmdir(name, dir_fd=folder)
                     continue
-                known = tree.stamps.get(os.path.join(root, name))
+                known = tree.stamps.get(os.path.join(root, name).removeprefix(f"{tree.path}/"))
                 if known is None or content(known) != content(info):
                     raise Halted(f"{plain(name)} changed meanwhile", removed)
                 os.unlink(name, dir_fd=folder)
@@ -133,6 +144,41 @@ def remove(tree):
         os.rmdir(tree.path)
     except OSError as error:
         raise Halted(explain(error), removed) from error
+
+
+def remove(tree, needed):
+    """Args:
+        tree: what `look` found.
+        needed: tells why a tree has to stay, or None.
+
+    Raises:
+        Kept: it has to stay and is back in its place.
+        Halted: something in it cannot be deleted. The rest is back in its place.
+    """
+    shelf = tempfile.mkdtemp(prefix=SHELF, dir=os.path.dirname(tree.path))
+    hidden = replace(tree, path=os.path.join(shelf, os.path.basename(tree.path)))
+    try:
+        os.rename(tree.path, hidden.path)
+        reason = needed(hidden)
+        if reason:
+            raise Kept(reason)
+        delete(hidden)
+    finally:
+        if os.path.lexists(hidden.path):
+            put_back(hidden.path, tree.path)
+        os.rmdir(shelf)
+
+
+def left_behind(root):
+    """Args:
+        root: the temp directory.
+
+    Returns:
+        Where a run that was cut off left an entry, and where it belongs.
+    """
+    shelves = [item.path for item in os.scandir(root) if item.name.startswith(SHELF)]
+    own = [shelf for shelf in shelves if os.lstat(shelf).st_uid == os.geteuid()]
+    return [(os.path.join(shelf, name), os.path.join(root, name)) for shelf in own for name in os.listdir(shelf)]
 
 
 def target(link):
@@ -149,13 +195,13 @@ def target(link):
     return name, (info.st_dev, info.st_ino)
 
 
-def read_lines(path):
+def read(path):
     try:
-        with open(path, "rb") as table:
-            return table.read().splitlines()
+        with open(path, "rb") as file:
+            return file.read()
     except OSError as error:
         if error.errno in GONE:
-            return []
+            return b""
         raise
 
 
@@ -172,52 +218,48 @@ def descriptors(pid):
         raise
 
 
-def open_files():
-    """Yields:
-        Name and file number of everything the running processes have open,
-        run or work in.
+def open_files(pid):
+    """Args:
+        pid: a process.
+
+    Returns:
+        One by one the name and file number of everything it has open, runs
+        or works in.
     """
-    for pid in processes():
-        links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(pid))]
-        yield from filter(None, (target(f"{PROC}/{pid}/{link}") for link in links))
-        for line in read_lines(f"{PROC}/{pid}/maps"):
-            fields = line.split(None, 5)
-            if len(fields) == 6 and fields[5].startswith(b"/"):
-                yield unescape(fields[5]), None
+    links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(pid))]
+    yield from filter(None, (target(f"{PROC}/{pid}/{link}") for link in links))
+    for line in read(f"{PROC}/{pid}/maps").splitlines():
+        fields = line.split(None, 5)
+        if len(fields) == 6 and fields[5].startswith(b"/"):
+            major, minor = (int(part, 16) for part in fields[3].split(b":"))
+            yield unescape(fields[5]), (os.makedev(major, minor), int(fields[4]))
+
+
+def named_files(pid):
+    """Args:
+        pid: a process.
+
+    Returns:
+        Every word of its command line and its settings, read as a path.
+    """
+    folder = target(f"{PROC}/{pid}/cwd")
+    text = read(f"{PROC}/{pid}/cmdline") + b"\0" + read(f"{PROC}/{pid}/environ")
+    words = {os.fsdecode(word) for signs in WORDS for word in re.split(signs, text)}
+    return {os.path.join(folder[0], word) for word in words if word} if folder else set()
 
 
 def in_use(tree):
-    real = os.path.realpath(tree.path)
     numbers = {(info.st_dev, info.st_ino) for info in tree.infos}
-    if os.path.exists(real):
-        info = os.stat(real)
+    if os.path.exists(tree.real):
+        info = os.stat(tree.real)
         numbers.add((info.st_dev, info.st_ino))
-    return any(number in numbers or name.startswith(real) for name, number in open_files())
+    names = set()
+    for pid in processes():
+        if any(number in numbers or name.startswith(tree.real) for name, number in open_files(pid)):
+            return True
+        names |= named_files(pid)
+    return any(below(os.path.normpath(name), tree.real) or below(os.path.realpath(name), tree.real) for name in names)
 
 
 def unescape(name):
     return os.fsdecode(re.sub(rb"\\([0-7]{3})", lambda found: bytes([int(found[1], 8)]), name))
-
-
-def mounts(pid):
-    fields = [line.split(b" ") for line in read_lines(f"{PROC}/{pid}/mountinfo")]
-    return [(row[2], unescape(row[3]), unescape(row[4])) for row in fields]
-
-
-def mounted(path):
-    """Args:
-        path: an entry of the temp directory.
-
-    Returns:
-        How a mount touches it, or None: one lies in it, or a process sees it
-        in another place, as a container does.
-    """
-    own = mounts("self")
-    if any(below(point, path) for _, _, point in own):
-        return "holds a mounted folder"
-    device, root, point = max(reversed(own), key=lambda row: len(row[2]) if below(path, row[2]) else 0)
-    inner = os.path.normpath(os.path.join(root, os.path.relpath(path, point)))
-    tables = {tuple(mounts(pid)) for pid in ["self", *processes()]}
-    if any(row[0] == device and below(row[1], inner) for table in tables for row in table):
-        return "is mounted in another place"
-    return None

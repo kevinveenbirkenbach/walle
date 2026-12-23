@@ -57,7 +57,8 @@ def _visible(pid):
     try:
         os.readlink(f"/proc/{pid}/cwd")
         os.listdir(f"/proc/{pid}/fd")
-        Path(f"/proc/{pid}/maps").read_bytes()
+        for table in ("maps", "environ", "mountinfo"):
+            Path(f"/proc/{pid}/{table}").read_bytes()
     except OSError:
         return False
     return True
@@ -98,6 +99,7 @@ class BenchCase(unittest.TestCase):
         self.constants = {}
         self.wrapper = []
         self.alone = False
+        self.steady_clock = True
         self.path = f"{self.root / 'bin'}:{os.environ['PATH']}"
         for part in SOURCE.glob("*.py"):
             shutil.copy(part, self.program)
@@ -105,6 +107,10 @@ class BenchCase(unittest.TestCase):
             (self.root / "bin" / name).symlink_to(HERE / "stand_in.sh")
         (self.root / "home" / ".gitconfig").write_text(GIT_CONFIG, encoding="utf-8")
         self.docker(("Images", "1GB (10%)"), ("Build Cache", "0B"))
+        self.containers()
+
+    def fresh_bench(self):
+        self.setUp()
 
     def today(self):
         return _day_of_month(time.time())
@@ -127,6 +133,10 @@ class BenchCase(unittest.TestCase):
         text = "\n".join(f"{kind}|{size}" for kind, size in rows)
         (self.root / "docker" / "rows").write_text(text, encoding="utf-8")
 
+    def containers(self, *found):
+        (self.root / "docker" / "names").write_text("\n".join(str(number) for number in range(len(found))), encoding="utf-8")
+        (self.root / "docker" / "containers").write_text(json.dumps(found), encoding="utf-8")
+
     def replace(self, name, script):
         """Args:
             name: the program that gets a stand-in for this test.
@@ -145,6 +155,7 @@ class BenchCase(unittest.TestCase):
             "AGENT_USER": pwd.getpwuid(os.getuid()).pw_name,
             "ARCHIVE_OWNER": [os.getuid(), os.getgid()],
             "PROC": str(self.root / "proc"),
+            "DISK_LIMIT_PERCENT": 100,
         }
         ahead = self.now - time.time()
         return json.dumps(
@@ -178,8 +189,15 @@ class BenchCase(unittest.TestCase):
         for name in [*shown, "self", "sys"]:
             (view / name).symlink_to(f"/proc/{name}")
 
+    def remember_clock(self):
+        started = self.now - time.clock_gettime(time.CLOCK_BOOTTIME) - self.uptime_ahead
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+        self.write(self.program / "clock.json", json.dumps({"boot": boot, "started": started, "doubt": None}))
+
     def start(self, *argv):
         self.show_processes()
+        if self.steady_clock:
+            self.remember_clock()
         command = [*self.wrapper, sys.executable, str(HERE / "driver.py"), self.settings(), *argv]
         return subprocess.Popen(
             command,
@@ -281,6 +299,22 @@ class BenchCase(unittest.TestCase):
         result = self.run_program(*argv)
         self.assertEqual(before, contents(path), result.out + result.err)
         return result
+
+
+class CloneCase(BenchCase):
+    def setUp(self):
+        super().setUp()
+        self.work = self.clone(self.tmp / "work")
+
+    def kept(self, reason):
+        result = self.assert_kept(self.work)
+        self.assertIn(reason, result.line("work"), result.out)
+        self.assertEqual(0, result.code, result.out + result.err)
+
+    def branch_on(self, remote):
+        self.git(self.work, "checkout", "-q", "-b", "feature")
+        self.commit(self.work, "only on that remote")
+        self.git(self.work, "push", "-q", "-u", remote, "feature")
 
 
 def _digest(path):

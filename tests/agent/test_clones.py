@@ -1,24 +1,13 @@
 import os
+import shutil
 import unittest
 
-from tests.agent.bench import BenchCase
+from tests.agent.bench import BenchCase, CloneCase
 
 ANSWERS = 'shift 3\n"$@"\n'
 
 
-class CloneCase(BenchCase):
-    def setUp(self):
-        super().setUp()
-        self.work = self.clone(self.tmp / "work")
-
-    def kept(self, reason):
-        result = self.assert_kept(self.work)
-        self.assertIn(reason, result.line("work"), result.out)
-        self.assertEqual(0, result.code, result.out + result.err)
-
-
 class TestOpenWork(CloneCase):
-
     def test_a_clean_and_pushed_clone_goes(self):
         result = self.run_program("--apply")
         self.assertFalse(self.work.exists(), result.out)
@@ -32,13 +21,9 @@ class TestOpenWork(CloneCase):
         }
         for name, change in changes.items():
             with self.subTest(name):
-                self.setUp()
+                self.fresh_bench()
                 change()
                 self.kept("dirty=1 ")
-
-    def test_unpushed_commits_stay(self):
-        self.commit(self.work, "second")
-        self.kept("unpushed=1 ")
 
     def test_a_stash_stays(self):
         self.write(self.work / "code.txt", "better")
@@ -48,57 +33,6 @@ class TestOpenWork(CloneCase):
     def test_a_clone_without_a_remote_stays(self):
         self.git(self.work, "remote", "remove", "origin")
         self.kept("remotes=0")
-
-    def test_commits_on_no_branch_stay(self):
-        self.git(self.work, "checkout", "-q", "--detach")
-        self.commit(self.work, "on no branch")
-        self.kept("unpushed=1 ")
-
-    def test_commits_left_behind_on_no_branch_stay(self):
-        self.git(self.work, "checkout", "-q", "--detach")
-        self.commit(self.work, "left behind")
-        self.git(self.work, "checkout", "-q", "main")
-        self.kept("unpushed=1 ")
-
-    def test_commits_only_under_a_tag_stay(self):
-        self.git(self.work, "checkout", "-q", "--detach")
-        self.commit(self.work, "tagged")
-        self.git(self.work, "tag", "try")
-        self.git(self.work, "checkout", "-q", "main")
-        self.git(self.work, "reflog", "expire", "--expire=now", "--all")
-        self.kept("unpushed=1 ")
-
-    def branch_on(self, remote):
-        self.git(self.work, "checkout", "-q", "-b", "feature")
-        self.commit(self.work, "only on that remote")
-        self.git(self.work, "push", "-q", "-u", remote, "feature")
-
-    def test_a_branch_whose_remote_was_taken_out_of_the_settings_stays(self):
-        other = self.root / "remotes" / "other.git"
-        self.git(self.root, "init", "-q", "--bare", str(other))
-        self.git(self.work, "remote", "add", "other", str(other))
-        self.branch_on("other")
-        self.git(self.work, "config", "--remove-section", "remote.other")
-        self.kept("unpushed=1 ")
-
-    def test_a_clone_whose_remote_folder_is_gone_stays(self):
-        (self.root / "remotes" / "0.git").rename(self.root / "elsewhere")
-        self.kept("remotes=-1")
-
-    def test_clones_that_are_only_pushed_to_each_other_stay(self):
-        other = self.tmp / "pair" / "other"
-        self.git(self.root, "clone", "-q", str(self.work), str(other))
-        self.work.rename(self.tmp / "pair" / "work")
-        self.git(other, "remote", "set-url", "origin", "../work")
-        self.git(self.tmp / "pair" / "work", "remote", "set-url", "origin", f"file://{other}")
-        result = self.assert_kept(self.tmp / "pair")
-        self.assertIn("remotes=0", result.line("pair"))
-
-    def test_a_branch_that_was_deleted_on_the_remote_stays(self):
-        self.branch_on("origin")
-        self.git(self.root / "remotes" / "0.git", "branch", "-q", "-D", "feature")
-        self.git(self.work, "fetch", "-q", "--prune")
-        self.kept("unpushed=1 ")
 
     def test_files_that_git_ignores_stay(self):
         self.work_in(self.work / "notes.db")
@@ -110,22 +44,50 @@ class TestOpenWork(CloneCase):
         self.run_program("--apply")
         self.assertFalse(self.work.exists())
 
-    def test_changes_that_a_setting_hides_stay(self):
-        self.git(self.work, "config", "status.showUntrackedFiles", "no")
-        self.work_in(self.work / "new.txt")
+    def test_ignored_folders_whose_name_only_ends_like_a_built_one_stay(self):
+        self.write(self.work / ".gitignore", "*node_modules/\n")
+        self.commit(self.work, "ignore more")
+        self.git(self.work, "push", "-q")
+        self.work_in(self.work / "my_node_modules" / "notes")
         self.kept("dirty=1 ")
+
+    def test_changes_that_a_setting_hides_stay(self):
+        changes = {
+            "status.showUntrackedFiles=no": lambda: self.work_in(self.work / "new.txt"),
+            "core.fileMode=false": lambda: (self.work / "code.txt").chmod(0o755),
+            "core.ignoreCase=true": lambda: self.work_in(self.work / "CODE.txt"),
+        }
+        for setting, change in changes.items():
+            with self.subTest(setting):
+                self.fresh_bench()
+                self.git(self.work, "config", *setting.split("="))
+                change()
+                self.kept("dirty=1 ")
+
+    def test_changes_that_a_filter_takes_out_stay(self):
+        self.write(self.work / ".gitattributes", "*.txt filter=short\n")
+        self.git(self.work, "config", "filter.short.clean", "sed '/^result/d'")
+        self.commit(self.work, "short files")
+        self.git(self.work, "push", "-q")
+        self.write(self.work / "code.txt", "code\nresult of a long run\n")
+        self.git(self.work, "add", "code.txt")
+        self.kept("filter.short.clean may hide changes")
 
     def test_changes_that_a_mark_in_the_index_hides_stay(self):
         for mark in ("--skip-worktree", "--assume-unchanged"):
             with self.subTest(mark):
-                self.setUp()
+                self.fresh_bench()
                 self.git(self.work, "update-index", mark, "code.txt")
                 self.write(self.work / "code.txt", "my own")
                 self.kept("dirty=1 ")
 
-    def test_patches_that_are_not_applied_yet_stay(self):
-        self.write(self.work / ".git" / "rebase-apply" / "0002", "patch")
-        self.kept("unfinished: rebase-apply")
+    def test_a_step_of_git_that_is_not_finished_stays(self):
+        steps = ("rebase-apply", "rebase-merge", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "lfs/objects")
+        for name in steps:
+            with self.subTest(name):
+                self.fresh_bench()
+                self.write(self.work / ".git" / name, "work")
+                self.kept(f"unfinished: {name}")
 
     def test_files_beside_a_clone_that_works_elsewhere_stay(self):
         self.git(self.work, "config", "core.worktree", str(self.clone(self.root / "elsewhere")))
@@ -186,7 +148,7 @@ class TestWhereClonesHide(BenchCase):
     def test_a_clone_in_a_folder_the_search_skipped_is_found(self):
         for name in ("node_modules", ".venv", "__pycache__", ".git"):
             with self.subTest(name):
-                self.setUp()
+                self.fresh_bench()
                 self.assert_kept(self.dirty_clone(name, "src", "pack"))
 
     def test_a_bare_clone_stays(self):
@@ -222,6 +184,32 @@ class TestWhereClonesHide(BenchCase):
         self.assertIn("a worktree in another place needs it", result.line("needed"))
         self.assertIn("staged.txt", self.git(tree, "status", "--porcelain"))
 
+    def test_a_clone_whose_worktree_was_moved_away_stays(self):
+        clone = self.clone(self.tmp / "needed")
+        tree = clone / "tree"
+        self.git(clone, "worktree", "add", "-q", "--detach", str(tree))
+        self.write(clone / ".git" / "info" / "exclude", "tree\n")
+        tree.rename(self.root / "tree")
+        self.assertIn("a worktree in another place needs it", self.assert_kept(clone).line("needed"))
+
+    def test_a_clone_that_another_clone_reads_from_stays(self):
+        lender = self.clone(self.tmp / "lender")
+        for place in (self.clones / "reader", self.tmp / "reader"):
+            with self.subTest(place.parent.name):
+                self.git(self.root, "clone", "-q", "--shared", str(lender), str(place))
+                self.commit(place, "own work")
+                self.assertIn("another clone reads from it", self.assert_kept(lender).line("lender"))
+                self.git(place, "log", "--oneline")
+                shutil.rmtree(place)
+
+    def test_a_repository_of_another_tool_stays(self):
+        for name in (".hg", ".svn"):
+            with self.subTest(name):
+                self.fresh_bench()
+                self.work_in(self.tmp / "other" / "project" / name / "store")
+                result = self.assert_kept(self.tmp / "other")
+                self.assertIn("a repository that is not git", result.line("other"))
+
     def parent_with_module(self):
         module = self.clone(self.root / "module")
         parent = self.clone(self.tmp / "parent")
@@ -230,6 +218,15 @@ class TestWhereClonesHide(BenchCase):
         self.commit(parent, "with a submodule")
         self.git(parent, "push", "-q")
         return parent
+
+    def test_files_in_the_folder_of_a_submodule_that_was_never_fetched_stay(self):
+        parent = self.parent_with_module()
+        url = self.git(parent, "remote", "get-url", "origin")
+        shutil.rmtree(parent)
+        self.git(self.root, "clone", "-q", url, str(parent))
+        self.work_in(parent / "module" / "mine.c")
+        self.assertEqual("", self.git(parent, "status", "--porcelain", "--ignored"))
+        self.assertIn("files in the empty submodule module", self.assert_kept(parent).line("parent"))
 
     def test_a_clean_submodule_goes_with_its_clone(self):
         self.parent_with_module()

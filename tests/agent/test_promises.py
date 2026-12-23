@@ -132,8 +132,7 @@ class TestWhatIsOnlyReported(BenchCase):
         self.docker(("Images", "6GB (90%)"), ("Containers", "9GB"), ("Build Cache", "2.5GB"))
         result = self.run_program("--apply")
         asked = {line for line in self.calls() if line.startswith("docker")}
-        self.assertEqual(2, len(asked))
-        self.assertTrue(all(line.startswith("docker system df") for line in asked), asked)
+        self.assertEqual({"system df", "ps --all"}, {" ".join(line.split()[1:3]) for line in asked})
         self.assertIn("docker images reclaimable 6GB", result.out)
         self.assertIn("docker build cache reclaimable 2.5GB", result.out)
         self.assertNotIn("containers reclaimable", result.out)

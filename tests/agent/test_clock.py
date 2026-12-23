@@ -3,16 +3,23 @@ import unittest
 
 from tests.agent.bench import DAY, BenchCase
 
+DOUBT = "this machine started or its clock jumped"
+
 
 class ClockCase(BenchCase):
     def setUp(self):
         super().setUp()
-        self.run_program("--apply")
+        self.steady_clock = False
         self.boot = self.root / "boot"
 
     def pass_days(self, days):
         self.now += days * DAY
         self.uptime_ahead += days * DAY
+
+    def run_long_enough(self):
+        self.run_program("--apply")
+        self.pass_days(3)
+        self.run_program("--apply")
 
     def restart(self, days_off):
         self.now += days_off * DAY
@@ -20,13 +27,24 @@ class ClockCase(BenchCase):
         self.write(self.boot, f"boot {self.now}")
         self.constants["BOOT_ID"] = str(self.boot)
 
+    def assert_kept_for_three_days(self):
+        self.assertIn(DOUBT, self.assert_kept(self.work).out)
+        for days in (1, 1.5):
+            self.pass_days(days)
+            self.assertIn(DOUBT, self.assert_kept(self.work).out)
+        self.pass_days(1)
+        self.run_program("--apply")
+        self.assertFalse(self.work.exists())
+
 
 class TestClock(ClockCase):
     def test_a_file_with_a_date_in_the_future_stays(self):
+        self.run_long_enough()
         work = self.age(self.work_in(self.tmp / "folder" / "work"), -400)
         self.assert_kept(work.parent)
 
     def test_night_after_night_old_entries_go(self):
+        self.run_long_enough()
         for days in (1, 1, 7, 30):
             with self.subTest(days):
                 self.work_in(self.tmp / "old")
@@ -34,32 +52,27 @@ class TestClock(ClockCase):
                 self.run_program("--apply")
                 self.assertEqual([], os.listdir(self.tmp))
 
-    def test_after_a_restart_old_entries_still_go(self):
-        self.work_in(self.tmp / "old")
-        self.restart(days_off=1)
-        self.run_program("--apply")
-        self.assertEqual([], os.listdir(self.tmp))
+    def test_the_first_run_trusts_no_age(self):
+        self.work = self.work_in(self.tmp / "work")
+        self.assert_kept_for_three_days()
 
-    def assert_kept_for_three_days(self):
-        self.assertIn("the clock jumped", self.assert_kept(self.work).out)
-        for days in (1, 1.5):
-            self.pass_days(days)
-            self.assertIn("the clock jumped", self.assert_kept(self.work).out)
-        self.pass_days(1)
-        self.run_program("--apply")
-        self.assertFalse(self.work.exists())
+    def test_after_a_restart_no_age_is_sure(self):
+        for days_off in (0, 1, 10):
+            with self.subTest(days_off):
+                self.fresh_bench()
+                self.run_long_enough()
+                self.work = self.work_in(self.tmp / "work")
+                self.restart(days_off)
+                self.assert_kept_for_three_days()
 
     def test_a_clock_that_jumps_ahead_makes_nothing_old(self):
+        self.run_long_enough()
         self.work = self.age(self.work_in(self.tmp / "work"), 0)
         self.now += 60 * DAY
         self.assert_kept_for_three_days()
 
-    def test_a_clock_that_was_behind_after_a_restart_makes_nothing_old(self):
-        self.work = self.age(self.work_in(self.tmp / "work"), 0)
-        self.restart(days_off=10)
-        self.assert_kept_for_three_days()
-
     def test_a_clock_that_goes_back_and_ahead_again_makes_nothing_old(self):
+        self.run_long_enough()
         self.now -= 30 * DAY
         self.work = self.age(self.work_in(self.tmp / "work"), 0)
         self.assert_kept(self.work)
@@ -67,10 +80,11 @@ class TestClock(ClockCase):
         self.assert_kept_for_three_days()
 
     def test_a_broken_memory_of_the_clock_counts_as_a_jump(self):
-        for text in ("", "{}", "[]", '{"boot": 1, "seen": "x", "started": 0, "doubt": null}'):
+        self.run_long_enough()
+        for text in ("", "{}", "[]", '{"boot": 1, "started": "x", "doubt": null}'):
             with self.subTest(text):
                 self.write(self.program / "clock.json", text)
-                self.assertIn("the clock jumped", self.assert_kept(self.work_in(self.tmp / "work")).out)
+                self.assertIn(DOUBT, self.assert_kept(self.work_in(self.tmp / "work")).out)
 
 
 if __name__ == "__main__":

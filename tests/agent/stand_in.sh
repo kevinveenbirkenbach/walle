@@ -22,6 +22,8 @@ case "$name" in
     case "$*" in
       "system df") cat "$BENCH_DOCKER/table" ;;
       "system df --format {{.Type}}|{{.Reclaimable}}") cat "$BENCH_DOCKER/rows" ;;
+      "ps --all --quiet --no-trunc") cat "$BENCH_DOCKER/names" ;;
+      "inspect "*) cat "$BENCH_DOCKER/containers" ;;
       *) exit 1 ;;
     esac
     ;;

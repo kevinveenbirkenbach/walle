@@ -10,13 +10,15 @@ import stat
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import clock
 import clones
 import entries
+import mounts
 import packs
-from entries import explain, plain
+from entries import below, explain, plain
 
 CLONES_DIR = "/srv/hermes-local"
 TMP_DIR = "/tmp"  # nocheck: security.temp-path -- tempfile answers with the current folder while the disk is full
@@ -83,43 +85,98 @@ def describe(repo, state):
     return ", ".join([f"clone {plain(repo)}: {numbers}", *state.notes])
 
 
+@dataclass
+class Around:
+    doubt: float | None
+    containers: set | None
+    borrowed: list
+
+
+def look_around(report):
+    """Args:
+        report: the Report of this run.
+
+    Returns:
+        What is asked once and matters for every entry.
+    """
+    try:
+        containers = mounts.container_folders()
+    except mounts.Silent:
+        containers = None
+    return Around(report.doubt, containers, clones.borrowed([TMP_DIR, CLONES_DIR]))
+
+
 def occupied(tree):
-    if any(info.st_uid != tree.stamps[tree.path].st_uid for info in tree.infos):
+    if any(info.st_uid != tree.stamps["."].st_uid for info in tree.infos):
         return "holds files of another user"
     if any(stat.S_ISSOCK(info.st_mode) for info in tree.infos):
         return "is or holds a socket"
     return "in use by a process" if entries.in_use(tree) else None
 
 
-def keep_reason(tree, doubt, now):
+def needed_outside(tree, around):
+    if around.containers is None:
+        return "docker does not say which folders its containers use"
+    if any(below(os.path.realpath(folder), tree.real) for folder in around.containers):
+        return "a container uses it"
+    users = [name for name, lent in around.borrowed if below(lent, tree.real) and not below(name, tree.real)]
+    return f"another clone reads from it: {plain(users[0])}" if users else None
+
+
+def open_clone(tree):
+    return next((describe(name, state) for name, state in clones.states(tree) if state.open_work), None)
+
+
+def keep_reason(tree, around, now):
+    """Args:
+        tree: what `entries.look` found.
+        around: the Around of this run.
+        now: the time of this look.
+
+    Returns:
+        Why the entry stays, or None.
+    """
     age = now - tree.newest
     if age < TMP_AGE:
         return f"changed {age / DAY:.1f}d ago, under 3d"
-    if doubt is not None and now - doubt < TMP_AGE:
-        return "the clock jumped, so no age is sure for 3d"
-    open_clones = (describe(repo, state) for repo, state in clones.states(tree) if state.open_work)
-    return occupied(tree) or next(open_clones, None)
+    reason = occupied(tree) or needed_outside(tree, around) or clones.other_tool(tree) or open_clone(tree)
+    if reason is None and around.doubt is not None and now - around.doubt < TMP_AGE:
+        return "this machine started or its clock jumped, so no age is sure for 3d"
+    return reason
 
 
-def judge(path, report):
+def judge(path, around):
     """Args:
         path: an entry of the temp directory.
-        report: the Report of this run.
+        around: the Around of this run.
 
     Returns:
         What was found in it and why it stays, or None as the reason.
     """
-    tree = entries.Tree(path, {path: os.lstat(path)})
+    tree = entries.glance(path)
     try:
-        reason = entries.mounted(path)
+        reason = mounts.mounted(path)
         if reason is None:
             tree = entries.look(path)
-            reason = keep_reason(tree, report.doubt, time.time())
-        if reason is None and report.apply and (not entries.unchanged(tree) or entries.in_use(tree)):
-            reason = "changed while it was checked"
+            return tree, keep_reason(tree, around, time.time())
     except OSError as error:
         reason = f"cannot be checked: {explain(error)}"
-    return tree, reason
+    return tree, f"{reason}; its size was not read"
+
+
+def last_look(tree):
+    """Args:
+        tree: what `entries.look` found, moved since then.
+
+    Returns:
+        Why it has to stay after all, or None.
+    """
+    try:
+        if not entries.unchanged(tree) or entries.in_use(tree):
+            return "changed while it was checked"
+        return mounts.mounted(tree.path)
+    except OSError as error:
+        return f"cannot be checked: {explain(error)}"
 
 
 def own_entries(root, owner_uid):
@@ -130,38 +187,67 @@ def own_entries(root, owner_uid):
                 yield plain(name), path
 
 
-def clean_entry(report, name, path):
+def delete(report, name, tree):
     """Args:
         report: the Report of this run.
+        name: how the entry is called in the report.
+        tree: what `entries.look` found.
+
+    Returns:
+        The word for the report and why the entry stays, or None when it is gone.
+    """
+    try:
+        entries.remove(tree, last_look)
+    except entries.Kept as error:
+        return "keep  ", str(error)
+    except (OSError, entries.Halted) as error:
+        report.fail(f"temp directory: {name} {explain(error)}")
+        return "FAILED", explain(error)
+    report.deleted += 1
+    return "DELETED", None
+
+
+def clean_entry(report, around, name, path):
+    """Args:
+        report: the Report of this run.
+        around: the Around of this run.
         name: how the entry is called in the report.
         path: where it is.
 
     Returns:
         Its size, and True when it is gone or would be.
     """
-    tree, reason = judge(path, report)
-    if reason:
-        report.lines.append(f"   keep   {name} {human(tree.size)} ({reason})")
-        return tree.size, False
-    if report.apply:
+    tree, reason = judge(path, around)
+    word = "keep  " if reason else "would delete"
+    if reason is None and report.apply:
+        word, reason = delete(report, name, tree)
+    size = human(tree.size)
+    report.lines.append(f"   {word} {name} {size} ({reason})" if reason else f"   {word} {name} {size}")
+    return tree.size, reason is None
+
+
+def bring_back(report, root):
+    for hidden, place in entries.left_behind(root):
+        name = plain(os.path.basename(place))
         try:
-            entries.remove(tree)
-        except entries.Halted as error:
-            report.lines.append(f"   FAILED {name} {human(tree.size)} ({error})")
-            report.fail(f"temp directory: {name} {error}")
-            return tree.size, False
-        report.deleted += 1
-    report.lines.append(f"   {'DELETED' if report.apply else 'would delete'} {name} {human(tree.size)}")
-    return tree.size, True
+            entries.put_back(hidden, place)
+            os.rmdir(os.path.dirname(hidden))
+            report.lines.append(f"   back   {name} (the run that took it away was cut off)")
+        except OSError as error:
+            report.lines.append(f"   FAILED {name} (not back in its place: {explain(error)})")
+            report.fail(f"temp directory: {name} is not back in its place: {explain(error)}")
 
 
 def clean_tmp(report):
     report.lines.append("1. temp directory (own entries, over 3d, not open, no clone with open work)")
     root = os.path.realpath(TMP_DIR)
+    if report.apply:
+        bring_back(report, root)
+    around = look_around(report)
     total = removed_size = removed = 0
     for name, path in own_entries(root, pwd.getpwnam(clones.AGENT_USER).pw_uid):
         try:
-            size, gone = clean_entry(report, name, path)
+            size, gone = clean_entry(report, around, name, path)
         except FileNotFoundError:
             continue
         total += size
@@ -231,12 +317,14 @@ def report_docker(report):
 
 def report_clone(report, name, path):
     tree = entries.look(path)
-    found = [state for _, state in clones.states(tree)]
-    state = next((state for state in found if state.open_work), found[0])
+    found = list(clones.states(tree))
+    repo, state = next(((repo, state) for repo, state in found if state.open_work), found[0])
     idle = (time.time() - tree.newest) / DAY
     verdict = "KEEP (open work)" if state.open_work else "clean and pushed"
     numbers = f"dirty={state.dirty} unpushed={state.unpushed} stash={state.stash}"
     report.lines.append(f"   {name} {human(tree.size)} {numbers} idle={idle:.0f}d -> {verdict}")
+    if state.open_work and (state.notes or repo != "."):
+        report.lines.append(f"      {describe(repo, state)}")
     if not state.open_work and idle > IDLE_DAYS and not entries.in_use(tree):
         report.actions.append(f"clone {name} is clean and pushed, idle {idle:.0f}d: deletion candidate")
 
@@ -355,7 +443,7 @@ def main(argv):
         with only_run():
             try:
                 report.apply = apply_requested(argv)
-                memory = clock.check(TMP_AGE)
+                memory = clock.check()
                 report.doubt = memory["doubt"]
                 return work(report, memory)
             except BaseException:
