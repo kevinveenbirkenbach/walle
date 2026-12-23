@@ -20,12 +20,13 @@ TITLE_WORDS = (1, 12)
 
 def read_skill(name):
     """Args:
-        name: folder name of the skill.
+        name: folder name of the skill, the pieces lie in the shared one.
 
     Returns:
         The header as a dict and the text below it.
     """
-    path = SKILL.parent / name / "SKILL.md"
+    folder = SKILL if name == SKILL.name else SKILL / name
+    path = folder / "SKILL.md"
     _empty, header, body = path.read_text(encoding="utf-8").split("---\n", 2)
     return YAML(typ="safe").load(header), body
 

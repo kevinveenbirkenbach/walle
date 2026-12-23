@@ -10,7 +10,7 @@ As the owner of walle, I want both nightly pieces to run on one small tested pro
 
 Every decision here was a proposal. The owner confirmed all of them on 2026-12-22.
 
-1. **One shared skill** (confirmed): `walle-nightly-media` holds every step both pieces have in common. `walle-good-night-story` and `walle-daily-reflection` hold only what differs. Rejected: two full skills, because their 14 equal steps drift apart.
+1. **One shared skill** (confirmed): `walle-nightly-media` holds every step both pieces have in common. `walle-good-night-story` and `walle-daily-reflection` hold only what differs and lie in its folder, because a folder of the project has at most 12 entries. Rejected: two full skills, because their 14 equal steps drift apart.
 2. **Program for the checkable steps, skill text for the rest** (confirmed): the program does dates, names, text, picture, video, checks and manifest. Signing in, speaking, uploading and reading back stay in the skill text, because walle does them with his browser and his vault.
 3. **Seven commands** (confirmed): `start`, `prompt`, `text`, `render`, `check`, `manifest`, `clear`. Two are an addition to the five steps of the order. `prompt` checks everything that goes to the outside model before the call, the facts of the reflection included. `clear` removes a run folder and nothing else, because a cron job of Hermes may not run `rm -r`.
 4. **The run folder is the lock** (confirmed): `start` prepares a folder and renames it into place in one step. A second start finds it and stops. Rejected: `flock`, because it ends with the command that holds it and cannot cover the steps in the browser.
