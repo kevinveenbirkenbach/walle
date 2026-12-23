@@ -101,7 +101,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour |
 | `tests/backup/test_account.py` | that the token of the message account is checked, locked and never shown, that a wrong one changes nothing, and that walle's own account is refused. The last one needs Ansible and is skipped without it. |
 | `tests/backup/test_forget.py` | what a deletion removes and what it leaves |
-| `tests/backup/test_scripts.py` | the key that can only add, and the months that stay on the server |
+| `tests/backup/test_scripts.py` | the key that can only add, the months that stay on the server, and a server without room |
 | `tests/on-pi/backup.md` | the whole way on the real Pi |
 
 The done check ran in nested containers with Incus 6, btrfs, Docker, PostgreSQL 17 and Hermes 1.0.8, all with invented data:
@@ -110,6 +110,7 @@ The done check ran in nested containers with Incus 6, btrfs, Docker, PostgreSQL 
 | --- | --- |
 | Restore, compared file by file | 201925 of 201926 files, folders and links were the same in bytes, owner, rights, time and marks. The one missing was a socket, which every start makes new. |
 | One changed byte, in a new file and in one that several copies share | Found by the test and by the next night. The copy lost its mark, the others kept theirs, and the next night mended it. |
+| The disk of the server nearly full | The server took nothing new and said why, a running connection ended within seconds, and old copies could still be read. |
 | One lost file, in a copy that walle can still mend and in one that he cannot | Found by the next night. The first was mended, the second kept its mark and stopped no later night. |
 | Disk full before and during a copy | Refused or stopped. No old file changed. |
 | Killed in the middle | Nothing looked like a good copy, and the next run cleaned up. |
