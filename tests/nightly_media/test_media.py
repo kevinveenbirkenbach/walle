@@ -15,21 +15,36 @@ from .support import BODY, DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCas
 
 
 @NEEDS_FFMPEG
-@contextmanager
-def after_the_tool(module, turn, change):
+def spoil(path):
     """Args:
-    module: name of the module that runs ffmpeg or ffprobe.
-    turn: number of the call after which the change happens.
-    change: function that changes a file.
+        path: path of a file that gets a private line.
+
+    Returns:
+        The number of written bytes.
     """
-    tool = getattr(sys.modules[module], "run_tool")
+    with path.open("ab") as stream:
+        return stream.write(b"Tamsin called.\n")
+
+
+@contextmanager
+def after_the_tool(module, turn, change, path):
+    """Args:
+        module: name of the module that runs ffmpeg or ffprobe.
+        turn: number of the call after which the change happens.
+        change: function that changes a file.
+        path: path of that file.
+
+    Returns:
+        A context in which the change happens once.
+    """
+    tool = sys.modules[module].run_tool
     calls = []
 
     def run_tool(command):
         answer = tool(command)
         calls.append(command)
         if len(calls) == turn:
-            change()
+            change(path)
         return answer
 
     with mock.patch(f"{module}.run_tool", run_tool):
@@ -180,7 +195,7 @@ class MediaTest(NightCase):
                 self.assertEqual(0, self.text(TITLE, BODY)[0])
                 self.speak(3)
                 path = self.result(suffix)
-                with after_the_tool("render", 2, lambda: change(path)):
+                with after_the_tool("render", 2, change, path):
                     self.assert_no_video(self.render("sofa", TEMPLATE))
                 rest = os.listdir(self.run_path / "scratch")
                 self.assertNotIn("video.mp4", rest)
@@ -207,12 +222,7 @@ class MediaTest(NightCase):
                 facts.write_text("A quiet day.\n", encoding="utf-8")
                 self.finish()
                 path = self.result(suffix)
-
-                def change(target=path):
-                    with target.open("ab") as stream:
-                        stream.write(b"Tamsin called.\n")
-
-                with after_the_tool("media_check", 1, change):
+                with after_the_tool("media_check", 1, spoil, path):
                     self.assert_no_video(self.manifest(SECONDS))
 
     def test_a_broken_name_list_takes_the_old_manifest_away(self):
