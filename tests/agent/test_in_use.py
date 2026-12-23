@@ -122,7 +122,7 @@ class TestSpecialEntries(BenchCase):
 @unittest.skipUnless(NAMESPACE, "needs the right to mount a folder")
 class TestMountedFolders(InUseCase):
     def bind(self, source, target):
-        return [*NAMESPACE, "bash", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "bind", source, target]
+        return ["bash", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "bind", source, target]
 
     def test_a_folder_that_is_mounted_inside_an_entry_stays(self):
         films = self.work_in(self.root / "films" / "film").parent
@@ -130,7 +130,7 @@ class TestMountedFolders(InUseCase):
             with self.subTest(name):
                 point = self.tmp / name
                 point.mkdir(parents=True)
-                self.wrapper = self.bind(str(films), str(point))
+                self.in_namespace(*self.bind(str(films), str(point)))
                 self.assertIn("holds a mounted folder", self.assert_kept(films).out)
                 self.assertTrue(point.exists())
 
@@ -138,7 +138,7 @@ class TestMountedFolders(InUseCase):
         work = self.work_in(self.tmp / "work" / "file").parent
         (self.root / "point").mkdir()
         ready = self.root / "ready"
-        self.hold(*self.bind(str(work), str(self.root / "point")), "bash", "-c", f"touch {ready}; exec sleep 60")
+        self.hold(*NAMESPACE, *self.bind(str(work), str(self.root / "point")), "bash", "-c", f"touch {ready}; exec sleep 60")
         self.wait_for(ready)
         self.assertIn("is mounted in another place", self.assert_kept(work).out)
 

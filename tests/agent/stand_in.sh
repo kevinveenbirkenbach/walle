@@ -4,9 +4,11 @@
 # Param: BENCH_DURING - command that runs once while a clone is checked, or empty
 set -uo pipefail
 name=$(basename "$0")
-printf '%s' "$name" >>"$BENCH_CALLS"
-printf ' %q' "$@" >>"$BENCH_CALLS"
-echo >>"$BENCH_CALLS"
+{
+  printf '%s' "$name"
+  printf ' %q' "$@"
+  echo
+} >>"$BENCH_CALLS"
 case "$name" in
   sudo) exec "$@" ;;
   runuser)

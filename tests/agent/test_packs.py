@@ -62,15 +62,25 @@ class TestLogs(PackCase):
 
     def test_a_log_that_a_process_has_open_stays(self):
         with self.log.open("a", encoding="utf-8") as log:
-            self.assert_failed(self.assert_kept(self.log), "FAILED a.log.1 (in use by a process)")
+            result = self.assert_kept(self.log)
             log.write("last lines")
+        self.assertIn("keep   a.log.1 (in use by a process)", result.out)
+        self.assertEqual(0, result.code)
         self.assertEqual("old lineslast lines", self.log.read_text(encoding="utf-8"))
 
     def test_a_log_that_is_rotated_while_it_is_packed_stays(self):
         rotate = f"mv {self.log} {self.log}.kept; echo 'new lines' >{self.log}"
         self.replace("gzip", f'{self.real("gzip")} "$@" && {{ [ "$1" = -t ] || {{ {rotate}; }} }}')
-        self.assert_failed(self.run_program("--apply"), "changed while it was packed")
+        self.assertIn("keep   a.log.1 (changed while it was packed)", self.run_program("--apply").out)
         self.assertEqual([b"new lines\n", b"old lines"], self.unpacked(self.logs))
+
+    def test_a_young_log_that_moves_to_the_place_of_an_old_one_is_not_packed(self):
+        young = self.age(self.write(self.logs / "young", "new lines"), 1)
+        self.write(self.logs / "0.log.1", "first in line")
+        self.age(self.logs / "0.log.1", 20)
+        self.replace("gzip", f'[ -e {young} ] && mv {young} {self.log}\nexec {self.real("gzip")} "$@"')
+        self.assertIn("keep   a.log.1 (changed while it was listed)", self.run_program("--apply").out)
+        self.assertEqual("new lines", self.log.read_text(encoding="utf-8"))
 
     def test_a_failed_gzip_keeps_the_log_and_leaves_no_half_pack(self):
         for script in (HALF, "kill -9 $$"):
@@ -140,7 +150,7 @@ class TestSessions(PackCase):
 class TestFullDisk(PackCase):
     def on_full_disk(self, free):
         after = self.root / "after"
-        self.wrapper = [*NAMESPACE, str(HERE / "small_disk.sh"), str(self.data), str(after), str(free)]
+        self.in_namespace(str(HERE / "small_disk.sh"), str(self.data), str(after), str(free))
         return self.run_program("--apply"), after
 
     def test_no_log_is_lost_while_the_disk_is_full(self):

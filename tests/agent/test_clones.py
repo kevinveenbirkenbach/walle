@@ -85,6 +85,15 @@ class TestOpenWork(CloneCase):
         (self.root / "remotes" / "0.git").rename(self.root / "elsewhere")
         self.kept("remotes=-1")
 
+    def test_clones_that_are_only_pushed_to_each_other_stay(self):
+        other = self.tmp / "pair" / "other"
+        self.git(self.root, "clone", "-q", str(self.work), str(other))
+        self.work.rename(self.tmp / "pair" / "work")
+        self.git(other, "remote", "set-url", "origin", "../work")
+        self.git(self.tmp / "pair" / "work", "remote", "set-url", "origin", f"file://{other}")
+        result = self.assert_kept(self.tmp / "pair")
+        self.assertIn("remotes=0", result.line("pair"))
+
     def test_a_branch_that_was_deleted_on_the_remote_stays(self):
         self.branch_on("origin")
         self.git(self.root / "remotes" / "0.git", "branch", "-q", "-D", "feature")

@@ -16,6 +16,10 @@ class NotPacked(Exception):
     pass
 
 
+class Waits(Exception):
+    pass
+
+
 def find_files(directory):
     """Args:
         directory: the folder whose files are listed.
@@ -31,7 +35,7 @@ def find_files(directory):
     if done.returncode != 0:
         raise NotPacked(f"cannot list {directory}")
     rows = [row.split(b" ", 2) for row in done.stdout.split(b"\0") if row]
-    return [(os.fsdecode(path), int(size), float(date)) for size, date, path in rows]
+    return sorted((os.fsdecode(path), int(size), float(date)) for size, date, path in rows)
 
 
 def rotated_logs(age):
@@ -99,25 +103,27 @@ def free_name(path, date):
     return free[0]
 
 
-def pack_log(path):
+def pack_log(path, date):
     """Args:
         path: a rotated log.
+        date: when it was changed last, as the listing said.
 
     Raises:
-        NotPacked: it stays as it is, with the reason.
+        Waits: a process still works with it, so it stays for now.
+        NotPacked: packing failed, the log stays as it is.
     """
     tree = look(path)
     info = tree.stamps[path]
-    if not stat.S_ISREG(info.st_mode):
-        raise NotPacked("no longer a file")
+    if not stat.S_ISREG(info.st_mode) or abs(info.st_mtime - date) > 1:
+        raise Waits("changed while it was listed")
     if in_use(tree):
-        raise NotPacked("in use by a process")
+        raise Waits("in use by a process")
     with finished(free_name(path, info.st_mtime)) as partial:
         rights = (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
         pack(["sudo", "gzip", "-c", "--", path], partial, b"", rights)
         os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
         if in_use(tree) or content(os.lstat(path)) != content(info):
-            raise NotPacked("changed while it was packed")
+            raise Waits("changed while it was packed")
     os.unlink(path)
 
 

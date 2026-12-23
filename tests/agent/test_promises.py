@@ -1,5 +1,6 @@
 import gzip
 import os
+import pwd
 import re
 import tarfile
 import unittest
@@ -54,7 +55,7 @@ class TestWhenItActs(BenchCase):
 class TestTempDirectory(BenchCase):
     def test_entries_of_another_user_stay(self):
         work = self.work_in(self.tmp / "work.txt")
-        self.constants["AGENT_USER"] = "nobody"
+        self.constants["AGENT_USER"] = next(user.pw_name for user in pwd.getpwall() if user.pw_uid != os.getuid())
         result = self.assert_kept(work)
         self.assertEqual("", result.line("work.txt"))
 

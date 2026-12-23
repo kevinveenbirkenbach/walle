@@ -179,11 +179,13 @@ def rotate_logs(report):
     report.lines.append(f"   {len(old)} rotated logs over 14d, {human(sum(item[1] for item in old))}")
     if not report.apply:
         return
-    for path, _, _ in old:
+    for path, _, date in old:
+        name = plain(os.path.basename(path))
         try:
-            packs.pack_log(path)
+            packs.pack_log(path, date)
+        except packs.Waits as error:
+            report.lines.append(f"   keep   {name} ({error})")
         except (OSError, packs.NotPacked) as error:
-            name = plain(os.path.basename(path))
             report.lines.append(f"   FAILED {name} ({explain(error)})")
             report.fail(f"log {name} is not compressed: {explain(error)}")
 

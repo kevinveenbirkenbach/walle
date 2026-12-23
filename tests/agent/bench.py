@@ -97,6 +97,7 @@ class BenchCase(unittest.TestCase):
         self.stdout = subprocess.PIPE
         self.constants = {}
         self.wrapper = []
+        self.alone = False
         self.path = f"{self.root / 'bin'}:{os.environ['PATH']}"
         for part in SOURCE.glob("*.py"):
             shutil.copy(part, self.program)
@@ -110,6 +111,16 @@ class BenchCase(unittest.TestCase):
 
     def real(self, name):
         return shutil.which(name, path=os.environ["PATH"])
+
+    def in_namespace(self, *command):
+        """Args:
+            command: mounts something and then runs the program. There it sees
+                no process but its own, and the user of this test is root.
+        """
+        self.wrapper = [*NAMESPACE, *command]
+        self.alone = True
+        if os.getuid() != 0:
+            self.constants |= {"AGENT_USER": "root", "ARCHIVE_OWNER": [0, 0]}
 
     def docker(self, *rows):
         (self.root / "docker" / "table").write_text("TYPE SIZE\n", encoding="utf-8")
@@ -162,7 +173,8 @@ class BenchCase(unittest.TestCase):
         view = self.root / "proc"
         shutil.rmtree(view)
         view.mkdir()
-        shown = [name for name in os.listdir("/proc") if name.isdigit() and _visible(name)]
+        running = [] if self.alone else [name for name in os.listdir("/proc") if name.isdigit()]
+        shown = [name for name in running if _visible(name)]
         for name in [*shown, "self", "sys"]:
             (view / name).symlink_to(f"/proc/{name}")
 

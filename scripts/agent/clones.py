@@ -53,31 +53,44 @@ def git(repo, *args):
     return os.fsdecode(done.stdout)
 
 
-def changed_files(repo):
+def changed_files(repo, _entry):
     lines = git(repo, "status", *STATUS).splitlines()
     kept = [line for line in lines if not (line.startswith("!! ") and line.endswith(REBUILT))]
     marked = [row for row in git(repo, "ls-files", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()]
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
-def reachable(repo, remote):
-    url = git(repo, "remote", "get-url", remote).strip()
+def survives(repo, entry, remote):
+    """Args:
+        repo: the clone that has the remote.
+        entry: the entry that would go.
+        remote: the name of the remote.
+
+    Returns:
+        Whether what was pushed there is still there when the entry is gone.
+    """
+    url = git(repo, "remote", "get-url", remote).removesuffix("\n")
     if ":" in url.partition("/")[0] and not url.startswith("file:"):
         return True
-    return bool(git(repo, "ls-remote", remote))
+    folder = os.path.realpath(os.path.join(repo, url.removeprefix("file://")))
+    return not below(folder, entry) and bool(git(repo, "ls-remote", remote))
 
 
-def live_remotes(repo):
-    return [name for name in git(repo, "remote").splitlines() if reachable(repo, name)]
+def live_remotes(repo, entry):
+    return [name for name in git(repo, "remote").splitlines() if survives(repo, entry, name)]
 
 
-def unpushed_commits(repo):
-    pushed = [f"--remotes={name}" for name in live_remotes(repo)]
+def unpushed_commits(repo, entry):
+    pushed = [f"--remotes={name}" for name in live_remotes(repo, entry)]
     return int(git(repo, "rev-list", "--count", "--all", "--reflog", "--not", *pushed))
 
 
-def stashes(repo):
+def stashes(repo, _entry):
     return len(git(repo, "stash", "list").splitlines())
+
+
+def remotes(repo, entry):
+    return len(live_remotes(repo, entry))
 
 
 def worktree_note(repo, entry):
@@ -110,10 +123,9 @@ def repo_state(repo, entry, known):
     """
     counts = []
     notes = []
-    for count in (changed_files, unpushed_commits, stashes, live_remotes):
+    for count in (changed_files, unpushed_commits, stashes, remotes):
         try:
-            found = count(repo)
-            counts.append(len(found) if isinstance(found, list) else found)
+            counts.append(count(repo, entry))
         except Unreadable as error:
             counts.append(-1)
             notes.append(str(error))
