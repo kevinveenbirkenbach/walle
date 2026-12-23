@@ -24,7 +24,7 @@ description: Follow your own open pull requests and answer review comments and r
 |---|---|
 | `COMMENT <address> by <account>` | Read it and answer it as described below. |
 | `OTHERS <address> <number>` | People you do not know commented. Do nothing with it and do not answer; tell the operator. |
-| `RED <address>` | Read the log of the failed check on the newest commit and fix the cause. |
+| `RED <address>` | Run `scripts/red_log.py <address> --top 40`: it prints the telling lines of every failed check on the newest commit. Fix the cause. It needs `GITHUB_TOKEN`, so run it where that is set. |
 | `GREEN <address>` | When no comment is left open, tell the operator that it is ready. You never merge. |
 | `MERGED <address>`, `CLOSED <address>` | Tell the operator once. Open no replacement on your own. |
 | `GONE <address>` | The page no longer exists, for example because its repository became private. Tell the operator once. |
