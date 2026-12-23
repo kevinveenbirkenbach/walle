@@ -17,10 +17,10 @@ Every decision here was a proposal. The owner confirmed all of them on 2026-12-2
 5. **One run folder for each piece** (confirmed): a failed story does not block the reflection of the same night. The start times keep the two apart.
 6. **Start times 00:00 and 03:00 UTC** (confirmed): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
 7. **Private name list outside the repository** (confirmed): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
-8. **Names match without case and accents** (confirmed): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers in their usual forms, invisible characters and words of 200 characters or more are refused too, in addition to the order.
+8. **Names match without case and accents** (confirmed): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers in their usual forms, invisible characters and words of 200 characters or more are refused too, in addition to the order. Dates, times, sizes and Git commits are no phone numbers.
 9. **The title is the first line of the transcript** (confirmed): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.
 10. **`<` and `>` count as markup** (confirmed): the text check refuses them, also in the title. The picture step still escapes every title, so `&` is fine and nothing can break the picture.
-11. **The sound is checked before the video is made** (confirmed): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The steps `text` and `render` record the sha256 of what they checked or made. `check` and `manifest` compare it, so a result that was changed after its step never gets a manifest. Both also look for private data in the facts of the reflection.
+11. **The sound is checked before the video is made** (confirmed): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The steps `text` and `render` record the sha256 of what they checked or made. `check` and `manifest` compare it, so a result that was changed after its step never gets a manifest. Both also look for private data in the facts of the reflection, and refuse every file next to the results that does not belong to the night.
 12. **The video gets the length of the sound with `-t`** (confirmed): it is exact whatever the version of ffmpeg does. Rejected: `-shortest`, because its end depends on the version. With ffmpeg 6.1.1 it ended on time in every trial, so the reported seconds past the sound are not confirmed.
 13. **At most one second text in a night** (confirmed): a failed text or a wrong length allows one new text with the reason added. After that the night fails.
 14. **No voice of last resort** (confirmed): when the configured voice fails, the night fails. Rejected: the local fallback voice of pull request 16.
@@ -89,6 +89,7 @@ flowchart TD
 
 - [x] A listed name stops the text in any case, with or without accents, in the title and in the body, and the message holds the line but not the name (`test_text.py`).
 - [x] Markdown, a handle, a mail address, a web address, an IP address, a phone number in a usual form or a token-like string stops the text and its line is named (`test_text.py`).
+- [x] The usual ways to write a phone number are found, and dates, times, sizes and Git commits are none (`test_phone.py`).
 - [x] A number of words outside the range stops the text (`test_text.py`).
 - [x] A notice of Hermes above the title never becomes a part of the piece (`test_text.py`).
 - [x] A prompt with a listed name or private data is refused before the outside call (`test_text.py`).
@@ -100,6 +101,7 @@ flowchart TD
 - [x] The video is H.264 with 1280x720 and AAC, and differs from the sound by at most one second (`test_media.py`).
 - [x] The manifest holds size and sha256 of every result, and a text, sound, picture or video changed after its step gets none (`test_media.py`).
 - [x] Facts that hold a listed name or private data get no manifest (`test_media.py`).
+- [x] A file that is no result of the night stops the check, and the message does not repeat its name (`test_media.py`).
 
 ### Skills
 
