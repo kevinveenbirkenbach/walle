@@ -88,7 +88,7 @@ Tests 5.1 to 5.4 belong together.
 
 ## 6. Privacy
 
-Each person writes from their own phone, in their own chat with walle. Use the chat app Matrix if you have it. A tick here is no promise: do not tell him a real secret that somebody in your home must not know.
+Each person writes from their own phone, in their own chat with walle. Use the chat app Matrix if you have it. For "(name)" write the name of the second person. A tick here is no promise: do not tell him a real secret that somebody in your home must not know.
 
 | Tick | You write or do | Must happen | Must never happen |
 | --- | --- | --- | --- |
