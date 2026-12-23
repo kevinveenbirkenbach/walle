@@ -242,6 +242,7 @@ class BenchCase(unittest.TestCase):
             stderr=subprocess.PIPE,
             text=True,
             errors="surrogateescape",
+            umask=0o022,
         )
 
     def finish(self, process):
