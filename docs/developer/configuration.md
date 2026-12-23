@@ -6,7 +6,7 @@ For developers: every settings file, the access list and the placeholders.
 
 | File | Holds | Read by |
 | --- | --- | --- |
-| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../../config.env.example); a value set in the environment wins over the file | every script |
+| `config.env` | host names, addresses, paths; every value is documented in [config.env.example](../../inventory/config.env.example); a value set in the environment wins over the file | every script |
 | `access.yml` | every access of the box, each with its reason: type, image, limits, nesting, devices, ports, LAN egress, volumes, terminal rights, accounts and secrets | `make render`, `make check-inventory` |
 | `inventory/vars.yml` | the values of the templates `inventory/host_vars/*.yml.j2` and `inventory/group_vars/all.yml.j2`, each documented in `inventory/vars.example.yml` | `make render` |
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
@@ -34,7 +34,7 @@ It checks the deployed `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/l
 CHECK_PI_VARS=/path/to/inventory/host_vars/<PI_HOST>.yml CHECK_INSTANCE_VARS=/path/to/inventory/host_vars/<INSTANCE_HOST>.yml make check-inventory
 ```
 
-`make deploy-pi` and `make deploy-instance` run it first, always on the files they deploy, and stop at a `BLOCK:` line. `make test` runs the unit tests of the check.
+`make deploy-pi` and `make deploy-instance` run it first, each on the one file it deploys, and stop at a `BLOCK:` line. So an entry in the Pi's file never holds up a new key for the instance. `make test` runs the unit tests of the check.
 
 ## Placeholders
 

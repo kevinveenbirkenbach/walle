@@ -50,6 +50,12 @@ class Report:
     def blocked(self):
         return any(line.startswith("BLOCK:") for line in self.lines)
 
+    def show(self, source):
+        if self.lines:
+            print(*self.lines, sep="\n")
+        else:
+            print(f"OK: {source} matches access.yml")
+
 
 def compare_set(report, where, granted, allowed, label):
     for item in sorted(granted - allowed):
@@ -317,10 +323,12 @@ def main(argv=None):
         description="check inventory host_vars against access.yml"
     )
     parser.add_argument("--access", required=True)
-    parser.add_argument("--pi", required=True)
-    parser.add_argument("--instance", required=True)
+    parser.add_argument("--pi")
+    parser.add_argument("--instance")
     parser.add_argument("--instance-host", required=True)
     args = parser.parse_args(argv)
+    if args.pi is None and args.instance is None:
+        parser.error("name --pi, --instance or both")
     blocked = False
     try:
         access = load(args.access)
@@ -328,13 +336,10 @@ def main(argv=None):
             (args.pi, lambda r, d: check_pi(r, access, d, args.pi, args.instance_host)),
             (args.instance, lambda r, d: check_instance(r, access, d, args.instance)),
         )
-        for source, check in checks:
+        for source, check in [named for named in checks if named[0] is not None]:
             report = Report()
             check(report, load(source))
-            for line in report.lines:
-                print(line)
-            if not report.lines:
-                print(f"OK: {source} matches access.yml")
+            report.show(source)
             blocked = blocked or report.blocked
     except InventoryError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)

@@ -22,7 +22,7 @@ mounted_volumes() {
 }
 
 service_of() {
-  python3 -c 'import json, sys; print(next((n for n, s in json.load(sys.stdin)["services"].items() if s.get("container_name", n) == sys.argv[1]), ""))' "$1"
+  python3 -c 'import json, sys; print(next((n for n, s in json.load(sys.stdin)["services"].items() if s.get("container_name") == sys.argv[1]), ""))' "$1"
 }
 
 for container in "$@"; do

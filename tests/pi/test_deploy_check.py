@@ -8,6 +8,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 GREEN = "walle : ok=1 changed=0 unreachable=0 failed=0\n"
 FIRST_STEP = {"pi": "ssh", "instance": "incus"}
+HOSTS = {"pi": "walle", "instance": "walle-robot"}
 
 
 class DeployCheck(unittest.TestCase):
@@ -19,9 +20,10 @@ class DeployCheck(unittest.TestCase):
             (self.root / name).mkdir()
         for name in ("python", "ssh", "incus", "infinito"):
             (self.root / "bin" / name).symlink_to(HERE / "deploy_stub.sh")
-        for name in ("walle", "walle-robot"):
+        for name in HOSTS.values():
             (self.root / "host_vars" / f"{name}.yml").write_text("{}\n")
         (self.root / "logs" / "deploy-walle.log").write_text(GREEN)
+        self.inventory_file = self.root / "servers.yml"
 
     def deploy(self, script, check):
         """Args:
@@ -34,18 +36,19 @@ class DeployCheck(unittest.TestCase):
         log = self.root / "calls.log"
         log.write_text("")
         settings = {}
-        for line in (ROOT / "config.env.example").read_text().splitlines():
+        for line in (ROOT / "inventory/config.env.example").read_text().splitlines():
             if not line.startswith("#"):
                 settings[line.split("=")[0]] = "unused"
         settings |= {
-            "PI_HOST": "walle",
-            "INSTANCE_HOST": "walle-robot",
+            "PI_HOST": HOSTS["pi"],
+            "INSTANCE_HOST": HOSTS["instance"],
             "PI_ADDRESS": "192.0.2.10",
             "PI_ADMIN_USER": "admin",
             "DOMAIN_PRIMARY": "walle.example",
             "HERMES_FQDN": "walle.example",
             "INCUS_REMOTE": "walle",
             "INVENTORY_DIR": str(self.root),
+            "INVENTORY_FILE": str(self.inventory_file),
             "LOG_DIR": str(self.root / "logs"),
             "PYTHON_BIN": str(self.root / "bin" / "python"),
             "STUB_LOG": str(log),
@@ -68,15 +71,27 @@ class DeployCheck(unittest.TestCase):
                 self.assertNotEqual(status, 0)
                 self.assertEqual([call.split()[0] for call in calls], ["python"])
 
-    def test_the_check_reads_the_deployed_files_and_the_deploy_goes_on(self):
+    def test_the_check_reads_only_the_deployed_file_and_the_deploy_goes_on(self):
         for script, program in FIRST_STEP.items():
             with self.subTest(script):
                 _, calls = self.deploy(script, 0)
                 words = calls[0].split()
-                for flag, host in (("--pi", "walle"), ("--instance", "walle-robot")):
-                    path = str(self.root / "host_vars" / f"{host}.yml")
-                    self.assertEqual(words[words.index(flag) + 1], path)
+                files = {
+                    name: words[words.index(f"--{name}") + 1]
+                    for name in HOSTS
+                    if f"--{name}" in words
+                }
+                path = str(self.root / "host_vars" / f"{HOSTS[script]}.yml")
+                self.assertEqual(files, {script: path})
                 self.assertEqual(calls[1].split()[0], program)
+
+    def test_an_inventory_file_elsewhere_stops_before_any_step(self):
+        self.inventory_file = self.root / "logs" / "servers.yml"
+        for script in FIRST_STEP:
+            with self.subTest(script):
+                status, calls = self.deploy(script, 0)
+                self.assertNotEqual(status, 0)
+                self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

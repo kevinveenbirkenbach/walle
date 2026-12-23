@@ -143,16 +143,16 @@ class CheckInventoryTest(unittest.TestCase):
         return str(path)
 
     def run_check(self):
-        argv = [
-            "--access",
-            self.write("access.yml", self.access),
-            "--pi",
-            self.write("pi.yml", self.pi, self.pi_extra),
-            "--instance",
-            self.write("instance.yml", self.instance, self.instance_extra),
-            "--instance-host",
-            HOST,
-        ]
+        return self.check_files("pi", "instance")
+
+    def check_files(self, *names):
+        files = {
+            "pi": self.write("pi.yml", self.pi, self.pi_extra),
+            "instance": self.write("instance.yml", self.instance, self.instance_extra),
+        }
+        argv = ["--access", self.write("access.yml", self.access), "--instance-host", HOST]
+        for name in names:
+            argv += [f"--{name}", files[name]]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = check_inventory.main(argv)
@@ -164,6 +164,16 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(
             [line.split(" ", 1)[0] for line in out.splitlines()], ["OK:", "OK:"]
         )
+
+    def test_a_file_that_is_not_named_holds_nothing_up(self):
+        instance_of(self.pi)["devices"]["unix_char"].append("/dev/mem")
+        self.assertEqual(self.check_files("pi")[0], 1)
+        self.assertEqual(self.check_files("instance")[0], 0)
+
+    def test_without_any_file_nothing_is_called_fine(self):
+        with self.assertRaises(SystemExit) as stopped:
+            self.check_files()
+        self.assertNotEqual(stopped.exception.code, 0)
 
     def test_extra_device_blocks(self):
         instance_of(self.pi)["devices"]["unix_char"].append("/dev/mem")
