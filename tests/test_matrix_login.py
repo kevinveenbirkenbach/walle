@@ -24,6 +24,7 @@ from tests.matrix_sso import (
 
 USER = "@walle:example.org"
 TARGET = login.Target(HOME, USER, "Sso/walle", "Matrix")
+ARGUMENTS = {"--user": USER, "--entry": "Sso/walle", "--token-entry": "Matrix"}
 
 
 class VaultError(Exception):
@@ -194,25 +195,34 @@ class FlowTest(QuietTest):
 
 
 class InputTest(QuietTest):
+    def refused(self, args):
+        argv = [part for pair in args.items() for part in pair]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            login.parse_args(argv)
+        return err.getvalue()
+
     def test_missing_arguments_name_the_input(self):
-        for missing in ("--homeserver", "--user", "--entry", "--token-entry"):
-            args = {
-                "--homeserver": HOME,
-                "--user": USER,
-                "--entry": "Sso/walle",
-                "--token-entry": "Matrix",
-            }
-            del args[missing]
-            argv = [part for pair in args.items() for part in pair]
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-                login.parse_args(argv)
-            self.assertIn(missing, err.getvalue())
+        for missing in ARGUMENTS:
+            with self.subTest(missing=missing):
+                given = {name: value for name, value in ARGUMENTS.items() if name != missing}
+                self.assertIn(missing, self.refused(given))
+
+    def test_nobody_can_name_another_server_in_the_command(self):
+        self.assertIn(
+            "--homeserver",
+            self.refused(ARGUMENTS | {"--homeserver": "https://matrix.example.com"}),
+        )
+
+    def test_the_server_is_the_one_the_gateway_uses(self):
+        self.assertEqual(login.gateway_homeserver({"MATRIX_HOMESERVER": f"{HOME}/"}), HOME)
+        with self.assertRaisesRegex(sso_core.LoginError, "MATRIX_HOMESERVER"):
+            login.gateway_homeserver({"HERMES_VAULT_URL": "u"})
 
     def test_bad_values_fail_early(self):
         access = login.VaultAccess(FakeVault(None, OTPAUTH, False), VaultError)
         cases = [
-            ("http://matrix.example.org", USER, "Sso/walle", "Matrix", "--homeserver"),
+            ("http://matrix.example.org", USER, "Sso/walle", "Matrix", "MATRIX_HOMESERVER"),
             (HOME, "walle", "Sso/walle", "Matrix", "--user"),
             (HOME, USER, " ", "Matrix", "--entry"),
             (HOME, USER, "Sso/walle", "", "--token-entry"),

@@ -22,6 +22,7 @@ VAULT_ENV_KEYS = (
     "HERMES_VAULT_IMPORTABLE_ENV",
     "HERMES_VAULT_EXPORTS",
 )
+HOMESERVER_ENV_KEY = "MATRIX_HOMESERVER"
 OTP_ATTRIBUTE = "otp"
 USER_ATTRIBUTE = "UserName"
 URL_ATTRIBUTE = "URL"
@@ -82,6 +83,23 @@ def vault_environment(environ):
         Only the HERMES_VAULT_* variables the vault plugin reads.
     """
     return {key: environ[key] for key in VAULT_ENV_KEYS if key in environ}
+
+
+def gateway_homeserver(environ):
+    """
+    Args:
+        environ: the process environment.
+
+    Returns:
+        The address of the Matrix server the gateway uses, as the deploy set
+        it. The previous token belongs to that server and goes to no other.
+
+    Raises:
+        LoginError: the environment names no server.
+    """
+    if HOMESERVER_ENV_KEY not in environ:
+        raise LoginError(f"unset: {HOMESERVER_ENV_KEY}, the server your gateway uses")
+    return environ[HOMESERVER_ENV_KEY].rstrip("/")
 
 
 class VaultAccess:
@@ -160,7 +178,7 @@ class VaultAccess:
 def check_inputs(target):
     if not HOMESERVER.match(target.homeserver):
         raise LoginError(
-            f"--homeserver '{target.homeserver}' is no homeserver address; it starts with https:// and has no path"
+            f"{HOMESERVER_ENV_KEY} '{target.homeserver}' is no homeserver address; it starts with https:// and has no path"
         )
     if not MATRIX_ID.match(target.user):
         raise LoginError(
@@ -238,7 +256,6 @@ def login(target, access, runtime):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="login.py")
-    parser.add_argument("--homeserver", required=True)
     parser.add_argument("--user", required=True)
     parser.add_argument("--entry", required=True)
     parser.add_argument("--token-entry", required=True)
@@ -247,8 +264,10 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(argv)
-    target = Target(args.homeserver, args.user, args.entry, args.token_entry)
     try:
+        target = Target(
+            gateway_homeserver(os.environ), args.user, args.entry, args.token_entry
+        )
         store = load_store(PLUGIN_DIR)
         vault = store.Vault(store.Settings(vault_environment(os.environ)))
         runtime = Runtime(
