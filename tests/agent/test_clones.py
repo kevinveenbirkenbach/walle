@@ -66,12 +66,13 @@ class TestOpenWork(CloneCase):
 
     def test_changes_that_a_filter_takes_out_stay(self):
         self.write(self.work / ".gitattributes", "*.txt filter=short\n")
+        self.write(self.work / "code.txt", "code\n")
         self.git(self.work, "config", "filter.short.clean", "sed '/^result/d'")
         self.commit(self.work, "short files")
         self.git(self.work, "push", "-q")
         self.write(self.work / "code.txt", "code\nresult of a long run\n")
         self.git(self.work, "add", "code.txt")
-        self.kept("the filter short may hide changes")
+        self.kept("dirty=0 unpushed=0 stash=0 remotes=1, the filter short may hide changes")
 
     def test_a_filter_that_no_file_goes_through_does_not_count(self):
         self.git(self.work, "config", "filter.short.clean", "cat")
