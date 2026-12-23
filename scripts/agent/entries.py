@@ -318,8 +318,7 @@ def in_use(tree):
         info = os.stat(tree.real)
         numbers.add((info.st_dev, info.st_ino))
     names = set(loop_files())
-    called = b"|".join({re.escape(os.fsencode(name)) for name in (tree.path, tree.real)})
-    inside = re.compile(b"(" + called + rb")(?![\w.-])")
+    inside = re.compile(re.escape(os.fsencode(tree.real)) + rb"(?![\w.-])")
     for place in living():
         if any(number in numbers or name.startswith(tree.real) for name, number in open_files(place)):
             return True
