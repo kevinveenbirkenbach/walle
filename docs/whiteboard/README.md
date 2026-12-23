@@ -7,7 +7,7 @@ walle drew this board himself in the Nextcloud Whiteboard app. It shows how the 
 | File | Use |
 | --- | --- |
 | [presence.svg](presence.svg) | The presence board shown on this page. walle exported only this picture of it, so there is no editable copy. |
-| [meet-walle.excalidraw](meet-walle.excalidraw) | A second, newer board walle drew: who he is, his avatar, how his model routing works, his hardware and his limits. Editable: open it at [excalidraw.com](https://excalidraw.com) or in Nextcloud Whiteboard. |
+| [meet-walle.excalidraw](meet-walle.excalidraw) | A second, newer board walle drew: who he is, his avatar, how his model routing works, his hardware and his limits. It shows the state of 22 December 2026, 01:10 UTC: his [3D model](../look/README.md) came later that day, and models and plugged-in devices change. Editable: open it at [excalidraw.com](https://excalidraw.com) or in Nextcloud Whiteboard. |
 
 ## The idea in short
 

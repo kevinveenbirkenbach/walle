@@ -8,7 +8,7 @@ import unittest
 import urllib.error
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "inner" / "skills" / "pr-watch" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "pr-watch" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 pr_watch = importlib.import_module("pr_watch")

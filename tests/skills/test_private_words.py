@@ -1,0 +1,240 @@
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SKILL = (
+    Path(__file__).resolve().parents[2]
+    / "inner"
+    / "skills"
+    / "home"
+    / "keep-names-private"
+)
+GUARD = SKILL / "scripts" / "private_words.py"
+WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n"
+HARMLESS = {
+    "name": "note.md",
+    "text": "hello\n",
+    "message": "docs: add a note",
+    "author": "walle <walle@example.org>",
+}
+MAIN = "HEAD:refs/heads/main"
+
+
+class GuardCase(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name)
+        self.words = self.home / "private" / "words.txt"
+        self.words.parent.mkdir()
+        self.words.write_text(WORDS, encoding="utf-8")
+        self.clones = self.home / "clones"
+        self.clones.mkdir()
+        self.env = {
+            **{
+                key: value
+                for key, value in os.environ.items()
+                if not key.startswith("GIT_")
+            },
+            "HOME": str(self.home),
+            "GIT_CONFIG_GLOBAL": str(self.home / "gitconfig"),
+            "GIT_CONFIG_SYSTEM": os.devnull,
+        }
+        self.git(self.home, "config", "--global", "user.name", "walle")
+        self.git(self.home, "config", "--global", "user.email", "walle@example.org")
+        self.git(self.home, "init", "--quiet", "--bare", "remote.git")
+        self.clone = self.new_clone("first")
+
+    def run_in(self, folder, *command):
+        return subprocess.run(
+            command,
+            cwd=folder,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def git(self, folder, *args):
+        done = self.run_in(folder, "git", *args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def guard(self, *args):
+        return self.run_in(
+            self.home,
+            sys.executable,
+            str(GUARD),
+            "--words",
+            str(self.words),
+            *map(str, args),
+        )
+
+    def new_clone(self, name):
+        self.git(self.clones, "clone", "--quiet", str(self.home / "remote.git"), name)
+        return self.clones / name
+
+    def commit(self, **changed):
+        made = HARMLESS | changed
+        file = self.clone / made["name"]
+        file.parent.mkdir(exist_ok=True)
+        text = made["text"]
+        file.write_bytes(text if isinstance(text, bytes) else text.encode())
+        self.git(self.clone, "add", made["name"])
+        self.git(
+            self.clone,
+            "commit",
+            "--quiet",
+            "--author",
+            made["author"],
+            "--message",
+            made["message"],
+        )
+
+    def push(self, *args):
+        return self.run_in(self.clone, "git", "push", "origin", *args)
+
+    def published(self):
+        return self.git(
+            self.home / "remote.git", "for-each-ref", "--format=%(refname)"
+        ).splitlines()
+
+    def assert_stopped(self, done, *words):
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.published(), [])
+        for word in words:
+            self.assertIn(f"word {word}", done.stderr)
+        for secret in ("rumpelstilz", "jörgen", "main street"):
+            self.assertNotIn(secret, done.stderr.casefold())
+
+
+class TestPush(GuardCase):
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.guard("install", self.clones).returncode, 0)
+
+    def test_a_push_without_a_private_word_goes_through(self):
+        self.commit(text="It is time to sleep, said Tina.\n")
+        done = self.push(MAIN)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.published(), ["refs/heads/main"])
+
+    def test_every_place_that_becomes_public_is_read(self):
+        places = {
+            "text": {"text": "A story for Rumpelstilz.\n"},
+            "file name": {"name": "stories/rumpelstilz_1.md"},
+            "empty file": {"name": "Rumpelstilz.txt", "text": ""},
+            "message": {
+                "message": "docs: a story\n\ndiff --git a/x b/x\nfor Rumpelstilz"
+            },
+            "author": {"author": "Rumpelstilz <r@example.org>"},
+            "mail address": {"author": "walle <rumpelstilz@example.org>"},
+        }
+        for place, change in places.items():
+            with self.subTest(place):
+                self.commit(**change)
+                self.assert_stopped(self.push(MAIN), 1)
+                self.git(self.clone, "update-ref", "-d", "HEAD")
+                self.git(self.clone, "rm", "--quiet", "-r", "--cached", ".")
+
+    def test_the_name_of_the_branch_is_read(self):
+        self.commit()
+        self.assert_stopped(self.push("HEAD:refs/heads/story-for-rumpelstilz"), 1)
+
+    def test_the_text_of_a_tag_is_read(self):
+        self.commit()
+        self.git(self.clone, "tag", "--annotate", "v1", "--message", "for Rumpelstilz")
+        self.assert_stopped(self.push("v1"), 1)
+
+    def test_a_word_a_later_commit_removes_still_stops(self):
+        self.commit(text="for Rumpelstilz\n")
+        self.commit(text="for somebody\n")
+        self.assert_stopped(self.push(MAIN), 1)
+
+    def test_taking_a_public_word_away_goes_through(self):
+        self.commit(name="rumpelstilz.md", text="for Rumpelstilz\n")
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        self.git(self.clone, "rm", "--quiet", "rumpelstilz.md")
+        self.commit(text="for somebody\n")
+        done = self.push(MAIN)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_other_spellings_are_found(self):
+        spellings = {
+            "Tim's room": 2,
+            "Tims Zimmer": 2,
+            "story_tim": 2,
+            "JORGEN": 4,
+            '"text": "J\\u00f6rgen"': 4,
+            "Jo\u0308rgen": 4,
+            "main  street 5": 5,
+        }
+        for text, word in spellings.items():
+            with self.subTest(text):
+                self.commit(text=f"{text}\n")
+                self.assert_stopped(self.push(MAIN), word)
+                self.git(self.clone, "update-ref", "-d", "HEAD")
+
+    def test_a_file_without_text_is_named_and_does_not_stop(self):
+        self.commit(name="photo.png", text=b"\x89PNG\x00Rumpelstilz\x00")
+        done = self.push(MAIN)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("photo.png: no text", done.stderr)
+
+    def test_without_the_list_nothing_is_sent(self):
+        self.commit()
+        for content in (None, "\n \n"):
+            with self.subTest(content):
+                self.words.unlink(missing_ok=True)
+                if content:
+                    self.words.write_text(content, encoding="utf-8")
+                self.assert_stopped(self.push(MAIN))
+
+    def test_a_clone_made_later_is_guarded_too(self):
+        self.clone = self.new_clone("second")
+        self.commit(text="for Rumpelstilz\n")
+        self.assert_stopped(self.push(MAIN), 1)
+
+    def test_deleting_a_branch_goes_through(self):
+        self.commit()
+        self.push(MAIN)
+        done = self.push("--delete", "main")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.published(), [])
+
+
+class TestInstall(GuardCase):
+    def test_another_hook_stays_and_is_reported(self):
+        hook = self.clone / ".git" / "hooks" / "pre-push"
+        hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(str(hook), done.stderr)
+        self.assertEqual(hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
+
+    def test_it_can_run_again(self):
+        for _ in range(2):
+            done = self.guard("install", self.clones)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn(str(self.clone), done.stdout)
+
+    def test_a_missing_folder_is_an_error(self):
+        self.assertEqual(self.guard("install", self.home / "nowhere").returncode, 1)
+
+
+class TestText(GuardCase):
+    def test_a_draft_is_read_before_it_is_posted(self):
+        draft = self.home / "body.md"
+        draft.write_text("# Story\n\nFor Rumpelstilz.\n", encoding="utf-8")
+        done = self.guard("text", draft)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("body.md:3: word 1", done.stderr)
+        draft.write_text("# Story\n\nFor somebody.\n", encoding="utf-8")
+        self.assertEqual(self.guard("text", draft).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
