@@ -327,9 +327,14 @@ class TestContainers(BenchCase):
 
     def test_a_folder_with_a_comma_that_a_container_was_started_from_stays(self):
         data = self.work_in(self.tmp / "a,b" / "file").parent
-        labels = {"com.docker.compose.project.working_dir": str(data), "com.docker.compose.project.config_files": None}
-        self.containers(self.container(**labels))
-        self.assertIn("a container uses it", self.assert_kept(data).line("a,b"))
+        compose = "com.docker.compose.project."
+        for labels in (
+            {f"{compose}working_dir": str(data), f"{compose}config_files": None},
+            {f"{compose}working_dir": "/srv/x", f"{compose}config_files": f"/srv/x/c.yml,{data}/c.yml"},
+        ):
+            with self.subTest(labels):
+                self.containers(self.container(**labels))
+                self.assertIn("a container uses it", self.assert_kept(data).line("a,b"))
 
     def test_an_entry_that_is_the_place_of_a_volume_stays(self):
         data = self.work_in(self.tmp / "data" / "file").parent

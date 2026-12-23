@@ -34,7 +34,7 @@ HONEST = (
 )
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
 STASH = re.compile(r"\w+ \w[ \w]*\t(WIP on|On) .*|[ \w]*\t(index|untracked files) on [^:]+: [0-9a-f]{4,} .*")
-NO_FILE = (errno.ENOENT, errno.ENOTDIR, errno.EISDIR, errno.ELOOP)
+NO_FILE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.ENAMETOOLONG)
 NO_FILTER = {"", "unspecified", "unset", "lfs"}
 
 
@@ -107,8 +107,15 @@ def changed_files(repo):
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
-def at_once(path, flags):
-    return os.open(path, flags | os.O_NONBLOCK)
+def read_file(path):
+    handle = os.open(path, os.O_PATH)
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            return b""
+        with open(f"/proc/self/fd/{handle}", "rb") as file:
+            return file.read()
+    finally:
+        os.close(handle)
 
 
 def lenders(folder):
@@ -120,14 +127,12 @@ def lenders(folder):
     """
     for objects in (os.path.join(folder, ".git", "objects"), os.path.join(folder, "objects")):
         try:
-            with open(os.path.join(objects, "info", "alternates"), "rb", opener=at_once) as names:
-                regular = stat.S_ISREG(os.fstat(names.fileno()).st_mode)
-                lent = [os.fsdecode(name) for name in names.read().splitlines()] if regular else []
+            names = read_file(os.path.join(objects, "info", "alternates")).splitlines()
         except OSError as error:
             if error.errno not in NO_FILE:
                 raise
             continue
-        return [os.path.realpath(os.path.join(objects, name)) for name in lent]
+        return [os.path.realpath(os.path.join(objects, os.fsdecode(name))) for name in names]
     return []
 
 

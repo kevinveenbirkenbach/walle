@@ -133,13 +133,14 @@ def delete(tree):
         tree: what `look` found and nobody needs.
 
     Raises:
+        Kept: it is a single file that changed.
         Halted: something in it changed or cannot be deleted; the rest stays.
     """
     removed = 0
     try:
         if not stat.S_ISDIR(tree.stamps["."].st_mode):
             if content(os.lstat(tree.path)) != content(tree.stamps["."]):
-                raise Halted("it changed meanwhile", removed)
+                raise Kept("changed while it was checked")
             os.unlink(tree.path)
             return
         for root, dirs, files, folder in os.fwalk(tree.path, topdown=False, onerror=stop):

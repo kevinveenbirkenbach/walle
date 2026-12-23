@@ -65,7 +65,11 @@ def docker(*args):
 def used_by_container(container):
     labels = container["Config"]["Labels"] or {}
     files = [labels[COMPOSE + name] or "" for name in STARTED_FROM if COMPOSE + name in labels]
-    names = [labels.get(COMPOSE + "working_dir"), *files, *(part for text in files for part in text.split(","))]
+    names = [
+        labels.get(COMPOSE + "working_dir"),
+        *files,
+        *(part for text in files for part in re.split(",(?=/)", text)),
+    ]
     return [mount.get("Source") for mount in container["Mounts"]] + names
 
 

@@ -84,7 +84,7 @@ class TestChangesDuringTheRun(BenchCase):
         path = self.work_in(self.tmp / "file")
         tree = entries.look(str(path))
         self.write(path, "newer")
-        with self.assertRaisesRegex(entries.Halted, "changed meanwhile"):
+        with self.assertRaisesRegex(entries.Kept, "changed while it was checked"):
             entries.delete(tree)
         self.assertEqual("newer", path.read_text(encoding="utf-8"))
 
