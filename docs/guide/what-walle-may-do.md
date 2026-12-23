@@ -23,7 +23,7 @@ flowchart TB
     box -- "open" --> internet
 ```
 
-The locked box is a closed space inside the small computer. From there he cannot get into the rest of that computer or into the other computers at home, but he can use the whole internet.
+The locked box is a closed space inside the small computer. From there he cannot get into the rest of that computer. He cannot reach the other computers at home either, as long as he does not have the password of the home WiFi. He can use the whole internet.
 
 ## What he does, asks and never does
 
@@ -74,14 +74,15 @@ A list says what his box may reach, each with a reason. It says what is allowed;
 | **Make sound** through the camera and a connected screen | So that he can play sound. |
 | **Show** pictures on a connected screen | So that he can show pictures and play video. |
 | **Use** a small light, a mute button and other small parts wired to the computer | The light is meant to show when he sees or hears. The list does not say if light and button are built in. |
+| **Join the WiFi network** a toy robot opens, with a WiFi stick of his own | To reach the toy. Nobody may give him the password of the home WiFi: it would open the home network to him. |
 | **Offer a chat page** to people in the home network | So that they can talk to him in the browser. It needs a password. |
 | **Use accounts** of his own for files, chat and programs | To store files, to chat with the people at home and to suggest changes to programs. |
 | **Use a locked list of passwords** | For the passwords of his accounts. The owner can also share a list of their own with him. |
-| **Change everything inside his box** | So that he can look after it himself, within his rules. What the box can reach stays the owner's decision. |
+| **Change everything inside his box** | So that he can look after it himself, within his rules. What is connected to the box stays the owner's decision. |
 
 **Closed or switched off:**
 
-- The other computers in the home network. He cannot reach them.
+- The other computers in the home network. He cannot reach them as long as he does not have the password of the home WiFi. The people at home must keep it from him.
 - The folders of the home. None is shared with his box.
 - Your phone and chats without him. They are not on the list. He reads what is written to him and in chats he was invited to.
 - A spare copy of his box, for going back after a mistake. He cannot make one himself; he must ask for it.
@@ -109,7 +110,7 @@ The steps for the owner are on [a separate page](revoking.md), the one for his a
 
 - This page is written by hand, so it can be out of date. His charter, the text with his rules, and the list decide, not this page.
 - On some points his own rules do not fit together or leave a gap, for example whether he must ask before he publishes a program he wrote himself. The owner still has to decide them.
-- The list says how his box is meant to be built. This page cannot tell whether the box in this home matches it; ask the owner.
+- The list says how his box is meant to be built. Each time the box is set up or updated the way the guide describes, a program first compares its devices, network and size with the list, and stops when they are more than allowed. It reads the settings, not the box itself, and it leaves out the accounts. Ask the owner whether the box in this home matches the list.
 - An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 
 Read more: [his charter](../../inner/SOUL.md), [the list of what his box may reach](../../access.yml), [the rules for guests](../../inner/skills/guest-consent/SKILL.md), [words explained](glossary.md)
