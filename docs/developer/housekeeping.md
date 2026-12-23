@@ -21,11 +21,11 @@ Any other argument ends with an error that names it.
 | Clones under `/srv/hermes-local` | | | yes, a clean one that rested for 14 days as a proposal |
 | Disk | | | yes, from 80 percent on |
 
-It never touches Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`.
+Apart from the logs and the folder `archive` for the sessions, it never touches Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`.
 
 ## What keeps an entry in the temp directory
 
-When in doubt the entry stays, and the report says why. An entry goes as a whole or not at all. It stays while one of these is true:
+When in doubt the entry stays, and the report says why. If something in an entry cannot be deleted, the report says that it is only partly deleted. An entry stays while one of these is true:
 
 - **It is young.** Something in it was changed, moved or unpacked in the last 3 days. A date in the future counts as young.
 - **The clock jumped.** A Pi without power can wake up in the wrong year. After a jump, or after more than 3 days without power, nothing is deleted for 3 days.
@@ -69,4 +69,4 @@ The script holds no secret and runs as root through `sudo`, so keep the folder a
 
 ## Tests
 
-`python -m unittest discover -s tests -t .` runs them all. The ones in `tests/agent` start the real program with real files, clones and processes in a folder of their own. Three need the right to mount and are skipped without it.
+`python -m unittest discover -s tests -t .` runs them all. The ones in `tests/agent` start the real program with real files, clones and processes in a folder of their own. A few need root or the right to mount and are skipped without it.
