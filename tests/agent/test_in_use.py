@@ -403,7 +403,7 @@ class TestChangesDuringTheRun(BenchCase):
 
     def test_an_entry_that_is_needed_at_the_last_moment_is_back_in_its_place(self):
         before = {"file", "other"}
-        self.assertEqual("needed", self.removed_while(lambda tree: "needed"))
+        self.assertEqual("needed", self.removed_while(lambda _: "needed"))
         self.assertEqual(before, {path.name for path in self.tmp.rglob("*") if path.is_file()})
 
     def test_an_entry_that_vanishes_at_the_last_moment_is_no_failure(self):
@@ -411,7 +411,7 @@ class TestChangesDuringTheRun(BenchCase):
         tree = entries.look(str(path))
         path.unlink()
         with self.assertRaisesRegex(entries.Kept, "vanished"):
-            entries.remove(tree, lambda tree: None)
+            entries.remove(tree, lambda _: None)
         self.assertEqual([], os.listdir(self.tmp))
 
     def test_a_file_that_changes_while_its_folder_is_deleted_stays(self):
