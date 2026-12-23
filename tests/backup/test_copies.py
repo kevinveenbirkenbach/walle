@@ -269,16 +269,39 @@ class DeletionListTest(Folder):
         withdrawn.keep(self.LINES, self.folder)
         self.assertEqual(self.noted, {})
 
-    def test_a_flood_of_deletions_is_told_and_an_endless_one_refused(self):
-        withdrawn.keep(self.LINES, self.folder)
-        self.noted.clear()
+    def test_a_flood_of_deletions_from_the_box_is_told_and_an_endless_one_refused(self):
         more = {f"20260101T0000{number:02}Z": "2026-10-01" for number in range(withdrawn.MANY + 1)}
-        withdrawn.keep(more, self.folder)
-        self.assertTrue(self.noted["many"])
+        for before in ({}, self.LINES):
+            with self.subTest(before=len(before)):
+                self.kept.unlink(missing_ok=True)
+                self.beside.unlink(missing_ok=True)
+                withdrawn.keep(before, self.folder)
+                self.noted.clear()
+                withdrawn.hear(more, self.folder)
+                self.assertTrue(self.noted["many"])
+                self.noted.clear()
+                withdrawn.hear(more, self.folder)
+                self.assertNotIn("many", self.noted)
         endless = {f"20260102T000{number:03}Z": "2026-10-01" for number in range(withdrawn.PEOPLE)}
         with self.assertRaises(Failure):
             withdrawn.keep(endless, self.folder)
         self.assertEqual(withdrawn.known(self.kept), self.LINES | more)
+
+    def test_a_long_list_from_the_second_place_is_no_flood_and_its_new_lines_are_counted(self):
+        more = {f"20260101T0000{number:02}Z": "2026-10-01" for number in range(withdrawn.MANY + 1)}
+        withdrawn.keep(self.LINES, self.folder)
+        away = dataclasses.replace(config.Config(**VALUES), second="u@s", folder=str(self.folder))
+        copy = mock.Mock(good=True, id="1")
+        place = mock.Mock(**{"months.return_value": ["2026-12"], "repo.return_value.copies.return_value": [copy]})
+        place.repo.return_value.options = ()
+        with (
+            mock.patch.object(second, "Place", return_value=place),
+            mock.patch.object(second, "Repo"),
+            mock.patch.object(second, "read_list", return_value=self.LINES | more),
+        ):
+            said = second.fetch(away, "newest")
+        self.assertIn(f"{len(more) + len(self.LINES)} people, {len(more)} came", said)
+        self.assertNotIn("many", self.noted)
 
     def test_a_name_on_the_list_of_the_stopped_box_counts(self):
         withdrawn.keep(dict([next(iter(self.LINES.items()))]), self.folder)
@@ -316,6 +339,19 @@ class SecondPlaceTest(unittest.TestCase):
         self.assertEqual(second.chosen(copies, "2026-12"), ["b"])
         self.assertEqual(second.chosen(copies, "2026-11"), ["a", "b"])
         self.assertEqual(second.chosen([], "2026-11"), [])
+
+    def test_a_full_server_is_asked_first_and_its_own_words_are_the_reason(self):
+        away = dataclasses.replace(config.Config(**VALUES), second="u@s")
+        noted = {}
+        with (
+            mock.patch.object(second, "call", side_effect=Failure("ssh ended with status 1: FAIL: no room")) as call,
+            mock.patch.object(second, "note", noted.update),
+            mock.patch.object(second, "read_state", return_value=dict(config.FIRST)),
+            self.assertRaises(Failure),
+        ):
+            second.send(away, 60)
+        self.assertEqual(call.call_args.args[0][-1], "room")
+        self.assertIn("no room", noted["second"]["why"])
 
     def test_a_missing_second_place_is_an_error_only_when_it_is_asked(self):
         alone = config.Config(**VALUES)

@@ -80,13 +80,22 @@ def keep(entries: dict[str, str], folder: Path) -> None:
     whole = {**before, **known(folder / NAME), **entries}
     if len(whole) > PEOPLE:
         raise Failure(f"the list of deletions names more than {PEOPLE} people, so nothing was added to it")
-    if len(whole) - len(before) > MANY and before:
-        note({"many": f"{len(whole) - len(before)} people at once"})
     if whole != before:
         write_atomic(KEPT, write(whole))
         note({"unsent": True})
     if folder.is_dir() and known(folder / NAME) != whole:
         write_atomic(folder / NAME, write(whole))
+
+
+def hear(entries: dict[str, str], folder: Path) -> None:
+    """Args:
+        entries: what walle's own list says. Many new people at once are noted for the news.
+        folder: the folder of the copies.
+    """
+    new = len(entries.keys() - known(KEPT, folder / NAME).keys())
+    if new > MANY:
+        note({"many": f"{new} people at once"})
+    keep(entries, folder)
 
 
 def collect(config: Config) -> str:
@@ -103,7 +112,7 @@ def collect(config: Config) -> str:
             return f"{config.box} is not running"
         text = box.run("sh", "-c", READ, "sh", path, str(MOST), timeout=QUICK)
         entries, why = sift(text)
-        keep(entries, Path(config.folder))
+        hear(entries, Path(config.folder))
     except Failure as error:
         why = error.short
     note({"deletions": {"why": why}})
@@ -119,7 +128,7 @@ def late(config: Config, own: Box, applied: dict[str, str]) -> int:
     Returns:
         How many people took back their consent since then. The Pi knows them afterwards.
     """
-    keep(sift(own.read(f"{config.agent_data}/people/{NAME}", MOST))[0], Path(config.folder))
+    hear(sift(own.read(f"{config.agent_data}/people/{NAME}", MOST))[0], Path(config.folder))
     return len(known(KEPT).keys() - applied.keys())
 
 

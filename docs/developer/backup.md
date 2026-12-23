@@ -32,9 +32,9 @@ A file `.reserve` of 256 MiB lies in the folder of the copies. A failed run dele
 
 ## The second place
 
-The Pi logs in with a key that is bound to `serve.sh`. The script knows three words: `months`, `check <month>` and `month <month>`. The last one starts `rclone serve restic --append-only`, so restic on the Pi can add files and read them, and the server refuses to change or delete one. Each month has its own repository. The server creates only the month of its own clock, and `tidy.sh` keeps the newest seven that hold a copy. It counts months and never reads dates that the Pi wrote. When a month is over, `serve.sh` takes away the right to write in it, so nothing can be added to it either. The keys of the running month are closed after its first copy.
+The Pi logs in with a key that is bound to `serve.sh`. The script knows four words: `months`, `room`, `check <month>` and `month <month>`. The last one starts `rclone serve restic --append-only`, so restic on the Pi can add files and read them, and the server refuses to change or delete one. Each month has its own repository. The server creates only the month of its own clock, and `tidy.sh` keeps the newest seven that hold a copy. It counts months and never reads dates that the Pi wrote. When a month is over, `serve.sh` takes away the right to write in it, so nothing can be added to it either. The keys of the running month are closed after its first copy.
 
-The first copy of a month is sent in full. Later ones send only what changed. The server reads back every file of the month after each copy. Once a month the Pi also runs `restic check` over all months, which finds files the server lost, and after such a find again every night until they are back or the month runs out. A night may send for ten hours at most, the hourly look for three.
+The server takes nothing new while less than 5% of its disk are free, and ends a connection that fills it up. Reading goes on. The first copy of a month is sent in full. Later ones send only what changed. The server reads back every file of the month after each copy. Once a month the Pi also runs `restic check` over all months, which finds files the server lost, and after such a find again every night until they are back or the month runs out. A night may send for ten hours at most, the hourly look for three.
 
 ## The second box
 

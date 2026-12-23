@@ -40,6 +40,9 @@ class Place:
     def months(self) -> list[str]:
         return call([*self.command, "months"], timeout=SHORT).split()
 
+    def room(self) -> None:
+        call([*self.command, "room"], timeout=SHORT)
+
     def answers(self) -> bool:
         with contextlib.suppress(Failure):
             return time.monotonic() < self.end and bool(self.months())
@@ -74,6 +77,7 @@ def deliver(config: Config, seconds: float) -> dict:
         Failure: when the second place cannot be reached or refuses.
     """
     place = Place(config, seconds)
+    place.room()
     month = datetime.datetime.now().strftime("%Y-%m")
     repo = place.repo(month)
     origin = ("--from-repo", config.folder, "--from-password-file", str(repo.key))
@@ -187,6 +191,7 @@ def fetch(config: Config, month: str) -> str:
     """
     place = Place(config, LONG)
     months = sorted(place.months(), reverse=True)
+    before = withdrawn.entries_of(config).keys()
     unread = gather(place, months, Path(config.folder))
     for name in months if month == NEWEST else [name for name in months if name == month]:
         far = place.repo(name)
@@ -194,7 +199,8 @@ def fetch(config: Config, month: str) -> str:
         if ids:
             origin = ("--from-repo", far.address, "--from-password-file", str(far.key))
             Repo(config.folder, *far.options, end=place.end).restic("copy", "--no-lock", *origin, *ids)
-            people = len(withdrawn.known(withdrawn.KEPT))
+            people = withdrawn.known(withdrawn.KEPT).keys()
+            listed = f"the list of deletions names {len(people)} people, {len(people - before)} came from there"
             warning = f"\nWARNING: the list of deletions of {' '.join(unread)} could not be read" if unread else ""
-            return f"OK: {len(ids)} copies of {name} are here now; the list of deletions names {people} people{warning}"
+            return f"OK: {len(ids)} copies of {name} are here now; {listed}{warning}"
     raise Failure(f"the second place holds no good copy of {month}; the months there: {' '.join(months)}")

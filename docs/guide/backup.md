@@ -99,7 +99,7 @@ Can the present state not be saved, because the data disk is full or walle is to
 Do not trust anything he says or saves now.
 
 1. Stop him on the Pi: `sudo incus stop <INSTANCE_HOST> --project home-<INSTANCE_HOST> --force`.
-2. Look at the list of deletions: `sudo cat /var/lib/walle-backup/withdrawn.csv`. Each line is a consent and the day it was taken back. Take out lines nobody in the house knows about, there and in `withdrawn.csv` in the folder of the copies.
+2. Look at the list of deletions: `sudo cat /var/lib/walle-backup/withdrawn.csv`. Each line is a consent and the day it was taken back. Take out lines nobody in the house knows about, there and in `withdrawn.csv` in the folder of the copies. The server may still hold them: `make backup-fetch` says how many lines came from there, so look at the list again after it.
 3. Bring back a day before it happened: `make backup-restore DATE=<day> SAVE=no`.
 4. Change every password and token he used: [Revoking credentials](revoking.md).
 
@@ -111,6 +111,7 @@ Do not trust anything he says or saves now.
 | The data disk holds no copies, or cannot be read | The data disk is not connected, not open or broken. Connect it, then run `make backup-now`. |
 | The second place got no copy for 3 days | Is the server on and online? `make status` names the reason. Run `make backup-now` afterwards. |
 | The second place holds damaged files, or lost files of older copies | The disk of the server is failing. Replace it, then run `make backup-second` and `make backup-now`. |
+| The disk of the server is nearly full | Make room there. Until then the server takes no new copy, but it still gives the old ones back. |
 | The test of a copy failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. Does it say that the copy holds much less than the one before? Then ask walle what he deleted. If that is right, the next test passes. |
 | No copy was tested, or the monthly test did not come to its end | Run `make backup-test`. |
 | The data disk is nearly full | Delete other files on it, or use a bigger disk. Never delete files in the folder of the copies by hand. |

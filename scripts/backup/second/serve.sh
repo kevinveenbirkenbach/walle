@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Param: SSH_ORIGINAL_COMMAND - what the Pi asks for: months, check <month> or month <month>; sshd sets it
+# Param: SSH_ORIGINAL_COMMAND - what the Pi asks for: months, room, check <month> or month <month>; sshd sets it
 set -uo pipefail
 umask 077
 STORE="$HOME/walle-copies"
-USAGE="the Pi may only ask for months, check <month> or month <month>"
+FULL=95
+NO_ROOM="the disk of this server is nearly full, so it takes no new copy"
+USAGE="the Pi may only ask for months, room, check <month> or month <month>"
 
 fail() {
   printf 'FAIL: %s\n' "$1" >&2
@@ -26,9 +28,18 @@ check() {
   done || fail "could not read back the copies of $1"
 }
 
+room() {
+  local used
+  used="$(df --output=pcent,ipcent "$STORE" | tail -n 1 | grep -oE '[0-9]+' | sort -n | tail -n 1)"
+  [ "${used:-100}" -lt "$FULL" ]
+}
+
 prepare() {
   if [ "$1" != "$(date +%Y-%m)" ]; then
     [ -f "$STORE/$1/config" ] || fail "the Pi may only open the current month, not $1"
+    chmod -R a-w "$STORE/$1" || fail "could not close the month $1"
+  elif ! room; then
+    [ -f "$STORE/$1/config" ] || fail "$NO_ROOM"
     chmod -R a-w "$STORE/$1" || fail "could not close the month $1"
   elif [ -f "$STORE/$1/config" ]; then
     # Exception: a clock that was ahead for a moment has closed the month too early.
@@ -46,6 +57,10 @@ prepare() {
 
 serve() {
   prepare "$1"
+  while sleep 5 && kill -0 "$$"; do
+    room || kill "$$"
+  done </dev/null >/dev/null 2>&1 &
+  # Exception: exec keeps the process number, so the loop above watches rclone.
   exec rclone serve restic --stdio --append-only "$STORE/$1"
 }
 
@@ -53,6 +68,10 @@ command -v rclone >/dev/null || fail "rclone is not installed on this server"
 read -r verb month _ <<<"${SSH_ORIGINAL_COMMAND:-}"
 if [ "$verb" = months ]; then
   months
+  exit
+fi
+if [ "$verb" = room ]; then
+  room || fail "$NO_ROOM"
   exit
 fi
 [[ "$month" =~ ^[0-9]{4}-[0-9]{2}$ ]] || fail "$USAGE"

@@ -3,6 +3,7 @@ import hashlib
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -18,10 +19,18 @@ class ServerTest(unittest.TestCase):
         self.home = Path(home.name)
         self.store = self.home / "walle-copies"
         (self.home / "bin").mkdir()
-        rclone = self.home / "bin/rclone"
-        rclone.write_text(STUB, encoding="utf-8")
-        rclone.chmod(0o755)
+        self.program("rclone", STUB)
+        self.program("df", '#!/bin/sh\ncat "$HOME/used"\n')
+        self.fill(40, 3)
         self.now = datetime.date.today().strftime("%Y-%m")
+
+    def program(self, name, text):
+        (self.home / "bin" / name).write_text(text, encoding="utf-8")
+        (self.home / "bin" / name).chmod(0o755)
+
+    def fill(self, space, files):
+        (self.home / "new").write_text(f"Use% IUse%\n {space}%  {files}%\n", encoding="utf-8")
+        (self.home / "new").rename(self.home / "used")
 
     def month(self, name, copies):
         for part in ("data/ab", "index", "keys", "snapshots"):
@@ -88,6 +97,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
         self.assertLessEqual({("data",), ("snapshots",)}, self.writable(self.now))
         self.assertFalse((self.store / self.now / "keys").stat().st_mode & 0o222)
+
+    def test_a_full_disk_takes_nothing_new_and_still_gives_the_copies_back(self):
+        self.month(self.now, copies=1)
+        for space, files in ((95, 3), (40, 99)):
+            with self.subTest(space=space, files=files):
+                self.fill(space, files)
+                self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+                self.assertEqual(self.writable(self.now), set())
+                self.assertNotEqual(self.run_script("serve.sh", asked="room").returncode, 0)
+                self.fill(40, 3)
+                self.assertEqual(self.run_script("serve.sh", asked="room").returncode, 0)
+                self.assertEqual(self.run_script("serve.sh", asked=f"month {self.now}").returncode, 0)
+                self.assertLessEqual({("data",), ("snapshots",)}, self.writable(self.now))
+
+    def test_a_disk_that_fills_up_ends_the_connection(self):
+        self.program("rclone", '#!/bin/sh\ntouch "$HOME/asked"\nexec /bin/sleep 20\n')
+        self.program("sleep", "#!/bin/sh\nexec /bin/sleep 0.1\n")
+        environment = {"HOME": str(self.home), "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}"}
+        environment["SSH_ORIGINAL_COMMAND"] = f"month {self.now}"
+        with subprocess.Popen(["bash", str(SERVER / "serve.sh")], env=environment) as served:
+            time.sleep(1)
+            self.assertTrue((self.home / "asked").exists())
+            self.assertIsNone(served.poll())
+            self.fill(96, 3)
+            self.assertNotEqual(served.wait(timeout=10), 0)
 
     def test_a_month_that_never_got_its_config_starts_over_only_while_it_is_empty(self):
         self.month(self.now, copies=0)
