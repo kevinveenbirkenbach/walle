@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 REQUEST_TIMEOUT = 40
 TOKEN_KEY = "loginToken"
+ENDED = (200, 401)
+MATRIX_SESSIONS = "Element, All settings, Sessions"
 ALGORITHMS = ("SHA1", "SHA256", "SHA512")
 OTPAUTH_DEFAULTS = {"algorithm": "SHA1", "digits": "6", "period": "30"}
 
@@ -48,17 +50,18 @@ def https_origin(url):
 
     Raises:
         LoginError: the address is no plain https address, carries user
-            information or names no valid port.
+            information or unprintable characters, or names no valid port. The
+            message never repeats the address, which may hold a password.
     """
     try:
         parts = urllib.parse.urlsplit(url)
         port = 443 if parts.port is None else parts.port
     except ValueError:
-        raise LoginError(f"refusing {shown(url)}: it is no valid address") from None
+        raise LoginError("refusing an invalid address") from None
+    if not url.isprintable():
+        raise LoginError("refusing an address with unprintable characters")
     if parts.scheme != "https" or not parts.hostname or not port or "@" in parts.netloc:
-        raise LoginError(
-            f"refusing {shown(url)}: only plain https addresses are used"
-        )
+        raise LoginError("refusing an address that is no plain https address")
     return parts.hostname, port
 
 
@@ -102,8 +105,9 @@ def fetch(open_answer, url):
         status.
 
     Raises:
-        LoginError: the server cannot be reached, a read times out or the
-            answer is cut off.
+        LoginError: the server cannot be reached, a read times out, the
+            answer is cut off, or a header holds a forbidden character. The
+            message never repeats the header, which may hold a password.
     """
     try:
         try:
@@ -113,7 +117,7 @@ def fetch(open_answer, url):
             return error.code, error.headers, error.read()
     except urllib.error.URLError as error:
         raise LoginError(f"cannot reach {shown(url)}: {type(error.reason).__name__}") from None
-    except (OSError, http.client.HTTPException) as error:
+    except (OSError, http.client.HTTPException, ValueError) as error:
         raise LoginError(f"cannot read from {shown(url)}: {type(error).__name__}") from None
 
 
@@ -165,6 +169,21 @@ def logout(send, homeserver, token):
     return status
 
 
+def is_ended(end):
+    """
+    Args:
+        end: callable that ends a granted access and returns the HTTP status.
+
+    Returns:
+        True when the server confirmed that the access no longer works, False
+        when it answered otherwise or could not be reached.
+    """
+    try:
+        return end() in ENDED
+    except LoginError:
+        return False
+
+
 def exchange_login_token(send, homeserver, user, token):
     """
     Args:
@@ -191,8 +210,10 @@ def exchange_login_token(send, homeserver, user, token):
         code = answer["errcode"] if answer and "errcode" in answer else status
         raise LoginError(f"Matrix did not accept the sign-in ({code})")
     if answer.get("user_id") != user:
-        logout(send, homeserver, answer["access_token"])
-        raise LoginError(f"the sign-in belongs to {answer.get('user_id')}, not {user}")
+        mismatch = f"the sign-in belongs to {answer.get('user_id')}, not {user}"
+        if not is_ended(lambda: logout(send, homeserver, answer["access_token"])):
+            mismatch += f"; its new session is still valid, end it in {MATRIX_SESSIONS}"
+        raise LoginError(mismatch)
     return {"user_id": answer["user_id"], "access_token": answer["access_token"]}
 
 

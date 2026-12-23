@@ -133,11 +133,15 @@ def _is_otp(field):
     return field["type"] != "hidden" and field["name"].lower() in ("otp", "totp")
 
 
+def _is_password(field):
+    return field["type"] == "password" and field["name"] == "password"
+
+
 def _kind(form):
     inputs = form["inputs"]
     if any(_is_otp(field) for field in inputs):
         return "otp"
-    if any(field["type"] == "password" for field in inputs):
+    if any(_is_password(field) for field in inputs):
         return "login"
     if any(field["name"] == "username" for field in inputs):
         return "username"
@@ -147,10 +151,10 @@ def _kind(form):
 def _value(field, credentials, code):
     if field["name"] == "username":
         return credentials.username
-    if field["type"] == "password":
-        return credentials.password
     if _is_otp(field):
         return code
+    if _is_password(field):
+        return credentials.password
     return field["value"]
 
 
@@ -216,8 +220,9 @@ class SignIn:
             The Page after submitting the form the page asks for.
 
         Raises:
-            sso_core.LoginError: the page asks for nothing known, sends the
-                form anywhere but to the single sign-on, or a step is refused.
+            sso_core.LoginError: the page asks for nothing known, another
+                server than the single sign-on delivers the form or receives
+                it, or a step is refused.
         """
         form = next((f for f in parsed.forms if _kind(f)), None)
         if form is None:
@@ -225,7 +230,8 @@ class SignIn:
                 f"unexpected page in the sign-in (HTTP {page.status}, title '{parsed.title}')"
             )
         action = urllib.parse.urljoin(page.url, form["action"])
-        sso_core.require_origin(action, {self.browser.sso})
+        for address in (page.url, action):
+            sso_core.require_origin(address, {self.browser.sso})
         kind = _kind(form)
         code = self._code(kind)
         self.sent[kind] += 1

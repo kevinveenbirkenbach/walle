@@ -7,6 +7,7 @@ from tests.matrix_sso import (
     CODE_AT_59,
     CONFIRM,
     CREDENTIALS,
+    FAKE_PASSWORD,
     FIXED_CLOCK,
     HOME,
     LOGIN_FORM,
@@ -106,33 +107,52 @@ class AddressTest(unittest.TestCase):
                     signin.Browser(opener, HOME, SSO).navigate(f"{HOME}/start")
                 self.assertEqual(len(opener.seen), len(routes))
 
+    def assert_refused_unsent(self, routes):
+        opener = FakeOpener(routes)
+        with self.assertRaisesRegex(sso_core.LoginError, "not one of the pinned"):
+            login_token(opener, FIXED_CLOCK)
+        self.assertEqual([data for _, data in opener.seen if data], [])
+
     def test_credentials_go_to_the_single_sign_on_only(self):
-        for action in (
-            f"{HOME}/login",
-            "/login",
-            f"{SSO}:8443/login",
-            "https://evil.example.net/login",
-        ):
+        to_sso = [redirect(f"{SSO}/auth/start")]
+        for action in (f"{HOME}/login", f"{SSO}:8443/login", "https://evil.example.net/login"):
             for form in (LOGIN_FORM, OTP_FORM):
                 body = form.replace(f'action="{SSO}/auth/', f'action="{action}/')
-                opener = FakeOpener([(HOME, [html(body)])])
-                with (
-                    self.subTest(action=action, form=form),
-                    self.assertRaisesRegex(sso_core.LoginError, "not one of the pinned"),
-                ):
-                    login_token(opener, FIXED_CLOCK)
-                self.assertEqual([data for _, data in opener.seen if data], [])
+                with self.subTest(action=action, form=form):
+                    self.assertNotEqual(body, form)
+                    self.assert_refused_unsent([(HOME, to_sso), (SSO, [html(body)])])
+
+    def test_a_form_the_matrix_server_delivers_gets_no_credentials(self):
+        for form in (LOGIN_FORM, OTP_FORM):
+            with self.subTest(form=form):
+                self.assert_refused_unsent([(HOME, [html(form)]), (SSO, [with_login_token("t")])])
+
+    def test_only_the_field_named_password_gets_the_password(self):
+        renamed = LOGIN_FORM.replace('name="password" type', 'name="state" type')
+        self.assertNotEqual(renamed, LOGIN_FORM)
+        routes = sso_routes([with_login_token("t")], [])
+        routes[1] = (routes[1][0], [html(renamed)])
+        opener = FakeOpener(routes)
+        self.assertEqual(login_token(opener, FIXED_CLOCK), "t")
+        self.assertNotIn(FAKE_PASSWORD, str(opener.seen))
 
     def test_an_address_that_is_no_plain_https_is_refused(self):
         for url in (
             "https://matrix.example.org@evil.example.net/x",
             "http://matrix.example.org/x",
             "matrix.example.org",
+            "https://matrix.example.org/\x1b[2J",
             "https://matrix.example.org:0/x",
             "https://matrix.example.org:99999/x",
+            f"https://walle:{FAKE_PASSWORD}@sso.example.org",
+            f"https://walle:{FAKE_PASSWORD}x?y@sso.example.org",
         ):
-            with self.subTest(url=url), self.assertRaises(sso_core.LoginError):
+            with (
+                self.subTest(url=url),
+                self.assertRaises(sso_core.LoginError) as raised,
+            ):
                 sso_core.https_origin(url)
+            self.assertNotIn(FAKE_PASSWORD, str(raised.exception))
         self.assertEqual(
             sso_core.https_origin("https://Matrix.example.org/x"),
             sso_core.https_origin("https://matrix.example.org:443"),
@@ -150,6 +170,11 @@ class AddressTest(unittest.TestCase):
                 ):
                     sso_core.fetch(open_answer, HOME)
 
+    def test_a_header_with_a_line_break_is_refused_without_an_echo(self):
+        with self.assertRaises(sso_core.LoginError) as caught:
+            sso_core.request(HOME, headers={"Authorization": f"Bearer {FAKE_PASSWORD}\nx"})
+        self.assertNotIn(FAKE_PASSWORD, str(caught.exception))
+
     def test_an_unreachable_server_is_reported_without_the_text_of_the_error(self):
         refused = urllib.error.URLError(ConnectionRefusedError("code=secret"))
         with self.assertRaises(sso_core.LoginError) as caught:
@@ -164,6 +189,16 @@ class CodeTest(unittest.TestCase):
         token = login_token(opener, sso_core.Clock(lambda: 59, waits.append))
         self.assertEqual(token, "t")
         self.assertEqual(waits, [2])
+
+    def test_a_masked_code_field_gets_the_code_and_not_the_password(self):
+        masked = OTP_FORM.replace('autocomplete="off" type="text"', 'type="password"')
+        self.assertNotEqual(masked, OTP_FORM)
+        routes = sso_routes([with_login_token("t")], [])
+        routes[2] = (routes[2][0], [html(masked)])
+        opener = FakeOpener(routes)
+        self.assertEqual(login_token(opener, FIXED_CLOCK), "t")
+        posts = [data for _, data in opener.seen if data]
+        self.assertEqual(posts[1]["otp"], [CODE_AT_59])
 
     def test_otp_refused_three_times_fails(self):
         opener = FakeOpener(sso_routes([html(OTP_FORM)], []))

@@ -178,7 +178,7 @@ class VaultAccess:
 def check_inputs(target):
     if not HOMESERVER.match(target.homeserver):
         raise LoginError(
-            f"{HOMESERVER_ENV_KEY} '{target.homeserver}' is no homeserver address; it starts with https:// and has no path"
+            f"{HOMESERVER_ENV_KEY} holds no homeserver address; it starts with https:// and has no path"
         )
     if not MATRIX_ID.match(target.user):
         raise LoginError(
@@ -195,22 +195,18 @@ def check_inputs(target):
 def revoke_previous(target, runtime, old_token, new_token):
     if not old_token or old_token == new_token:
         return None
-    try:
-        status = sso_core.logout(runtime.send, target.homeserver, old_token)
-    except LoginError:
-        status = None
-    revoked = status in (200, 401)
+    revoked = sso_core.is_ended(
+        lambda: sso_core.logout(runtime.send, target.homeserver, old_token)
+    )
     if not revoked:
         warn("WARN: the previous token could not be logged out; revoke its device")
     return revoked
 
 
 def discard(target, runtime, new_token):
-    try:
-        status = sso_core.logout(runtime.send, target.homeserver, new_token)
-    except LoginError:
-        status = None
-    if status not in (200, 401):
+    if not sso_core.is_ended(
+        lambda: sso_core.logout(runtime.send, target.homeserver, new_token)
+    ):
         warn("WARN: the new token could not be logged out; revoke its device")
 
 

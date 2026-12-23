@@ -23,7 +23,11 @@ ask_https_address() {
 
 # Param: matrix_token - the Matrix access this run was granted, empty once the inventory lines are printed
 # Param: app_password - the Nextcloud app password this run was granted, empty once the inventory lines are printed
+# Param: open_grant - where the operator ends the access a running browser sign-in may have created, empty while none runs
 revoke_unused() {
+  if [ -n "$open_grant" ]; then
+    printf 'WARN: the sign-in did not finish; if you already allowed it in the browser, end the newest entry under %s\n' "$open_grant" >&2
+  fi
   if [ -n "$matrix_token$app_password" ]; then
     printf '%s\n%s\n' "$matrix_token" "$app_password" |
       "$PYTHON_BIN" -I "$SSO_LOGIN" revoke --homeserver "$homeserver" --url "$nextcloud" --account "$account" ||
@@ -36,6 +40,7 @@ wizard_require
 [ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
 matrix_token=""
 app_password=""
+open_grant=""
 trap revoke_unused EXIT
 
 step "1 of 6: what you need before you start"
@@ -62,17 +67,21 @@ fi
 [[ "$bot" =~ $WIZARD_MATRIX_ID ]] || fail "'$bot' is no Matrix ID; it looks like @name:example.org"
 
 step "3 of 6: sign the agent in to Matrix"
+open_grant="Element, All settings, Sessions"
 matrix="$("$PYTHON_BIN" -I "$SSO_LOGIN" matrix --homeserver "$homeserver" --user "$bot" </dev/null)" ||
   fail "the Matrix sign-in did not finish; run the wizard again"
 matrix_token="$(printf '%s' "$matrix" | jq -r '.access_token')"
+open_grant=""
 unset matrix
 [[ "$matrix_token" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || fail "$homeserver answered with an invalid token"
 say "OK: Matrix signed in $bot"
 
 step "4 of 6: give the agent a Nextcloud app password"
+open_grant="Nextcloud, Settings, Security"
 cloud="$("$PYTHON_BIN" -I "$SSO_LOGIN" nextcloud --url "$nextcloud" --account "$account" </dev/null)" ||
   fail "the Nextcloud grant did not finish; run the wizard again"
 app_password="$(printf '%s' "$cloud" | jq -r '.app_password')"
+open_grant=""
 WIZARD_SECRET="$app_password"
 unset cloud
 dav_config="$(printf '%s' "$WIZARD_SECRET" | jq -Rrs --arg user "$account" --arg url "$nextcloud/remote.php/dav/files/$account/" \

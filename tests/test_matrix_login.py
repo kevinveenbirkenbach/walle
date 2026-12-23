@@ -143,6 +143,17 @@ class FlowTest(QuietTest):
         self.assertEqual(send.logouts(), ["Bearer new-token"])
         self.assertEqual(vault.written, {})
 
+    def test_user_mismatch_names_a_session_that_stays_valid(self):
+        for status, named in ((500, True), (401, False), (200, False)):
+            send = FakeSend("@kevin:example.org", USER, status)
+            with (
+                self.subTest(status=status),
+                self.assertRaisesRegex(sso_core.LoginError, "not @walle") as raised,
+            ):
+                run_login(FakeVault(None, OTPAUTH, False), accepting_sso(), send)
+            self.assertEqual("still valid" in str(raised.exception), named)
+            self.assertNotIn("new-token", str(raised.exception))
+
     def test_whoami_mismatch_logs_out(self):
         send = FakeSend(USER, "@kevin:example.org", 200)
         with self.assertRaisesRegex(sso_core.LoginError, "whoami says"):

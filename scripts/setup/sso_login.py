@@ -17,6 +17,7 @@ request = sso_core.request
 
 WAIT_SECONDS = 600
 POLL_SECONDS = 2
+CLOUD_PASSWORDS = "Nextcloud, Settings, Security"
 
 
 def tell(*lines):
@@ -120,12 +121,12 @@ def revoke(homeserver, nextcloud, account, token, app_password):
     grants = (
         (
             token,
-            "the new Matrix session (Element, All settings, Sessions)",
+            f"the new Matrix session ({sso_core.MATRIX_SESSIONS})",
             lambda: sso_core.logout(request, homeserver, token),
         ),
         (
             app_password,
-            "the new app password (Nextcloud, Settings, Security)",
+            f"the new app password ({CLOUD_PASSWORDS})",
             lambda: revoke_app_password(nextcloud, account, app_password),
         ),
     )
@@ -133,11 +134,7 @@ def revoke(homeserver, nextcloud, account, token, app_password):
     for secret, name, end in grants:
         if not secret:
             continue
-        try:
-            status = end()
-        except LoginError:
-            status = None
-        if status not in (200, 401):
+        if not sso_core.is_ended(end):
             left.append(name)
     return left
 
@@ -157,7 +154,8 @@ def nextcloud_login(nextcloud, account):
     status, flow = request(f"{nextcloud}/index.php/login/v2", b"")
     if status != 200 or not flow:
         raise LoginError(f"Nextcloud did not start a login ({status})")
-    sso_core.require_origin(flow["poll"]["endpoint"], {sso_core.https_origin(nextcloud)})
+    for address in (flow["login"], flow["poll"]["endpoint"]):
+        sso_core.require_origin(address, {sso_core.https_origin(nextcloud)})
     open_in_private_window(flow["login"], account)
     poll = urllib.parse.urlencode({"token": flow["poll"]["token"]}).encode()
     deadline = time.monotonic() + WAIT_SECONDS
@@ -169,11 +167,15 @@ def nextcloud_login(nextcloud, account):
     else:
         raise LoginError("no Nextcloud grant arrived within 10 minutes")
     if grant["loginName"] != account:
-        revoke_app_password(nextcloud, grant["loginName"], grant["appPassword"])
-        raise LoginError(
+        mismatch = (
             f"the browser granted access for {grant['loginName']}, not {account}; "
             "use a private window and sign in as the agent"
         )
+        if not sso_core.is_ended(
+            lambda: revoke_app_password(nextcloud, grant["loginName"], grant["appPassword"])
+        ):
+            mismatch += f"; the new app password is still valid, end it in {CLOUD_PASSWORDS}"
+        raise LoginError(mismatch)
     return {"login_name": grant["loginName"], "app_password": grant["appPassword"]}
 
 
