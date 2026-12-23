@@ -73,8 +73,8 @@ Every recording was made with piper voices. The sentences of the two rows with q
 
 | Recordings | Clips | Wake phrase found | Reached the agent | Delay after the phrase, median |
 | --- | --- | --- | --- | --- |
-| "Hey walle" and a question, English voices | 14 | 14 | 11 of 14 questions | |
-| "Hey walle" and a question, German voices | 28 | 26 | 17 of 28 questions | |
+| "Hey walle" and a question, English voices | 14 | 14 | 12 of 14 questions | |
+| "Hey walle" and a question, German voices | 28 | 26 | 15 of 28 questions | |
 | "Hey walle", English, half of them alone | 20 | 20 | | 0.13 s |
 | "Hey walle", German, half of them alone | 20 | 15 | | 0.38 s |
 | "Hey walle" with German sounds, 20 more speakers | 20 | 18 | | 0.34 s |
@@ -96,9 +96,9 @@ A false alarm means that he looks up and the recogniser in the box gets the sent
 | `/run` full | "walle, mute" still works; the microphone stays closed until the state can be written again |
 | Unplugged for 15 seconds | one line in the log, no restart of the service; back under another card number after at most 2 s |
 | Service killed or frozen | the recorder ends with it, the sign says `muted`, back after 10 to 20 s |
-| Full round, three times German and twice English | from the last word to the first sound of the answer 2.0 to 2.6 s, with a stand-in for his API; up to 3.7 s while the machine was busy |
+| Full round with the real Hermes and a stand-in for his model | three of four were answered, twice German and once English, 2.4 to 3.1 s from the end of the question to the first sound; the fourth was dropped, because the recogniser wrote his name in another way |
 
-Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** about four German questions in ten have to be said again, and two English ones. Most of them wake him, but the recogniser writes his name in a way that also fits other words. High voices were missed more often, so test it with them. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
+Limits of these numbers: piper voices are cleaner than a room, and the Pi is slower. **German is the weaker language:** nearly every second German question has to be said again, and one English question in seven. Most of them wake him, but the recogniser writes his name in a way that also fits other words. High voices were missed more often, so test it with them. Whisper small needs several seconds per question on a Pi. The real numbers come from the test there.
 
 One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds without speech. When that moment falls onto "Hey", the call is lost: 36 of 800 English calls, spread over every position. A gentler restart was tried. It found every call in silence, but fewer in a noisy room, 352 instead of 375 of 400. So it was left out.
 

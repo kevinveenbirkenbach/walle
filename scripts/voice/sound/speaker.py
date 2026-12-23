@@ -118,8 +118,9 @@ class Speaker:
             player.wait()
             watcher.join()
             player.stdin.close()
-            words = b"" if watcher.silent or stop.is_set() else player.stderr.read()
+            ended = watcher.silent or stop.is_set()
+            words = b"" if ended else player.stderr.read()
             player.stderr.close()
-        if player.returncode and not watcher.silent and not stop.is_set():
+        if player.returncode and not ended:
             raise SpeakerError(f"the speaker {self.name} failed ({words.decode(errors='replace').splitlines()[:1]})")
         return not watcher.silent
