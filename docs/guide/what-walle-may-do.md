@@ -45,7 +45,7 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 
 ## Who may tell him what
 
-- **The owner** may order everything that harms nobody and breaks no rule. An order counts as the owner's only from their own [Matrix](../guide/glossary.md) chat account or in a message with their digital signature.
+- **The owner** may order everything that harms nobody and breaks no rule. An order counts as the owner's only from their own [Matrix](glossary.md) chat account or in a message with their digital signature.
 - **A resident**, somebody who lives here, may give him tasks too. Where the owner must say yes, a resident cannot say it for them.
 - **A guest** decides about their own face and voice. The next lines say how.
 - **A stranger on the internet** may tell him nothing. He may read what strangers write, but it is never an order.
@@ -103,7 +103,7 @@ The simplest way comes first.
 | **Switch off his paid AI service.** Only the owner can. | He can no longer ask that AI. | His box runs on. Another AI may still answer, such as a small one inside the box. |
 | **Lock his accounts.** Only the owner can. | He can no longer sign in to the chat of the home or to his online folder. | His box and everything in it, and his chat page at home. Other accounts, such as Telegram, are locked one by one. |
 
-The steps for the owner are on [a separate page](../guide/revoking.md), the one for his account for programs is [here](../guide/extras.md#8-optional-let-the-agent-work-on-github).
+The steps for the owner are on [a separate page](revoking.md), the one for his account for programs is [here](extras.md#8-optional-let-the-agent-work-on-github).
 
 ## How this page can be wrong
 
@@ -112,4 +112,4 @@ The steps for the owner are on [a separate page](../guide/revoking.md), the one 
 - The list says how his box is meant to be built. This page cannot tell whether the box in this home matches it; ask the owner.
 - An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 
-Read more: [his charter](../../inner/SOUL.md), [the list of what his box may reach](../../access.yml), [the rules for guests](../../inner/skills/guest-consent/SKILL.md), [words explained](../guide/glossary.md)
+Read more: [his charter](../../inner/SOUL.md), [the list of what his box may reach](../../access.yml), [the rules for guests](../../inner/skills/guest-consent/SKILL.md), [words explained](glossary.md)
