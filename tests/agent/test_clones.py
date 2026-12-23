@@ -1,5 +1,6 @@
 import os
 import shutil
+import time
 import unittest
 
 from tests.agent.bench import BenchCase, CloneCase, listing
@@ -70,6 +71,7 @@ class TestOpenWork(CloneCase):
         self.git(self.work, "config", "core.trustctime", "false")
         self.git(self.work, "config", "core.checkStat", "minimal")
         self.git(self.work, "update-index", "--refresh")
+        time.sleep(1.1)
         date = file.stat().st_mtime_ns
         file.write_text(file.read_text(encoding="utf-8").upper(), encoding="utf-8")
         os.utime(file, ns=(date, date))

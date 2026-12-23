@@ -23,8 +23,8 @@ GIT_CONFIG = (
 
 def _namespace():
     """Returns:
-    The command that lets a program mount folders of its own, or nothing
-    when this machine does not allow it.
+        The command that lets a program mount folders of its own, or nothing
+        when this machine does not allow it.
     """
     command = ["unshare", "--mount"] if os.getuid() == 0 else ["unshare", "--mount", "--map-root-user"]
     try:
@@ -135,8 +135,8 @@ class BenchCase(unittest.TestCase):
 
     def in_namespace(self, *command):
         """Args:
-        command: mounts something and then runs the program. There it sees
-            no process but its own, and the user of this test is root.
+            command: mounts something and then runs the program. There it sees
+                no process but its own, and the user of this test is root.
         """
         self.wrapper = [*NAMESPACE, *command]
         self.alone = True
@@ -173,8 +173,8 @@ class BenchCase(unittest.TestCase):
 
     def replace(self, name, script):
         """Args:
-        name: the program that gets a stand-in for this test.
-        script: the bash lines the stand-in runs.
+            name: the program that gets a stand-in for this test.
+            script: the bash lines the stand-in runs.
         """
         target = self.root / "bin" / name
         target.unlink(missing_ok=True)
