@@ -112,8 +112,8 @@ def unchanged(tree):
 
 def put_back(hidden, place):
     """Args:
-        hidden: where an entry lies.
-        place: where it belongs. What lies there by now is never replaced.
+    hidden: where an entry lies.
+    place: where it belongs. What lies there by now is never replaced.
     """
     if stat.S_ISDIR(os.lstat(hidden).st_mode):
         os.rename(hidden, place)
@@ -173,16 +173,15 @@ def remove(tree, needed):
         os.rmdir(shelf)
 
 
-def left_behind(root):
+def shelves(root):
     """Args:
         root: the temp directory.
 
     Returns:
-        Where a run that was cut off left an entry, and where it belongs.
+        The folders of runs that were cut off while they had an entry there.
     """
-    shelves = [item.path for item in os.scandir(root) if item.name.startswith(SHELF)]
-    own = [shelf for shelf in shelves if os.lstat(shelf).st_uid == os.geteuid()]
-    return [(os.path.join(shelf, name), os.path.join(root, name)) for shelf in own for name in os.listdir(shelf)]
+    found = [item.path for item in os.scandir(root) if item.name.startswith(SHELF)]
+    return [shelf for shelf in found if os.lstat(shelf).st_uid == os.geteuid()]
 
 
 def target(link):
@@ -220,8 +219,8 @@ def awake(place):
 
 def living():
     """Returns:
-        Where to look below the folder of the processes: every process, and
-        in the place of one that has ended the threads that still go on.
+    Where to look below the folder of the processes: every process, and
+    in the place of one that has ended the threads that still go on.
     """
     for pid in processes():
         if awake(pid):
@@ -258,22 +257,29 @@ def open_files(place):
             yield unescape(fields[5]), (os.makedev(major, minor), int(fields[4]))
 
 
-def named_files(place):
+def typed_words(place):
+    line = read(f"{PROC}/{place}/cmdline")
+    return {word for signs in WORDS for word in re.split(signs, line) if word}
+
+
+def set_paths(place):
     """Args:
         place: a process, as `living` names it.
 
     Returns:
-        Every word of its command line read as a path, and every whole path
-        in its settings. The folder it worked in before does not count.
+        Every whole path in its settings. The folder it worked in before
+        does not count.
     """
+    rows = read(f"{PROC}/{place}/environ").split(b"\0")
+    settings = [row for row in rows if not row.startswith((b"PWD=", b"OLDPWD="))]
+    return {word for row in settings for word in re.split(WORDS[0], row) if word.startswith(b"/")}
+
+
+def named_files(place):
     folder = target(f"{PROC}/{place}/cwd")
     if folder is None:
         return set()
-    line = read(f"{PROC}/{place}/cmdline")
-    settings = [row for row in read(f"{PROC}/{place}/environ").split(b"\0") if not row.startswith((b"PWD=", b"OLDPWD="))]
-    words = [word for signs in WORDS for word in re.split(signs, line)]
-    whole = [word for row in settings for word in re.split(WORDS[0], row) if word.startswith(b"/")]
-    return {os.path.join(folder[0], os.fsdecode(word)) for word in [*words, *whole] if word}
+    return {os.path.join(folder[0], os.fsdecode(word)) for word in typed_words(place) | set_paths(place)}
 
 
 def loop_files():

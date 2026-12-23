@@ -175,7 +175,9 @@ class TestSessions(PackCase):
         self.session("old.json", "long ago")
         self.run_program("--apply")
         found = [path.stat() for path in (self.data / "archive", *self.archives())]
-        self.assertEqual([(12345, 12345, 0o755), (12345, 12345, 0o644)], [(i.st_uid, i.st_gid, i.st_mode & 0o777) for i in found])
+        self.assertEqual(
+            [(12345, 12345, 0o755), (12345, 12345, 0o644)], [(i.st_uid, i.st_gid, i.st_mode & 0o777) for i in found]
+        )
 
     def test_a_folder_for_the_archive_that_cannot_be_made_is_reported(self):
         self.session("old.json", "long ago")

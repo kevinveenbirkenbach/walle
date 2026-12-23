@@ -158,7 +158,7 @@ def pack_log(path, date):
 
 def open_archive():
     """Returns:
-        The path of the folder for the archives. It is made when it is missing.
+    The path of the folder for the archives. It is made when it is missing.
     """
     folder = f"{DATA_DIR}/archive"
     made = not os.path.lexists(folder)

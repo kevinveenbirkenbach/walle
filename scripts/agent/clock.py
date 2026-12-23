@@ -6,6 +6,7 @@ from pathlib import Path
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 MEMORY = Path(__file__).resolve().with_name("clock.json")
 HOUR = 3600
+DAY = 24 * HOUR
 
 
 def check(now):

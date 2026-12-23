@@ -16,36 +16,62 @@ Any other argument ends with an error that names it.
 | --- | --- | --- | --- |
 | Entries of the agent user in `/tmp`, older than 3 days | yes, if nothing below keeps them | | |
 | Rotated Hermes logs (`*.log.1`, `*.log.2`), older than 14 days | | yes, the pack takes the place of the log | |
-| Hermes sessions, older than 90 days | | yes, in the first week of a month, the sessions stay too | |
-| Docker images and build cache | | | yes, from 5 GB and 2 GB on |
+| Hermes sessions, older than 90 days | | yes, all of them on each of the first 7 days of a month, the sessions stay too | |
+| Docker images and build cache | | | yes, when more than 5 GB and 2 GB of them can be freed |
 | Clones under `/srv/hermes-local` | | | yes, a clean one that rested for 14 days as a proposal |
 | Disk | | | yes, from 80 percent on |
 
-Apart from the logs and the folder `archive` for the sessions, it never touches Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`.
+In the data of Hermes it changes only the folders `logs` and `archive`. It never touches other Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`.
+
+Packs and archives are never deleted. Remove old ones by hand.
 
 ## What keeps an entry in the temp directory
 
-When in doubt the entry stays, and the report says why. If something in an entry cannot be deleted, the report says that it is only partly deleted. An entry stays while one of these is true:
+When in doubt the entry stays. The report has a line for it that starts with `keep` and says why. Such a line never raises `ACTION_NEEDED`, so look at them now and then. An entry stays while one of these is true:
 
 - **It is young.** Something in it was changed, moved or unpacked in the last 3 days. A date in the future counts as young.
-- **The clock jumped.** A Pi without power can wake up in the wrong year. After a jump, or after more than 3 days without power, nothing is deleted for 3 days.
-- **It is in use.** A process has something in it open, runs from it or works in it. A process that cannot be looked at counts as well.
-- **It is special.** It holds a mounted folder, a container sees it, it holds a socket, or it holds files of another user.
-- **It holds open work.** Every git clone in it is checked, however deep it lies. See the next list.
+- **The clock is in doubt.** A Pi without power can wake up with an old date, and a file from that time looks older than it is. So nothing is deleted for 3 days after a restart, after a jump of the clock by more than an hour, and after the very first run.
+- **It is in use.** A process has something in it open, runs from it, works in it, or names it in its command line or its settings. A process that cannot be looked at counts as well. A name that only starts like the entry counts too, so an open `/tmp/job.log` keeps `/tmp/job`.
+- **A container uses it,** also one that is stopped, or one that was started from a compose file in it.
+- **It is special.** It holds a mounted folder, is mounted in another place, holds a socket, or holds files of another user.
+- **It holds open work.** Every git clone in it is checked, however deep it lies. See the next list. A repository of another tool, such as Mercurial, always counts as open work.
 - **It changed** between the check and the deletion.
-- **It cannot be read.**
-- **Its name** starts with a dot, `walle-cleanup` or `hermes-snap`.
+- **It cannot be checked.** This is a failed step as well.
+- **Its name** starts with a dot, `walle-cleanup` or `hermes-snap`. Such an entry has no line in the report.
 
 A clone holds open work when one of these is true:
 
 - Files are changed, new, or ignored by git, such as a database beside the code. Only the ignored folders `node_modules`, `.venv` and `__pycache__` do not count, because every build makes them again.
-- A commit is on no remote. It does not matter whether it is on a branch, under a tag, on no branch or only in the log of git. So a clone with an amended commit stays.
-- It has a stash, or a rebase or merge that is not finished.
-- It has no remote, or a remote in a folder that is gone.
-- It has no working tree, or a worktree in another place needs it. After you removed such a worktree by hand, `git worktree prune` frees the clone.
+- A commit or a tag is on no remote. The program asks the remote itself, so a clone stays while its remote does not answer. It does not matter whether the commit is on a branch, under a tag or on no branch at all. So a clone with an amended commit stays.
+- It has a stash, or a step such as a rebase or a merge that is not finished.
+- It has no remote, or one that would go with it.
+- Git hides something: large files of git lfs, files that go through a filter, files in a submodule that was never fetched.
+- Another clone or a worktree in another place needs it, or its worktree is not where it was.
+- It has no working tree.
 - Git cannot read it, or warns while it does.
 
 A link is deleted, never the folder it points to.
+
+To delete an entry, the program first moves it into a folder of its own, `/tmp/.walle-cleanup-*`. There it looks once more, and puts the entry back when something needs it. If a run is cut off at that moment, the next one puts the entry back. If a file cannot be deleted, the rest goes back too, and the report says `only partly deleted`.
+
+## When a clone stays and you do not know why
+
+| The report says | How to look | How to free it |
+| --- | --- | --- |
+| `dirty=` | `git status --ignored`, `git ls-files -v` | delete the files |
+| `unpushed=` | `git log --all --reflog --not --remotes` | push, or delete the clone by hand |
+| `stash=` | `git stash list` | `git stash drop` |
+| `remotes=0` | `git remote -v` | push to a remote |
+| `its worktree is not where it was` | `git worktree list` | `git worktree prune` |
+
+## What it does not see
+
+These can still be lost, so do not keep them only in the temp directory:
+
+- Files that you put into the folder `.git` yourself, such as hooks.
+- A stash that was dropped.
+- Commits that someone pushed away on the remote. For a while the remote still says that it has them.
+- What a clone needs that lies outside `/tmp` and `/srv/hermes-local` and reads its objects from a clone in `/tmp`, as `git clone --shared` makes it.
 
 ## Packing
 
@@ -53,15 +79,15 @@ A pack gets its name only when it is whole and can be read back. Until then it e
 
 ## The report
 
-Every run ends with `ACTION_NEEDED=yes` or `no`. The scheduled Hermes job uses that line to stay silent when nothing needs a human. The file `last-run.txt` holds time, mode, number of deleted entries, `ACTION_NEEDED` and exit code.
+Every run ends with `ACTION_NEEDED=yes` or `no`. The scheduled Hermes job uses that line to stay silent when nothing needs a human. The file `last-run.txt` holds time, mode, number of deleted entries, `ACTION_NEEDED` and exit code. In a dry run the number says how many would go.
 
-When a step fails, the other steps still run. The report then has a line with `FAILED`, the last line says `yes`, and the exit code is 1, also in `last-run.txt`. While a run works, or when it was killed, `last-run.txt` says `ACTION_NEEDED=unknown rc=1`. When it cannot be written, it is removed.
+When a step fails, the other steps still run. The report then has a line with `FAILED`, the last line says `yes`, and the exit code is 1, also in `last-run.txt`. Docker that does not answer is a failed step. While a run works, or when it was killed, `last-run.txt` says `ACTION_NEEDED=unknown rc=1`. When it cannot be written, it is removed.
 
-Only one run works at a time. A second one does nothing, says so and ends with exit code 1. It leaves `last-run.txt` to the first.
+Only one run works at a time. A second one does nothing, says so and ends with exit code 1. It leaves `last-run.txt` to the first. A program that the cleanup starts, such as `git`, is stopped after two hours.
 
 ## Files on the Pi
 
-These files belong together into one folder: `cleanup.py`, `clock.py`, `clones.py`, `entries.py` and `packs.py`. When you update one, update all.
+These files belong together into one folder: `cleanup.py`, `clock.py`, `clones.py`, `entries.py`, `mounts.py`, `packs.py` and `reasons.py`. When you update one, update all.
 
 The script writes these files next to itself: `last-run.txt`, `clock.json` (what it knows about the clock) and `.cleanup.lock`. Python adds `__pycache__`.
 

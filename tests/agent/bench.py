@@ -16,13 +16,15 @@ SOURCE = HERE.parents[1] / "scripts" / "agent"
 STAND_INS = ("sudo", "runuser", "docker")
 DAY = 86400
 QUIET_DAY = 15
-GIT_CONFIG = "[user]\n\tname = bench\n\temail = bench\n[init]\n\tdefaultBranch = main\n[protocol \"file\"]\n\tallow = always\n"
+GIT_CONFIG = (
+    '[user]\n\tname = bench\n\temail = bench\n[init]\n\tdefaultBranch = main\n[protocol "file"]\n\tallow = always\n'
+)
 
 
 def _namespace():
     """Returns:
-        The command that lets a program mount folders of its own, or nothing
-        when this machine does not allow it.
+    The command that lets a program mount folders of its own, or nothing
+    when this machine does not allow it.
     """
     command = ["unshare", "--mount"] if os.getuid() == 0 else ["unshare", "--mount", "--map-root-user"]
     try:
@@ -86,7 +88,18 @@ class BenchCase(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="bench-", ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
-        for name in ("tmp", "clones", "remotes", "program", "bin", "home", "docker", "proc", "data/logs", "data/sessions"):
+        for name in (
+            "tmp",
+            "clones",
+            "remotes",
+            "program",
+            "bin",
+            "home",
+            "docker",
+            "proc",
+            "data/logs",
+            "data/sessions",
+        ):
             (self.root / name).mkdir(parents=True)
         self.tmp = self.root / "tmp"
         self.clones = self.root / "clones"
@@ -121,8 +134,8 @@ class BenchCase(unittest.TestCase):
 
     def in_namespace(self, *command):
         """Args:
-            command: mounts something and then runs the program. There it sees
-                no process but its own, and the user of this test is root.
+        command: mounts something and then runs the program. There it sees
+            no process but its own, and the user of this test is root.
         """
         self.wrapper = [*NAMESPACE, *command]
         self.alone = True
@@ -135,13 +148,15 @@ class BenchCase(unittest.TestCase):
         (self.root / "docker" / "rows").write_text(text, encoding="utf-8")
 
     def containers(self, *found):
-        (self.root / "docker" / "names").write_text("\n".join(str(number) for number in range(len(found))), encoding="utf-8")
+        (self.root / "docker" / "names").write_text(
+            "\n".join(str(number) for number in range(len(found))), encoding="utf-8"
+        )
         (self.root / "docker" / "containers").write_text(json.dumps(found), encoding="utf-8")
 
     def replace(self, name, script):
         """Args:
-            name: the program that gets a stand-in for this test.
-            script: the bash lines the stand-in runs.
+        name: the program that gets a stand-in for this test.
+        script: the bash lines the stand-in runs.
         """
         target = self.root / "bin" / name
         target.unlink(missing_ok=True)

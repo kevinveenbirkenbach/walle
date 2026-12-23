@@ -13,7 +13,7 @@ class ReportCase(BenchCase):
 
     def undeletable(self, folder):
         """Args:
-            folder: the folder whose files cannot be deleted in this test.
+        folder: the folder whose files cannot be deleted in this test.
         """
         if os.getuid() == 0:
             lock, unlock = ["chattr", "+i"], ["chattr", "-i"]
@@ -25,8 +25,8 @@ class ReportCase(BenchCase):
 
     def wait_in_check(self):
         """Returns:
-            A run that stands still in the middle of its checks, and the file
-            that lets it go on.
+        A run that stands still in the middle of its checks, and the file
+        that lets it go on.
         """
         self.clone(self.tmp / "m")
         waiting, go = self.root / "waiting", self.root / "go"
@@ -65,7 +65,7 @@ class TestFailedSteps(ReportCase):
         self.assertIn("6. clones", result.out)
 
     def test_a_program_that_never_ends_is_a_failed_step(self):
-        self.constants["PATIENCE"] = ["timeout", "1"]
+        self.constants["PATIENCE"] = ["timeout", "-k", "1", "1"]
         self.replace("docker", "sleep 60")
         self.work_in(self.tmp / "old")
         result = self.run_program("--apply")

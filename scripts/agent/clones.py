@@ -75,7 +75,12 @@ def ask(repo, args, given):
     command = ["runuser", "-u", AGENT_USER, "--", *PATIENCE, "git", "-C", repo, *settings, *args]
     try:
         done = subprocess.run(
-            command, input=os.fsencode(given), capture_output=True, env=kept | QUIET, check=False, start_new_session=True
+            command,
+            input=os.fsencode(given),
+            capture_output=True,
+            env=kept | QUIET,
+            check=False,
+            start_new_session=True,
         )
     except FileNotFoundError as error:
         raise Unreadable(f"{error.filename} is missing") from error
@@ -92,7 +97,9 @@ def git(repo, *args):
 def changed_files(repo):
     lines = git(repo, "status", *STATUS).splitlines()
     kept = [line for line in lines if not (line.startswith("!! ") and f"/{line[3:]}".endswith(REBUILT))]
-    marked = [row for row in git(repo, "ls-files", "--sparse", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()]
+    marked = [
+        row for row in git(repo, "ls-files", "--sparse", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()
+    ]
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
@@ -156,7 +163,9 @@ def moved_on(repo, remote, refs):
         Commits the remote says it has, for branches that moved on to a
         commit this clone does not know.
     """
-    asked = [f"refs/remotes/{remote}/{name.removeprefix('refs/heads/')}" for name in refs if name.startswith("refs/heads/")]
+    asked = [
+        f"refs/remotes/{remote}/{name.removeprefix('refs/heads/')}" for name in refs if name.startswith("refs/heads/")
+    ]
     here = git(repo, "for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/").splitlines()
     tips = [f"--negotiation-tip={name}" for name in here if name in asked]
     return git(repo, "fetch", "--negotiate-only", *tips, remote).split() if tips else []
@@ -225,7 +234,9 @@ def worktree_note(clone):
     rows = git(clone.path, "worktree", "list", "--porcelain", "-z").split("\0")
     trees = [row.removeprefix("worktree ") for row in rows if row.startswith("worktree ")]
     gone = [f"its worktree is not where it was: {plain(tree)}" for tree in trees if not os.path.exists(tree)]
-    return gone + [f"a worktree in another place needs it: {plain(tree)}" for tree in trees if not below(tree, clone.entry)]
+    return gone + [
+        f"a worktree in another place needs it: {plain(tree)}" for tree in trees if not below(tree, clone.entry)
+    ]
 
 
 def submodule_notes(clone):
@@ -355,5 +366,10 @@ def borrowed(folders):
     Returns:
         Every clone in them that reads from another one, and what it reads.
     """
-    found = [(root, lenders(root)) for folder in folders for root, dirs, _ in os.walk(folder) if {".git", "objects"} & set(dirs)]
+    found = [
+        (root, lenders(root))
+        for folder in folders
+        for root, dirs, _ in os.walk(folder)
+        if {".git", "objects"} & set(dirs)
+    ]
     return [(os.path.realpath(root), lent) for root, names in found for lent in names]

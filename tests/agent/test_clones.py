@@ -102,7 +102,16 @@ class TestOpenWork(CloneCase):
                 self.kept("dirty=1 ")
 
     def test_a_step_of_git_that_is_not_finished_stays(self):
-        steps = ("rebase-apply", "rebase-merge", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "MERGE_HEAD", "locked")
+        steps = (
+            "rebase-apply",
+            "rebase-merge",
+            "sequencer",
+            "CHERRY_PICK_HEAD",
+            "REVERT_HEAD",
+            "BISECT_LOG",
+            "MERGE_HEAD",
+            "locked",
+        )
         for name in steps:
             with self.subTest(name):
                 self.fresh_bench()
