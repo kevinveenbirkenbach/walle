@@ -19,8 +19,8 @@ step "last health check results (exit code and first 160 characters)"
 step "health check command"
 "${IN[@]}" docker inspect postgres --format '{{json .Config.Healthcheck.Test}}'
 
-step "postgres server lines of the last 3 h: startup, recovery and failures (quoted values masked)"
-"${IN[@]}" sh -c 'docker logs --since 3h postgres 2>&1 | grep -E "FATAL|PANIC|ERROR|ready to accept|recover|redo|checkpoint|shut|No space|could not" | sed -E "s/\"[^\"]*\"/\"<q>\"/g" | tail -n 25 | cut -c1-200'
+step "postgres server events of the last 3 h: startup, recovery and failures (counts only, no log text)"
+"${IN[@]}" sh -c 'docker logs --since 3h postgres 2>&1 | grep -o -E "FATAL|PANIC|ERROR|ready to accept|recover|redo|checkpoint|shut|No space|could not [a-z]+" | sort | uniq -c | sort -rn'
 
 step "disk of the docker volumes inside the instance"
 "${IN[@]}" df -h /var/lib/docker

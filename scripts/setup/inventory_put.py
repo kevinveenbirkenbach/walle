@@ -19,6 +19,20 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
+def _inside(line: str, col: int) -> bool:
+    """Args:
+        line: a line after a key line.
+        col: the key's column.
+
+    Returns:
+        Whether the line still belongs to the key's block: blank, deeper, or a
+        list item written at the key's own column.
+    """
+    if not line.strip() or _indent(line) > col:
+        return True
+    return _indent(line) == col and line.lstrip(" ").startswith("- ")
+
+
 def _end(lines: list[str], start: int) -> int:
     """Args:
         lines: the file's lines.
@@ -29,7 +43,7 @@ def _end(lines: list[str], start: int) -> int:
     """
     col = _indent(lines[start])
     end = start + 1
-    while end < len(lines) and (not lines[end].strip() or _indent(lines[end]) > col):
+    while end < len(lines) and _inside(lines[end], col):
         end += 1
     while end > start + 1 and not lines[end - 1].strip():
         end -= 1

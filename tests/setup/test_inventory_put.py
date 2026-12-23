@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "setup"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "setup"))
 
 import inventory_put
 
@@ -110,6 +110,23 @@ class TestMerge(unittest.TestCase):
         merged = inventory_put.merge(with_openrouter, FRAGMENT)
         quotas = _load(merged)["applications"]["svc-ai-litellm"]["services"]["litellm"]["quotas"]
         self.assertEqual({"anthropic", "openrouter"}, set(quotas))
+
+    def test_list_items_at_the_key_column_are_replaced_not_left_behind(self):
+        indentless = (
+            "applications:\n"
+            "  svc-ai-litellm:\n"
+            "    services:\n"
+            "      litellm:\n"
+            "        quotas:\n"
+            "          anthropic:\n"
+            "          - label: old\n"
+            "          - label: older\n"
+            "tail: end\n"
+        )
+        merged = inventory_put.merge(indentless, FRAGMENT)
+        quotas = _load(merged)["applications"]["svc-ai-litellm"]["services"]["litellm"]["quotas"]
+        self.assertEqual(["a", "b"], [entry["label"] for entry in quotas["anthropic"]])
+        self.assertEqual("end", _load(merged)["tail"])
 
 
 class TestMain(unittest.TestCase):

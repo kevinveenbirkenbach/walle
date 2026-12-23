@@ -37,6 +37,14 @@ ACCESS = {
             {"path": "/dev/video0", "reason": "camera"},
         ],
         "usb": [{"id": "1d6b:b206", "reason": "camera"}],
+        "hotplug": [{"id": "1d6b:b206", "reason": "camera"}],
+        "agent": {
+            "allowlist": [
+                {"path": "/dev/gpiochip0", "reason": "gpio"},
+                {"path": "/dev/video0", "reason": "camera"},
+            ],
+            "hotplug": [{"class": "video4linux", "reason": "camera"}],
+        },
     },
     "network": {
         "proxies": [
@@ -71,6 +79,7 @@ PI = {
                                 "gpu": False,
                                 "unix_char": ["/dev/gpiochip0", "/dev/video0"],
                                 "usb": ["1d6b:b206"],
+                                "hotplug": ["1d6b:b206"],
                                 "proxy": [
                                     {
                                         "listen": "tcp:0.0.0.0:80",
@@ -93,6 +102,7 @@ PI = {
 
 INSTANCE = {
     "ROBOT_DEVICE_ALLOWLIST": ["/dev/gpiochip0", "/dev/video0"],
+    "ROBOT_DEVICE_HOTPLUG": ["video4linux"],
     "applications": {
         "web-app-hermes": {
             "services": {
@@ -224,6 +234,18 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("WARN:", out)
         self.assertNotIn("BLOCK:", out)
+
+    def test_a_hotplug_class_beyond_access_blocks(self):
+        self.instance["ROBOT_DEVICE_HOTPLUG"].append("sound")
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("ROBOT_DEVICE_HOTPLUG", out)
+
+    def test_a_hotplug_usb_id_beyond_access_blocks(self):
+        instance_of(self.pi)["devices"]["hotplug"].append("05e3:0011")
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("devices.hotplug", out)
 
     def test_vault_value_never_printed(self):
         vaulted_allowlist = f"""

@@ -2,7 +2,7 @@ SHELL := /bin/bash
 CONVERSATION := walle-terminal
 HUB_ACCOUNTS := $(HOME)/.local/state/kvb-orchestrator/accounts.json
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres disk-grow hermes-start db-up pool-grow snapshot ask
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres diagnose-devices disk-grow hermes-start db-up pool-grow snapshot ask
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | cut -d: -f1
@@ -81,6 +81,9 @@ diagnose-hermes:
 
 diagnose-postgres:
 	bash scripts/pi/run.sh postgres
+
+diagnose-devices:
+	bash scripts/pi/run.sh devices
 
 disk-grow:
 	bash scripts/pi/run.sh disk-grow "$(SIZE)"

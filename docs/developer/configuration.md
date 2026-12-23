@@ -18,9 +18,9 @@ For developers: every settings file, the access list and the placeholders.
 
 ## access.yml and make check-inventory
 
-[access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
+[access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
 
-`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
+`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST`, `ROBOT_DEVICE_HOTPLUG` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
 
 | Result | When |
 | --- | --- |

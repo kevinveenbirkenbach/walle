@@ -7,6 +7,16 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
+# Param: $1 - HTTP status of the answer, 000 without one
+unanswered() {
+  if [[ "$1" == 4?? ]]; then
+    say "HTTP $1: walle did not take the message; send it again once make status is green"
+  else
+    say "HTTP $1: walle may have got the message all the same; ask him in this conversation whether it arrived before you send it again"
+  fi
+  exit 1
+}
+
 message_file="${1:?usage: ask.sh <message file> <conversation name>}"
 conversation="${2:?usage: ask.sh <message file> <conversation name>}"
 [ -s "$message_file" ] || fail "message file $message_file is missing or empty"
@@ -20,14 +30,16 @@ say "walle's answer"
 body="$(jq -n --rawfile text "$message_file" --arg conv "$conversation" '{model: "hermes-agent", input: $text, conversation: $conv}')"
 answer="$(mktemp)"
 trap 'rm -f "$answer"' EXIT
-code="$(curl -sS --max-time 1800 --cacert "$HERMES_CLIENT_DIR/ca.crt" -H @"$HERMES_CLIENT_DIR/auth.header" \
-  -H 'Content-Type: application/json' -d "$body" -o "$answer" -w '%{http_code}' "https://$HERMES_FQDN/v1/responses")"
+if ! code="$(curl -sS --max-time 1800 --cacert "$HERMES_CLIENT_DIR/ca.crt" -H @"$HERMES_CLIENT_DIR/auth.header" \
+  -H 'Content-Type: application/json' -d "$body" -o "$answer" -w '%{http_code}' "https://$HERMES_FQDN/v1/responses")"; then
+  unanswered "$code"
+fi
 if jq -e . "$answer" >/dev/null 2>&1; then
-  jq -r '[.output[]? | select(.type == "message") | .content[]? | .text? // empty] | join("\n") as $t | if $t == "" then (.error // .) else $t end' "$answer"
+  jq -r '. as $r | [$r.output[]? | select(.type == "message") | .content[]? | .text? // empty] | join("\n") as $t | if $t == "" then ($r.error // $r) else $t end' "$answer"
+  [ "$code" -lt 400 ] || unanswered "$code"
 else
-  say "HTTP $code without a JSON answer; walle did not get the message, send it again once make status is green"
   head -c 200 "$answer" | tr -d '\r' | sed -e 's/<[^>]*>//g'
   echo
-  exit 1
+  unanswered "$code"
 fi
 say "done"

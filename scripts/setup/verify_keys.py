@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -15,6 +17,15 @@ PROBES = {
     "openrouter": ("https://openrouter.ai/api/v1/key", lambda key: {"Authorization": f"Bearer {key}"}),
 }
 TIMEOUT = 40
+KEY = re.compile(r"[!-~]+")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def probe(provider: str, key: str) -> int:
@@ -23,16 +34,19 @@ def probe(provider: str, key: str) -> int:
         key: the plain key.
 
     Returns:
-        The HTTP status the provider answers, 0 when it cannot be reached.
+        The HTTP status the provider answers, 0 when it cannot be reached or
+        drops the answer; a redirect is answered with its own status, so the
+        key never follows it.
     """
     url, headers = PROBES[provider]
     request = urllib.request.Request(url, headers=headers(key))
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with OPENER.open(request, timeout=TIMEOUT) as response:
             return response.status
     except urllib.error.HTTPError as error:
-        return error.code
-    except urllib.error.URLError:
+        with error:
+            return error.code
+    except (OSError, http.client.HTTPException):
         return 0
 
 
@@ -63,14 +77,20 @@ def _entries(data: object) -> list[tuple[str, int, str, object]]:
     return entries
 
 
+def _defect(key: str | None) -> str | None:
+    if key is None:
+        return "is not vault-encrypted, still a placeholder or plain text"
+    return None if KEY.fullmatch(key) else "is empty or holds a space, a line break or a special letter, store it again"
+
+
 def verify(
     data: object,
-    decrypt: Callable[[object], str],
+    decrypt: Callable[[object], str | None],
     check: Callable[[str, str], int],
 ) -> tuple[list[str], bool]:
     """Args:
         data: the loaded host_vars document.
-        decrypt: turns a vaulted value into its plain key.
+        decrypt: turns a vaulted value into its plain key, None for a value that is not vaulted.
         check: answers the provider's HTTP status for a provider and a key.
 
     Returns:
@@ -80,6 +100,10 @@ def verify(
     for provider, index, label, vaulted in _entries(data):
         key = decrypt(vaulted)
         name = f"{provider}[{index}] '{label}'"
+        if defect := _defect(key):
+            good = False
+            lines.append(f"FAIL: {name} {defect}")
+            continue
         twin = seen.setdefault(hashlib.sha256(key.encode()).hexdigest(), name)
         repeated = twin != name
         status = check(provider, key)
@@ -90,12 +114,12 @@ def verify(
     return lines, good
 
 
-def _decrypter(password_file: Path) -> Callable[[object], str]:
+def _decrypter(password_file: Path) -> Callable[[object], str | None]:
     from ansible.constants import DEFAULT_VAULT_ID_MATCH
-    from ansible.parsing.vault import VaultLib, VaultSecret
+    from ansible.parsing.vault import VaultLib, VaultSecret, is_encrypted
 
     vault = VaultLib([(DEFAULT_VAULT_ID_MATCH, VaultSecret(password_file.read_bytes().strip()))])
-    return lambda vaulted: vault.decrypt(str(vaulted).encode()).decode()
+    return lambda vaulted: vault.decrypt(str(vaulted).encode()).decode() if is_encrypted(str(vaulted)) else None
 
 
 def main(argv: list[str]) -> int:

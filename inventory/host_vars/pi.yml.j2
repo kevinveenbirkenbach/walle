@@ -34,6 +34,7 @@ applications:
               gpu: {{ access.devices.gpu.enabled | bool | to_json }}
               unix_char: {{ access.devices.unix_char | map(attribute='path') | list | to_json }}
               usb: {{ access.devices.usb | map(attribute='id') | list | to_json }}
+              hotplug: {{ access.devices.hotplug | map(attribute='id') | list | to_json }}
               proxy: {{ access.network.proxies | map('dict2items') | map('rejectattr', 'key', 'eq', 'reason') | map('items2dict') | list | to_json }}
             shared_directory: null
             autostart: {{ access.box.autostart | bool | to_json }}
