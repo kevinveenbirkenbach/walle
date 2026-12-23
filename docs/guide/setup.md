@@ -72,11 +72,11 @@ Every script prints `OK: ...` when a step worked and `FAIL: ...` with the reason
 5. Create your two settings files from the examples:
 
    ```bash
-   cp config.env.example config.env
+   cp inventory/config.env.example config.env
    cp inventory/vars.example.yml inventory/vars.yml
    ```
 
-6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [config.env.example](../../config.env.example) explains every value of `config.env` and holds a working value for each; every script stops with the name of a missing one. Git ignores both files, so your values never end up online.
+6. Open both files in a text editor and fill in every value. `inventory/vars.yml` explains each value right next to it; [config.env.example](../../inventory/config.env.example) explains every value of `config.env` and holds a working value for each; every script stops with the name of a missing one. Git ignores both files, so your values never end up online.
 
    What the box may reach (its size, devices, ports, LAN access and terminal rights) is not in these files: [access.yml](../../access.yml) lists it, each access with its reason. Change it only to grant or take away an access.
 
@@ -133,7 +133,7 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
    3. Answer `yes` **only** if all three fingerprints (`make unlock`, the Pi's screen, the `ssh` question) are identical. Otherwise answer `no` and stop.
 
 3. From then on, `make hostkey-verify` checks the fingerprint on every run. It never accepts a changed fingerprint. A changed fingerprint means: stop and find out why.
-4. The Pi needs at least `MIN_FREE_GB` (default 100 GB) of free disk space; step 5 checks it for you.
+4. The Pi needs at least `MIN_FREE_GB` (default 150 GB) of free disk space; step 5 checks it for you. `make deploy-pi` checks it again every time. Once walle's own storage takes up that room, write a smaller number into `config.env`.
 
 ## 4. Create the configuration
 

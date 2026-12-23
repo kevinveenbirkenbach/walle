@@ -4,7 +4,7 @@ box:
   limits:
     cpu: 4
     memory: 6GiB
-    disk: 32GiB
+    disk: 120GiB
   autostart: true
   nesting:
     enabled: true
@@ -47,6 +47,9 @@ devices:
       reason: 360-degree camera; its video node follows the camera in and out, whatever number it gets
     - id: 05e3:0011
       reason: camera audio; its sound control node follows the device in and out, whatever card number it gets
+  wifi:
+    enabled: true
+    reason: a WiFi stick of its own, so that the box can join the network a toy robot opens; never give the box the key of the home WiFi, it would reach the home network past lan_egress
   agent:
     allowlist:
       - path: /dev/gpiochip0

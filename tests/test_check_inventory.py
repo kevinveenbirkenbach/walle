@@ -38,6 +38,7 @@ ACCESS = {
         ],
         "usb": [{"id": "1d6b:b206", "reason": "camera"}],
         "hotplug": [{"id": "1d6b:b206", "reason": "camera"}],
+        "wifi": {"enabled": False, "reason": "none"},
         "agent": {
             "allowlist": [
                 {"path": "/dev/gpiochip0", "reason": "gpio"},
@@ -142,16 +143,16 @@ class CheckInventoryTest(unittest.TestCase):
         return str(path)
 
     def run_check(self):
-        argv = [
-            "--access",
-            self.write("access.yml", self.access),
-            "--pi",
-            self.write("pi.yml", self.pi, self.pi_extra),
-            "--instance",
-            self.write("instance.yml", self.instance, self.instance_extra),
-            "--instance-host",
-            HOST,
-        ]
+        return self.check_files("pi", "instance")
+
+    def check_files(self, *names):
+        files = {
+            "pi": self.write("pi.yml", self.pi, self.pi_extra),
+            "instance": self.write("instance.yml", self.instance, self.instance_extra),
+        }
+        argv = ["--access", self.write("access.yml", self.access), "--instance-host", HOST]
+        for name in names:
+            argv += [f"--{name}", files[name]]
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = check_inventory.main(argv)
@@ -163,6 +164,16 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(
             [line.split(" ", 1)[0] for line in out.splitlines()], ["OK:", "OK:"]
         )
+
+    def test_a_file_that_is_not_named_holds_nothing_up(self):
+        instance_of(self.pi)["devices"]["unix_char"].append("/dev/mem")
+        self.assertEqual(self.check_files("pi")[0], 1)
+        self.assertEqual(self.check_files("instance")[0], 0)
+
+    def test_without_any_file_nothing_is_called_fine(self):
+        with self.assertRaises(SystemExit) as stopped:
+            self.check_files()
+        self.assertNotEqual(stopped.exception.code, 0)
 
     def test_extra_device_blocks(self):
         instance_of(self.pi)["devices"]["unix_char"].append("/dev/mem")
@@ -246,6 +257,23 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("devices.hotplug", out)
+
+    def test_a_wifi_adapter_passes_only_when_allowed_and_is_never_named(self):
+        adapter = "wlx00c0ca123456"
+        instance_of(self.pi)["devices"]["wifi"] = adapter
+        for allowed, status in ((False, 1), (True, 0)):
+            with self.subTest(allowed=allowed):
+                self.access["devices"]["wifi"]["enabled"] = allowed
+                code, out, err = self.run_check()
+                self.assertEqual(code, status)
+                self.assertEqual("devices.wifi" in out, not allowed)
+                self.assertNotIn(adapter, out + err)
+
+    def test_an_allowed_wifi_adapter_may_be_missing(self):
+        self.access["devices"]["wifi"]["enabled"] = True
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertIn("devices.wifi", out)
 
     def test_vault_value_never_printed(self):
         vaulted_allowlist = f"""

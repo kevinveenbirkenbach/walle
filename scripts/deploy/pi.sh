@@ -6,6 +6,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 assert_no_placeholders "$INVENTORY_DIR/host_vars/$PI_HOST.yml"
+check_access pi "$PI_HOST"
 require_trusted_pi
 df_output="$(ssh_pi df --output=avail -BG /)" || fail "could not read the free disk space of $PI_HOST over SSH"
 free_gb="$(tail -n 1 <<<"$df_output" | tr -dc '0-9')"
