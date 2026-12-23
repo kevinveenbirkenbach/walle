@@ -324,7 +324,7 @@ def in_use(tree):
             return True
         typed, given = read(f"{PROC}/{place}/cmdline"), settings(place)
         said = typed + b"\0" + given
-        if inside.search(said) or inside.search(said.replace(b"\\", b"")):
+        if inside.search(said + b"\0" + said.replace(b"\\", b"")):
             return True
         names |= named_files(typed, given, place)
     return any(below(os.path.normpath(name), tree.real) or below(os.path.realpath(name), tree.real) for name in names)
