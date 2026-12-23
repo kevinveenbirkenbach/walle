@@ -6,7 +6,7 @@ from tests.agent.bench import BenchCase
 ANSWERS = 'shift 3\n"$@"\n'
 
 
-class TestOpenWork(BenchCase):
+class CloneCase(BenchCase):
     def setUp(self):
         super().setUp()
         self.work = self.clone(self.tmp / "work")
@@ -16,6 +16,9 @@ class TestOpenWork(BenchCase):
         self.assertIn(reason, result.line("work"), result.out)
         self.assertEqual(0, result.code, result.out + result.err)
 
+
+class TestOpenWork(CloneCase):
+
     def test_a_clean_and_pushed_clone_goes(self):
         result = self.run_program("--apply")
         self.assertFalse(self.work.exists(), result.out)
@@ -23,8 +26,8 @@ class TestOpenWork(BenchCase):
     def test_changes_stay(self):
         changes = {
             "changed": lambda: self.write(self.work / "code.txt", "better"),
-            "new": lambda: self.write(self.work / "new.txt"),
-            "staged": lambda: self.git(self.work, "add", str(self.write(self.work / "staged.txt"))),
+            "new": lambda: self.work_in(self.work / "new.txt"),
+            "staged": lambda: self.git(self.work, "add", str(self.work_in(self.work / "staged.txt"))),
             "removed": lambda: (self.work / "code.txt").unlink(),
         }
         for name, change in changes.items():
@@ -89,18 +92,18 @@ class TestOpenWork(BenchCase):
         self.kept("unpushed=1 ")
 
     def test_files_that_git_ignores_stay(self):
-        self.write(self.work / "notes.db")
+        self.work_in(self.work / "notes.db")
         self.kept("dirty=1 ")
 
     def test_ignored_folders_that_every_build_makes_again_do_not_count(self):
-        self.write(self.work / "node_modules" / "pack" / "index.js")
-        self.write(self.work / "__pycache__" / "code.pyc")
+        self.work_in(self.work / "node_modules" / "pack" / "index.js")
+        self.work_in(self.work / "__pycache__" / "code.pyc")
         self.run_program("--apply")
         self.assertFalse(self.work.exists())
 
     def test_changes_that_a_setting_hides_stay(self):
         self.git(self.work, "config", "status.showUntrackedFiles", "no")
-        self.write(self.work / "new.txt")
+        self.work_in(self.work / "new.txt")
         self.kept("dirty=1 ")
 
     def test_changes_that_a_mark_in_the_index_hides_stay(self):
@@ -117,19 +120,11 @@ class TestOpenWork(BenchCase):
 
     def test_files_beside_a_clone_that_works_elsewhere_stay(self):
         self.git(self.work, "config", "core.worktree", str(self.clone(self.root / "elsewhere")))
-        self.write(self.work / "new.txt")
+        self.work_in(self.work / "new.txt")
         self.kept("git works in another folder")
 
 
-class TestWhatGitRefuses(BenchCase):
-    def setUp(self):
-        super().setUp()
-        self.work = self.clone(self.tmp / "work")
-
-    def kept(self, reason):
-        result = self.assert_kept(self.work)
-        self.assertIn(reason, result.line("work"), result.out)
-
+class TestWhatGitRefuses(CloneCase):
     def test_a_clone_of_another_owner_stays(self):
         self.replace("runuser", f"export GIT_TEST_ASSUME_DIFFERENT_OWNER=1\n{ANSWERS}")
         self.kept("dubious ownership")
@@ -148,14 +143,14 @@ class TestWhatGitRefuses(BenchCase):
 
     def test_an_empty_git_folder_inside_a_clean_clone_stays(self):
         inner = self.work / "node_modules" / "inner"
-        self.write(inner / "notes.txt")
+        self.work_in(inner / "notes.txt")
         (inner / ".git").mkdir()
         self.kept("git works in another folder")
 
     def test_a_broken_bare_clone_inside_a_clean_clone_stays(self):
         inner = self.work / "node_modules" / "inner.git"
         for name in ("objects/pack/data", "refs/heads/feature"):
-            self.write(inner / name)
+            self.work_in(inner / name)
         self.kept("git works in another folder")
 
     def test_nothing_goes_without_git(self):
@@ -168,7 +163,7 @@ class TestWhatGitRefuses(BenchCase):
 
 class TestWhereClonesHide(BenchCase):
     def dirty_clone(self, *folders):
-        self.write(self.clone(self.tmp.joinpath("entry", *folders)) / "new.txt")
+        self.work_in(self.clone(self.tmp.joinpath("entry", *folders)) / "new.txt")
         return self.tmp / "entry"
 
     def test_a_clone_deep_inside_is_found(self):
@@ -194,7 +189,7 @@ class TestWhereClonesHide(BenchCase):
         home = self.clone(self.root / "home-clone")
         tree = self.tmp / "tree"
         for name, change in (
-            ("changed", lambda: self.write(tree / "new.txt")),
+            ("changed", lambda: self.work_in(tree / "new.txt")),
             ("on no branch", lambda: self.commit(tree, "on no branch")),
         ):
             with self.subTest(name):
@@ -213,7 +208,7 @@ class TestWhereClonesHide(BenchCase):
         clone = self.clone(self.tmp / "needed")
         tree = self.root / "tree"
         self.git(clone, "worktree", "add", "-q", "--detach", str(tree))
-        self.git(tree, "add", str(self.write(tree / "staged.txt")))
+        self.git(tree, "add", str(self.work_in(tree / "staged.txt")))
         result = self.assert_kept(clone)
         self.assertIn("a worktree in another place needs it", result.line("needed"))
         self.assertIn("staged.txt", self.git(tree, "status", "--porcelain"))

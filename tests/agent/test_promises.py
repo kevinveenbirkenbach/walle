@@ -12,7 +12,7 @@ PRIVATE = ("state.db", "vault/keys", "memories/day.md", "skills/walk/SKILL.md", 
 class TestWhenItActs(BenchCase):
     def setUp(self):
         super().setUp()
-        self.old = self.write(self.tmp / "old.txt")
+        self.old = self.work_in(self.tmp / "old.txt")
 
     def test_without_an_argument_it_deletes_nothing(self):
         result = self.run_program()
@@ -26,13 +26,13 @@ class TestWhenItActs(BenchCase):
         self.assertEqual((0, "APPLY", "1"), (result.code, result.record["mode"], result.record["deleted"]))
 
     def test_auto_acts_only_while_apply_enabled_lies_next_to_it(self):
-        self.assert_kept(self.old, "--auto")
-        self.write(self.program / "apply.enabled")
+        self.assert_kept_by(self.old, "--auto")
+        self.work_in(self.program / "apply.enabled")
         self.run_program("--auto")
         self.assertFalse(self.old.exists())
 
     def test_an_unknown_argument_is_named_and_nothing_happens(self):
-        result = self.assert_kept(self.old, "--apply", "--dry-run")
+        result = self.assert_kept_by(self.old, "--apply", "--dry-run")
         self.assertIn("--dry-run", result.err)
         self.assertEqual((1, "ACTION_NEEDED=yes", "1"), (result.code, result.last, result.record["rc"]))
 
@@ -40,8 +40,8 @@ class TestWhenItActs(BenchCase):
         clone = self.clone(self.tmp / "clone")
         self.clone(self.clones / "clone")
         os.utime(clone / "code.txt")
-        self.age(self.write(self.data / "logs" / "a.log.1"), 20)
-        self.age(self.write(self.data / "sessions" / "old.json"), 100)
+        self.age(self.work_in(self.data / "logs" / "a.log.1"), 20)
+        self.age(self.work_in(self.data / "sessions" / "old.json"), 100)
         self.now = later(30, 3)
         folders = (self.tmp, self.data, self.clones, self.root / "remotes", self.root / "home")
         before = [listing(folder) for folder in folders]
@@ -53,27 +53,27 @@ class TestWhenItActs(BenchCase):
 
 class TestTempDirectory(BenchCase):
     def test_entries_of_another_user_stay(self):
-        work = self.write(self.tmp / "work.txt")
+        work = self.work_in(self.tmp / "work.txt")
         self.constants["AGENT_USER"] = "nobody"
         result = self.assert_kept(work)
         self.assertEqual("", result.line("work.txt"))
 
     def test_only_what_is_older_than_three_days_goes(self):
-        young = self.age(self.write(self.tmp / "young"), 2.9)
-        self.age(self.write(self.tmp / "old"), 3.1)
+        young = self.age(self.work_in(self.tmp / "young"), 2.9)
+        self.age(self.work_in(self.tmp / "old"), 3.1)
         self.assert_kept(young)
         self.assertEqual(["young"], os.listdir(self.tmp))
 
     def test_one_young_file_deep_inside_keeps_the_whole_folder(self):
         folder = self.tmp / "folder"
-        self.write(folder / "a" / "old")
-        self.age(self.write(folder / "a" / "b" / "c" / "d" / "e" / "f" / "young"), 1)
+        self.work_in(folder / "a" / "old")
+        self.age(self.work_in(folder / "a" / "b" / "c" / "d" / "e" / "f" / "young"), 1)
         self.assert_kept(folder)
 
     def test_a_folder_that_arrived_today_with_old_dates_stays(self):
         self.now = later(0, self.today())
         self.uptime_ahead = 0
-        folder = self.write(self.tmp / "unpacked" / "notes").parent
+        folder = self.work_in(self.tmp / "unpacked" / "notes").parent
         for path in (folder / "notes", folder):
             self.age(path, 400)
         self.assert_kept(folder)
@@ -81,13 +81,13 @@ class TestTempDirectory(BenchCase):
     def test_names_that_are_never_touched(self):
         names = (".hidden", "walle-cleanup-old", "hermes-snap-1")
         for name in names:
-            self.write(self.tmp / name / "file")
+            self.work_in(self.tmp / name / "file")
         self.assert_kept(self.tmp)
 
     def test_the_temp_directory_is_never_guessed(self):
         for limited in (False, True):
             result = self.show_constant("TMP_DIR", limited)
-            self.assertEqual("/tmp", result.stdout.strip(), result.stderr)
+            self.assertEqual(os.path.join(os.sep, "tmp"), result.stdout.strip(), result.stderr)
 
 
 class TestLogsAndSessions(BenchCase):
@@ -143,7 +143,7 @@ class TestWhatIsOnlyReported(BenchCase):
         self.assertIn("clone idle is clean and pushed", result.out)
 
     def test_a_clone_with_work_is_not_proposed(self):
-        self.write(self.clone(self.clones / "ignored") / "notes.db")
+        self.work_in(self.clone(self.clones / "ignored") / "notes.db")
         left = self.clone(self.clones / "left")
         self.git(left, "checkout", "-q", "--detach")
         self.commit(left, "on no branch")
@@ -154,9 +154,9 @@ class TestWhatIsOnlyReported(BenchCase):
 
     def test_the_private_files_of_hermes_are_never_touched(self):
         for name in PRIVATE:
-            self.age(self.write(self.data / name), 400)
+            self.age(self.work_in(self.data / name), 400)
         self.now = later(30, 3)
-        self.age(self.write(self.data / "sessions" / "old.json"), 100)
+        self.age(self.work_in(self.data / "sessions" / "old.json"), 100)
         before = {name: contents(self.data / name) for name in PRIVATE}
         self.run_program("--apply")
         self.assertEqual(before, {name: contents(self.data / name) for name in PRIVATE})
@@ -166,7 +166,7 @@ class TestLastRun(BenchCase):
     def test_a_quiet_run_ends_with_no_and_a_deletion_with_yes(self):
         for name, needed, deleted in (("young", "no", "0"), ("old", "yes", "1")):
             with self.subTest(name):
-                self.age(self.write(self.tmp / name), 1 if name == "young" else 5)
+                self.age(self.work_in(self.tmp / name), 1 if name == "young" else 5)
                 result = self.run_program("--apply")
                 self.assertEqual(f"ACTION_NEEDED={needed}", result.last)
                 expected = {"mode": "APPLY", "deleted": deleted, "ACTION_NEEDED": needed, "rc": "0"}

@@ -36,7 +36,7 @@ class TestOpenEntries(InUseCase):
         for name in ODD_NAMES:
             with self.subTest(name):
                 self.setUp()
-                path = self.write(self.tmp / name)
+                path = self.work_in(self.tmp / name)
                 with path.open("rb"):
                     result = self.assert_kept(path)
                 self.assertIn("in use by a process", result.out)
@@ -45,12 +45,12 @@ class TestOpenEntries(InUseCase):
         for name in ODD_NAMES:
             with self.subTest(name):
                 self.setUp()
-                folder = self.write(self.tmp / name / "deep" / "file").parents[1]
+                folder = self.work_in(self.tmp / name / "deep" / "file").parents[1]
                 self.hold("sleep", "60", cwd=folder / "deep")
                 self.assertIn("in use by a process", self.assert_kept(folder).out)
 
     def test_a_file_that_nobody_has_open_any_more_goes(self):
-        path = self.write(self.tmp / "a[b]c")
+        path = self.work_in(self.tmp / "a[b]c")
         path.open("rb").close()
         self.run_program("--apply")
         self.assertFalse(path.exists())
@@ -70,7 +70,7 @@ class TestOpenEntries(InUseCase):
         self.assertIn("in use by a process", self.assert_kept(path).out)
 
     def test_a_link_to_a_folder_in_use_stays(self):
-        folder = self.write(self.root / "elsewhere" / "file").parent
+        folder = self.work_in(self.root / "elsewhere" / "file").parent
         link = self.tmp / "link"
         link.symlink_to(folder)
         self.hold("sleep", "60", cwd=folder)
@@ -81,14 +81,14 @@ class TestOpenEntries(InUseCase):
         self.write(view / "1" / "fd", "not a folder")
         (view / "self").symlink_to("/proc/self")
         self.constants["PROC"] = str(view)
-        self.assertIn("cannot be checked", self.assert_kept(self.write(self.tmp / "file")).out)
+        self.assertIn("cannot be checked", self.assert_kept(self.work_in(self.tmp / "file")).out)
 
 
 class TestSpecialEntries(BenchCase):
     def test_a_link_goes_and_the_folder_it_points_to_stays(self):
-        folder = self.write(self.root / "elsewhere" / "file").parent
+        folder = self.work_in(self.root / "elsewhere" / "file").parent
         (self.tmp / "link").symlink_to(folder)
-        self.write(self.tmp / "folder" / "file")
+        self.work_in(self.tmp / "folder" / "file")
         (self.tmp / "folder" / "link").symlink_to(folder)
         self.assert_kept(folder)
         self.assertEqual([], os.listdir(self.tmp))
@@ -115,7 +115,7 @@ class TestSpecialEntries(BenchCase):
     @unittest.skipUnless(os.getuid() == 0, "only root can give a file to another user")
     def test_a_folder_with_files_of_another_user_stays(self):
         folder = self.tmp / "shared"
-        os.chown(self.write(folder / "theirs"), 12345, 12345)
+        os.chown(self.work_in(folder / "theirs"), 12345, 12345)
         self.assertIn("holds files of another user", self.assert_kept(folder).out)
 
 
@@ -125,7 +125,7 @@ class TestMountedFolders(InUseCase):
         return [*NAMESPACE, "bash", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "bind", source, target]
 
     def test_a_folder_that_is_mounted_inside_an_entry_stays(self):
-        films = self.write(self.root / "films" / "film").parent
+        films = self.work_in(self.root / "films" / "film").parent
         for name in ("entry", "a b/point"):
             with self.subTest(name):
                 point = self.tmp / name
@@ -135,7 +135,7 @@ class TestMountedFolders(InUseCase):
                 self.assertTrue(point.exists())
 
     def test_an_entry_that_a_container_sees_in_another_place_stays(self):
-        work = self.write(self.tmp / "work" / "file").parent
+        work = self.work_in(self.tmp / "work" / "file").parent
         (self.root / "point").mkdir()
         ready = self.root / "ready"
         self.hold(*self.bind(str(work), str(self.root / "point")), "bash", "-c", f"touch {ready}; exec sleep 60")
@@ -146,7 +146,7 @@ class TestMountedFolders(InUseCase):
 class TestChangesDuringTheRun(BenchCase):
     def entry(self):
         self.clone(self.tmp / "work" / "clone")
-        return self.write(self.tmp / "work" / "notes" / "old").parents[1]
+        return self.work_in(self.tmp / "work" / "notes" / "old").parents[1]
 
     def test_an_entry_that_changes_after_the_check_stays(self):
         changes = {
@@ -165,15 +165,15 @@ class TestChangesDuringTheRun(BenchCase):
 
     def test_an_entry_that_vanishes_during_the_run_does_not_stop_it(self):
         self.entry()
-        self.write(self.tmp / "x")
-        self.write(self.tmp / "y")
+        self.work_in(self.tmp / "x")
+        self.work_in(self.tmp / "y")
         self.during = f"rm {self.tmp / 'x'}"
         result = self.run_program("--apply")
         self.assertEqual((0, []), (result.code, os.listdir(self.tmp)), result.out + result.err)
         self.assertEqual("2", result.record["deleted"])
 
     def test_a_file_that_changes_while_its_folder_is_deleted_stays(self):
-        file = self.write(self.tmp / "folder" / "deep" / "file")
+        file = self.work_in(self.tmp / "folder" / "deep" / "file")
         tree = entries.look(str(self.tmp / "folder"))
         file.write_text("newer", encoding="utf-8")
         with self.assertRaises(entries.Halted):
@@ -181,15 +181,15 @@ class TestChangesDuringTheRun(BenchCase):
         self.assertEqual("newer", file.read_text(encoding="utf-8"))
 
     def test_a_file_that_arrives_while_its_folder_is_deleted_stays(self):
-        self.write(self.tmp / "folder" / "old")
+        self.work_in(self.tmp / "folder" / "old")
         tree = entries.look(str(self.tmp / "folder"))
-        late = self.write(self.tmp / "folder" / "sub" / "late")
+        late = self.work_in(self.tmp / "folder" / "sub" / "late")
         with self.assertRaises(entries.Halted):
             entries.remove(tree)
         self.assertTrue(late.exists())
 
     def test_two_names_of_one_file_do_not_stop_the_deletion(self):
-        first = self.write(self.tmp / "folder" / "first")
+        first = self.work_in(self.tmp / "folder" / "first")
         os.link(first, self.tmp / "folder" / "second")
         result = self.run_program("--apply")
         self.assertEqual([], os.listdir(self.tmp), result.out)

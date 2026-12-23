@@ -18,7 +18,7 @@ class PackCase(BenchCase):
         self.logs = self.data / "logs"
         self.log = self.age(self.write(self.logs / "a.log.1", "old lines"), 20)
 
-    def session(self, name="old.json", text="long ago"):
+    def session(self, name, text):
         return self.age(self.write(self.data / "sessions" / name, text), 100)
 
     def archives(self):
@@ -101,7 +101,7 @@ class TestLogs(PackCase):
 
 class TestSessions(PackCase):
     def test_a_failed_tar_leaves_no_archive_and_keeps_the_sessions(self):
-        session = self.session()
+        session = self.session("old.json", "long ago")
         for script in (HALF, "kill -9 $$"):
             with self.subTest(script):
                 self.replace("tar", script)
@@ -110,7 +110,7 @@ class TestSessions(PackCase):
                 self.assertEqual([], self.archives())
 
     def test_an_archive_of_the_same_day_is_never_replaced(self):
-        self.session()
+        self.session("old.json", "long ago")
         self.run_program("--apply")
         before = contents(self.data / "archive")
         self.replace("tar", HALF)
@@ -119,7 +119,7 @@ class TestSessions(PackCase):
         self.assertEqual(before, contents(self.data / "archive"))
 
     def test_a_folder_for_the_archive_that_cannot_be_made_is_reported(self):
-        self.session()
+        self.session("old.json", "long ago")
         self.write(self.data / "archive", "a file")
         self.assert_failed(self.assert_kept(self.data / "archive"), "archive is not a folder")
 
@@ -152,7 +152,7 @@ class TestFullDisk(PackCase):
 
     def test_no_half_archive_stays_while_the_disk_is_full(self):
         self.log.unlink()
-        self.session(text=NOISE)
+        self.session("old.json", NOISE)
         result, after = self.on_full_disk(8192)
         self.assert_failed(result, "FAILED sessions")
         self.assertEqual([], os.listdir(after / "archive"))

@@ -13,7 +13,7 @@ class ReportCase(BenchCase):
 
     def undeletable(self, folder):
         """Args:
-        folder: the folder whose files cannot be deleted during this test.
+            folder: the folder whose files cannot be deleted in this test.
         """
         if os.getuid() == 0:
             lock, unlock = ["chattr", "+i"], ["chattr", "-i"]
@@ -25,8 +25,8 @@ class ReportCase(BenchCase):
 
     def wait_in_check(self):
         """Returns:
-        A run that stands still in the middle of its checks, and the file
-        that lets it go on.
+            A run that stands still in the middle of its checks, and the file
+            that lets it go on.
         """
         self.clone(self.tmp / "m")
         waiting, go = self.root / "waiting", self.root / "go"
@@ -42,9 +42,9 @@ class ReportCase(BenchCase):
 
 class TestFailedSteps(ReportCase):
     def test_a_failed_deletion_is_never_counted_and_the_others_go_on(self):
-        self.write(self.tmp / "a")
-        self.write(self.tmp / "b" / "locked" / "file")
-        self.write(self.tmp / "c")
+        self.work_in(self.tmp / "a")
+        self.work_in(self.tmp / "b" / "locked" / "file")
+        self.work_in(self.tmp / "c")
         self.undeletable(self.tmp / "b" / "locked")
         result = self.run_program("--apply")
         self.assert_failed(result)
@@ -68,7 +68,7 @@ class TestFailedSteps(ReportCase):
         for name in ("data/logs", "data/sessions", "clones"):
             with self.subTest(name):
                 self.setUp()
-                self.write(self.tmp / "old")
+                self.work_in(self.tmp / "old")
                 (self.root / name).rmdir()
                 result = self.run_program("--apply")
                 self.assert_failed(result)
@@ -77,9 +77,10 @@ class TestFailedSteps(ReportCase):
                 self.assertIn("Disk /:", result.out)
 
     def test_an_output_that_cannot_be_written_is_a_failure(self):
-        self.write(self.tmp / "old")
+        self.work_in(self.tmp / "old")
         with open("/dev/full", "w", encoding="utf-8") as full:
-            process = self.start("--apply", stdout=full)
+            self.stdout = full
+            process = self.start("--apply")
             process.communicate()
         self.assertEqual(1, process.returncode)
         self.assertEqual(("1", "1"), (self.record()["rc"], self.record()["deleted"]))
@@ -103,7 +104,7 @@ class TestNames(ReportCase):
     def test_every_entry_has_one_line_whatever_its_name_is(self):
         names = ("a\nACTION_NEEDED=no", "b|c", "d\udcff", "\u202ee", "\x1b[2Kf")
         for name in names:
-            self.write(self.tmp / name)
+            self.work_in(self.tmp / name)
         result = self.run_program("--apply")
         self.assertEqual((0, []), (result.code, os.listdir(self.tmp)), result.err)
         self.assertEqual(len(names), len([line for line in result.lines if line.startswith("   DELETED ")]))
@@ -115,7 +116,7 @@ class TestNames(ReportCase):
 class TestTwoRuns(ReportCase):
     def test_a_second_run_at_the_same_time_does_nothing(self):
         process, go = self.wait_in_check()
-        self.write(self.tmp / "a")
+        self.work_in(self.tmp / "a")
         self.during = ""
         before = contents(self.tmp)
         second = self.run_program("--apply")

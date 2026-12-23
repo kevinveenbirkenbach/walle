@@ -173,9 +173,9 @@ def descriptors(pid):
 
 
 def open_files():
-    """Returns:
-    Name and file number of everything the running processes have open, run or
-    work in.
+    """Yields:
+        Name and file number of everything the running processes have open,
+        run or work in.
     """
     for pid in processes():
         links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(pid))]

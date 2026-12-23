@@ -83,19 +83,22 @@ def describe(repo, state):
     return ", ".join([f"clone {plain(repo)}: {numbers}", *state.notes])
 
 
+def occupied(tree):
+    if any(info.st_uid != tree.stamps[tree.path].st_uid for info in tree.infos):
+        return "holds files of another user"
+    if any(stat.S_ISSOCK(info.st_mode) for info in tree.infos):
+        return "is or holds a socket"
+    return "in use by a process" if entries.in_use(tree) else None
+
+
 def keep_reason(tree, doubt, now):
     age = now - tree.newest
     if age < TMP_AGE:
         return f"changed {age / DAY:.1f}d ago, under 3d"
     if doubt is not None and now - doubt < TMP_AGE:
         return "the clock jumped, so no age is sure for 3d"
-    if any(info.st_uid != tree.stamps[tree.path].st_uid for info in tree.infos):
-        return "holds files of another user"
-    if any(stat.S_ISSOCK(info.st_mode) for info in tree.infos):
-        return "is or holds a socket"
-    if entries.in_use(tree):
-        return "in use by a process"
-    return next((describe(repo, state) for repo, state in clones.states(tree) if state.open_work), None)
+    open_clones = (describe(repo, state) for repo, state in clones.states(tree) if state.open_work)
+    return occupied(tree) or next(open_clones, None)
 
 
 def judge(path, report):
@@ -302,7 +305,7 @@ def apply_requested(argv):
 @contextlib.contextmanager
 def only_run():
     """Raises:
-    Busy: another run holds the lock.
+        Busy: another run holds the lock.
     """
     path = Path(__file__).resolve().with_name(".cleanup.lock")
     lock = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)

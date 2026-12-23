@@ -21,8 +21,8 @@ GIT_CONFIG = "[user]\n\tname = bench\n\temail = bench\n[init]\n\tdefaultBranch =
 
 def _namespace():
     """Returns:
-    The command that lets a program mount folders of its own, or nothing when
-    this machine does not allow it.
+        The command that lets a program mount folders of its own, or nothing
+        when this machine does not allow it.
     """
     command = ["unshare", "--mount"] if os.getuid() == 0 else ["unshare", "--mount", "--map-root-user"]
     try:
@@ -94,6 +94,7 @@ class BenchCase(unittest.TestCase):
         self.now = later(30, QUIET_DAY)
         self.uptime_ahead = self.now - time.time()
         self.during = ""
+        self.stdout = subprocess.PIPE
         self.constants = {}
         self.wrapper = []
         self.path = f"{self.root / 'bin'}:{os.environ['PATH']}"
@@ -117,8 +118,8 @@ class BenchCase(unittest.TestCase):
 
     def replace(self, name, script):
         """Args:
-        name: the program that gets a stand-in for this test.
-        script: the bash lines the stand-in runs.
+            name: the program that gets a stand-in for this test.
+            script: the bash lines the stand-in runs.
         """
         target = self.root / "bin" / name
         target.unlink(missing_ok=True)
@@ -165,7 +166,7 @@ class BenchCase(unittest.TestCase):
         for name in [*shown, "self", "sys"]:
             (view / name).symlink_to(f"/proc/{name}")
 
-    def start(self, *argv, stdout=subprocess.PIPE):
+    def start(self, *argv):
         self.show_processes()
         command = [*self.wrapper, sys.executable, str(HERE / "driver.py"), self.settings(), *argv]
         return subprocess.Popen(
@@ -173,7 +174,7 @@ class BenchCase(unittest.TestCase):
             env=self.environment(),
             cwd=self.root,
             stdin=subprocess.DEVNULL,
-            stdout=stdout,
+            stdout=self.stdout,
             stderr=subprocess.PIPE,
             text=True,
             errors="surrogateescape",
@@ -211,10 +212,13 @@ class BenchCase(unittest.TestCase):
     def calls(self):
         return (self.root / "calls").read_text(encoding="utf-8").splitlines()
 
-    def write(self, path, text="work"):
+    def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", errors="surrogateescape")
+        path.write_text(text, encoding="utf-8")
         return path
+
+    def work_in(self, path):
+        return self.write(path, "work")
 
     def age(self, path, days):
         moment = self.now - days * DAY
@@ -249,17 +253,20 @@ class BenchCase(unittest.TestCase):
         self.git(path, "add", "-A")
         self.git(path, "commit", "-q", "--allow-empty", "-m", message)
 
-    def assert_kept(self, path, *argv):
+    def assert_kept(self, path):
+        return self.assert_kept_by(path, "--apply")
+
+    def assert_kept_by(self, path, *argv):
         """Args:
             path: the work that must still be there after a run.
-            argv: arguments of the run, none stands for --apply.
+            argv: arguments of the run.
 
         Returns:
             The result of the run.
         """
         before = contents(path)
         self.assertTrue(before)
-        result = self.run_program(*(argv or ("--apply",)))
+        result = self.run_program(*argv)
         self.assertEqual(before, contents(path), result.out + result.err)
         return result
 
