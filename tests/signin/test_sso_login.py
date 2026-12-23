@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "setup"))
 
 import sso_login
@@ -25,33 +26,47 @@ print(answers[service] if service in answers else "")
 sys.exit(service not in answers)
 """
 
+PROGRAMS = {
+    "keepassxc-cli": "",
+    "ansible-vault": "cat >/dev/null; printf '%s: !vault |\\n  1\\n' \"${@: -1}\"",
+    "curl": """body="$(sed -n 's/^output = "\\(.*\\)"$/\\1/p')"
+echo '<d:href>/remote.php/dav/files/walle/%1B%5B31mkeys.kdbx</d:href>' >"$body"
+printf 207""",
+}
 
-def run_account_wizard(answers):
+
+def run_wizard(name, typed, answers):
     """Args:
+        name: the wizard, account or vault.
+        typed: the lines the operator types.
         answers: what the stand-in for sso_login.py prints per service; it
             fails for every service that is missing.
 
     Returns:
         What the wizard shows on the terminal until it ends.
     """
-    typed = ["", MATRIX, CLOUD, "walle", ""]
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         shutil.copytree(ROOT / "scripts", root / "scripts")
-        shutil.copy(ROOT / "config.env.example", root / "config.env")
+        shutil.copy(ROOT / "inventory/config.env.example", root / "config.env")
         (root / "scripts" / "setup" / "sso_login.py").write_text(
             STAND_IN.format(answers=answers)
         )
         (root / "vault").write_text("invented")
+        (root / "bin").mkdir()
+        for program, text in PROGRAMS.items():
+            path = root / "bin" / program
+            path.write_text(f"#!/usr/bin/env bash\n{text}\n")
+            path.chmod(0o755)
         result = subprocess.run(
-            ["script", "-qec", f"bash {root}/scripts/setup/account.sh", "/dev/null"],
+            ["script", "-qec", f"bash {root}/scripts/setup/{name}.sh", "/dev/null"],
             input="".join(f"{line}\n" for line in typed),
             env={
                 "HOME": folder,
-                "PATH": os.environ["PATH"],
+                "PATH": f"{root}/bin:{os.environ['PATH']}",
                 "XDG_RUNTIME_DIR": folder,
                 "PYTHON_BIN": sys.executable,
-                "ANSIBLE_VAULT_BIN": sys.executable,
+                "ANSIBLE_VAULT_BIN": f"{root}/bin/ansible-vault",
                 "VAULT_PASSWORD_FILE": str(root / "vault"),
             },
             capture_output=True,
@@ -92,6 +107,15 @@ class SsoLoginTest(unittest.TestCase):
         worker.join()
         server.server_close()
         self.assertEqual(sso_login.TokenCatcher.token, "abc")
+
+    def test_a_silent_connection_does_not_hold_up_the_sign_in(self):
+        server = sso_login.catch_login_token()
+        self.addCleanup(server.server_close)
+        with socket.create_connection(server.server_address):
+            worker = threading.Thread(target=server.handle_request, daemon=True)
+            worker.start()
+            worker.join(timeout=30)
+            self.assertFalse(worker.is_alive())
 
     def test_matrix_wrong_account_logs_out_and_fails(self):
         calls = []
@@ -145,6 +169,33 @@ class SsoLoginTest(unittest.TestCase):
         ):
             sso_login.nextcloud_login(CLOUD, "walle")
         self.assertEqual(calls[-1], (f"{CLOUD}/ocs/v2.php/core/apppassword", "DELETE"))
+
+    def test_an_odd_answer_of_the_nextcloud_is_a_login_error(self):
+        flow = {
+            "login": f"{CLOUD}/login/v2/flow/x",
+            "poll": {"token": "p", "endpoint": f"{CLOUD}/login/v2/poll"},
+        }
+        odd_flows = ({"login": 1}, {**flow, "poll": "p"}, {**flow, "poll": {"token": "p"}})
+        for answers in (
+            *([(200, odd)] for odd in odd_flows),
+            [(200, flow), (200, {"loginName": "walle", "appPassword": None})],
+            [(200, flow), (200, {"loginName": "\ud800", "appPassword": "invented"})],
+            [(200, flow), (200, {"loginName": "\x1b[31mwalle", "appPassword": "invented"})],
+        ):
+            with (
+                self.subTest(answers=answers),
+                mock.patch.object(sso_login, "request", side_effect=answers),
+                self.assertRaisesRegex(sso_login.LoginError, "answer of the Nextcloud"),
+            ):
+                sso_login.nextcloud_login(CLOUD, "walle")
+
+    def test_a_stopped_sign_in_ends_in_a_plain_sentence(self):
+        with (
+            mock.patch.object(sso_login, "request", side_effect=KeyboardInterrupt),
+            contextlib.redirect_stderr(io.StringIO()) as shown,
+        ):
+            self.assertEqual(sso_login.main(["nextcloud", "--url", CLOUD, "--account", "walle"]), 1)
+        self.assertIn("you stopped the sign-in", shown.getvalue())
 
     def test_a_sign_in_link_to_another_server_is_never_shown(self):
         flow = {
@@ -206,9 +257,30 @@ class SsoLoginTest(unittest.TestCase):
         signed_in = {"matrix": '{"access_token": "invented"}', "revoke": ""}
         for answers, named, silent in (({}, matrix, cloud), (signed_in, cloud, matrix)):
             with self.subTest(answers=answers):
-                shown = run_account_wizard(answers)
+                shown = run_wizard("account", ["", MATRIX, CLOUD, "walle", ""], answers)
                 self.assertIn(f"end the newest entry under {named}", shown)
                 self.assertNotIn(f"end the newest entry under {silent}", shown)
+
+    def test_the_vault_wizard_ends_the_app_password_it_leaves_unused(self):
+        granted = {"nextcloud": '{"app_password": "invented"}', "revoke": "all ended"}
+        named = f"end the newest entry under {sso_login.CLOUD_PASSWORDS}"
+        for answers, expected, silent in (
+            ({}, named, "all ended"),
+            (granted, "all ended", named),
+        ):
+            with self.subTest(answers=answers):
+                shown = run_wizard("vault", ["", CLOUD, "walle", "9"], answers)
+                self.assertIn(expected, shown)
+                self.assertNotIn(silent, shown)
+                self.assertNotIn("invented", shown)
+
+    def test_the_name_of_a_shared_file_never_writes_into_the_terminal(self):
+        answers = {"nextcloud": '{"app_password": "invented"}', "revoke": "all ended"}
+        shown = run_wizard("vault", ["", CLOUD, "walle", "1"], answers)
+        self.assertIn("1. /[31mkeys.kdbx", shown)
+        self.assertNotIn("\x1b", shown)
+        self.assertIn("rename the file", shown)
+        self.assertIn("all ended", shown)
 
 
 if __name__ == "__main__":

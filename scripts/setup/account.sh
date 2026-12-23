@@ -7,8 +7,6 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
-SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
-
 # Param: $1 - the prompt shown to the operator
 # Param: $2 - the service name used in the error message
 # Param: $3 - an example address used in the error message
@@ -21,26 +19,8 @@ ask_https_address() {
   printf '%s' "$address"
 }
 
-# Param: matrix_token - the Matrix access this run was granted, empty once the inventory lines are printed
-# Param: app_password - the Nextcloud app password this run was granted, empty once the inventory lines are printed
-# Param: open_grant - where the operator ends the access a running browser sign-in may have created, empty while none runs
-revoke_unused() {
-  if [ -n "$open_grant" ]; then
-    printf 'WARN: the sign-in did not finish; if you already allowed it in the browser, end the newest entry under %s\n' "$open_grant" >&2
-  fi
-  if [ -n "$matrix_token$app_password" ]; then
-    printf '%s\n%s\n' "$matrix_token" "$app_password" |
-      "$PYTHON_BIN" -I "$SSO_LOGIN" revoke --homeserver "$homeserver" --url "$nextcloud" --account "$account" ||
-      printf 'FAIL: not every access of this run is revoked; follow Cut the agent off in docs/guide/revoking.md\n' >&2
-  fi
-  wizard_cleanup
-}
-
 wizard_require
 [ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
-matrix_token=""
-app_password=""
-open_grant=""
 trap revoke_unused EXIT
 
 step "1 of 6: what you need before you start"

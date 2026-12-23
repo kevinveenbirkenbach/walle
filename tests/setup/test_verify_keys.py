@@ -1,8 +1,12 @@
+import contextlib
+import io
 import os
 import sys
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -91,6 +95,47 @@ class TestVerify(unittest.TestCase):
         for key in ("key-a", "key-b", "key-c", "key-r"):
             with self.subTest(key=key):
                 self.assertFalse(any(key in line for line in lines))
+
+
+class TestMain(unittest.TestCase):
+    def test_a_file_that_is_no_yaml_is_named_without_its_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            broken = Path(folder) / "host.yml"
+            for text in ("API:\n  api_key: 'key-a\n", "API: key-a\nAPI: key-a\n", "a: \x07key-a"):
+                broken.write_text(text, encoding="utf-8")
+                with self.subTest(text=text), contextlib.redirect_stdout(io.StringIO()) as shown:
+                    self.assertEqual(1, verify_keys.main([str(broken), str(broken)]))
+                self.assertIn("no valid YAML", shown.getvalue())
+                self.assertNotIn("key-a", shown.getvalue())
+
+    def _shown(self, text):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as shown:
+            stored, password = Path(folder) / "host.yml", Path(folder) / "password"
+            stored.write_text(text, encoding="utf-8")
+            password.write_text("another one", encoding="utf-8")
+            self.assertEqual(1, verify_keys.main([str(stored), str(password)]))
+        return shown.getvalue()
+
+    def test_a_file_without_a_key_says_so(self):
+        for text in ("", "key-a\n", "- key-a\n", "API: {}\n", "API:\n  anthropic:\n"):
+            with self.subTest(text=text):
+                self.assertIn("holds no key", self._shown(text))
+
+    @unittest.skipUnless(find_spec("ansible"), "ansible is not installed, so there is no vault to try")
+    def test_an_odd_layout_is_named_without_a_key(self):
+        for text in ("API:\n  anthropic: key-a\n", "API: 1\n", "API: anthropic key-a\n"):
+            with self.subTest(text=text):
+                shown = self._shown(text)
+                self.assertIn("another layout", shown)
+                self.assertNotIn("key-a", shown)
+
+    @unittest.skipUnless(find_spec("ansible"), "ansible is not installed, so there is no vault to try")
+    def test_a_key_under_another_vault_password_says_so(self):
+        from ansible.parsing.vault import VaultLib, VaultSecret
+
+        locked = VaultLib([("default", VaultSecret(b"the right one"))]).encrypt("key-a").decode()
+        lines = "".join(f"      {line}\n" for line in locked.splitlines())
+        self.assertIn("does not open", self._shown(f"API:\n  anthropic:\n    api_key: !vault |\n{lines}"))
 
 
 class _Redirector(BaseHTTPRequestHandler):

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 QUOTAS = ("applications", "svc-ai-litellm", "services", "litellm", "quotas")
 PROBES = {
@@ -18,6 +19,10 @@ PROBES = {
 }
 TIMEOUT = 40
 KEY = re.compile(r"[!-~]+")
+
+
+class WrongPasswordError(Exception):
+    """The vault password does not open a value."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -51,7 +56,7 @@ def probe(provider: str, key: str) -> int:
 
 
 def _keys(data: object, provider: str) -> list[object]:
-    block = data["API"][provider]
+    block = data["API"][provider] or {}
     first = [block["api_key"]] if block.get("api_key") else []
     return first + list(block.get("api_keys") or [])
 
@@ -116,10 +121,20 @@ def verify(
 
 def _decrypter(password_file: Path) -> Callable[[object], str | None]:
     from ansible.constants import DEFAULT_VAULT_ID_MATCH
+    from ansible.errors import AnsibleError
     from ansible.parsing.vault import VaultLib, VaultSecret, is_encrypted
 
     vault = VaultLib([(DEFAULT_VAULT_ID_MATCH, VaultSecret(password_file.read_bytes().strip()))])
-    return lambda vaulted: vault.decrypt(str(vaulted).encode()).decode() if is_encrypted(str(vaulted)) else None
+
+    def decrypt(vaulted: object) -> str | None:
+        if not is_encrypted(str(vaulted)):
+            return None
+        try:
+            return vault.decrypt(str(vaulted).encode()).decode()
+        except AnsibleError:
+            raise WrongPasswordError from None
+
+    return decrypt
 
 
 def main(argv: list[str]) -> int:
@@ -128,11 +143,25 @@ def main(argv: list[str]) -> int:
 
     Returns:
         0 when every key works at its provider and none repeats, 1 otherwise.
+        A file that is no YAML is named without its text, which may hold a key.
     """
-    data = YAML().load(Path(argv[0]).read_text(encoding="utf-8"))
-    lines, good = verify(data, _decrypter(Path(argv[1])), probe)
+    try:
+        data = YAML().load(Path(argv[0]).read_text(encoding="utf-8"))
+    except YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        place = f" near line {mark.line + 1}" if mark else ""
+        sys.stdout.write(f"FAIL: {argv[0]} is no valid YAML{place}\n")
+        return 1
+    try:
+        lines, good = verify(data, _decrypter(Path(argv[1])), probe) if isinstance(data, dict) else ([], False)
+    except WrongPasswordError:
+        lines, good = [f"FAIL: {argv[0]} holds a key that the password in {argv[1]} does not open"], False
+    except (AttributeError, TypeError):
+        lines, good = [f"FAIL: {argv[0]} holds keys in another layout than make setup-llm-keys writes"], False
+    if not lines:
+        lines, good = [f"FAIL: {argv[0]} holds no key"], False
     sys.stdout.write("".join(f"{line}\n" for line in lines))
-    return 0 if good and lines else 1
+    return 0 if good else 1
 
 
 if __name__ == "__main__":

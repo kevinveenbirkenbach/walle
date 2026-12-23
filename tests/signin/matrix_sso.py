@@ -5,7 +5,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1] / "inner" / "skills" / "matrix-login"
+SKILL = Path(__file__).resolve().parents[2] / "inner" / "skills" / "matrix-login"
 sys.path.insert(0, str(SKILL))
 
 login = importlib.import_module("login")

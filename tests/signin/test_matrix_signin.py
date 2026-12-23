@@ -3,7 +3,7 @@ import unittest
 import unittest.mock
 import urllib.error
 
-from tests.matrix_sso import (
+from tests.signin.matrix_sso import (
     CODE_AT_59,
     CONFIRM,
     CREDENTIALS,
@@ -136,6 +136,20 @@ class AddressTest(unittest.TestCase):
         self.assertEqual(login_token(opener, FIXED_CLOCK), "t")
         self.assertNotIn(FAKE_PASSWORD, str(opener.seen))
 
+    def test_the_title_of_a_page_reaches_the_terminal_without_control_characters(self):
+        opener = FakeOpener([(HOME, [html("<title>a\x1b[2Jb\x07</title>")])])
+        with self.assertRaises(sso_core.LoginError) as raised:
+            login_token(opener, FIXED_CLOCK)
+        self.assertIn("a?[2Jb?", str(raised.exception))
+
+    def test_an_answer_that_is_no_json_object_counts_as_none(self):
+        for raw in (b"", b"no json", b"[1]", b'"text"'):
+            with (
+                self.subTest(raw=raw),
+                unittest.mock.patch.object(sso_core, "fetch", return_value=(200, {}, raw)),
+            ):
+                self.assertEqual(sso_core.request(HOME), (200, None))
+
     def test_an_address_that_is_no_plain_https_is_refused(self):
         for url in (
             "https://matrix.example.org@evil.example.net/x",
@@ -189,6 +203,20 @@ class CodeTest(unittest.TestCase):
         token = login_token(opener, sso_core.Clock(lambda: 59, waits.append))
         self.assertEqual(token, "t")
         self.assertEqual(waits, [2])
+
+    def test_user_name_and_password_on_two_pages(self):
+        first = LOGIN_FORM.replace('<input id="password" name="password" type="password">', "")
+        second = LOGIN_FORM.replace('<input id="username" name="username" type="text">', "")
+        self.assertTrue(first != LOGIN_FORM != second)
+        routes = sso_routes([with_login_token("t")], [])
+        routes[1] = (routes[1][0], [html(first)])
+        routes[2] = (routes[2][0], [html(second), html(OTP_FORM)])
+        opener = FakeOpener(routes)
+        self.assertEqual(login_token(opener, FIXED_CLOCK), "t")
+        posts = [data for _, data in opener.seen if data]
+        self.assertEqual(posts[0]["username"], ["walle"])
+        self.assertNotIn(FAKE_PASSWORD, str(posts[0]))
+        self.assertEqual(posts[1]["password"], [FAKE_PASSWORD])
 
     def test_a_masked_code_field_gets_the_code_and_not_the_password(self):
         masked = OTP_FORM.replace('autocomplete="off" type="text"', 'type="password"')

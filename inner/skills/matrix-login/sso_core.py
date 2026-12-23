@@ -19,7 +19,14 @@ OTPAUTH_DEFAULTS = {"algorithm": "SHA1", "digits": "6", "period": "30"}
 
 
 class LoginError(Exception):
-    pass
+    def __str__(self):
+        """
+        Returns:
+            The message without control characters; it may quote a server.
+        """
+        return "".join(
+            letter if letter.isprintable() else "?" for letter in super().__str__()
+        )
 
 
 @dataclass(frozen=True)
@@ -130,7 +137,7 @@ def request(url, data=None, headers=None, method=None):
         method: HTTP method; POST when data is set, else GET.
 
     Returns:
-        (status, parsed JSON body or None).
+        (status, the JSON object of the body, None when it holds no object).
 
     Raises:
         LoginError: the address is no plain https address or cannot be reached.
@@ -146,9 +153,10 @@ def request(url, data=None, headers=None, method=None):
         lambda: make_opener().open(req, timeout=REQUEST_TIMEOUT), url
     )
     try:
-        return status, json.loads(raw) if raw else None
+        answer = json.loads(raw)
     except ValueError:
-        return status, None
+        answer = None
+    return status, answer if isinstance(answer, dict) else None
 
 
 def logout(send, homeserver, token):
