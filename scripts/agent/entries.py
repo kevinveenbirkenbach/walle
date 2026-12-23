@@ -12,7 +12,7 @@ GONE = (errno.ENOENT, errno.ESRCH, errno.EINVAL)
 FULL = (errno.ENOSPC, errno.EDQUOT)
 SHELF = ".walle-cleanup-"
 PATIENCE = ("timeout", "-k", "10", "7200")
-WORDS = (rb"[\0=:,]", rb"[\0=:,;'\"()\s]")
+WORDS = (rb"[\0=:,]", rb"[\0=:,;'\"()<>|&\s]")
 
 
 class Kept(Exception):
@@ -115,13 +115,17 @@ def put_back(hidden, place):
         hidden: where an entry lies.
         place: where it belongs. What lies there by now is never replaced.
     """
-    if stat.S_ISDIR(os.lstat(hidden).st_mode):
-        if os.path.lexists(place):
-            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), place)
-        os.rename(hidden, place)
-    else:
-        os.link(hidden, place, follow_symlinks=False)
-        os.unlink(hidden)
+    if not stat.S_ISDIR(os.lstat(hidden).st_mode):
+        try:
+            os.link(hidden, place, follow_symlinks=False)
+            os.unlink(hidden)
+            return
+        except OSError as error:
+            if error.errno not in FULL:
+                raise
+    if os.path.lexists(place):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), place)
+    os.rename(hidden, place)
 
 
 def delete(tree):
@@ -134,6 +138,8 @@ def delete(tree):
     removed = 0
     try:
         if not stat.S_ISDIR(tree.stamps["."].st_mode):
+            if content(os.lstat(tree.path)) != content(tree.stamps["."]):
+                raise Halted("it changed meanwhile", removed)
             os.unlink(tree.path)
             return
         for root, dirs, files, folder in os.fwalk(tree.path, topdown=False, onerror=stop):
@@ -312,12 +318,14 @@ def in_use(tree):
         info = os.stat(tree.real)
         numbers.add((info.st_dev, info.st_ino))
     names = set(loop_files())
-    inside = re.compile(re.escape(os.fsencode(tree.real)) + rb"(?![\w.-])")
+    called = b"|".join({re.escape(os.fsencode(name)) for name in (tree.path, tree.real)})
+    inside = re.compile(b"(" + called + rb")(?![\w.-])")
     for place in living():
         if any(number in numbers or name.startswith(tree.real) for name, number in open_files(place)):
             return True
         typed, given = read(f"{PROC}/{place}/cmdline"), settings(place)
-        if inside.search(typed + b"\0" + given):
+        said = typed + b"\0" + given
+        if inside.search(said) or inside.search(said.replace(b"\\", b"")):
             return True
         names |= named_files(typed, given, place)
     return any(below(os.path.normpath(name), tree.real) or below(os.path.realpath(name), tree.real) for name in names)

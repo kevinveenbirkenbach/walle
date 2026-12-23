@@ -1,3 +1,4 @@
+import errno
 import os
 import re
 import stat
@@ -33,6 +34,7 @@ HONEST = (
 )
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
 STASH = re.compile(r"\w+ \w[ \w]*\t(WIP on|On) .*|[ \w]*\t(index|untracked files) on [^:]+: [0-9a-f]{4,} .*")
+NO_FILE = (errno.ENOENT, errno.ENOTDIR, errno.EISDIR, errno.ELOOP)
 NO_FILTER = {"", "unspecified", "unset", "lfs"}
 
 
@@ -121,7 +123,9 @@ def lenders(folder):
             with open(os.path.join(objects, "info", "alternates"), "rb", opener=at_once) as names:
                 regular = stat.S_ISREG(os.fstat(names.fileno()).st_mode)
                 lent = [os.fsdecode(name) for name in names.read().splitlines()] if regular else []
-        except (FileNotFoundError, NotADirectoryError):
+        except OSError as error:
+            if error.errno not in NO_FILE:
+                raise
             continue
         return [os.path.realpath(os.path.join(objects, name)) for name in lent]
     return []
@@ -275,7 +279,9 @@ def filter_notes(clone):
 
 def large_file_note(clone):
     data = git(clone.path, "rev-parse", "--path-format=absolute", "--git-path", "lfs/objects").removesuffix("\n")
-    return ["large files of git lfs may be on no remote"] if below(data, clone.entry) and os.path.exists(data) else []
+    elsewhere = "lfs.storage" in git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
+    here = below(data, clone.entry) and os.path.exists(data)
+    return ["large files of git lfs may be on no remote"] if here or elsewhere else []
 
 
 def obstacles(clone):

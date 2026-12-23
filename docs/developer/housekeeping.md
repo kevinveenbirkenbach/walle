@@ -43,7 +43,7 @@ A clone holds open work when one of these is true:
 
 - Files are changed, new, or ignored by git, such as a database beside the code. Only the ignored folders `node_modules`, `.venv` and `__pycache__` do not count, because every build makes them again.
 - A commit, or a tag with a text of its own, is on no remote. The program asks the remote itself, so a clone stays while its remote does not answer. It does not matter whether the commit is on a branch, under a tag or on no branch at all. So a clone with an amended commit stays.
-- It once fetched a branch that is gone from the remote. Nobody can tell whether those commits are kept somewhere else.
+- It once fetched a branch that is gone from the remote and that was not merged as it was. Nobody can tell whether those commits are kept somewhere else.
 - It has a stash, or a step such as a rebase or a merge that is not finished.
 - It has no remote, or one that would go with it.
 - Git hides something: large files of git lfs, files that go through a filter, files in a submodule that was never fetched.
@@ -59,9 +59,9 @@ To delete an entry, the program first moves it into a folder of its own, `/tmp/.
 
 | The report says | How to look | How to free it |
 | --- | --- | --- |
-| `dirty=` | `git status --ignored`, `git ls-files -v` | delete the files |
-| `unpushed=` | `git fetch --prune`, then `git log --all --reflog --not --remotes` | push, or delete the clone by hand |
-| `unpushed=-1` | `git ls-remote`: the remote does not answer | repair the way to the remote |
+| `dirty=` | `git status --ignored`, `git ls-files -v`. Large files of git lfs count although `git status` is silent | save what you need, then delete the files |
+| `unpushed=` | `git fetch --prune`, then `git log --all --reflog --not --remotes`, then `git fsck --unreachable --no-reflogs` | push, or delete the clone by hand |
+| `unpushed=-1` | the text behind the numbers, often a remote that does not answer | repair the way to the remote, or delete the clone by hand |
 | `stash=` | `git stash list` | `git stash drop` |
 | `remotes=0` | `git remote -v` | push to a remote |
 | `its worktree is not where it was` | `git worktree list` | `git worktree prune` |
@@ -74,6 +74,7 @@ These can still be lost, so do not keep them only in the temp directory:
 
 - Files that you put into the folder `.git` yourself, such as hooks.
 - A stash that was dropped.
+- A file that only one thread of a program has open, when that thread keeps a list of open files of its own. That is very rare.
 - Commits that someone pushed away on the remote. For a while the remote still says that it has them.
 - What a clone in some other folder reads from a clone in `/tmp`, as `git clone --shared` makes it. The program looks for such clones only in `/tmp` and `/srv/hermes-local`.
 - A tag without a text of its own. Its commit is safe, its name is not.

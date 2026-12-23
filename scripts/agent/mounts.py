@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from entries import PATIENCE, PROC, below, living, read, unescape
 
 COMPOSE = "com.docker.compose.project."
-STARTED_FROM = ("working_dir", "config_files", "environment_file")
+STARTED_FROM = ("config_files", "environment_file")
 
 
 class Silent(Exception):
@@ -64,13 +64,14 @@ def docker(*args):
 
 def used_by_container(container):
     labels = container["Config"]["Labels"] or {}
-    started_from = [part for name in STARTED_FROM for part in labels.get(COMPOSE + name, "").split(",") if part]
-    return [mount["Source"] for mount in container["Mounts"] if mount.get("Source")] + started_from
+    files = [labels[COMPOSE + name] or "" for name in STARTED_FROM if COMPOSE + name in labels]
+    names = [labels.get(COMPOSE + "working_dir"), *files, *(part for text in files for part in text.split(","))]
+    return [mount.get("Source") for mount in container["Mounts"]] + names
 
 
 def used_by_volume(volume):
     options = volume["Options"] or {}
-    return [options["device"]] if "device" in options else []
+    return [options.get("device"), *re.split("[,=:]", options.get("o") or "")]
 
 
 def every(names, *inspect):
@@ -83,7 +84,7 @@ def ask_docker():
     try:
         used = [used_by_container(found) for found in every(containers, "inspect")]
         used += [used_by_volume(found) for found in every(volumes, "volume", "inspect")]
-        return {path for paths in used for path in paths}
+        return {path for paths in used for path in paths if path and path.startswith("/")}
     except (ValueError, LookupError, TypeError) as error:
         raise Silent from error
 

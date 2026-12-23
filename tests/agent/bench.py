@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+STAND_INS = HERE / "stand_ins"
 SOURCE = HERE.parents[1] / "scripts" / "agent"
 STAND_INS = ("sudo", "runuser", "docker")
 DAY = 86400
@@ -118,7 +119,7 @@ class BenchCase(unittest.TestCase):
         for part in SOURCE.glob("*.py"):
             shutil.copy(part, self.program)
         for name in STAND_INS:
-            (self.root / "bin" / name).symlink_to(HERE / "stand_in.sh")
+            (self.root / "bin" / name).symlink_to(STAND_INS / "stand_in.sh")
         (self.root / "home" / ".gitconfig").write_text(GIT_CONFIG, encoding="utf-8")
         self.docker(("Images", "1GB (10%)"), ("Build Cache", "0B"))
         self.containers()
@@ -152,7 +153,7 @@ class BenchCase(unittest.TestCase):
             The Result of a run that acts, and a copy of the folder after it.
         """
         after = self.root / "after"
-        self.in_namespace(str(HERE / "small_disk.sh"), str(folder), str(after), "8192", str(places))
+        self.in_namespace(str(STAND_INS / "small_disk.sh"), str(folder), str(after), "8192", str(places))
         return self.run_program("--apply"), after
 
     def docker(self, *rows):
@@ -232,7 +233,7 @@ class BenchCase(unittest.TestCase):
         self.show_processes()
         if self.steady_clock:
             self.remember_clock()
-        command = [*self.wrapper, sys.executable, str(HERE / "driver.py"), self.settings(), *argv]
+        command = [*self.wrapper, sys.executable, str(STAND_INS / "driver.py"), self.settings(), *argv]
         return subprocess.Popen(
             command,
             env=self.environment(),

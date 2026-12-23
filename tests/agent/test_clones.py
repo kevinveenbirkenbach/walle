@@ -119,6 +119,9 @@ class TestOpenWork(CloneCase):
     def test_large_files_that_may_be_on_no_remote_stay(self):
         self.work_in(self.work / ".git" / "lfs" / "objects" / "aa" / "file")
         self.kept("large files of git lfs")
+        shutil.rmtree(self.work / ".git" / "lfs")
+        self.git(self.work, "config", "lfs.storage", "store")
+        self.kept("large files of git lfs")
 
     def test_a_dry_run_writes_nothing_into_a_sparse_clone(self):
         self.write(self.work / "docs" / "page", "text")
