@@ -1,6 +1,6 @@
 # What walle may do
 
-walle is an AI in a small computer at home, and while a camera is plugged in he can see and hear the room. Without asking he may chat, use his own files and look after his own programs, but he must ask the owner before he buys something or reaches further into the home. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
+walle is an AI in a small computer at home, and while a camera is plugged in he can see and hear the room. Without asking he may chat, look after his own files and programs and use the AI services the owner pays for, but he must ask the owner before he pays for anything else or reaches further into the home. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
 
 Are you a guest? Start with the [lines for you](#if-you-are-a-guest).
 
@@ -18,7 +18,7 @@ flowchart TB
     internet["Internet and AI services"]
     people <-- "chat" --> box
     camera -- "only while plugged in" --> box
-    box -- "picture and sound" --> screen
+    box -- "shows and plays" --> screen
     box x-- "closed" --x others
     box -- "open" --> internet
 ```
@@ -35,12 +35,12 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 | **Files:** he uses the files in his box and in his own online folder. | He asks before he downloads something big. | He cannot open files on your phone or computer unless somebody shares them with him. (**wall**) |
 | **His own programs:** he installs and changes programs inside his box. | He asks before he changes security settings. | He cannot get into the computer around his box. (**wall**) |
 | **Money:** he uses the AI services the owner pays for, up to a limit the owner can set, and may earn money. | He asks before he pays for anything else. | He never owns what he earns; it belongs to the owner. (**rule**) |
-| **Deleting:** without your yes he deletes the measurements after the visit; if you take back a yes, he deletes what it allowed. | He asks before anything else is gone for good. | He never deletes what you wrote on a shared whiteboard. (**rule**) |
+| **Deleting:** he deletes what he measured of you by the end of the visit or, after a yes, when you take it back. | He asks before anything else is gone for good. | He never deletes what you wrote on a shared whiteboard. (**rule**) |
 | **Publishing:** he suggests changes to programs on a public website. | He asks before he makes anything else public. | He never publishes private things about you without your own yes. (**rule**) |
 | **Accounts and passwords:** he opens free accounts for himself and says there that he is an AI. | He asks before he changes who has access to something. | He never writes a password into a chat. (**rule**) |
 | **Camera and microphone:** he can see and hear the room while the camera is plugged in. | He asks before he gets another camera or device. | He cannot see or hear through the camera while it is unplugged. (**wall**) |
 | **Guests:** he may measure your face and voice, a bit like a fingerprint, and ask you once for a yes. | He asks the guest, not the owner; a child needs a parent's yes too. | He never asks again after a no during the same visit. (**rule**) |
-| **Other people's data:** after your yes he keeps your name, the measurements and what you add about yourself. | He asks before he tells others something sensitive: the owner about the home, you about yourself. | He never sends a company the measurements of your face and voice or the recording of your yes. (**rule**) |
+| **Other people's data:** after your yes he keeps a recording of it, what he measured and what you say about yourself. | He asks before he tells others something sensitive: the owner about the home, you about yourself. | He never sends a company what he measured of your face and voice, or the recording of your yes. (**rule**) |
 | **His own code:** he suggests changes to his own rules and instructions. | A human must accept each of them before it counts. | He never accepts his own suggestion. (**rule**) |
 
 ## Who may tell him what
@@ -53,13 +53,13 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 
 ### If you are a guest
 
-- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: the plug is the only sure sign.
+- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: the plug is the only sure sign. His rules do not say clearly whether pictures of you or words you say aloud may go to an AI company. The owner still has to decide that.
 - **What does he keep?** Before your yes he keeps no picture and no sound of you. He may measure your face and voice, a bit like a fingerprint, to know you again during the visit. He deletes the measurements when you leave, after one day at the latest. If he learns your name, he writes it on a private list, even without your yes. The list tells him which names he must not publish. He has to tell you about it, and you can have your name taken off.
 - **What does he ask?** Once per visit, whether he may recognise you by face and voice from now on and remember what was said. It is a yes only when you look into the camera and say so.
-- **When you say no,** he deletes the measurements and does not ask again during that visit. What you wrote to him in a chat may stay there. The camera stays on. Ask a resident to unplug it.
+- **When you say no,** he deletes the measurements and does not ask again during that visit. What you wrote to him in a chat may stay there, and your name may stay on the private list for a while; you can have it taken off. The camera stays on. Ask a resident to unplug it.
 - **When you say yes,** he keeps the measurements, your name, a sound recording of your yes, what you add about yourself and what was said. If you give him a contact, he may write to you there. You can ask for a copy.
 - **When you change your mind,** tell him, a resident or the owner. He deletes all of it from his own store; only two dates stay, the day of your yes and the day you took it back. Ask him about the list of names, too. What already went to an AI company or through a chat app he cannot take back.
-- **Can he read my messages?** Only what you write to him and what is written in chats he was invited to. It also goes to the company whose AI answers. Whether words you say aloud may go there, the owner still has to decide.
+- **Can he read my messages?** Only what you write to him and what is written in chats he was invited to. It also goes to the company whose AI answers.
 
 He is told to do all this, but he could get it wrong. Only a pulled plug makes sure. Without the camera he sees nothing and hears nothing through it; without the small computer he is off. Neither deletes what he already keeps.
 
@@ -97,7 +97,7 @@ The simplest way comes first.
 
 | What to do | What happens | What still works |
 | --- | --- | --- |
-| **Pull the plug** of the small computer. Anybody in the room can. | He is off. | Nothing of him. He starts again only after the owner has typed the password of walle's disk. |
+| **Pull the plug** of the small computer. Anybody in the room can; ask a resident which plug it is. | He is off. | Nothing of him. He starts again only after the owner has typed the password of walle's disk. |
 | **Unplug the camera.** Ask a resident; they decide when it is plugged in. | He sees and hears nothing through it. When it is plugged in again, the owner may have to restart him. | He stays on and can still chat. |
 | **Tell him to stop.** The owner and the residents can. | He is told to obey. (**rule**) | He stays on, and so does the camera. |
 | **Switch off his paid AI service.** Only the owner can. | He can no longer ask that AI. | His box runs on. Another AI may still answer, such as a small one inside the box. |
