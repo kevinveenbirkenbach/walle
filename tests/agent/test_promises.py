@@ -134,7 +134,7 @@ class TestWhatIsOnlyReported(BenchCase):
         self.docker(("Images", "6GB (90%)"), ("Containers", "9GB"), ("Build Cache", "2.5GB"))
         result = self.run_program("--apply")
         asked = {line for line in self.calls() if line.startswith("docker")}
-        self.assertEqual({"system df", "ps --all"}, {" ".join(line.split()[1:3]) for line in asked})
+        self.assertEqual({"system df", "ps --all", "volume ls"}, {" ".join(line.split()[1:3]) for line in asked})
         self.assertIn("docker images reclaimable 6GB", result.out)
         self.assertIn("docker build cache reclaimable 2.5GB", result.out)
         self.assertNotIn("containers reclaimable", result.out)
@@ -152,6 +152,14 @@ class TestWhatIsOnlyReported(BenchCase):
                 self.assertEqual(proposed, "deletion candidate" in self.run_program().out)
         with (clone / "code.txt").open("rb"):
             self.assertNotIn("deletion candidate", self.run_program().out)
+        self.containers({"Mounts": [{"Source": str(clone)}], "Config": {"Labels": None}})
+        result = self.run_program()
+        self.assertNotIn("deletion candidate", result.out)
+        self.assertIn("no candidate for deletion: a container uses it", result.out)
+
+    def test_the_limits_are_the_ones_of_the_page(self):
+        limits = {"DISK_LIMIT_PERCENT": "80", "IMAGES_LIMIT_GB": "5", "CACHE_LIMIT_GB": "2", "PATIENCE[-1]": "7200"}
+        self.assertEqual(limits, {name: self.show_constant(name, False).stdout.strip() for name in limits})
 
     def test_a_link_to_a_clone_does_not_stop_the_step(self):
         self.clone(self.clones / "b")

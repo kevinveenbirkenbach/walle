@@ -24,6 +24,8 @@ case "$name" in
       "system df --format {{.Type}}|{{.Reclaimable}}") cat "$BENCH_DOCKER/rows" ;;
       "ps --all --quiet --no-trunc") cat "$BENCH_DOCKER/names" ;;
       "inspect "*) cat "$BENCH_DOCKER/containers" ;;
+      "volume ls --quiet") cat "$BENCH_DOCKER/volume_names" ;;
+      "volume inspect "*) cat "$BENCH_DOCKER/volumes" ;;
       *) exit 1 ;;
     esac
     ;;

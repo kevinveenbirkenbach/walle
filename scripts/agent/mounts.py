@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from entries import PATIENCE, PROC, below, living, read, unescape
 
-COMPOSE_FOLDER = "com.docker.compose.project.working_dir"
+COMPOSE = "com.docker.compose.project."
+STARTED_FROM = ("working_dir", "config_files", "environment_file")
 
 
 class Silent(Exception):
@@ -61,24 +62,43 @@ def docker(*args):
     return done.stdout
 
 
-def used_folders(container):
+def used_by_container(container):
     labels = container["Config"]["Labels"] or {}
-    folders = [mount["Source"] for mount in container["Mounts"] if "Source" in mount]
-    return {folder for folder in [*folders, labels.get(COMPOSE_FOLDER)] if folder}
+    started_from = [part for name in STARTED_FROM for part in labels.get(COMPOSE + name, "").split(",") if part]
+    return [mount["Source"] for mount in container["Mounts"] if mount.get("Source")] + started_from
+
+
+def used_by_volume(volume):
+    options = volume["Options"] or {}
+    return [options["device"]] if "device" in options else []
+
+
+def every(names, *inspect):
+    return json.loads(docker(*inspect, *names)) if names else []
+
+
+def ask_docker():
+    containers = docker("ps", "--all", "--quiet", "--no-trunc").split()
+    volumes = docker("volume", "ls", "--quiet").split()
+    try:
+        used = [used_by_container(found) for found in every(containers, "inspect")]
+        used += [used_by_volume(found) for found in every(volumes, "volume", "inspect")]
+        return {path for paths in used for path in paths}
+    except (ValueError, LookupError, TypeError) as error:
+        raise Silent from error
 
 
 def container_folders():
     """Returns:
-        Every folder that a container uses or was started from. Stopped
-        containers count, because they need their folders at the next start.
+        Every folder and file that a container or a volume uses or was
+        started from. Stopped containers count, because they need them at
+        the next start. Docker is asked twice when it has to be, because a
+        container may end between two questions.
 
     Raises:
         Silent: docker does not answer.
     """
-    names = docker("ps", "--all", "--quiet", "--no-trunc").split()
-    if not names:
-        return set()
     try:
-        return set().union(*map(used_folders, json.loads(docker("inspect", *names))))
-    except (ValueError, LookupError, TypeError) as error:
-        raise Silent from error
+        return ask_docker()
+    except Silent:
+        return ask_docker()

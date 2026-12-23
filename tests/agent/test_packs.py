@@ -5,7 +5,7 @@ import signal
 import tarfile
 import unittest
 
-from tests.agent.bench import HERE, NAMESPACE, BenchCase, contents, later
+from tests.agent.bench import NAMESPACE, BenchCase, contents, later
 
 NOISE = "".join(hashlib.sha256(bytes([number % 251, number // 251])).hexdigest() for number in range(3000))
 HALF = "head -c 100 /dev/zero; exit 1"
@@ -199,14 +199,9 @@ class TestSessions(PackCase):
 
 @unittest.skipUnless(NAMESPACE, "needs the right to mount a small disk")
 class TestFullDisk(PackCase):
-    def on_full_disk(self, free):
-        after = self.root / "after"
-        self.in_namespace(str(HERE / "small_disk.sh"), str(self.data), str(after), str(free))
-        return self.run_program("--apply"), after
-
     def test_no_log_is_lost_while_the_disk_is_full(self):
         self.age(self.write(self.log, NOISE), 20)
-        result, after = self.on_full_disk(8192)
+        result, after = self.on_full_disk(self.data, 100)
         self.assert_failed(result, "FAILED a.log.1", "No space left on device")
         self.assertEqual(["a.log.1"], os.listdir(after / "logs"))
         self.assertEqual(NOISE, (after / "logs" / "a.log.1").read_text(encoding="utf-8"))
@@ -214,7 +209,7 @@ class TestFullDisk(PackCase):
     def test_no_half_archive_stays_while_the_disk_is_full(self):
         self.log.unlink()
         self.session("old.json", NOISE)
-        result, after = self.on_full_disk(8192)
+        result, after = self.on_full_disk(self.data, 100)
         self.assert_failed(result, "FAILED sessions")
         self.assertEqual([], os.listdir(after / "archive"))
         self.assertEqual(NOISE, (after / "sessions" / "old.json").read_text(encoding="utf-8"))

@@ -41,6 +41,7 @@ class TestOpenWork(CloneCase):
     def test_ignored_folders_that_every_build_makes_again_do_not_count(self):
         self.work_in(self.work / "node_modules" / "pack" / "index.js")
         self.work_in(self.work / "__pycache__" / "code.pyc")
+        self.work_in(self.work / ".venv" / "bin" / "python")
         self.run_program("--apply")
         self.assertFalse(self.work.exists())
 
@@ -64,19 +65,53 @@ class TestOpenWork(CloneCase):
                 change()
                 self.kept("dirty=1 ")
 
+    def test_changes_that_look_like_the_file_before_stay(self):
+        file = self.age(self.work / "code.txt", 60)
+        self.git(self.work, "config", "core.trustctime", "false")
+        self.git(self.work, "config", "core.checkStat", "minimal")
+        self.git(self.work, "update-index", "--refresh")
+        date = file.stat().st_mtime_ns
+        file.write_text(file.read_text(encoding="utf-8").upper(), encoding="utf-8")
+        os.utime(file, ns=(date, date))
+        self.kept("dirty=1 ")
+
+    def test_changes_that_a_watcher_does_not_tell_stay(self):
+        self.write(self.root / "watcher", "#!/bin/bash\nprintf 'token\\0'\n").chmod(0o755)
+        self.git(self.work, "config", "core.fsmonitor", str(self.root / "watcher"))
+        self.git(self.work, "update-index", "--fsmonitor")
+        self.git(self.work, "status")
+        self.write(self.work / "code.txt", "changed")
+        self.kept("dirty=1 ")
+
     def test_changes_that_a_filter_takes_out_stay(self):
+        for name, after in {"still set": "short", "no longer set": "other"}.items():
+            with self.subTest(name):
+                self.fresh_bench()
+                self.filtered()
+                self.git(self.work, "config", "--rename-section", "filter.short", f"filter.{after}")
+                self.kept("dirty=0 unpushed=0 stash=0 remotes=1, the filter short may hide changes")
+
+    def filtered(self):
         self.write(self.work / ".gitattributes", "*.txt filter=short\n")
         self.write(self.work / "code.txt", "code\n")
         self.git(self.work, "config", "filter.short.clean", "sed '/^result/d'")
         self.commit(self.work, "short files")
         self.git(self.work, "push", "-q")
-        self.write(self.work / "code.txt", "code\nresult of a long run\n")
+        self.age(self.write(self.work / "code.txt", "code\nresult of a long run\n"), 60)
         self.git(self.work, "add", "code.txt")
-        self.kept("dirty=0 unpushed=0 stash=0 remotes=1, the filter short may hide changes")
 
     def test_a_filter_that_no_file_goes_through_does_not_count(self):
+        self.write(self.work / ".gitattributes", "*.big filter=lfs\n*.txt -filter\n")
+        pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{'0' * 64}\nsize 5\n"
+        self.write(self.work / "a.big", pointer)
+        self.commit(self.work, "large files that were never fetched")
+        self.git(self.work, "push", "-q")
         self.git(self.work, "config", "filter.short.clean", "cat")
-        self.assertFalse(self.run_program("--apply").code)
+        self.git(self.work, "config", "filter.lfs.clean", f"touch {self.work}/.git/written; cat")
+        before = listing(self.work)
+        self.run_program()
+        self.assertEqual(before, listing(self.work))
+        self.assertEqual(0, self.run_program("--apply").code)
         self.assertFalse(self.work.exists())
 
     def test_large_files_that_may_be_on_no_remote_stay(self):
@@ -202,6 +237,7 @@ class TestWhereClonesHide(BenchCase):
     def test_a_clean_linked_worktree_goes_and_its_clone_stays(self):
         home = self.clone(self.root / "home-clone")
         self.git(home, "worktree", "add", "-q", "--detach", str(self.tmp / "tree"))
+        self.git(home, "commit-tree", "-m", "nothing names it", "HEAD^{tree}")
         self.assert_kept(home / "code.txt")
         self.assertEqual([], os.listdir(self.tmp))
 
@@ -233,12 +269,14 @@ class TestWhereClonesHide(BenchCase):
                 shutil.rmtree(place)
 
     def test_a_repository_of_another_tool_stays(self):
-        for name in (".hg", ".svn"):
-            with self.subTest(name):
-                self.fresh_bench()
-                self.work_in(self.tmp / "other" / "project" / name / "store")
-                result = self.assert_kept(self.tmp / "other")
-                self.assertIn("a repository that is not git", result.line("other"))
+        names = ("hg", "svn", "bzr", "pijul")
+        for name in names:
+            self.work_in(self.tmp / name / "project" / f".{name}" / "store")
+        self.work_in(self.tmp / "darcs" / "_darcs" / "store")
+        self.work_in(self.tmp / "fossil" / ".fslckout")
+        result = self.assert_kept(self.tmp)
+        for name in (*names, "darcs", "fossil"):
+            self.assertIn("a repository that is not git", result.line(name))
 
     def parent_with_module(self):
         module = self.clone(self.root / "module")

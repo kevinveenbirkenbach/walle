@@ -1,4 +1,3 @@
-import contextlib
 import errno
 import glob
 import os
@@ -10,6 +9,7 @@ from dataclasses import dataclass, replace
 PROC = "/proc"
 LOOPS = "/sys/block/loop*/loop/backing_file"
 GONE = (errno.ENOENT, errno.ESRCH, errno.EINVAL)
+FULL = (errno.ENOSPC, errno.EDQUOT)
 SHELF = ".walle-cleanup-"
 PATIENCE = ("timeout", "-k", "10", "7200")
 WORDS = (rb"[\0=:,]", rb"[\0=:,;'\"()\s]")
@@ -112,10 +112,12 @@ def unchanged(tree):
 
 def put_back(hidden, place):
     """Args:
-        hidden: where an entry lies.
-        place: where it belongs. What lies there by now is never replaced.
+    hidden: where an entry lies.
+    place: where it belongs. What lies there by now is never replaced.
     """
     if stat.S_ISDIR(os.lstat(hidden).st_mode):
+        if os.path.lexists(place):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), place)
         os.rename(hidden, place)
     else:
         os.link(hidden, place, follow_symlinks=False)
@@ -150,6 +152,13 @@ def delete(tree):
         raise Halted(explain(error), removed) from error
 
 
+def delete_unless(needed, tree):
+    reason = needed(tree)
+    if reason:
+        raise Kept(reason)
+    delete(tree)
+
+
 def remove(tree, needed):
     """Args:
         tree: what `look` found.
@@ -159,14 +168,19 @@ def remove(tree, needed):
         Kept: it has to stay and is back in its place.
         Halted: something in it cannot be deleted. The rest is back in its place.
     """
-    shelf = tempfile.mkdtemp(prefix=SHELF, dir=os.path.dirname(tree.path))
+    try:
+        shelf = tempfile.mkdtemp(prefix=SHELF, dir=os.path.dirname(tree.path))
+    except OSError as error:
+        if error.errno not in FULL:
+            raise
+        delete_unless(needed, tree)
+        return
     hidden = replace(tree, path=os.path.join(shelf, os.path.basename(tree.path)))
     try:
         os.rename(tree.path, hidden.path)
-        reason = needed(hidden)
-        if reason:
-            raise Kept(reason)
-        delete(hidden)
+        delete_unless(needed, hidden)
+    except FileNotFoundError as error:
+        raise Kept("vanished before it was deleted") from error
     finally:
         if os.path.lexists(hidden.path):
             put_back(hidden.path, tree.path)
@@ -219,21 +233,19 @@ def awake(place):
 
 def living():
     """Returns:
-        Where to look below the folder of the processes: every process, and
-        in the place of one that has ended the threads that still go on.
+    Where to look below the folder of the processes: every process, and
+    in the place of one that has ended the threads that still go on.
     """
     for pid in processes():
         if awake(pid):
             yield pid
             continue
-        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
-            places = [f"{pid}/task/{thread}" for thread in os.listdir(f"{PROC}/{pid}/task")]
-            yield from filter(awake, places)
+        yield from filter(awake, [f"{pid}/task/{thread}" for thread in listed(pid, "task")])
 
 
-def descriptors(place):
+def listed(place, folder):
     try:
-        return os.listdir(f"{PROC}/{place}/fd")
+        return os.listdir(f"{PROC}/{place}/{folder}")
     except OSError as error:
         if error.errno in GONE or not awake(place):
             return []
@@ -248,7 +260,8 @@ def open_files(place):
         One by one the name and file number of everything it has open, runs
         or works in.
     """
-    links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(place))]
+    links = ["cwd", "root", "exe", *(f"fd/{name}" for name in listed(place, "fd"))]
+    links += [f"task/{thread}/cwd" for thread in listed(place, "task")]
     yield from filter(None, (target(f"{PROC}/{place}/{link}") for link in links))
     for line in read(f"{PROC}/{place}/maps").splitlines():
         fields = line.split(None, 5)
@@ -257,29 +270,36 @@ def open_files(place):
             yield unescape(fields[5]), (os.makedev(major, minor), int(fields[4]))
 
 
-def typed_words(place):
-    line = read(f"{PROC}/{place}/cmdline")
-    return {word for signs in WORDS for word in re.split(signs, line) if word}
+def words(text):
+    return {word for signs in WORDS for word in re.split(signs, text) if word}
 
 
-def set_paths(place):
+def settings(place):
     """Args:
         place: a process, as `living` names it.
 
     Returns:
-        Every whole path in its settings. The folder it worked in before
+        The settings it was started with. The folder it worked in before
         does not count.
     """
     rows = read(f"{PROC}/{place}/environ").split(b"\0")
-    settings = [row for row in rows if not row.startswith((b"PWD=", b"OLDPWD="))]
-    return {word for row in settings for word in re.split(WORDS[0], row) if word.startswith(b"/")}
+    return b"\0".join(row for row in rows if not row.startswith((b"PWD=", b"OLDPWD=")))
 
 
-def named_files(place):
+def named_files(typed, given, place):
+    """Args:
+        typed: the command line of a process.
+        given: its settings.
+        place: the process, as `living` names it.
+
+    Returns:
+        Every file they may mean. In the settings only a whole path counts.
+    """
     folder = target(f"{PROC}/{place}/cwd")
     if folder is None:
         return set()
-    return {os.path.join(folder[0], os.fsdecode(word)) for word in typed_words(place) | set_paths(place)}
+    paths = {word for word in words(given) if word.startswith(b"/")}
+    return {os.path.join(folder[0], os.fsdecode(word)) for word in words(typed) | paths}
 
 
 def loop_files():
@@ -292,10 +312,14 @@ def in_use(tree):
         info = os.stat(tree.real)
         numbers.add((info.st_dev, info.st_ino))
     names = set(loop_files())
+    inside = re.compile(re.escape(os.fsencode(tree.real)) + rb"(?![\w.-])")
     for place in living():
         if any(number in numbers or name.startswith(tree.real) for name, number in open_files(place)):
             return True
-        names |= named_files(place)
+        typed, given = read(f"{PROC}/{place}/cmdline"), settings(place)
+        if inside.search(typed + b"\0" + given):
+            return True
+        names |= named_files(typed, given, place)
     return any(below(os.path.normpath(name), tree.real) or below(os.path.realpath(name), tree.real) for name in names)
 
 

@@ -1,5 +1,6 @@
 import os
 import re
+import stat
 import subprocess
 from dataclasses import dataclass, field
 
@@ -22,15 +23,16 @@ LEFT_OVER = (
 QUIET = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
 HONEST = (
     "core.fsmonitor=false",
-    "core.untrackedCache=false",
     "core.trustctime=true",
     "core.checkStat=default",
     "core.fileMode=true",
     "core.ignoreCase=false",
-    "fetch.negotiationAlgorithm=consecutive",
+    "filter.lfs.clean=",
+    "filter.lfs.process=",
+    "filter.lfs.required=false",
 )
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
-STASH = re.compile(r"\w+ \w[ \w]*\t(WIP on|On) .*|[ \w]*\t(index|untracked files) on .*")
+STASH = re.compile(r"\w+ \w[ \w]*\t(WIP on|On) .*|[ \w]*\t(index|untracked files) on [^:]+: [0-9a-f]{4,} .*")
 NO_FILTER = {"", "unspecified", "unset", "lfs"}
 
 
@@ -103,6 +105,10 @@ def changed_files(repo):
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
+def at_once(path, flags):
+    return os.open(path, flags | os.O_NONBLOCK)
+
+
 def lenders(folder):
     """Args:
         folder: a clone or a bare clone.
@@ -112,8 +118,9 @@ def lenders(folder):
     """
     for objects in (os.path.join(folder, ".git", "objects"), os.path.join(folder, "objects")):
         try:
-            with open(os.path.join(objects, "info", "alternates"), "rb") as names:
-                lent = [os.fsdecode(name) for name in names.read().splitlines()]
+            with open(os.path.join(objects, "info", "alternates"), "rb", opener=at_once) as names:
+                regular = stat.S_ISREG(os.fstat(names.fileno()).st_mode)
+                lent = [os.fsdecode(name) for name in names.read().splitlines()] if regular else []
         except (FileNotFoundError, NotADirectoryError):
             continue
         return [os.path.realpath(os.path.join(objects, name)) for name in lent]
@@ -234,9 +241,8 @@ def worktree_note(clone):
     rows = git(clone.path, "worktree", "list", "--porcelain", "-z").split("\0")
     trees = [row.removeprefix("worktree ") for row in rows if row.startswith("worktree ")]
     gone = [f"its worktree is not where it was: {plain(tree)}" for tree in trees if not os.path.exists(tree)]
-    return gone + [
-        f"a worktree in another place needs it: {plain(tree)}" for tree in trees if not below(tree, clone.entry)
-    ]
+    away = [tree for tree in trees if os.path.exists(tree) and not below(tree, clone.entry)]
+    return gone + [f"a worktree in another place needs it: {plain(tree)}" for tree in away]
 
 
 def submodule_notes(clone):
@@ -260,12 +266,11 @@ def filter_notes(clone):
 
     Returns:
         A note for every filter that files of the clone go through. What it
-        takes out is no change for git.
+        takes out is no change for git, even after its settings are gone.
     """
     names = git(clone.path, "ls-files", "--sparse", "-z")
     used = set(ask(clone.path, ("check-attr", "--stdin", "-z", "filter"), names).split("\0")[2::3]) - NO_FILTER
-    settings = git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
-    return [f"the filter {plain(name)} may hide changes" for name in sorted(used) if f"filter.{name}.clean" in settings]
+    return [f"the filter {plain(name)} may hide changes" for name in sorted(used)]
 
 
 def large_file_note(clone):

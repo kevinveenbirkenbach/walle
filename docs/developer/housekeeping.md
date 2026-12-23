@@ -19,7 +19,7 @@ Any other argument ends with an error that names it.
 | Hermes sessions, older than 90 days | | yes, all of them on each of the first 7 days of a month, the sessions stay too | |
 | Docker images and build cache | | | yes, when more than 5 GB and 2 GB of them can be freed |
 | Clones under `/srv/hermes-local` | | | yes, a clean one that rested for 14 days as a proposal |
-| Disk | | | yes, from 80 percent on |
+| Disk | | | yes, when more than 80 percent are used |
 
 In the data of Hermes it changes only the folders `logs` and `archive`. It never touches other Docker volumes, `state.db`, the vault, memories, skills or `SOUL.md`.
 
@@ -32,7 +32,7 @@ When in doubt the entry stays. The report has a line for it that starts with `ke
 - **It is young.** Something in it was changed, moved or unpacked in the last 3 days. A date in the future counts as young.
 - **The clock is in doubt.** A Pi without power can wake up with an old date, and a file from that time looks older than it is. So nothing is deleted for 3 days after a restart, after a jump of the clock by more than an hour, and after the very first run.
 - **It is in use.** A process has something in it open, runs from it, works in it, or names it in its command line or its settings. A process that cannot be looked at counts as well. A name that only starts like the entry counts too, so an open `/tmp/job.log` keeps `/tmp/job`.
-- **A container uses it,** also one that is stopped, or one that was started from a compose file in it.
+- **A container uses it,** also one that is stopped. That includes the place of a volume, the compose files and the file with settings it was started from.
 - **It is special.** It holds a mounted folder, is mounted in another place, holds a socket, or holds files of another user.
 - **It holds open work.** Every git clone in it is checked, however deep it lies. See the next list. A repository of another tool, such as Mercurial, always counts as open work.
 - **It changed** between the check and the deletion.
@@ -42,27 +42,31 @@ When in doubt the entry stays. The report has a line for it that starts with `ke
 A clone holds open work when one of these is true:
 
 - Files are changed, new, or ignored by git, such as a database beside the code. Only the ignored folders `node_modules`, `.venv` and `__pycache__` do not count, because every build makes them again.
-- A commit or a tag is on no remote. The program asks the remote itself, so a clone stays while its remote does not answer. It does not matter whether the commit is on a branch, under a tag or on no branch at all. So a clone with an amended commit stays.
+- A commit, or a tag with a text of its own, is on no remote. The program asks the remote itself, so a clone stays while its remote does not answer. It does not matter whether the commit is on a branch, under a tag or on no branch at all. So a clone with an amended commit stays.
+- It once fetched a branch that is gone from the remote. Nobody can tell whether those commits are kept somewhere else.
 - It has a stash, or a step such as a rebase or a merge that is not finished.
 - It has no remote, or one that would go with it.
 - Git hides something: large files of git lfs, files that go through a filter, files in a submodule that was never fetched.
-- Another clone or a worktree in another place needs it, or its worktree is not where it was.
+- Another clone or a worktree in another place needs it, or its worktree is not where it was. This also happens when the cleanup deleted the worktree itself.
 - It has no working tree.
-- Git cannot read it, or warns while it does.
+- Git cannot read it, or warns while it does. A clone made with `--filter` always warns.
 
 A link is deleted, never the folder it points to.
 
-To delete an entry, the program first moves it into a folder of its own, `/tmp/.walle-cleanup-*`. There it looks once more, and puts the entry back when something needs it. If a run is cut off at that moment, the next one puts the entry back. If a file cannot be deleted, the rest goes back too, and the report says `only partly deleted`.
+To delete an entry, the program first moves it into a folder of its own, `/tmp/.walle-cleanup-*`. There it looks once more, and puts the entry back when something needs it. If a run is cut off at that moment, the next one that acts puts the entry back, and a dry run says that it waits. When the disk is full, the entry is deleted in its place. If a file cannot be deleted, the rest goes back too, and the report says `only partly deleted`.
 
 ## When a clone stays and you do not know why
 
 | The report says | How to look | How to free it |
 | --- | --- | --- |
 | `dirty=` | `git status --ignored`, `git ls-files -v` | delete the files |
-| `unpushed=` | `git log --all --reflog --not --remotes` | push, or delete the clone by hand |
+| `unpushed=` | `git fetch --prune`, then `git log --all --reflog --not --remotes` | push, or delete the clone by hand |
+| `unpushed=-1` | `git ls-remote`: the remote does not answer | repair the way to the remote |
 | `stash=` | `git stash list` | `git stash drop` |
 | `remotes=0` | `git remote -v` | push to a remote |
 | `its worktree is not where it was` | `git worktree list` | `git worktree prune` |
+
+Any other reason, such as a socket that a program left behind: when you do not need the entry, delete it by hand.
 
 ## What it does not see
 
@@ -71,7 +75,8 @@ These can still be lost, so do not keep them only in the temp directory:
 - Files that you put into the folder `.git` yourself, such as hooks.
 - A stash that was dropped.
 - Commits that someone pushed away on the remote. For a while the remote still says that it has them.
-- What a clone needs that lies outside `/tmp` and `/srv/hermes-local` and reads its objects from a clone in `/tmp`, as `git clone --shared` makes it.
+- What a clone in some other folder reads from a clone in `/tmp`, as `git clone --shared` makes it. The program looks for such clones only in `/tmp` and `/srv/hermes-local`.
+- A tag without a text of its own. Its commit is safe, its name is not.
 
 ## Packing
 

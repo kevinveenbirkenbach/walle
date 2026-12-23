@@ -23,8 +23,8 @@ GIT_CONFIG = (
 
 def _namespace():
     """Returns:
-        The command that lets a program mount folders of its own, or nothing
-        when this machine does not allow it.
+    The command that lets a program mount folders of its own, or nothing
+    when this machine does not allow it.
     """
     command = ["unshare", "--mount"] if os.getuid() == 0 else ["unshare", "--mount", "--map-root-user"]
     try:
@@ -122,6 +122,7 @@ class BenchCase(unittest.TestCase):
         (self.root / "home" / ".gitconfig").write_text(GIT_CONFIG, encoding="utf-8")
         self.docker(("Images", "1GB (10%)"), ("Build Cache", "0B"))
         self.containers()
+        self.volumes()
 
     def fresh_bench(self):
         self.setUp()
@@ -134,13 +135,25 @@ class BenchCase(unittest.TestCase):
 
     def in_namespace(self, *command):
         """Args:
-            command: mounts something and then runs the program. There it sees
-                no process but its own, and the user of this test is root.
+        command: mounts something and then runs the program. There it sees
+            no process but its own, and the user of this test is root.
         """
         self.wrapper = [*NAMESPACE, *command]
         self.alone = True
         if os.getuid() != 0:
             self.constants |= {"AGENT_USER": "root", "ARCHIVE_OWNER": [0, 0]}
+
+    def on_full_disk(self, folder, places):
+        """Args:
+            folder: the folder that lies on a disk with 8 KiB left.
+            places: how many files and folders can still be made there.
+
+        Returns:
+            The Result of a run that acts, and a copy of the folder after it.
+        """
+        after = self.root / "after"
+        self.in_namespace(str(HERE / "small_disk.sh"), str(folder), str(after), "8192", str(places))
+        return self.run_program("--apply"), after
 
     def docker(self, *rows):
         (self.root / "docker" / "table").write_text("TYPE SIZE\n", encoding="utf-8")
@@ -148,15 +161,20 @@ class BenchCase(unittest.TestCase):
         (self.root / "docker" / "rows").write_text(text, encoding="utf-8")
 
     def containers(self, *found):
-        (self.root / "docker" / "names").write_text(
-            "\n".join(str(number) for number in range(len(found))), encoding="utf-8"
-        )
-        (self.root / "docker" / "containers").write_text(json.dumps(found), encoding="utf-8")
+        self.known_to_docker("names", "containers", found)
+
+    def volumes(self, *found):
+        self.known_to_docker("volume_names", "volumes", found)
+
+    def known_to_docker(self, names, details, found):
+        numbers = "\n".join(str(number) for number in range(len(found)))
+        (self.root / "docker" / names).write_text(numbers, encoding="utf-8")
+        (self.root / "docker" / details).write_text(json.dumps(found), encoding="utf-8")
 
     def replace(self, name, script):
         """Args:
-            name: the program that gets a stand-in for this test.
-            script: the bash lines the stand-in runs.
+        name: the program that gets a stand-in for this test.
+        script: the bash lines the stand-in runs.
         """
         target = self.root / "bin" / name
         target.unlink(missing_ok=True)
@@ -290,7 +308,7 @@ class BenchCase(unittest.TestCase):
         self.git(self.root, "init", "-q", str(path))
         self.git(path, "remote", "add", "origin", str(remote))
         self.write(path / "code.txt", "code")
-        self.write(path / ".gitignore", "*.db\n__pycache__/\nnode_modules/\n")
+        self.write(path / ".gitignore", "*.db\n__pycache__/\nnode_modules/\n.venv/\n")
         self.commit(path, "first")
         self.git(path, "push", "-q", "-u", "origin", "main")
         return path

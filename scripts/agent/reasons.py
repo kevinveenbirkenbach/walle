@@ -56,6 +56,19 @@ def needed_outside(tree, around):
     return f"another clone reads from it: {plain(users[0])}" if users else None
 
 
+def needed_now(tree, around):
+    """Args:
+        tree: what `entries.look` found in a clone nobody has open work in.
+        around: the Around of this run.
+
+    Returns:
+        What needs the clone all the same, or None.
+    """
+    if entries.in_use(tree):
+        return "in use by a process"
+    return mounts.mounted(tree.real) or needed_outside(tree, around)
+
+
 def describe(repo, state):
     numbers = f"dirty={state.dirty} unpushed={state.unpushed} stash={state.stash} remotes={state.remotes}"
     return ", ".join([f"clone {plain(repo)}: {numbers}", *state.notes])

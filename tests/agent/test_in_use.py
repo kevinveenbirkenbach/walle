@@ -1,11 +1,13 @@
 import functools
 import mmap
 import os
+import shlex
 import shutil
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -52,6 +54,13 @@ class TestOpenEntries(InUseCase):
                 self.hold("sleep", "60", cwd=folder / "deep")
                 self.assertIn("in use by a process", self.assert_kept(folder).out)
 
+    def test_an_open_file_beside_it_with_a_longer_name_keeps_an_entry(self):
+        work = self.work_in(self.tmp / "job")
+        with self.write(self.root / "elsewhere", "log").open("rb"):
+            self.assertFalse(self.run_program().line("job").startswith("   keep"))
+        with self.write(self.tmp / "job.log", "log").open("rb"):
+            self.assertIn("in use by a process", self.assert_kept(work).line("job"))
+
     def test_a_file_that_nobody_has_open_any_more_goes(self):
         path = self.work_in(self.tmp / "a[b]c")
         path.open("rb").close()
@@ -65,6 +74,25 @@ class TestOpenEntries(InUseCase):
         self.hold(str(program), "60")
         self.assertIn("in use by a process", self.assert_kept(program.parent).out)
 
+    def test_a_folder_that_only_a_thread_works_in_stays(self):
+        folder = self.work_in(self.tmp / "folder" / "file").parent
+        works = threading.Event()
+        done = threading.Event()
+
+        def work():
+            os.unshare(os.CLONE_FS)
+            os.chdir(folder)
+            works.set()
+            done.wait()
+
+        thread = threading.Thread(target=work)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(done.set)
+        self.assertTrue(works.wait(10))
+        self.always_shown.append(str(os.getpid()))
+        self.assertIn("in use by a process", self.assert_kept(folder).out)
+
     def test_a_script_that_a_program_has_read_and_closed_stays(self):
         script = self.write(self.tmp / "app" / "server.py", "import time; time.sleep(60)")
         python = self.tmp / "app" / "env" / "python"
@@ -76,8 +104,14 @@ class TestOpenEntries(InUseCase):
             "through a link": ([sys.executable, str(self.root / "link" / "server.py")], {}),
             "own python": ([str(python), "-c", "import time; time.sleep(60)"], {}),
             "in an option": (["bash", "-c", "sleep 60; exit", f"--data={self.tmp / 'app'}"], {}),
+            "in a setting through a link": (
+                ["sleep", "60"],
+                {"env": {"PATH": self.path, "X": str(self.root / "link")}},
+            ),
             "in a setting": (["sleep", "60"], {"env": {"PATH": self.path, "PYTHONPATH": f"/a:{self.tmp / 'app'}"}}),
-            "in a line": (["bash", "-c", f"while sleep 60; do cat {script}; done"], {}),
+            "in a line": (["bash", "-c", f"while sleep 60; do cat <{script}; done"], {}),
+            "after a letter": (["bash", "-c", "sleep 60; exit", f"-d{self.tmp / 'app'}"], {}),
+            "in a longer setting": (["sleep", "60"], {"env": {"PATH": self.path, "X": f"--load {script}"}}),
         }
         (self.root / "link").symlink_to(self.tmp / "app")
         for name, (command, options) in starts.items():
@@ -223,6 +257,19 @@ class TestMountedFolders(InUseCase):
         self.wait_for(ready)
         self.assertIn("in use by a process", self.assert_kept(work).out)
 
+    def test_an_entry_that_is_mounted_during_the_check_stays(self):
+        work = self.clone(self.tmp / "work")
+        point, ready, pid = self.root / "point", self.root / "ready", self.root / "pid"
+        point.mkdir()
+        hold = shlex.join(
+            [*NAMESPACE, *self.bind(str(work), str(point)), "bash", "-c", f"touch {ready}; exec sleep 60"]
+        )
+        show = f"ln -s /proc/$(cat {pid}) {self.root}/proc/$(cat {pid})"
+        wait = f"until [ -e {ready} ]; do sleep 0.02; done"
+        self.during = f"cd /; env -i {hold} >/dev/null 2>&1 & echo $! >{pid}; {wait}; {show}"
+        self.addCleanup(lambda: os.kill(int(pid.read_text(encoding="utf-8")), signal.SIGKILL))
+        self.assertIn("is mounted in another place", self.assert_kept(work).line("work"))
+
     def test_an_entry_that_holds_a_mount_only_others_see_stays(self):
         entry = self.work_in(self.tmp / "work" / "file").parent
         parts = [entry / name for name in ("inner", "upper", "work", "merged")]
@@ -245,32 +292,57 @@ class TestMountedFolders(InUseCase):
 
 
 class TestContainers(BenchCase):
+    def test_a_container_that_ends_between_two_questions_is_no_failure(self):
+        self.work_in(self.tmp / "old")
+        script = (self.root / "bin" / "docker").read_text(encoding="utf-8").partition("\n")[2]
+        first = f'if [ "$1" = inspect ] && mkdir {self.root}/ended 2>/dev/null; then exit 1; fi'
+        self.containers(self.container("/elsewhere"))
+        self.replace("docker", f"{first}\n{script}")
+        result = self.run_program("--apply")
+        self.assertEqual((0, []), (result.code, os.listdir(self.tmp)), result.out)
+        self.assertTrue((self.root / "ended").exists())
+
     def container(self, *sources, **labels):
         return {"Mounts": [{"Source": str(source)} for source in sources], "Config": {"Labels": labels}}
 
     def test_an_entry_that_a_stopped_container_needs_stays(self):
         data = self.work_in(self.tmp / "data" / "base" / "file").parents[1]
-        started_from = {"com.docker.compose.project.working_dir": str(data)}
+        compose = "com.docker.compose.project."
         for name, found in {
             "whole entry": self.container("/elsewhere", data),
             "part of it": self.container(data / "base"),
-            "started from it": self.container(**started_from),
+            "started from it": self.container(**{f"{compose}working_dir": str(data)}),
+            "second compose file": self.container(**{f"{compose}config_files": f"/a.yml,{data}/b.yml"}),
+            "file with settings": self.container(**{f"{compose}environment_file": f"{data}/job.env"}),
         }.items():
             with self.subTest(name):
                 self.containers(self.container(), found)
                 self.assertIn("a container uses it", self.assert_kept(data).line("data"))
 
+    def test_an_entry_that_is_the_place_of_a_volume_stays(self):
+        data = self.work_in(self.tmp / "data" / "file").parent
+        self.volumes({"Options": None}, {"Options": {"type": "none", "o": "bind", "device": str(data)}})
+        self.assertIn("a container uses it", self.assert_kept(data).line("data"))
+
     def test_other_entries_go_while_containers_run(self):
         self.work_in(self.tmp / "old")
+        self.volumes({"Options": {"type": "tmpfs"}})
         self.containers(self.container("/elsewhere"), {"Mounts": [], "Config": {"Labels": None}})
         self.run_program("--apply")
         self.assertEqual([], os.listdir(self.tmp))
 
     def test_nothing_goes_when_docker_does_not_tell_what_containers_use(self):
         work = self.work_in(self.tmp / "work")
-        for name, text in (("names", None), ("containers", "[{}]"), ("containers", "no json")):
-            with self.subTest(text):
+        for name, text in (
+            ("names", None),
+            ("containers", "[{}]"),
+            ("containers", "no json"),
+            ("volume_names", None),
+            ("volumes", "[{}]"),
+        ):
+            with self.subTest(f"{name} {text}"):
                 self.containers(self.container())
+                self.volumes({"Options": None})
                 path = self.root / "docker" / name
                 path.unlink() if text is None else self.write(path, text)
                 self.assertIn("docker does not say", self.assert_kept(work).line("work"))
@@ -306,7 +378,7 @@ class TestChangesDuringTheRun(BenchCase):
     def test_an_entry_that_a_process_starts_to_use_during_the_check_stays(self):
         entry = self.entry()
         pid = self.root / "pid"
-        start = f"(cd {entry}/notes && exec sleep 60) >/dev/null 2>&1 & echo $! >{pid}; sleep 0.1"
+        start = f"(cd {entry}/notes && exec env -i sleep 60) >/dev/null 2>&1 & echo $! >{pid}; sleep 0.1"
         self.during = f"{start}; ln -s /proc/$(cat {pid}) {self.root}/proc/$(cat {pid})"
         self.addCleanup(lambda: os.kill(int(pid.read_text(encoding="utf-8")), signal.SIGKILL))
         self.assertIn("changed while it was checked", self.assert_kept(entry).line("work"))
@@ -333,6 +405,14 @@ class TestChangesDuringTheRun(BenchCase):
         before = {"file", "other"}
         self.assertEqual("needed", self.removed_while(lambda tree: "needed"))
         self.assertEqual(before, {path.name for path in self.tmp.rglob("*") if path.is_file()})
+
+    def test_an_entry_that_vanishes_at_the_last_moment_is_no_failure(self):
+        path = self.work_in(self.tmp / "file")
+        tree = entries.look(str(path))
+        path.unlink()
+        with self.assertRaisesRegex(entries.Kept, "vanished"):
+            entries.remove(tree, lambda tree: None)
+        self.assertEqual([], os.listdir(self.tmp))
 
     def test_a_file_that_changes_while_its_folder_is_deleted_stays(self):
         def change(tree):
@@ -363,14 +443,40 @@ class TestChangesDuringTheRun(BenchCase):
                     entries.remove(entries.look(str(entry)), needed)
                 self.assertEqual("newer", path.read_text(encoding="utf-8"))
                 self.assertEqual(["newer", "work"], sorted(self.texts()))
-                self.assertIn("File exists" if name == "file" else "not empty", self.run_program("--apply").out)
+                self.assertIn("File exists", self.run_program("--apply").out)
                 self.assertIn("work", self.texts())
+
+    def test_a_new_empty_folder_is_not_replaced_either(self):
+        self.work_in(self.tmp / ".walle-cleanup-x1" / "job" / "file")
+        new = self.tmp / "job"
+        new.mkdir()
+        os.utime(new, (self.now, self.now))
+        number = new.stat().st_ino
+        self.assertIn("FAILED job (not back in its place: File exists", self.run_program("--apply").out)
+        self.assertEqual(number, new.stat().st_ino)
 
     def texts(self):
         return [path.read_text(encoding="utf-8") for path in self.tmp.rglob("*") if path.is_file()]
 
+    def test_a_full_disk_does_not_stop_the_deletion(self):
+        self.work_in(self.clone(self.tmp / "work") / "new.txt")
+        self.clone(self.tmp / "clean")
+        self.work_in(self.tmp / "big" / "file")
+        result, after = self.on_full_disk(self.tmp, 0)
+        self.assertEqual((0, ["work"]), (result.code, os.listdir(after)), result.out + result.err)
+
+    def test_an_entry_that_changes_on_a_full_disk_stays(self):
+        entry = self.entry()
+        self.during = f"echo more >>{entry}/notes/old"
+        result, after = self.on_full_disk(self.tmp, 0)
+        self.assertEqual(["work"], os.listdir(after), result.out)
+        self.assertIn("changed while it was checked", result.line("work"))
+
     def test_an_entry_comes_back_when_a_run_was_cut_off(self):
         self.work_in(self.clone(self.tmp / ".walle-cleanup-x1" / "work") / "new.txt")
+        dry = self.run_program()
+        self.assertIn("work waits in", dry.out)
+        self.assertEqual("ACTION_NEEDED=yes", dry.last)
         result = self.run_program("--apply")
         self.assertEqual((0, ["work"]), (result.code, os.listdir(self.tmp)), result.out + result.err)
         self.assertIn("back   work", result.out)

@@ -6,8 +6,8 @@ import time
 
 def set_clock(ahead, uptime_ahead):
     """Args:
-        ahead: seconds the wall clock of the program runs before the real one.
-        uptime_ahead: seconds added to the time since the machine started.
+    ahead: seconds the wall clock of the program runs before the real one.
+    uptime_ahead: seconds added to the time since the machine started.
     """
     real_time, real_local, real_clock = time.time, time.localtime, time.clock_gettime
     time.time = lambda: real_time() + ahead

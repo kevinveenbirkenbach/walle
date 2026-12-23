@@ -1,7 +1,8 @@
 import shutil
 import unittest
+from pathlib import Path
 
-from tests.agent.bench import CloneCase
+from tests.agent.bench import CloneCase, listing
 
 
 class TestCommits(CloneCase):
@@ -140,8 +141,9 @@ class TestWhatTheRemoteHas(CloneCase):
         tree = self.root / "tree"
         self.git(self.work, "worktree", "add", "-q", "--detach", str(tree))
         self.commit(tree, "only there")
+        self.commit(tree, "index on orders makes the report fast")
         self.git(self.work, "worktree", "remove", str(tree))
-        self.kept("unpushed=1 ")
+        self.kept("unpushed=2 ")
 
     def test_commits_that_were_only_fetched_from_a_file_stay(self):
         other = self.root / "other"
@@ -158,6 +160,21 @@ class TestWhatTheRemoteHas(CloneCase):
         self.commit(self.work, "better")
         self.git(self.work, "push", "-q")
         self.goes()
+
+    def test_a_branch_that_only_a_pull_request_holds_stays(self):
+        self.commit(self.work, "own work")
+        self.git(self.work, "push", "-q", "origin", "HEAD:refs/pull/7/head")
+        self.kept("unpushed=1 ")
+
+    def test_a_clone_that_fetched_only_a_part_stays_and_gets_nothing_new(self):
+        hub = self.git(self.work, "remote", "get-url", "origin")
+        self.commit(self.work, "second")
+        self.git(self.work, "push", "-q")
+        self.git(Path(hub), "config", "uploadpack.allowFilter", "true")
+        self.git(self.root, "clone", "-q", "--no-checkout", "--filter=tree:0", f"file://{hub}", str(self.tmp / "part"))
+        before = listing(self.tmp / "part")
+        self.assertIn("clone .:", self.run_program("--apply").line("part"))
+        self.assertEqual(before, listing(self.tmp / "part"))
 
     def test_a_pull_request_that_was_only_fetched_does_not_count(self):
         self.git(self.work, "checkout", "-q", "--detach")

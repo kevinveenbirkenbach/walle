@@ -71,6 +71,16 @@ class TestClock(ClockCase):
         self.now += 60 * DAY
         self.assert_kept_for_three_days()
 
+    def test_a_clock_that_is_set_a_little_is_trusted(self):
+        for hours, words in ((0.5, "DELETED"), (2, DOUBT)):
+            with self.subTest(hours):
+                self.fresh_bench()
+                self.run_long_enough()
+                self.work_in(self.tmp / "work")
+                self.pass_days(5)
+                self.now += hours * 3600
+                self.assertIn(words, self.run_program("--apply").line("work"))
+
     def test_a_clock_that_goes_back_and_ahead_again_makes_nothing_old(self):
         self.run_long_enough()
         self.now -= 30 * DAY

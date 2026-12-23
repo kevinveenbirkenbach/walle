@@ -129,21 +129,23 @@ def clean_entry(report, around, name, path):
 def bring_back(report, root):
     for shelf in entries.shelves(root):
         for name in os.listdir(shelf):
+            if not report.apply:
+                report.actions.append(f"temp directory: {plain(name)} waits in {plain(shelf)} for a run that acts")
+                continue
             try:
                 entries.put_back(os.path.join(shelf, name), os.path.join(root, name))
                 report.lines.append(f"   back   {plain(name)} (the run that took it away was cut off)")
             except OSError as error:
                 report.lines.append(f"   FAILED {plain(name)} (not back in its place: {explain(error)})")
                 report.fail(f"temp directory: {plain(name)} is not back in its place: {explain(error)}")
-        if not os.listdir(shelf):
+        if report.apply and not os.listdir(shelf):
             os.rmdir(shelf)
 
 
 def clean_tmp(report):
     report.lines.append("1. temp directory (own entries, over 3d, not open, no clone with open work)")
     root = os.path.realpath(TMP_DIR)
-    if report.apply:
-        bring_back(report, root)
+    bring_back(report, root)
     around = reasons.look_around(report.now, report.doubt, [TMP_DIR, CLONES_DIR])
     total = removed_size = 0
     for name, path in own_entries(root, pwd.getpwnam(clones.AGENT_USER).pw_uid):
@@ -220,7 +222,13 @@ def report_docker(report):
             report.actions.append(f"docker {kind.lower()} reclaimable {size}: operator or integrator may prune")
 
 
-def report_clone(report, name, path):
+def report_clone(report, around, name, path):
+    """Args:
+    report: the Report of this run.
+    around: the Around of this run.
+    name: how the clone is called in the report.
+    path: where it is.
+    """
     tree = entries.look(os.path.realpath(path))
     found = list(clones.states(tree))
     repo, state = next(((repo, state) for repo, state in found if state.open_work), found[0])
@@ -230,18 +238,24 @@ def report_clone(report, name, path):
     report.lines.append(f"   {name} {human(tree.size)} {numbers} idle={idle:.0f}d -> {verdict}")
     if state.open_work and (state.notes or repo != "."):
         report.lines.append(f"      {reasons.describe(repo, state)}")
-    if not state.open_work and idle > IDLE_DAYS and not entries.in_use(tree):
+    if state.open_work or idle <= IDLE_DAYS:
+        return
+    reason = reasons.needed_now(tree, around)
+    if reason:
+        report.lines.append(f"      no candidate for deletion: {reason}")
+    else:
         report.actions.append(f"clone {name} is clean and pushed, idle {idle:.0f}d: deletion candidate")
 
 
 def report_clones(report):
     report.lines.append("6. clones (report only)")
+    around = reasons.look_around(report.now, report.doubt, [TMP_DIR, CLONES_DIR])
     for name in sorted(os.listdir(CLONES_DIR)):
         path = os.path.join(CLONES_DIR, name)
         if not os.path.isdir(os.path.join(path, ".git")):
             continue
         try:
-            report_clone(report, plain(name), path)
+            report_clone(report, around, plain(name), path)
         except FileNotFoundError:
             report.lines.append(f"   {plain(name)} changes right now, so it was not checked")
         except STEP_ERRORS as error:
@@ -302,7 +316,7 @@ def apply_requested(argv):
 @contextlib.contextmanager
 def only_run():
     """Raises:
-        Busy: another run holds the lock.
+    Busy: another run holds the lock.
     """
     path = Path(__file__).resolve().with_name(".cleanup.lock")
     lock = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
