@@ -68,6 +68,12 @@ assert_no_placeholders() {
   done
 }
 
+check_access() {
+  CHECK_PI_VARS="$INVENTORY_DIR/host_vars/$PI_HOST.yml" CHECK_INSTANCE_VARS="$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml" \
+    bash "$WALLE_ROOT/scripts/check/inventory.sh" \
+    || fail "the inventory gives the box more than access.yml allows, see the BLOCK lines above; take it out there, or add it to access.yml with a reason"
+}
+
 recap_green() {
   local log="$1" host="$2"
   [ -f "$log" ] && grep -aqE "^${host} +:.*unreachable=0 +failed=0" "$log"

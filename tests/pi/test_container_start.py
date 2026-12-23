@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import subprocess
@@ -14,7 +15,6 @@ CONFIG = {
             "volumes": [
                 {"type": "volume", "source": "data", "target": "/data"},
                 {"type": "volume", "source": "archive", "target": "/archive"},
-                {"type": "volume", "target": "/scratch"},
                 {"type": "bind", "source": "/etc/ssl", "target": "/etc/ssl"},
             ]
         },
@@ -28,7 +28,7 @@ CONFIG = {
 }
 
 
-def _start(volumes):
+def _start(volumes, config):
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
@@ -38,7 +38,7 @@ def _start(volumes):
         env = os.environ | {
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "STUB_LOG": str(log),
-            "STUB_CONFIG": json.dumps(CONFIG),
+            "STUB_CONFIG": json.dumps(config),
             "STUB_VOLUMES": "\n".join(volumes),
         }
         result = subprocess.run(
@@ -62,7 +62,7 @@ def _started(calls):
 
     Returns:
         (directory, project, services) of every `up` call; a missing flag
-        gives None, no service means the whole project.
+        gives None.
     """
     started = []
     for call in calls:
@@ -75,16 +75,39 @@ def _started(calls):
 
 class TestMissingContainer(unittest.TestCase):
     def test_a_removed_container_comes_back_from_its_deployed_project(self):
-        result, calls = _start(["postgres_data", "wal"])
+        result, calls = _start(["postgres_data", "wal"], CONFIG)
         self.assertEqual(result.returncode, 0, result.stdout)
-        [(directory, project, services)] = _started(calls)
-        self.assertEqual(("/opt/compose/postgres", "postgres"), (directory, project))
-        self.assertIn(services, ([], ["postgres"]))
+        self.assertEqual(
+            [("/opt/compose/postgres", "postgres", ["postgres"])], _started(calls)
+        )
+
+    def test_the_service_is_found_by_the_name_of_its_container(self):
+        config = copy.deepcopy(CONFIG)
+        config["services"]["db"] = config["services"].pop("postgres")
+        config["services"]["db"]["container_name"] = "postgres"
+        config["services"]["postgres"] = {"container_name": "postgres-exporter"}
+        _, calls = _start(["postgres_data", "wal"], config)
+        self.assertEqual([["db"]], [services for _, _, services in _started(calls)])
+
+    def test_a_project_without_the_container_starts_nothing(self):
+        config = copy.deepcopy(CONFIG)
+        config["services"]["postgres"]["container_name"] = "another"
+        result, calls = _start(["postgres_data", "wal"], config)
+        self.assertEqual((result.returncode, _started(calls)), (1, []))
+
+    def test_a_volume_without_a_name_is_told_and_nothing_starts(self):
+        config = copy.deepcopy(CONFIG)
+        config["services"]["postgres"]["volumes"].append(
+            {"type": "volume", "target": "/nameless"}
+        )
+        result, calls = _start(["postgres_data", "wal"], config)
+        self.assertEqual((result.returncode, _started(calls)), (1, []))
+        self.assertIn("/nameless", result.stdout)
 
     def test_a_removed_container_is_not_started_while_one_of_its_volumes_is_gone(self):
         for present in ([], ["postgres_data"], ["wal"], ["data", "archive"], ["postgres_unused"]):
             with self.subTest(present=present):
-                result, calls = _start(present)
+                result, calls = _start(present, CONFIG)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual([], _started(calls))
 

@@ -18,13 +18,13 @@ For developers: every settings file, the access list and the placeholders.
 
 ## access.yml and make check-inventory
 
-[access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone.
+[access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone. One thing comes only from you: `devices.wifi` says that the box may have a WiFi adapter, and its name, for example `wlx00c0ca123456`, holds its hardware address, so write it only into your own `host_vars/<PI_HOST>.yml` as `devices.wifi`.
 
 `make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST`, `ROBOT_DEVICE_HOTPLUG` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
 
 | Result | When |
 | --- | --- |
-| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting or snapshot certificate on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
+| `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting, snapshot certificate or a WiFi adapter on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
 | `WARN:` | the inventory grants less or differs harmlessly: a device or port missing, a lower limit, another image, autostart, no `gid` |
 | `OK:` | the file matches access.yml |
 
@@ -34,7 +34,7 @@ It checks the deployed `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/l
 CHECK_PI_VARS=/path/to/inventory/host_vars/<PI_HOST>.yml CHECK_INSTANCE_VARS=/path/to/inventory/host_vars/<INSTANCE_HOST>.yml make check-inventory
 ```
 
-`make test` runs the unit tests of the check.
+`make deploy-pi` and `make deploy-instance` run it first, always on the files they deploy, and stop at a `BLOCK:` line. `make test` runs the unit tests of the check.
 
 ## Placeholders
 

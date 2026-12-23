@@ -18,7 +18,11 @@ networks_of() {
 }
 
 mounted_volumes() {
-  python3 -c 'import json, sys; c = json.load(sys.stdin); print("\n".join(sorted({c["volumes"][m["source"]]["name"] for s in c["services"].values() for m in s.get("volumes") or [] if m["type"] == "volume" and m.get("source")})))'
+  python3 -c 'import json, sys; c = json.load(sys.stdin); print("\n".join(sorted({c["volumes"][m["source"]]["name"] if m.get("source") else "a volume without a name at " + m["target"] for s in c["services"].values() for m in s.get("volumes") or [] if m["type"] == "volume"})))'
+}
+
+service_of() {
+  python3 -c 'import json, sys; print(next((n for n, s in json.load(sys.stdin)["services"].items() if s.get("container_name", n) == sys.argv[1]), ""))' "$1"
 }
 
 for container in "$@"; do
@@ -40,16 +44,19 @@ for container in "$@"; do
   else
     workdir="/opt/compose/$container"
     project="$container"
-    services=()
     echo "no container $container: recreating its deployed compose project $project in $workdir"
     COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
 
-    step "every named volume $project mounts still present, so no empty database is created"
-    needed="$("${COMPOSE[@]}" config --format json | mounted_volumes)" || { echo "FAIL: no compose project in $workdir"; exit 1; }
+    step "every volume $project mounts has a name and is still present, so no empty database is created"
+    config="$("${COMPOSE[@]}" config --format json)" || { echo "FAIL: no compose project in $workdir"; exit 1; }
+    needed="$(mounted_volumes <<<"$config")" || { echo "FAIL: cannot read the volumes of $project"; exit 1; }
     present="$("${IN[@]}" docker volume ls -q)" || { echo "FAIL: docker volume ls"; exit 1; }
     missing="$(printf '%s\n' "$needed" | grep -vxF -f <(printf '%s\n' "$present"))"
     echo "needed: ${needed:-none}; missing: ${missing:-none}"
-    [ -z "$missing" ] || { echo "FAIL: volumes of $project are gone; starting it would create empty ones"; exit 1; }
+    [ -z "$missing" ] || { echo "FAIL: volumes of $project are gone or cannot be found again; starting it would create empty ones"; exit 1; }
+    service="$(service_of "$container" <<<"$config")" && [ -n "$service" ] || { echo "FAIL: no service of $project creates $container"; exit 1; }
+    services=("$service")
+    echo "service $service"
   fi
 
   step "drop the endpoint named $container that a hard kill left behind in any network"

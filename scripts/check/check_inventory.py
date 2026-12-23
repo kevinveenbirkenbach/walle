@@ -33,7 +33,7 @@ KNOWN_INSTANCE_KEYS = {
     "lan_egress",
     "snapshot_certificate",
 }
-KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "hotplug", "proxy"}
+KNOWN_DEVICE_KEYS = {"gid", "gpu", "unix_char", "usb", "hotplug", "wifi", "proxy"}
 
 
 class Report:
@@ -82,6 +82,13 @@ def compare_flag(report, where, granted, allowed):
         report.block(f"{where} is true, access.yml says false")
     elif not flag and allowed:
         report.warn(f"{where} is false, access.yml says true")
+
+
+def compare_wifi(report, where, granted, allowed):
+    if granted and not allowed:
+        report.block(f"{where} names an adapter, access.yml allows none")
+    elif allowed and not granted:
+        report.warn(f"{where} names no adapter, access.yml allows one")
 
 
 def compare_limits(report, where, limits, allowed):
@@ -203,6 +210,12 @@ def check_devices(report, where, devices, access):
         entries(devices.get("hotplug"), "id"),
         entries(access_devices["hotplug"], "id"),
         "hotplug id",
+    )
+    compare_wifi(
+        report,
+        f"{where}.devices.wifi",
+        devices.get("wifi"),
+        policy(access_devices["wifi"]["enabled"], "devices.wifi.enabled"),
     )
     compare_rules(
         report,

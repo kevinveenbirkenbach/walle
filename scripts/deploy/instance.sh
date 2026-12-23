@@ -7,6 +7,7 @@ set -euo pipefail
 
 require_green "$PI_LOG" "$PI_HOST"
 assert_no_placeholders "$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml"
+check_access
 incus_remote_exists || fail "incus remote $INCUS_REMOTE is missing; run make incus-remote first"
 
 open_incus_tunnel

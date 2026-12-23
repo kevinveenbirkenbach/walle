@@ -133,7 +133,7 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
    3. Answer `yes` **only** if all three fingerprints (`make unlock`, the Pi's screen, the `ssh` question) are identical. Otherwise answer `no` and stop.
 
 3. From then on, `make hostkey-verify` checks the fingerprint on every run. It never accepts a changed fingerprint. A changed fingerprint means: stop and find out why.
-4. The Pi needs at least `MIN_FREE_GB` (default 100 GB) of free disk space; step 5 checks it for you.
+4. The Pi needs at least `MIN_FREE_GB` (default 150 GB) of free disk space; step 5 checks it for you.
 
 ## 4. Create the configuration
 

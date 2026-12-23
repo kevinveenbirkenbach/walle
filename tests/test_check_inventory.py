@@ -38,6 +38,7 @@ ACCESS = {
         ],
         "usb": [{"id": "1d6b:b206", "reason": "camera"}],
         "hotplug": [{"id": "1d6b:b206", "reason": "camera"}],
+        "wifi": {"enabled": False, "reason": "none"},
         "agent": {
             "allowlist": [
                 {"path": "/dev/gpiochip0", "reason": "gpio"},
@@ -246,6 +247,23 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("devices.hotplug", out)
+
+    def test_a_wifi_adapter_passes_only_when_allowed_and_is_never_named(self):
+        adapter = "wlx00c0ca123456"
+        instance_of(self.pi)["devices"]["wifi"] = adapter
+        for allowed, status in ((False, 1), (True, 0)):
+            with self.subTest(allowed=allowed):
+                self.access["devices"]["wifi"]["enabled"] = allowed
+                code, out, err = self.run_check()
+                self.assertEqual(code, status)
+                self.assertEqual("devices.wifi" in out, not allowed)
+                self.assertNotIn(adapter, out + err)
+
+    def test_an_allowed_wifi_adapter_may_be_missing(self):
+        self.access["devices"]["wifi"]["enabled"] = True
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 0)
+        self.assertIn("devices.wifi", out)
 
     def test_vault_value_never_printed(self):
         vaulted_allowlist = f"""

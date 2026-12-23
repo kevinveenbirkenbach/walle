@@ -5,7 +5,7 @@
 # Param: PI_RUNTIME_HOST_EXCLUDES            paths the runtime health scan of the Pi skips; default [/var/lib/incus]
 # Param: INCUS_STORAGE_POOL_NAME             Incus storage pool on the Pi; default walle
 # Param: INCUS_STORAGE_POOL_DRIVER           btrfs (loop-backed on ext4), zfs or lvm; dir is refused; default btrfs
-# Param: INCUS_STORAGE_POOL_SIZE             size of the pool; MIN_FREE_GB in config.env must cover it; default 100GiB
+# Param: INCUS_STORAGE_POOL_SIZE             size of the pool; MIN_FREE_GB in config.env must cover it, and it must hold box.limits.disk of access.yml; default 150GiB
 # Param: INCUS_API_ENABLED                   Incus HTTPS API listener; the scripts use the unix socket over SSH instead; default false
 # Param: INSTANCE_IPV4                       static address on the instance bridge 192.168.244.0/24; default 192.168.244.10
 # Param: INSTANCE_RUNTIME_HOST_EXCLUDES      paths the runtime health scan of the instance skips; default []
@@ -33,7 +33,7 @@ PI_RUNTIME_HOST_EXCLUDES:
   - /var/lib/incus
 INCUS_STORAGE_POOL_NAME: walle
 INCUS_STORAGE_POOL_DRIVER: btrfs
-INCUS_STORAGE_POOL_SIZE: 100GiB
+INCUS_STORAGE_POOL_SIZE: 150GiB
 INCUS_API_ENABLED: false
 INSTANCE_IPV4: 192.168.244.10
 INSTANCE_RUNTIME_HOST_EXCLUDES: []
