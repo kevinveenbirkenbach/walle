@@ -23,7 +23,7 @@ look things up, keep notes, or watch a camera or sensor you connect.
 
 - 🔒 **Private**: the disk is encrypted. A thief who takes the box gets nothing.
 - 🧱 **Sealed off**: the AI lives in a closed box inside the Pi and cannot reach the rest of it.
-- 🛑 **Under control**: [one short page](docs/household/what-walle-may-do.md) says what walle may do on its own, and who can stop it.
+- 🛑 **Rules and limits**: [this page](docs/household/what-walle-may-do.md) says what walle may do on its own, and who can stop it.
 - 🔑 **Yours**: this repository holds **no passwords or keys**. You add your own, and they stay on your computers.
 - 🔄 **Easy to update**: one command keeps everything current, done by [Infinito.Nexus](https://github.com/infinito-nexus/core).
 

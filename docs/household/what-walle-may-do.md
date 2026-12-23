@@ -1,6 +1,6 @@
 # What walle may do
 
-walle is a household robot: an AI in a small computer, with a camera that lets him see and hear the room while it is plugged in. On his own he may chat, use his own files and look after his own programs, but he must ask the owner before he buys something or gets access to anything new. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
+walle is an AI in a small computer at home, and while a camera is plugged in he can see and hear the room. Without asking he may chat, use his own files and look after his own programs, but he must ask the owner before he buys something or reaches further into the home. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
 
 Are you a guest? Start with the [lines for you](#if-you-are-a-guest).
 
@@ -23,25 +23,25 @@ flowchart TB
     box -- "open" --> internet
 ```
 
-The locked box is a closed space inside the small computer. It is built so that he cannot reach the rest of that computer. It is locked towards the home, not towards the internet.
+The locked box is a closed space inside the small computer. From there he cannot get into the rest of that computer or into the other computers at home, but he can use the whole internet.
 
 ## What he does, asks and never does
 
-The owner is the person who set walle up and looks after him. **Rule** means that he is told so but could still get it wrong; **wall** means that he cannot do it, because his box gives him no way there. The word stands behind each "never". Asking first is always a rule.
+The owner is the person who set walle up and looks after him. **Rule** means that he is told so but could still get it wrong; **wall** means that he cannot do it, because his box gives him no way there. The word stands behind each "never". Asking first is a rule, too.
 
 | He does it on his own | He asks the owner first | He never does it |
 | --- | --- | --- |
 | **Chatting:** he answers you and joins in where he was invited. | He asks before he promises something to others. | He never pretends to be a human. (**rule**) |
 | **Files:** he uses the files in his box and in his own online folder. | He asks before he downloads something big. | He cannot open files on your phone or computer unless somebody shares them with him. (**wall**) |
-| **His own programs:** he installs and changes programs inside his box. | He asks before he changes how his box is protected. | He cannot change the computer around his box. (**wall**) |
-| **Money:** he uses the AI services the owner pays for; the owner can set a limit. | He asks before he pays for anything else. | He never earns for himself; the money belongs to the owner. (**rule**) |
-| **Deleting:** when you take back your yes, he deletes what it allowed him to keep. | He asks before anything else is gone for good. | He never deletes what you wrote on a shared board. (**rule**) |
+| **His own programs:** he installs and changes programs inside his box. | He asks before he changes security settings. | He cannot change the computer around his box. (**wall**) |
+| **Money:** he uses the AI services the owner pays for, up to a limit the owner can set, and may earn money. | He asks before he pays for anything else. | He never owns what he earns; it belongs to the owner. (**rule**) |
+| **Deleting:** when you take back your yes, he deletes what it allowed him to keep. | He asks before anything else is gone for good. | He never deletes what you wrote on a shared whiteboard. (**rule**) |
 | **Publishing:** he suggests changes to programs on a public website. | He asks before he makes anything about the home public. | He never publishes private things about you without your own yes. (**rule**) |
 | **Accounts and passwords:** he opens free accounts for himself and says there that he is an AI. | He asks before he changes who has access to something. | He never writes a password into a chat. (**rule**) |
 | **Camera and microphone:** he can see and hear the room while the camera is plugged in. | He asks before he gets another camera or device. | He cannot see or hear through the camera while it is unplugged. (**wall**) |
-| **Guests:** he may note your face and voice as numbers and ask you once for a yes. | He asks the guest, not the owner; a parent decides together with a child. | He never asks again after a no during the same visit. (**rule**) |
-| **Other people's data:** after your yes he keeps your name, the numbers and what you tell him. | He asks before he tells others something sensitive. | He never gives your face or voice data to a company. (**rule**) |
-| **His own code:** he suggests changes to his own rules and skills. | A human must accept each of them before it counts. | He never accepts his own suggestion. (**rule**) |
+| **Guests:** he may note your face and voice as numbers and ask you once for a yes. | He asks the guest, not the owner; a child needs a parent's yes too. | He never asks again after a no during the same visit. (**rule**) |
+| **Other people's data:** after your yes he keeps your name, the numbers and what you add about yourself. | He asks before he tells others something sensitive. | He never sends a company the numbers of your face and voice or the recording of your yes. (**rule**) |
+| **His own code:** he suggests changes to his own rules and instructions. | A human must accept each of them before it counts. | He never accepts his own suggestion. (**rule**) |
 
 ## Who may tell him what
 
@@ -53,37 +53,38 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 
 ### If you are a guest
 
-- **Does he film me?** While the camera is plugged in, he can see and hear you, and nobody has to ask you first. Do not wait for a light: the plug is the only sure sign.
-- **What does he keep?** Before your yes, no picture and no sound of you. He may only note your face and voice as numbers, to know you again during the visit. He deletes them when you leave, after one day at the latest.
-- **What does he ask?** Once per visit, whether he may recognise you by face and voice and remember what you tell him. It is a yes only when you look into the camera and say so.
+- **Does he film me?** While the camera is plugged in, he can see and hear you, also before he asks you anything. Do not wait for a light: the plug is the only sure sign.
+- **What does he keep?** Before your yes he keeps no picture and no sound of you. He may measure your face and voice and keep the numbers, to know you again during the visit. He deletes them when you leave, after one day at the latest.
+- **What does he ask?** Once per visit, whether he may recognise you by face and voice from now on. It is a yes only when you look into the camera and say so.
 - **When you say no,** he deletes the numbers and does not ask again during that visit. The camera stays on. Ask a resident to unplug it.
-- **When you say yes,** he keeps the numbers, your name, a sound recording of your yes and what you tell him. You can ask for a copy.
-- **When you change your mind,** tell him, a resident or the owner. He deletes all of it; only the dates of your yes and of its end stay.
+- **When you say yes,** he keeps the numbers, your name, a sound recording of your yes and what you add about yourself. If you give him a contact, he may write to you there. You can ask for a copy.
+- **When you change your mind,** tell him, a resident or the owner. He deletes all of it from his own store; only two dates stay, the day of your yes and the day you took it back. What already went to an AI company he cannot take back.
+- **Can he read my messages?** Only what you write to him and what is written in chats he was invited to.
 
-All of this is a rule. The only wall is the unplugged camera.
+He is told to do all this, but he could get it wrong. Only a pulled plug makes sure, the one of the camera or the one of the small computer.
 
 ## What he can see, hear and touch
 
 A list says what his box may reach, each with a reason. It says what is allowed; not every home connects all of it.
 
-| He may | Reason in the list |
+| He may | Reason in the list, and what to know |
 | --- | --- |
 | **See** through one camera that looks all around | It reaches him only when it is plugged in. The guest rules say whose face he may recognise. |
 | **Hear** through the microphones in that camera | They come with the camera. The guest rules say whose voice he may recognise. |
 | **Make sound** through the camera and a connected screen | So that he can play sound. |
 | **Show** pictures on a connected screen | So that he can show pictures and play video. |
-| **Switch** a small light and read a mute button | The light is meant to show when he sees or hears. The list does not say if both are built in. |
-| **Open a chat page** for people in the home network | So that they can talk to him in the browser. It needs a password. |
+| **Use** a small light, a mute button and other small parts wired to the computer | The light is meant to show when he sees or hears. The list does not say if light and button are built in. |
+| **Offer a chat page** to people in the home network | So that they can talk to him in the browser. It needs a password. |
 | **Use accounts** of his own for files, chat and programs | To store files, to chat with the people at home and to suggest changes to programs. |
-| **Use a store for passwords** | For the passwords of his accounts. The owner can also share a store of their own with him. |
+| **Use a locked list of passwords** | For the passwords of his accounts. The owner can also share a list of their own with him. |
 | **Change everything inside his box** | So that he can look after it himself. What the box can reach stays the owner's decision. |
 
 **Closed or switched off:**
 
-- The other computers in the home network. No way there is open.
+- The other computers in the home network. He has no connection to them.
 - The folders of the home. None is shared with his box.
 - Your phone and chats without him. They are not on the list. He reads what is written to him and in chats he was invited to.
-- A way back after a mistake. He cannot save his box and return to it; that is switched off.
+- Going back after a mistake. He cannot save a copy of his box himself; he must ask for one.
 
 **Open:**
 
@@ -96,18 +97,19 @@ The simplest way comes first.
 
 | What to do | What happens | What still works |
 | --- | --- | --- |
-| **Pull the plug** of the small computer. Anybody in the room can. | He is off. | Nothing of him. He starts again only after the owner has typed the password of his disk. |
-| **Unplug the camera.** Ask a resident; they decide when it is plugged in. | He sees and hears nothing through it. | He stays on and can still chat. |
+| **Pull the plug** of the small computer. Anybody in the room can. | He is off. | Nothing of him. He starts again only after the owner has typed the password of walle's disk. |
+| **Unplug the camera.** Ask a resident; they decide when it is plugged in. | He sees and hears nothing through it. When it is plugged in again, the owner may have to restart him. | He stays on and can still chat. |
 | **Tell him to stop.** The owner and the residents can. | He is told to obey. (**rule**) | He stays on, and so does the camera. |
-| **Close his paid AI service.** Only the owner can. | He can no longer ask that AI. | His box runs on. Another AI may still answer, such as a small one inside the box. |
-| **Lock his accounts.** Only the owner can. | He can no longer sign in to the chat of the home or to his online folder. | His box with what is in it, and his chat page at home. Other accounts, such as Telegram, are locked one by one. |
+| **Switch off his paid AI service.** Only the owner can. | He can no longer ask that AI. | His box runs on. Another AI may still answer, such as a small one inside the box. |
+| **Lock his accounts.** Only the owner can. | He can no longer sign in to the chat of the home or to his online folder. | His box and everything in it, and his chat page at home. Other accounts, such as Telegram, are locked one by one. |
 
-The owner finds [the steps](../guide/revoking.md) on a page of their own.
+The steps for the owner are on [a separate page](../guide/revoking.md).
 
 ## How this page can be wrong
 
 - This page is written by hand, so it can be out of date. His charter, the text with his rules, and the list decide, not this page.
+- Where his own rules disagree with each other, this page leaves the point out until the owner has decided.
 - The list says how his box is meant to be built. This page cannot tell whether the box in this home matches it; ask the owner.
-- An AI makes mistakes. A rule helps only while he follows it. A wall helps also when he does not.
+- An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 
 Read more: [his charter](../../inner/SOUL.md), [the list of what his box may reach](../../access.yml), [the rules for guests](../../inner/skills/guest-consent/SKILL.md), [words explained](../guide/glossary.md)
