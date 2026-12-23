@@ -23,7 +23,7 @@ if [ -f "$WALLE_CONFIG_FILE" ]; then
 fi
 for walle_key in "${WALLE_CONFIG_KEYS[@]}"; do
   if [[ ! -v $walle_key || -z ${!walle_key} ]]; then
-    printf 'FAIL: %s is not set; copy config.env.example to %s and fill it in, or set it in the environment\n' "$walle_key" "$WALLE_CONFIG_FILE" >&2
+    printf 'FAIL: %s is not set; copy inventory/config.env.example to %s and fill it in, or set it in the environment\n' "$walle_key" "$WALLE_CONFIG_FILE" >&2
     exit 1
   fi
   export "${walle_key?}"

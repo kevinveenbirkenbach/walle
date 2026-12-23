@@ -68,6 +68,16 @@ assert_no_placeholders() {
   done
 }
 
+# Param: $1 - pi or instance, the one that is about to be deployed
+# Param: $2 - its inventory host
+check_access() {
+  [ "$(dirname "$INVENTORY_FILE")" -ef "$INVENTORY_DIR" ] \
+    || fail "INVENTORY_FILE does not lie in INVENTORY_DIR, so the check would read other files than the deploy; correct config.env"
+  "$PYTHON_BIN" "$WALLE_ROOT/scripts/check/check_inventory.py" --access "$WALLE_ROOT/access.yml" \
+    "--$1" "$INVENTORY_DIR/host_vars/$2.yml" --instance-host "$INSTANCE_HOST" </dev/null \
+    || fail "the inventory gives the box more than access.yml allows, see the BLOCK lines above; take it out there, or add it to access.yml with a reason"
+}
+
 recap_green() {
   local log="$1" host="$2"
   [ -f "$log" ] && grep -aqE "^${host} +:.*unreachable=0 +failed=0" "$log"
