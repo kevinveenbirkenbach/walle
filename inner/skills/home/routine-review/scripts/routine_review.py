@@ -97,9 +97,16 @@ def failures(rows):
     return found
 
 
-def price(prices, provider, model, tokens):
+def cost_of(prices, provider, model):
+    vendor, slash, short = model.partition("/")
+    if slash and vendor in prices:
+        provider, model = vendor, short
     known = (prices.get(provider) or {}).get("models") or {}
-    cost = (known.get(model) or {}).get("cost")
+    return (known.get(model) or {}).get("cost")
+
+
+def price(prices, provider, model, tokens):
+    cost = cost_of(prices, provider, model)
     if not cost or "input" not in cost or "output" not in cost:
         return None
     cached = cost.get("cache_read")

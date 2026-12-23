@@ -102,9 +102,9 @@ class TestRoutineReview(unittest.TestCase):
     def test_a_model_without_a_known_price_is_not_called_free(self):
         self.ask("a", 5, call("terminal", command="true"))
         with closing(self.connect()) as database, database:
-            for model, requests in (("small", 2), ("unknown", 1)):
+            for model, requests in (("small", 3), ("cloud/small", 2), ("unknown", 1)):
                 row = ("cron", model, "cloud", requests, 1_000_000, 500_000, 1_000_000, self.now)
                 database.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
         report = self.report()
-        self.assertEqual([entry["list_price_usd"] for entry in report["models"]], [3.0, None])
+        self.assertEqual([entry["list_price_usd"] for entry in report["models"]], [3.0, 3.0, None])
         self.assertEqual(report["listed_usd_per_million"], {"cloud: small": [1, 2]})
