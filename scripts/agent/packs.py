@@ -5,7 +5,7 @@ import stat
 import subprocess
 import time
 
-from entries import content, in_use, look, plain, put_back
+from entries import PATIENCE, content, in_use, look, plain, put_back
 
 DATA_DIR = "/var/lib/docker/volumes/hermes_hermes_data/_data"
 ARCHIVE_OWNER = (10000, 10000)
@@ -30,7 +30,7 @@ def find_files(directory):
     Raises:
         NotPacked: the folder cannot be listed.
     """
-    command = ["sudo", "find", directory, "-ignore_readdir_race", "-type", "f", "-printf", "%s %T@ %p\\0"]
+    command = ["sudo", *PATIENCE, "find", directory, "-ignore_readdir_race", "-type", "f", "-printf", "%s %T@ %p\\0"]
     done = subprocess.run(command, capture_output=True, check=False)
     if done.returncode != 0:
         raise NotPacked(f"cannot list {directory}")
@@ -38,17 +38,16 @@ def find_files(directory):
     return sorted((os.fsdecode(path), int(size), float(date)) for size, date, path in rows)
 
 
-def rotated_logs(age):
-    now = time.time()
+def rotated_logs(before):
     files = find_files(f"{DATA_DIR}/logs")
-    return [item for item in files if ROTATED.fullmatch(item[0]) and now - item[2] > age]
+    return [item for item in files if ROTATED.fullmatch(item[0]) and item[2] < before]
 
 
 def checked(command, **pipes):
-    done = subprocess.run(command, stderr=subprocess.PIPE, check=False, **pipes)
+    done = subprocess.run(["sudo", *PATIENCE, *command], stderr=subprocess.PIPE, check=False, **pipes)
     if done.returncode != 0:
         said = os.fsdecode(done.stderr).strip().splitlines()
-        raise NotPacked(plain(said[0]) if said else f"{command[1]} ended with {done.returncode}")
+        raise NotPacked(plain(said[0]) if said else f"{command[0]} ended with {done.returncode}")
 
 
 def private(path, flags):
@@ -78,20 +77,19 @@ def pack(command, partial, source, rights):
         os.fchmod(out.fileno(), mode)
         os.fsync(out.fileno())
     with open(partial, "rb") as whole:
-        checked(["sudo", "gzip", "-t"], stdin=whole)
+        checked(["gzip", "-t"], stdin=whole)
 
 
 @contextlib.contextmanager
-def unfinished(target):
+def unfinished(partial):
     """Args:
-        target: the name of the whole pack.
+        partial: the name of a pack until it is whole.
 
     Returns:
-        A context with the name to write to. That file is gone at the end.
+        A context in which that file may be written. It is gone at the end.
     """
-    partial = f"{target}.partial"
     try:
-        yield partial
+        yield
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(partial)
@@ -145,11 +143,12 @@ def pack_log(path, date):
     if in_use(tree):
         raise Waits("in use by a process")
     target = free_name(path, info.st_mtime)
-    with unfinished(target) as partial:
+    partial = f"{target}.partial"
+    with unfinished(partial):
         with open(path, "rb", opener=no_link) as log:
             if content(os.fstat(log.fileno())) != content(info):
                 raise Waits("changed while it was listed")
-            pack(["sudo", "gzip", "-c"], partial, log, (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)))
+            pack(["gzip", "-c"], partial, log, (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)))
         os.utime(partial, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
         if in_use(tree):
             raise Waits("changed while it was packed")
@@ -183,13 +182,15 @@ def export_sessions(old):
     Returns:
         False when an archive of today is already there.
     """
-    target = f"{open_archive()}/sessions-{time.strftime('%Y%m%d', time.localtime())}.tar.gz"
+    folder = open_archive()
+    target = f"{folder}/sessions-{time.strftime('%Y%m%d', time.localtime())}.tar.gz"
+    partial = f"{folder}/sessions.tar.gz.partial"
     if os.path.lexists(target):
         return False
     names = b"\0".join(os.fsencode(os.path.relpath(path, "/")) for path, _, _ in old)
-    with open(os.memfd_create("names"), "w+b") as source, unfinished(target) as partial:
+    with open(os.memfd_create("names"), "w+b") as source, unfinished(partial):
         source.write(names)
         source.seek(0)
-        pack(["sudo", "tar", "-cz", "-C", "/", "--null", "-T", "-"], partial, source, (*ARCHIVE_OWNER, 0o644))
+        pack(["tar", "-cz", "-C", "/", "--null", "-T", "-"], partial, source, (*ARCHIVE_OWNER, 0o644))
         os.link(partial, target)
     return True

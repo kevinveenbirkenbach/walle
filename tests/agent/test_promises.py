@@ -3,9 +3,11 @@ import os
 import pwd
 import re
 import tarfile
+import time
 import unittest
+from operator import itemgetter
 
-from tests.agent.bench import BenchCase, contents, later, listing
+from tests.agent.bench import DAY, BenchCase, contents, later, listing
 
 PRIVATE = ("state.db", "vault/keys", "memories/day.md", "skills/walk/SKILL.md", "SOUL.md", "skills/walk/run.log.1")
 
@@ -142,6 +144,39 @@ class TestWhatIsOnlyReported(BenchCase):
         result = self.assert_kept(self.clones)
         self.assertIn("clone idle is clean and pushed", result.out)
 
+    def test_only_an_idle_clone_that_nobody_uses_is_proposed(self):
+        clone = self.clone(self.clones / "idle")
+        for days, proposed in ((13, False), (15, True)):
+            with self.subTest(days):
+                self.now = time.time() + days * DAY
+                self.assertEqual(proposed, "deletion candidate" in self.run_program().out)
+        with (clone / "code.txt").open("rb"):
+            self.assertNotIn("deletion candidate", self.run_program().out)
+
+    def test_a_link_to_a_clone_does_not_stop_the_step(self):
+        self.clone(self.clones / "b")
+        (self.clones / "a").symlink_to("b")
+        result = self.run_program("--apply")
+        self.assertEqual(0, result.code, result.out)
+        self.assertIn("clean and pushed", result.line("a"))
+        self.assertIn("clean and pushed", result.line("b"))
+
+    def test_the_reason_why_a_clone_stays_is_shown(self):
+        clone = self.clone(self.clones / "home")
+        self.git(clone, "worktree", "add", "-q", "--detach", str(self.root / "tree"))
+        inner = self.clone(self.clones / "outer") / "node_modules" / "inner"
+        self.work_in(self.clone(inner) / "new.txt")
+        out = self.run_program().out
+        self.assertIn("a worktree in another place needs it", out)
+        self.assertIn("clone node_modules/inner: dirty=1", out)
+
+    def test_a_full_disk_is_reported(self):
+        self.assertNotIn("disk usage", self.run_program().out)
+        self.constants["DISK_LIMIT_PERCENT"] = 0
+        result = self.run_program()
+        self.assertIn("disk usage", result.out)
+        self.assertEqual((0, "ACTION_NEEDED=yes"), (result.code, result.last))
+
     def test_a_clone_with_work_is_not_proposed(self):
         self.work_in(self.clone(self.clones / "ignored") / "notes.db")
         left = self.clone(self.clones / "left")
@@ -172,9 +207,15 @@ class TestLastRun(BenchCase):
                 expected = {"mode": "APPLY", "deleted": deleted, "ACTION_NEEDED": needed, "rc": "0"}
                 self.assertEqual(expected, {name: result.record[name] for name in expected})
 
+    def test_the_dry_run_counts_what_would_go(self):
+        self.work_in(self.tmp / "old")
+        self.assertEqual(("DRY-RUN", "1"), itemgetter("mode", "deleted")(self.run_program().record))
+
     def test_the_file_keeps_its_three_lines(self):
         self.run_program()
-        text = (self.program / "last-run.txt").read_text(encoding="utf-8")
+        path = self.program / "last-run.txt"
+        self.assertEqual(0o644, path.stat().st_mode & 0o777)
+        text = path.read_text(encoding="utf-8")
         day = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00"
         self.assertRegex(text, re.compile(rf"\Atime={day}\nmode=DRY-RUN deleted=0\nACTION_NEEDED=no rc=0\n\Z"))
 

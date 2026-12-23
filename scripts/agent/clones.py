@@ -3,7 +3,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 
-from entries import below, plain
+from entries import PATIENCE, below, plain
 
 AGENT_USER = "hermes"
 GIT_FOLDER_PARTS = {"HEAD", "refs", "packed-refs"}
@@ -18,7 +18,6 @@ LEFT_OVER = (
     "REVERT_HEAD",
     "BISECT_LOG",
     "locked",
-    "lfs/objects",
 )
 QUIET = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
 HONEST = (
@@ -28,10 +27,11 @@ HONEST = (
     "core.checkStat=default",
     "core.fileMode=true",
     "core.ignoreCase=false",
+    "fetch.negotiationAlgorithm=consecutive",
 )
 STATUS = ("--porcelain", "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none")
-FILTER = re.compile(r"filter\.(?!lfs\.).*\.clean")
-LIMIT_SECONDS = "300"
+STASH = re.compile(r"\w+ \w[ \w]*\t(WIP on|On) .*|[ \w]*\t(index|untracked files) on .*")
+NO_FILTER = {"", "unspecified", "unset", "lfs"}
 
 
 class Unreadable(Exception):
@@ -72,7 +72,7 @@ def ask(repo, args, given):
     """
     kept = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     settings = [word for setting in HONEST for word in ("-c", setting)]
-    command = ["runuser", "-u", AGENT_USER, "--", "timeout", LIMIT_SECONDS, "git", "-C", repo, *settings, *args]
+    command = ["runuser", "-u", AGENT_USER, "--", *PATIENCE, "git", "-C", repo, *settings, *args]
     try:
         done = subprocess.run(
             command, input=os.fsencode(given), capture_output=True, env=kept | QUIET, check=False, start_new_session=True
@@ -92,7 +92,7 @@ def git(repo, *args):
 def changed_files(repo):
     lines = git(repo, "status", *STATUS).splitlines()
     kept = [line for line in lines if not (line.startswith("!! ") and f"/{line[3:]}".endswith(REBUILT))]
-    marked = [row for row in git(repo, "ls-files", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()]
+    marked = [row for row in git(repo, "ls-files", "--sparse", "-v", "-z").split("\0") if row[:1] == "S" or row[:1].islower()]
     return len(kept) + sum(os.path.lexists(os.path.join(repo, row[2:])) for row in marked)
 
 
@@ -162,22 +162,45 @@ def moved_on(repo, remote, refs):
     return git(repo, "fetch", "--negotiate-only", *tips, remote).split() if tips else []
 
 
-def unpushed_commits(repo, found):
+def lost_commits(clone, there):
     """Args:
-        repo: the clone.
+        clone: the Clone to look at.
+        there: commits that are on a remote.
+
+    Returns:
+        How many commits nothing names any more, as they stay behind when a
+        worktree is taken out. A stash that was taken back or dropped does
+        not count.
+    """
+    shared = git(clone.path, "rev-parse", "--path-format=absolute", "--git-common-dir").removesuffix("\n")
+    if not below(shared, clone.entry):
+        return 0
+    kinds = git(clone.path, "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)").splitlines()
+    wanted = [row.removeprefix("commit ") for row in kinds if row.startswith("commit ")]
+    limits = [f"^{commit}" for commit in there]
+    command = ("rev-list", "--ignore-missing", "--stdin", "--not", "--all", "--reflog")
+    lost = ask(clone.path, command, "\n".join([*wanted, *limits]))
+    if not lost:
+        return 0
+    about = ask(clone.path, ("log", "--no-walk", "--format=%P%x09%s", "--stdin"), lost).splitlines()
+    return sum(not STASH.fullmatch(row) for row in about)
+
+
+def unpushed_commits(clone, found):
+    """Args:
+        clone: the Clone to look at.
         found: what `remote_refs` found.
 
     Returns:
-        How many commits no remote is known to have. Commits that nothing
-        names any more count too.
+        How many commits no remote is known to have.
     """
+    repo = clone.path
     there = {commit for refs in found.values() for commit in refs.values()}
     there.update(commit for remote, refs in found.items() for commit in moved_on(repo, remote, refs))
-    rows = git(repo, "fsck", "--no-progress", "--connectivity-only", "--dangling").splitlines()
-    lost = [row.split()[2] for row in rows if row.startswith("dangling commit ")]
-    limits = "".join(f"^{commit}\n" for commit in there)
-    everything = ask(repo, ("rev-list", "--count", "--ignore-missing", "--all", "--reflog", *lost, "--stdin"), limits)
-    return max(int(everything), int(git(repo, "rev-list", "--count", "--branches", "--not", "--remotes")))
+    limits = "\n".join(f"^{commit}" for commit in there)
+    named = int(ask(repo, ("rev-list", "--count", "--ignore-missing", "--all", "--reflog", "--stdin"), limits))
+    branches = int(git(repo, "rev-list", "--count", "--branches", "--not", "--remotes"))
+    return max(named + lost_commits(clone, there), branches)
 
 
 def unpushed_objects(repo, found):
@@ -188,7 +211,7 @@ def unpushed_objects(repo, found):
 
 def unpushed(clone):
     found = remote_refs(clone)
-    return unpushed_commits(clone.path, found) + unpushed_objects(clone.path, found), len(found)
+    return unpushed_commits(clone, found) + unpushed_objects(clone.path, found), len(found)
 
 
 def stashes(repo):
@@ -201,9 +224,8 @@ def worktree_note(clone):
         return []
     rows = git(clone.path, "worktree", "list", "--porcelain", "-z").split("\0")
     trees = [row.removeprefix("worktree ") for row in rows if row.startswith("worktree ")]
-    if all(below(tree, clone.entry) and os.path.exists(tree) for tree in trees):
-        return []
-    return ["a worktree in another place needs it"]
+    gone = [f"its worktree is not where it was: {plain(tree)}" for tree in trees if not os.path.exists(tree)]
+    return gone + [f"a worktree in another place needs it: {plain(tree)}" for tree in trees if not below(tree, clone.entry)]
 
 
 def submodule_notes(clone):
@@ -214,7 +236,7 @@ def submodule_notes(clone):
         A note for every submodule that was never fetched and whose folder
         holds files all the same. Git does not speak of them.
     """
-    rows = git(clone.path, "ls-files", "-s", "-z").split("\0")
+    rows = git(clone.path, "ls-files", "--sparse", "-s", "-z").split("\0")
     names = [row.split("\t", 1)[1] for row in rows if row.startswith("160000 ")]
     folders = [(name, os.path.join(clone.path, name)) for name in names]
     empty = [(name, folder) for name, folder in folders if folder not in clone.known and os.path.isdir(folder)]
@@ -222,8 +244,22 @@ def submodule_notes(clone):
 
 
 def filter_notes(clone):
-    names = git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
-    return [f"{plain(name)} may hide changes" for name in names if FILTER.fullmatch(name)]
+    """Args:
+        clone: the Clone to look at.
+
+    Returns:
+        A note for every filter that files of the clone go through. What it
+        takes out is no change for git.
+    """
+    names = git(clone.path, "ls-files", "--sparse", "-z")
+    used = set(ask(clone.path, ("check-attr", "--stdin", "-z", "filter"), names).split("\0")[2::3]) - NO_FILTER
+    settings = git(clone.path, "config", "--list", "--name-only", "-z").split("\0")
+    return [f"the filter {plain(name)} may hide changes" for name in sorted(used) if f"filter.{name}.clean" in settings]
+
+
+def large_file_note(clone):
+    data = git(clone.path, "rev-parse", "--path-format=absolute", "--git-path", "lfs/objects").removesuffix("\n")
+    return ["large files of git lfs may be on no remote"] if below(data, clone.entry) and os.path.exists(data) else []
 
 
 def obstacles(clone):
@@ -236,7 +272,8 @@ def obstacles(clone):
     if not fits:
         return ["git works in another folder"]
     left = [name for name in LEFT_OVER if os.path.lexists(os.path.join(data, name))]
-    return [f"unfinished: {name}" for name in left] + worktree_note(clone) + submodule_notes(clone) + filter_notes(clone)
+    checks = (worktree_note, submodule_notes, filter_notes, large_file_note)
+    return [f"unfinished: {name}" for name in left] + [note for check in checks for note in check(clone)]
 
 
 def answer(question, about, unknown, notes):

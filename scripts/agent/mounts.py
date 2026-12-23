@@ -4,7 +4,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 
-from entries import PROC, below, processes, read, unescape
+from entries import PATIENCE, PROC, below, living, read, unescape
 
 COMPOSE_FOLDER = "com.docker.compose.project.working_dir"
 
@@ -21,8 +21,8 @@ class Mount:
     options: bytes
 
 
-def mounts(pid):
-    rows = [line.split(b" ") for line in read(f"{PROC}/{pid}/mountinfo").splitlines()]
+def mounts(place):
+    rows = [line.split(b" ") for line in read(f"{PROC}/{place}/mountinfo").splitlines()]
     return [Mount(row[2], unescape(row[3]), unescape(row[4]), row[-1]) for row in rows]
 
 
@@ -47,13 +47,13 @@ def mounted(path):
     own = mounts("self")
     home = max(reversed(own), key=lambda mount: len(mount.point) if below(path, mount.point) else 0)
     inner = os.path.normpath(os.path.join(home.root, os.path.relpath(path, home.point)))
-    seen = {mount for pid in ["self", *processes()] for mount in mounts(pid)}
+    seen = {mount for place in ["self", *living()] for mount in mounts(place)}
     return next(filter(None, (touches(mount, path, home.device, inner) for mount in seen)), None)
 
 
 def docker(*args):
     try:
-        done = subprocess.run(["sudo", "docker", *args], capture_output=True, text=True, check=False)
+        done = subprocess.run(["sudo", *PATIENCE, "docker", *args], capture_output=True, text=True, check=False)
     except FileNotFoundError as error:
         raise Silent from error
     if done.returncode != 0:

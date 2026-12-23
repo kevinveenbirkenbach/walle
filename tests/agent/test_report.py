@@ -64,6 +64,15 @@ class TestFailedSteps(ReportCase):
         self.assertIn("FAILED docker", result.out)
         self.assertIn("6. clones", result.out)
 
+    def test_a_program_that_never_ends_is_a_failed_step(self):
+        self.constants["PATIENCE"] = ["timeout", "1"]
+        self.replace("docker", "sleep 60")
+        self.work_in(self.tmp / "old")
+        result = self.run_program("--apply")
+        self.assert_failed(result)
+        self.assertIn("docker not readable", result.out)
+        self.assertIn("Disk /", result.out)
+
     def test_a_missing_folder_is_named_and_the_other_steps_run(self):
         for name in ("data/logs", "data/sessions", "clones"):
             with self.subTest(name):

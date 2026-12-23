@@ -143,6 +143,28 @@ class TestWhatTheRemoteHas(CloneCase):
         self.git(self.work, "worktree", "remove", str(tree))
         self.kept("unpushed=1 ")
 
+    def test_commits_that_were_only_fetched_from_a_file_stay(self):
+        other = self.root / "other"
+        self.git(self.root, "clone", "-q", str(self.work), str(other))
+        self.commit(other, "only in the bundle")
+        self.git(other, "bundle", "create", "-q", str(self.root / "more.bundle"), "main")
+        self.git(self.work, "fetch", "-q", str(self.root / "more.bundle"), "main")
+        self.kept("unpushed=1 ")
+
+    def test_a_stash_that_was_taken_back_does_not_count(self):
+        self.write(self.work / "code.txt", "better")
+        self.git(self.work, "stash", "-q")
+        self.git(self.work, "stash", "pop", "-q")
+        self.commit(self.work, "better")
+        self.git(self.work, "push", "-q")
+        self.goes()
+
+    def test_a_pull_request_that_was_only_fetched_does_not_count(self):
+        self.git(self.work, "checkout", "-q", "--detach")
+        self.commit(self.work, "of someone else")
+        self.git(self.work, "push", "-q", "origin", "HEAD:refs/pull/7/head")
+        self.goes()
+
 
 if __name__ == "__main__":
     unittest.main()

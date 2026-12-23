@@ -100,6 +100,7 @@ class BenchCase(unittest.TestCase):
         self.wrapper = []
         self.alone = False
         self.steady_clock = True
+        self.always_shown = []
         self.path = f"{self.root / 'bin'}:{os.environ['PATH']}"
         for part in SOURCE.glob("*.py"):
             shutil.copy(part, self.program)
@@ -185,7 +186,7 @@ class BenchCase(unittest.TestCase):
         shutil.rmtree(view)
         view.mkdir()
         running = [] if self.alone else [name for name in os.listdir("/proc") if name.isdigit()]
-        shown = [name for name in running if _visible(name)]
+        shown = {name for name in running if _visible(name)} | set(self.always_shown)
         for name in [*shown, "self", "sys"]:
             (view / name).symlink_to(f"/proc/{name}")
 

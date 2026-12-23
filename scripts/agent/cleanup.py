@@ -3,6 +3,7 @@
 import contextlib
 import datetime
 import fcntl
+import functools
 import os
 import pwd
 import shutil
@@ -18,7 +19,7 @@ import clones
 import entries
 import mounts
 import packs
-from entries import below, explain, plain
+from entries import PATIENCE, below, explain, plain
 
 CLONES_DIR = "/srv/hermes-local"
 TMP_DIR = "/tmp"  # nocheck: security.temp-path -- tempfile answers with the current folder while the disk is full
@@ -34,6 +35,7 @@ CACHE_LIMIT_GB = 2
 SKIP_PREFIXES = (".", "walle-cleanup", "hermes-snap")
 UNITS_GB = {"B": 1e-9, "KB": 1e-6, "MB": 1e-3, "GB": 1.0, "TB": 1e3}
 MODES = ("--apply", "--auto")
+NO_CONTAINERS = "docker does not say which folders its containers use"
 STEP_ERRORS = (OSError, ValueError, LookupError, packs.NotPacked)
 
 
@@ -42,9 +44,10 @@ class Busy(Exception):
 
 
 class Report:
-    def __init__(self, apply, doubt):
-        self.apply = apply
-        self.doubt = doubt
+    def __init__(self, now):
+        self.now = now
+        self.apply = False
+        self.doubt = None
         self.lines = []
         self.actions = []
         self.failures = 0
@@ -65,7 +68,7 @@ class Report:
 
 def run(args):
     try:
-        done = subprocess.run(args, capture_output=True, text=True, check=False)
+        done = subprocess.run(["sudo", *PATIENCE, *args], capture_output=True, text=True, check=False)
     except FileNotFoundError:
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -87,9 +90,11 @@ def describe(repo, state):
 
 @dataclass
 class Around:
+    now: float
     doubt: float | None
     containers: set | None
     borrowed: list
+    troubles: set
 
 
 def look_around(report):
@@ -99,11 +104,13 @@ def look_around(report):
     Returns:
         What is asked once and matters for every entry.
     """
+    troubles = set()
+    containers = None
     try:
         containers = mounts.container_folders()
     except mounts.Silent:
-        containers = None
-    return Around(report.doubt, containers, clones.borrowed([TMP_DIR, CLONES_DIR]))
+        troubles.add(NO_CONTAINERS)
+    return Around(report.now, report.doubt, containers, clones.borrowed([TMP_DIR, CLONES_DIR]), troubles)
 
 
 def occupied(tree):
@@ -116,7 +123,7 @@ def occupied(tree):
 
 def needed_outside(tree, around):
     if around.containers is None:
-        return "docker does not say which folders its containers use"
+        return NO_CONTAINERS
     if any(below(os.path.realpath(folder), tree.real) for folder in around.containers):
         return "a container uses it"
     users = [name for name, lent in around.borrowed if below(lent, tree.real) and not below(name, tree.real)]
@@ -127,22 +134,35 @@ def open_clone(tree):
     return next((describe(name, state) for name, state in clones.states(tree) if state.open_work), None)
 
 
-def keep_reason(tree, around, now):
+def keep_reason(tree, around):
     """Args:
         tree: what `entries.look` found.
         around: the Around of this run.
-        now: the time of this look.
 
     Returns:
         Why the entry stays, or None.
     """
-    age = now - tree.newest
+    age = around.now - tree.newest
     if age < TMP_AGE:
         return f"changed {age / DAY:.1f}d ago, under 3d"
     reason = occupied(tree) or needed_outside(tree, around) or clones.other_tool(tree) or open_clone(tree)
-    if reason is None and around.doubt is not None and now - around.doubt < TMP_AGE:
+    if reason is None and around.doubt is not None and around.now - around.doubt < TMP_AGE:
         return "this machine started or its clock jumped, so no age is sure for 3d"
     return reason
+
+
+def unreadable(around, error):
+    """Args:
+        around: the Around of this run, which remembers every trouble once.
+        error: why an entry could not be checked.
+
+    Returns:
+        The reason why the entry stays.
+    """
+    if isinstance(error, FileNotFoundError):
+        return "changed while it was checked"
+    around.troubles.add(explain(error))
+    return f"cannot be checked: {explain(error)}"
 
 
 def judge(path, around):
@@ -158,14 +178,15 @@ def judge(path, around):
         reason = mounts.mounted(path)
         if reason is None:
             tree = entries.look(path)
-            return tree, keep_reason(tree, around, time.time())
+            return tree, keep_reason(tree, around)
     except OSError as error:
-        reason = f"cannot be checked: {explain(error)}"
+        reason = unreadable(around, error)
     return tree, f"{reason}; its size was not read"
 
 
-def last_look(tree):
+def last_look(around, tree):
     """Args:
+        around: the Around of this run.
         tree: what `entries.look` found, moved since then.
 
     Returns:
@@ -176,7 +197,7 @@ def last_look(tree):
             return "changed while it was checked"
         return mounts.mounted(tree.path)
     except OSError as error:
-        return f"cannot be checked: {explain(error)}"
+        return unreadable(around, error)
 
 
 def own_entries(root, owner_uid):
@@ -187,9 +208,10 @@ def own_entries(root, owner_uid):
                 yield plain(name), path
 
 
-def delete(report, name, tree):
+def delete(report, around, name, tree):
     """Args:
         report: the Report of this run.
+        around: the Around of this run.
         name: how the entry is called in the report.
         tree: what `entries.look` found.
 
@@ -197,13 +219,12 @@ def delete(report, name, tree):
         The word for the report and why the entry stays, or None when it is gone.
     """
     try:
-        entries.remove(tree, last_look)
+        entries.remove(tree, functools.partial(last_look, around))
     except entries.Kept as error:
         return "keep  ", str(error)
     except (OSError, entries.Halted) as error:
         report.fail(f"temp directory: {name} {explain(error)}")
         return "FAILED", explain(error)
-    report.deleted += 1
     return "DELETED", None
 
 
@@ -220,7 +241,7 @@ def clean_entry(report, around, name, path):
     tree, reason = judge(path, around)
     word = "keep  " if reason else "would delete"
     if reason is None and report.apply:
-        word, reason = delete(report, name, tree)
+        word, reason = delete(report, around, name, tree)
     size = human(tree.size)
     report.lines.append(f"   {word} {name} {size} ({reason})" if reason else f"   {word} {name} {size}")
     return tree.size, reason is None
@@ -244,7 +265,7 @@ def clean_tmp(report):
     if report.apply:
         bring_back(report, root)
     around = look_around(report)
-    total = removed_size = removed = 0
+    total = removed_size = 0
     for name, path in own_entries(root, pwd.getpwnam(clones.AGENT_USER).pw_uid):
         try:
             size, gone = clean_entry(report, around, name, path)
@@ -252,7 +273,10 @@ def clean_tmp(report):
             continue
         total += size
         removed_size += size if gone else 0
-        removed += gone
+        report.deleted += gone
+    for trouble in sorted(around.troubles):
+        report.fail(f"temp directory: {trouble}")
+    removed = report.deleted
     word = "deleted" if report.apply else "would delete"
     report.lines.append(f"   own total {human(total)}; {word} {removed} entries, {human(removed_size)}")
     if report.apply and removed:
@@ -261,7 +285,7 @@ def clean_tmp(report):
 
 def rotate_logs(report):
     report.lines.append("2. Hermes logs (gzip rotated over 14d; nothing deleted)")
-    old = packs.rotated_logs(LOG_AGE)
+    old = packs.rotated_logs(report.now - LOG_AGE)
     report.lines.append(f"   {len(old)} rotated logs over 14d, {human(sum(item[1] for item in old))}")
     if not report.apply:
         return
@@ -271,6 +295,8 @@ def rotate_logs(report):
             packs.pack_log(path, date)
         except packs.Waits as error:
             report.lines.append(f"   keep   {name} ({error})")
+        except FileNotFoundError:
+            report.lines.append(f"   keep   {name} (it has another name by now)")
         except (OSError, packs.NotPacked) as error:
             report.lines.append(f"   FAILED {name} ({explain(error)})")
             report.fail(f"log {name} is not compressed: {explain(error)}")
@@ -282,9 +308,8 @@ def export_due(apply, old):
 
 def export_sessions(report):
     report.lines.append("3. Hermes sessions (export over 90d; nothing deleted)")
-    now = time.time()
     files = packs.find_files(f"{packs.DATA_DIR}/sessions")
-    old = [item for item in files if now - item[2] > SESSION_AGE]
+    old = [item for item in files if report.now - item[2] > SESSION_AGE]
     report.lines.append(f"   {len(files)} session files, {len(old)} over 90d ({human(sum(item[1] for item in old))})")
     if export_due(report.apply, old):
         exported = packs.export_sessions(old)
@@ -300,8 +325,8 @@ def gigabytes(text):
 
 def report_docker(report):
     report.lines.append("4./5. Docker (report only)")
-    table = run(["sudo", "docker", "system", "df"])
-    rows = run(["sudo", "docker", "system", "df", "--format", "{{.Type}}|{{.Reclaimable}}"])
+    table = run(["docker", "system", "df"])
+    rows = run(["docker", "system", "df", "--format", "{{.Type}}|{{.Reclaimable}}"])
     if table is None or rows is None:
         report.lines.append("   docker not readable")
         report.fail("docker is not readable by the cleanup job")
@@ -316,10 +341,10 @@ def report_docker(report):
 
 
 def report_clone(report, name, path):
-    tree = entries.look(path)
+    tree = entries.look(os.path.realpath(path))
     found = list(clones.states(tree))
     repo, state = next(((repo, state) for repo, state in found if state.open_work), found[0])
-    idle = (time.time() - tree.newest) / DAY
+    idle = (report.now - tree.newest) / DAY
     verdict = "KEEP (open work)" if state.open_work else "clean and pushed"
     numbers = f"dirty={state.dirty} unpushed={state.unpushed} stash={state.stash}"
     report.lines.append(f"   {name} {human(tree.size)} {numbers} idle={idle:.0f}d -> {verdict}")
@@ -337,7 +362,9 @@ def report_clones(report):
             continue
         try:
             report_clone(report, plain(name), path)
-        except OSError as error:
+        except FileNotFoundError:
+            report.lines.append(f"   {plain(name)} changes right now, so it was not checked")
+        except STEP_ERRORS as error:
             report.lines.append(f"   FAILED {plain(name)} ({explain(error)})")
             report.fail(f"clone {plain(name)} cannot be checked: {explain(error)}")
 
@@ -438,12 +465,12 @@ def work(report, memory):
 
 
 def main(argv):
-    report = Report(False, None)
+    report = Report(time.time())
     try:
         with only_run():
             try:
                 report.apply = apply_requested(argv)
-                memory = clock.check()
+                memory = clock.check(report.now)
                 report.doubt = memory["doubt"]
                 return work(report, memory)
             except BaseException:

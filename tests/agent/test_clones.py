@@ -2,7 +2,7 @@ import os
 import shutil
 import unittest
 
-from tests.agent.bench import BenchCase, CloneCase
+from tests.agent.bench import BenchCase, CloneCase, listing
 
 ANSWERS = 'shift 3\n"$@"\n'
 
@@ -71,7 +71,27 @@ class TestOpenWork(CloneCase):
         self.git(self.work, "push", "-q")
         self.write(self.work / "code.txt", "code\nresult of a long run\n")
         self.git(self.work, "add", "code.txt")
-        self.kept("filter.short.clean may hide changes")
+        self.kept("the filter short may hide changes")
+
+    def test_a_filter_that_no_file_goes_through_does_not_count(self):
+        self.git(self.work, "config", "filter.short.clean", "cat")
+        self.assertFalse(self.run_program("--apply").code)
+        self.assertFalse(self.work.exists())
+
+    def test_large_files_that_may_be_on_no_remote_stay(self):
+        self.work_in(self.work / ".git" / "lfs" / "objects" / "aa" / "file")
+        self.kept("large files of git lfs")
+
+    def test_a_dry_run_writes_nothing_into_a_sparse_clone(self):
+        self.write(self.work / "docs" / "page", "text")
+        self.commit(self.work, "docs")
+        self.git(self.work, "push", "-q")
+        self.git(self.work, "sparse-checkout", "set", "--cone", "--sparse-index", "other")
+        before = listing(self.work)
+        self.run_program()
+        self.assertEqual(before, listing(self.work))
+        self.run_program("--apply")
+        self.assertFalse(self.work.exists())
 
     def test_changes_that_a_mark_in_the_index_hides_stay(self):
         for mark in ("--skip-worktree", "--assume-unchanged"):
@@ -82,7 +102,7 @@ class TestOpenWork(CloneCase):
                 self.kept("dirty=1 ")
 
     def test_a_step_of_git_that_is_not_finished_stays(self):
-        steps = ("rebase-apply", "rebase-merge", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "lfs/objects")
+        steps = ("rebase-apply", "rebase-merge", "sequencer", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "MERGE_HEAD", "locked")
         for name in steps:
             with self.subTest(name):
                 self.fresh_bench()
@@ -127,7 +147,7 @@ class TestWhatGitRefuses(CloneCase):
     def test_nothing_goes_without_git(self):
         (self.root / "bin" / "runuser").unlink()
         self.path = str(self.root / "bin")
-        for name in ("find", "gzip", "tar", "bash", "env", "cat", "basename"):
+        for name in ("find", "gzip", "tar", "bash", "env", "cat", "basename", "timeout"):
             self.replace(name, f'exec {self.real(name)} "$@"')
         self.kept("runuser is missing")
 
@@ -190,7 +210,7 @@ class TestWhereClonesHide(BenchCase):
         self.git(clone, "worktree", "add", "-q", "--detach", str(tree))
         self.write(clone / ".git" / "info" / "exclude", "tree\n")
         tree.rename(self.root / "tree")
-        self.assertIn("a worktree in another place needs it", self.assert_kept(clone).line("needed"))
+        self.assertIn("its worktree is not where it was", self.assert_kept(clone).line("needed"))
 
     def test_a_clone_that_another_clone_reads_from_stays(self):
         lender = self.clone(self.tmp / "lender")

@@ -1,4 +1,6 @@
+import contextlib
 import errno
+import glob
 import os
 import re
 import stat
@@ -6,8 +8,10 @@ import tempfile
 from dataclasses import dataclass, replace
 
 PROC = "/proc"
+LOOPS = "/sys/block/loop*/loop/backing_file"
 GONE = (errno.ENOENT, errno.ESRCH, errno.EINVAL)
 SHELF = ".walle-cleanup-"
+PATIENCE = ("timeout", "-k", "10", "7200")
 WORDS = (rb"[\0=:,]", rb"[\0=:,;'\"()\s]")
 
 
@@ -209,43 +213,71 @@ def processes():
     return [name for name in os.listdir(PROC) if name.isdigit()]
 
 
-def descriptors(pid):
+def awake(place):
+    row = read(f"{PROC}/{place}/stat")
+    return bool(row) and row.rpartition(b")")[2].split()[0] not in (b"Z", b"X")
+
+
+def living():
+    """Returns:
+        Where to look below the folder of the processes: every process, and
+        in the place of one that has ended the threads that still go on.
+    """
+    for pid in processes():
+        if awake(pid):
+            yield pid
+            continue
+        with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+            places = [f"{pid}/task/{thread}" for thread in os.listdir(f"{PROC}/{pid}/task")]
+            yield from filter(awake, places)
+
+
+def descriptors(place):
     try:
-        return os.listdir(f"{PROC}/{pid}/fd")
+        return os.listdir(f"{PROC}/{place}/fd")
     except OSError as error:
-        if error.errno in GONE:
+        if error.errno in GONE or not awake(place):
             return []
         raise
 
 
-def open_files(pid):
+def open_files(place):
     """Args:
-        pid: a process.
+        place: a process, as `living` names it.
 
     Returns:
         One by one the name and file number of everything it has open, runs
         or works in.
     """
-    links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(pid))]
-    yield from filter(None, (target(f"{PROC}/{pid}/{link}") for link in links))
-    for line in read(f"{PROC}/{pid}/maps").splitlines():
+    links = ["cwd", "root", "exe", *(f"fd/{name}" for name in descriptors(place))]
+    yield from filter(None, (target(f"{PROC}/{place}/{link}") for link in links))
+    for line in read(f"{PROC}/{place}/maps").splitlines():
         fields = line.split(None, 5)
         if len(fields) == 6 and fields[5].startswith(b"/"):
             major, minor = (int(part, 16) for part in fields[3].split(b":"))
             yield unescape(fields[5]), (os.makedev(major, minor), int(fields[4]))
 
 
-def named_files(pid):
+def named_files(place):
     """Args:
-        pid: a process.
+        place: a process, as `living` names it.
 
     Returns:
-        Every word of its command line and its settings, read as a path.
+        Every word of its command line read as a path, and every whole path
+        in its settings. The folder it worked in before does not count.
     """
-    folder = target(f"{PROC}/{pid}/cwd")
-    text = read(f"{PROC}/{pid}/cmdline") + b"\0" + read(f"{PROC}/{pid}/environ")
-    words = {os.fsdecode(word) for signs in WORDS for word in re.split(signs, text)}
-    return {os.path.join(folder[0], word) for word in words if word} if folder else set()
+    folder = target(f"{PROC}/{place}/cwd")
+    if folder is None:
+        return set()
+    line = read(f"{PROC}/{place}/cmdline")
+    settings = [row for row in read(f"{PROC}/{place}/environ").split(b"\0") if not row.startswith((b"PWD=", b"OLDPWD="))]
+    words = [word for signs in WORDS for word in re.split(signs, line)]
+    whole = [word for row in settings for word in re.split(WORDS[0], row) if word.startswith(b"/")]
+    return {os.path.join(folder[0], os.fsdecode(word)) for word in [*words, *whole] if word}
+
+
+def loop_files():
+    return [os.fsdecode(read(path).removesuffix(b"\n")) for path in glob.glob(LOOPS)]
 
 
 def in_use(tree):
@@ -253,11 +285,11 @@ def in_use(tree):
     if os.path.exists(tree.real):
         info = os.stat(tree.real)
         numbers.add((info.st_dev, info.st_ino))
-    names = set()
-    for pid in processes():
-        if any(number in numbers or name.startswith(tree.real) for name, number in open_files(pid)):
+    names = set(loop_files())
+    for place in living():
+        if any(number in numbers or name.startswith(tree.real) for name, number in open_files(place)):
             return True
-        names |= named_files(pid)
+        names |= named_files(place)
     return any(below(os.path.normpath(name), tree.real) or below(os.path.realpath(name), tree.real) for name in names)
 
 

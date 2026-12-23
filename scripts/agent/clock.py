@@ -8,14 +8,16 @@ MEMORY = Path(__file__).resolve().with_name("clock.json")
 HOUR = 3600
 
 
-def check():
-    """Returns:
+def check(now):
+    """Args:
+        now: the time this run goes by.
+
+    Returns:
         What to remember for the next run. `doubt` is the moment a run found
         out that the machine had started again or that its clock had jumped,
         or None. Without a memory of the last run nobody can tell, so that
         counts as well.
     """
-    now = time.time()
     boot = Path(BOOT_ID).read_text(encoding="utf-8").strip()
     started = now - time.clock_gettime(time.CLOCK_BOOTTIME)
     try:

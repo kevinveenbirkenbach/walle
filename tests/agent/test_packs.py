@@ -1,6 +1,7 @@
 import gzip
 import hashlib
 import os
+import signal
 import tarfile
 import unittest
 
@@ -46,11 +47,12 @@ class TestLogs(PackCase):
         self.assertEqual([b"much older lines", b"old lines"], self.unpacked(self.logs))
 
     def test_when_every_name_is_taken_the_log_stays(self):
-        for days in (20, 20, 20):
-            self.age(self.write(self.log, f"lines {days}"), days)
-            result = self.assert_kept(self.log) if len(os.listdir(self.logs)) == 3 else self.run_program("--apply")
-            self.write(self.log, "more lines")
-        self.assert_failed(result, "FAILED a.log.1", "already there")
+        self.run_program("--apply")
+        self.age(self.write(self.log, "second"), 20)
+        self.run_program("--apply")
+        self.age(self.write(self.log, "third"), 20)
+        self.assert_failed(self.assert_kept(self.logs), "FAILED a.log.1", "already there")
+        self.assertEqual([b"old lines", b"second", b"third"], self.unpacked(self.logs))
 
     def test_the_pack_keeps_date_and_rights_of_the_log(self):
         self.log.chmod(0o640)
@@ -81,6 +83,33 @@ class TestLogs(PackCase):
         self.replace("gzip", f'[ -e {young} ] && mv {young} {self.log}\nexec {self.real("gzip")} "$@"')
         self.assertIn("keep   a.log.1 (changed while it was listed)", self.run_program("--apply").out)
         self.assertEqual("new lines", self.log.read_text(encoding="utf-8"))
+
+    def test_a_log_that_a_process_opens_while_it_is_packed_stays(self):
+        view = self.root / "proc"
+        holder = f"sleep 60 3>>{self.log} >/dev/null 2>&1 & echo $! >{self.root / 'pid'}; ln -s /proc/$! {view}/$!"
+        self.replace("gzip", f'[ -e {self.root / "pid"} ] || {{ {holder}; }}\nexec {self.real("gzip")} "$@"')
+        self.addCleanup(self.stop_holder)
+        self.assertIn("keep   a.log.1 (changed while it was packed)", self.assert_kept(self.logs).out)
+
+    def stop_holder(self):
+        os.kill(int((self.root / "pid").read_text(encoding="utf-8")), signal.SIGKILL)
+
+    def test_a_log_that_is_gone_when_its_turn_comes_is_no_failure(self):
+        self.age(self.write(self.logs / "0.log.1", "first in line"), 20)
+        self.replace("gzip", f'mv {self.log} {self.root / "moved"}\nexec {self.real("gzip")} "$@"')
+        result = self.run_program("--apply")
+        self.assertEqual(0, result.code, result.out + result.err)
+        self.assertIn("keep   a.log.1", result.out)
+
+    def test_a_file_that_takes_the_name_of_the_pack_meanwhile_is_never_replaced(self):
+        for name in ("a.log.1.gz", "a.log.1.packed"):
+            with self.subTest(name):
+                self.fresh_bench()
+                taken = self.logs / name
+                self.replace("gzip", f'echo mine >{taken}\nexec {self.real("gzip")} "$@"')
+                self.assert_failed(self.assert_kept(self.log), "FAILED a.log.1")
+                self.assertEqual("mine\n", taken.read_text(encoding="utf-8"))
+                self.assertEqual({"a.log.1", name}, set(os.listdir(self.logs)))
 
     def test_a_failed_gzip_keeps_the_log_and_leaves_no_half_pack(self):
         for script in (HALF, "kill -9 $$"):
@@ -127,6 +156,26 @@ class TestSessions(PackCase):
         result = self.run_program("--apply")
         self.assertIn("already exported today", result.out)
         self.assertEqual(before, contents(self.data / "archive"))
+
+    def test_a_half_archive_of_a_run_that_was_cut_off_goes_at_the_next_one(self):
+        self.session("old.json", "long ago")
+        self.replace("tar", f"head -c 100 /dev/zero; kill -9 $(cat {self.root / 'run'})")
+        run = f'echo $$ >{self.root / "run"}; exec "$@"'
+        self.wrapper = ["bash", "-c", run, "run"]
+        self.assertEqual(-9, self.run_program("--apply").code)
+        self.assertEqual(1, len(self.archives()))
+        (self.root / "bin" / "tar").unlink()
+        self.now += 86400
+        self.run_program("--apply")
+        self.assertEqual([".gz"], [path.suffix for path in self.archives()])
+
+    @unittest.skipUnless(os.getuid() == 0, "only root can give a file to another user")
+    def test_the_archive_belongs_to_hermes(self):
+        self.constants["ARCHIVE_OWNER"] = [12345, 12345]
+        self.session("old.json", "long ago")
+        self.run_program("--apply")
+        found = [path.stat() for path in (self.data / "archive", *self.archives())]
+        self.assertEqual([(12345, 12345, 0o755), (12345, 12345, 0o644)], [(i.st_uid, i.st_gid, i.st_mode & 0o777) for i in found])
 
     def test_a_folder_for_the_archive_that_cannot_be_made_is_reported(self):
         self.session("old.json", "long ago")

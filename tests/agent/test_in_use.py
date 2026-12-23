@@ -2,6 +2,7 @@ import functools
 import mmap
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -76,6 +77,7 @@ class TestOpenEntries(InUseCase):
             "own python": ([str(python), "-c", "import time; time.sleep(60)"], {}),
             "in an option": (["bash", "-c", "sleep 60; exit", f"--data={self.tmp / 'app'}"], {}),
             "in a setting": (["sleep", "60"], {"env": {"PATH": self.path, "PYTHONPATH": f"/a:{self.tmp / 'app'}"}}),
+            "in a line": (["bash", "-c", f"while sleep 60; do cat {script}; done"], {}),
         }
         (self.root / "link").symlink_to(self.tmp / "app")
         for name, (command, options) in starts.items():
@@ -85,9 +87,11 @@ class TestOpenEntries(InUseCase):
                 process.kill()
                 process.wait()
 
-    def test_an_entry_that_only_starts_with_the_same_name_as_a_script_goes(self):
+    def test_an_entry_that_a_process_only_seems_to_name_goes(self):
         self.work_in(self.tmp / "app")
         self.hold("bash", "-c", "sleep 60; exit", str(self.tmp / "app2" / "server.py"))
+        before = {"PATH": self.path, "OLDPWD": str(self.tmp / "app"), "USER": "app"}
+        self.hold("sleep", "60", cwd=self.tmp, env=before)
         self.run_program("--apply")
         self.assertEqual([], os.listdir(self.tmp))
 
@@ -110,7 +114,39 @@ class TestOpenEntries(InUseCase):
         self.write(view / "1" / "fd", "not a folder")
         (view / "self").symlink_to("/proc/self")
         self.constants["PROC"] = str(view)
-        self.assertIn("cannot be checked", self.assert_kept(self.work_in(self.tmp / "file")).out)
+        work = self.work_in(self.tmp / "file")
+        self.write(view / "1" / "stat", "1 (a b) c) S 0")
+        result = self.assert_kept(work)
+        self.assertIn("cannot be checked", result.line("file"))
+        self.assertEqual((1, "ACTION_NEEDED=yes", "1"), (result.code, result.last, result.record["rc"]))
+        self.write(view / "1" / "stat", "1 (a b) c) Z 0")
+        self.assertEqual(0, self.run_program("--apply").code)
+        self.assertFalse(work.exists())
+
+    def test_a_file_that_only_a_thread_has_open_stays(self):
+        path = self.work_in(self.tmp / "database")
+        ready = self.root / "ready"
+        code = (
+            "import ctypes, sys, threading, time\n"
+            "def hold():\n"
+            "    file = open(sys.argv[1])\n"
+            "    time.sleep(0.5)\n"
+            "    open(sys.argv[2], 'w').close()\n"
+            "    time.sleep(60)\n"
+            "threading.Thread(target=hold).start()\n"
+            "ctypes.CDLL(None).pthread_exit(None)\n"
+        )
+        process = self.hold(sys.executable, "-c", code, str(path), str(ready), cwd="/")
+        self.wait_for(ready)
+        self.assertIn(") Z ", Path(f"/proc/{process.pid}/stat").read_text(encoding="utf-8"))
+        self.always_shown = [str(process.pid)]
+        self.assertIn("in use by a process", self.assert_kept(path).out)
+
+    def test_a_disk_image_that_is_mounted_stays(self):
+        image = self.work_in(self.tmp / "disk.img")
+        self.write(self.root / "loop0", f"{image}\n")
+        self.constants["LOOPS"] = str(self.root / "loop*")
+        self.assertIn("in use by a process", self.assert_kept(image).out)
 
 
 class TestSpecialEntries(BenchCase):
@@ -175,6 +211,15 @@ class TestMountedFolders(InUseCase):
         self.hold(*NAMESPACE, *self.bind(str(work), str(self.root / "point")), "bash", "-c", f"touch {ready}; exec sleep 60")
         self.wait_for(ready)
         self.assertIn("is mounted in another place", self.assert_kept(work).out)
+
+    def test_a_folder_that_a_container_works_in_under_another_name_stays(self):
+        work = self.work_in(self.tmp / "work" / "file").parent
+        point, ready = self.root / "point", self.root / "ready"
+        point.mkdir()
+        inside = f"cd {point}/work && touch {ready} && exec sleep 60"
+        self.hold(*NAMESPACE, *self.bind(str(self.tmp), str(point)), "bash", "-c", inside, cwd="/")
+        self.wait_for(ready)
+        self.assertIn("in use by a process", self.assert_kept(work).out)
 
     def test_an_entry_that_holds_a_mount_only_others_see_stays(self):
         entry = self.work_in(self.tmp / "work" / "file").parent
@@ -248,6 +293,21 @@ class TestChangesDuringTheRun(BenchCase):
                 result = self.run_program("--apply")
                 self.assertTrue((entry / "notes" / "old").exists(), result.out)
                 self.assertIn("changed while it was checked", result.line("work"))
+
+    def test_a_file_that_vanishes_during_the_check_keeps_the_entry(self):
+        entry = self.entry()
+        self.work_in(entry / "notes" / "gone")
+        self.during = f"rm {entry}/notes/gone"
+        self.assertIn("changed while it was checked", self.run_program("--apply").line("work"))
+        self.assertTrue(entry.exists())
+
+    def test_an_entry_that_a_process_starts_to_use_during_the_check_stays(self):
+        entry = self.entry()
+        pid = self.root / "pid"
+        start = f"(cd {entry}/notes && exec sleep 60) >/dev/null 2>&1 & echo $! >{pid}; sleep 0.1"
+        self.during = f"{start}; ln -s /proc/$(cat {pid}) {self.root}/proc/$(cat {pid})"
+        self.addCleanup(lambda: os.kill(int(pid.read_text(encoding="utf-8")), signal.SIGKILL))
+        self.assertIn("changed while it was checked", self.assert_kept(entry).line("work"))
 
     def test_an_entry_that_vanishes_during_the_run_does_not_stop_it(self):
         self.entry()
