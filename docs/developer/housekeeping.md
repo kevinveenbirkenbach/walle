@@ -101,4 +101,4 @@ The script holds no secret and runs as root through `sudo`, so keep the folder a
 
 ## Tests
 
-`python -m unittest discover -s tests -t .` runs them all. The ones in `tests/agent` start the real program with real files, clones and processes in a folder of their own. A few need root or the right to mount and are skipped without it.
+`python -m unittest discover -s tests -t .` runs them all. The ones in `tests/agent` start the real program with real files, clones and processes in a folder of their own. Small programs in `tests/agent/stand_ins` take the place of `sudo`, `runuser` and `docker`, so nothing of the machine is touched. A few need root or the right to mount and are skipped without it.
