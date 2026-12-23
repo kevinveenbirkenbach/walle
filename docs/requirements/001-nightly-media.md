@@ -17,10 +17,10 @@ Every decision here was a proposal. The owner confirmed all of them on 2026-12-2
 5. **One run folder for each piece** (confirmed): a failed story does not block the reflection of the same night. The start times keep the two apart.
 6. **Start times 00:00 and 03:00 UTC** (confirmed): the story starts first. A run stops after two hours, so one hour stays free between the two. A run folder older than two hours belongs to nobody and may be cleared.
 7. **Private name list outside the repository** (confirmed): one name per line in a file on the data volume. A missing or empty list stops the night. Rejected: names inside the skill, because the repository is public.
-8. **Names match without case and accents** (confirmed): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers and invisible characters are refused too, in addition to the order.
+8. **Names match without case and accents** (confirmed): whole words, also with an apostrophe, a digit or an underscore next to them. A line of the list with a comma, a bracket or another sign that separates names stops the night, because it would protect nobody. A message names the kind and the line, never the name. Phone numbers in their usual forms, invisible characters and words of 200 characters or more are refused too, in addition to the order.
 9. **The title is the first line of the transcript** (confirmed): it is spoken too, so the transcript is exactly what one hears. It has at most 60 characters, so that it fits into the picture.
 10. **`<` and `>` count as markup** (confirmed): the text check refuses them, also in the title. The picture step still escapes every title, so `&` is fine and nothing can break the picture.
-11. **The sound is checked before the video is made** (confirmed): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The manifest repeats that check, so a changed result never gets one.
+11. **The sound is checked before the video is made** (confirmed): a sound that is too short or too long never becomes a video. A video that fails the last check is removed. The steps `text` and `render` record the sha256 of what they checked or made. `check` and `manifest` compare it, so a result that was changed after its step never gets a manifest. Both also look for private data in the facts of the reflection.
 12. **The video gets the length of the sound with `-t`** (confirmed): it is exact whatever the version of ffmpeg does. Rejected: `-shortest`, because its end depends on the version. With ffmpeg 6.1.1 it ended on time in every trial, so the reported seconds past the sound are not confirmed.
 13. **At most one second text in a night** (confirmed): a failed text or a wrong length allows one new text with the reason added. After that the night fails.
 14. **No voice of last resort** (confirmed): when the configured voice fails, the night fails. Rejected: the local fallback voice of pull request 16.
@@ -30,7 +30,7 @@ Every decision here was a proposal. The owner confirmed all of them on 2026-12-2
 18. **The call to the outside model carries only the prompt** (confirmed): the charter, the memory and the tools of walle stay out of it with `--ignore-rules -t todo`. It runs in the scratch folder, because in a project folder Hermes adds the Git history.
 19. **A public link stops the night, a share with a person does not** (confirmed): the owner may read the diary through a share.
 20. **The manifest holds the day, the title, sizes and sha256** (confirmed): the length and the address of the video go into the list of all nights, `README.md` in the target folder. The text model that was asked stands there too. Rejected: the voice in the manifest, because it is fixed.
-21. **Word and second ranges as in pull requests 15 and 16** (confirmed): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. With 136 to 143 spoken words per minute every text of the asked length fits at the first try. A slower or faster voice may need the second text of the night.
+21. **Word and second ranges as in pull requests 15 and 16** (confirmed): 850 to 1300 words and 420 to 600 seconds for the story, 450 to 750 words and 180 to 300 seconds for the reflection. The prompt asks for 1,000 to 1,200 and for 550 to 650 words. With 133 to 142 spoken words per minute every text of that length fits at the first try, together with a title of up to 12 words. A slower or faster voice may need the second text of the night.
 22. **Order of the text models** (confirmed): Astra, then Fable, then Opus, then the rest. The next one is asked when one does not answer. Astra runs through Codex with the subscription of the owner, the others run through LiteLLM. So every call names its provider. This replaces the rule of the order that no other model may write the text. The voice still has no replacement.
 
 ## Approach
@@ -82,12 +82,13 @@ flowchart TD
 - [x] A second start stops with 1, tells the age of the open run and the command that clears it, and changes nothing (`test_start.py`).
 - [x] A second start at the same moment never gets the run of the first (`test_start.py`).
 - [x] `clear` removes a run folder and refuses every other path (`test_start.py`).
-- [x] A line of the name list that is not one name stops with 1 and is told by its number (`test_start.py`).
+- [x] What a stopped `clear` or `start` left behind is removed by the next one (`test_start.py`).
+- [x] A line of the name list that is not one name stops with 1 and is told by its number, at once and however long it is (`test_start.py`).
 
 ### Text
 
 - [x] A listed name stops the text in any case, with or without accents, in the title and in the body, and the message holds the line but not the name (`test_text.py`).
-- [x] Markdown, a handle, a mail address, a web address, an IP address or a token-like string stops the text and its line is named (`test_text.py`).
+- [x] Markdown, a handle, a mail address, a web address, an IP address, a phone number in a usual form or a token-like string stops the text and its line is named (`test_text.py`).
 - [x] A number of words outside the range stops the text (`test_text.py`).
 - [x] A notice of Hermes above the title never becomes a part of the piece (`test_text.py`).
 - [x] A prompt with a listed name or private data is refused before the outside call (`test_text.py`).
@@ -97,12 +98,15 @@ flowchart TD
 - [x] Each scene shows itself, and a title with `&` and `<` changes nothing but the title (`test_media.py`).
 - [x] A sound that is too short, too long or not mono Opus with 48 kHz leaves no video behind (`test_media.py`).
 - [x] The video is H.264 with 1280x720 and AAC, and differs from the sound by at most one second (`test_media.py`).
-- [x] The manifest holds size and sha256 of every result, and a result changed after the check gets none (`test_media.py`).
+- [x] The manifest holds size and sha256 of every result, and a text, sound, picture or video changed after its step gets none (`test_media.py`).
+- [x] Facts that hold a listed name or private data get no manifest (`test_media.py`).
 
 ### Skills
 
 - [x] The headers of the three skills are strict YAML, and every command in them is one the program understands (`test_skills.py`).
 - [x] The two pieces have their own run folder, and more than two hours lie between their start times (`test_skills.py`).
+- [x] The set-up can ask each text model before the first run folder exists (`test_skills.py`).
+- [x] A text of the asked length, with its title, fits into the range of seconds at 133 to 142 words per minute (`test_skills.py`).
 
 ### Live night
 

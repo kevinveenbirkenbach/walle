@@ -20,7 +20,7 @@ from run_folder import (
     product,
     read_file,
 )
-from text_check import check_prompt, check_text
+from text_check import check_private, check_text
 
 
 class Parser(argparse.ArgumentParser):
@@ -43,7 +43,7 @@ def start(options):
 
 
 def prompt(options):
-    check_prompt(options.prompt, read_names(options.names))
+    check_private(options.prompt, "prompt", read_names(options.names))
     return "The prompt holds nothing private."
 
 
@@ -65,13 +65,15 @@ def picture_and_video(options):
 
 def check_results(options):
     limits = (options.min_seconds, options.max_seconds)
-    sound, video = check(load(options.run), limits)
+    names = read_names(options.names)
+    sound, video = check(load(options.run), names, limits)
     return f"The sound has {sound:.3f} and the video {video:.3f} seconds, all fine."
 
 
 def manifest(options):
     limits = (options.min_seconds, options.max_seconds)
-    path = write_manifest(load(options.run), limits)
+    names = read_names(options.names)
+    path = write_manifest(load(options.run), names, limits)
     return f"The manifest is ready: {path}."
 
 
@@ -93,8 +95,8 @@ COMMANDS = {
         picture_and_video,
         {"run": str, "template": str, "scene": str, **LIMITS},
     ),
-    "check": (check_results, {"run": str, **LIMITS}),
-    "manifest": (manifest, {"run": str, **LIMITS}),
+    "check": (check_results, {"run": str, "names": str, **LIMITS}),
+    "manifest": (manifest, {"run": str, "names": str, **LIMITS}),
     "clear": (clear_run, {"run": str}),
 }
 

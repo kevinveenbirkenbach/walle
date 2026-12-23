@@ -2,7 +2,7 @@ import os
 import re
 import shlex
 import shutil
-import tempfile
+import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -12,10 +12,13 @@ from failure import Failure
 
 SCRATCH = "scratch"
 MARKER = ".run"
+SEAL = ".sealed"
+STALE_SECONDS = 2 * 60 * 60
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 LANGUAGE = "en"
 TEXT, SOUND, PICTURE, VIDEO = ".md", ".ogg", ".png", ".mp4"
 MANIFEST = "manifest.json"
+FACTS = "facts.txt"
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,14 @@ class Run:
     @property
     def marker(self):
         return self.folder / MARKER
+
+    @property
+    def seal(self):
+        return self.folder / SEAL
+
+    @property
+    def facts(self):
+        return self.folder / f"{self.day}-{FACTS}"
 
     @property
     def manifest(self):
@@ -58,6 +69,35 @@ def completed_day(value, now):
     return value
 
 
+def beside(folder, kind):
+    """Args:
+        folder: path of a run folder.
+        kind: "new" for a run in the making, "old" for one to be removed.
+
+    Returns:
+        An unused hidden path next to the run folder.
+    """
+    return folder.with_name(f".{folder.name}-{kind}-{uuid4().hex}")
+
+
+def leftovers(folder):
+    """Args:
+        folder: path of a run folder.
+
+    Returns:
+        Hidden folders next to it that a stopped clear or start left behind.
+    """
+    name = re.compile(rf"\.{re.escape(folder.name)}-(new|old)-[0-9a-f]{{32}}")
+    found = []
+    for path in folder.parent.iterdir():
+        hit = name.fullmatch(path.name)
+        if hit and path.is_dir() and not path.is_symlink():
+            age = time.time() - path.stat().st_mtime
+            if hit[1] == "old" or age > STALE_SECONDS:
+                found.append(path)
+    return found
+
+
 def create(folder, day, now):
     """Args:
         folder: path of the run folder, which must not exist yet.
@@ -73,7 +113,10 @@ def create(folder, day, now):
     folder = Path(folder).absolute()
     if not folder.parent.is_dir():
         raise Failure(f"The folder {folder.parent} for the run is missing.")
-    staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
+    for path in leftovers(folder):
+        shutil.rmtree(path)
+    staging = beside(folder, "new")
+    staging.mkdir(mode=0o700)
     try:
         (staging / SCRATCH).mkdir()
         (staging / MARKER).write_text(day, encoding="utf-8")
@@ -132,10 +175,11 @@ def clear(folder):
         Failure: the path is not a run folder.
     """
     folder = Path(folder).absolute()
-    marker_of(folder)
-    waste = folder.with_name(f".{folder.name}-{uuid4().hex}")
-    os.rename(folder, waste)
-    shutil.rmtree(waste)
+    if os.path.lexists(folder) or not leftovers(folder):
+        marker_of(folder)
+        os.rename(folder, beside(folder, "old"))
+    for path in leftovers(folder):
+        shutil.rmtree(path)
     return folder
 
 

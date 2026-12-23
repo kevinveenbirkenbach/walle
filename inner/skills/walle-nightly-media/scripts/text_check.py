@@ -5,20 +5,26 @@ import unicodedata
 from failure import Failure
 from name_list import find_names, fold
 from run_folder import LANGUAGE, TEXT, place, read_file
+from seal import seal
 
 TITLE_LIMIT = 60
 HERMES_NOTICES = re.compile(r"\A(?:\s*⚠.*\n)+\s*")
 MARKUP = re.compile(
     r"[*`#<>_~|\\\[\]]|&#?\w+;|^\s*(?:[-+•]|\d{1,3}[.)])\s|^\s*(?:-{3,}|={3,})\s*$"
 )
+ENDLESS = re.compile(r"\S{200,}")
 MAIL = re.compile(r"[^\s@]+@[^\s@]+\.\w+")
+GAP = r"[ ./()\u2010-\u2015-]{0,3}"
 PRIVATE = {
     "a handle": re.compile(r"@\w|\w@"),
     "a web address": re.compile(
         r"\b[a-z][a-z0-9+.-]*://|\bwww\.|(?<!\w)(?:[\w-]+\.)+[^\W\d_]{2,}", re.I
     ),
     "a phone number": re.compile(
-        r"(?<![\w.])(?:(?:\+|00)[1-9][\d ()/-]{6,}\d|0[1-9]\d{1,4}[ /-]\d{4,})"
+        rf"(?<!\w)(?<!\d\.)(?:(?:\+|00)[1-9](?:{GAP}\d){{6}}"
+        rf"|(?:\(0\)? ?|0)[1-9]\d(?:{GAP}\d){{4}}"
+        r"|0[1-9](?:[ .-]\d\d){4}(?!\d)"
+        r"|\(?[2-9]\d\d\)?[ .-]{1,2}\d{3}[ .-]\d{4}(?!\d))"
     ),
     "a token-like string": re.compile(
         r"(?=[\w+/=]*(?:\d[+/=_]*[^\W\d_]|[^\W\d_][+/=_]*\d|[a-z][A-Z]))[\w+/=]{16,}"
@@ -86,12 +92,14 @@ def find_private(text, names):
     Returns:
         Pairs of a kind of private data and the lines that hold it.
     """
-    lines = [unicodedata.normalize("NFKC", line) for line in text.split("\n")]
+    whole = [unicodedata.normalize("NFKC", line) for line in text.split("\n")]
+    lines = [ENDLESS.sub(" ", line) for line in whole]
     rest = [MAIL.sub(" ", line) for line in lines]
     tests = {kind: test.search for kind, test in PRIVATE.items()}
     tests |= {"an IP address": has_ip_address, "an invisible character": has_invisible}
     return [
         ("a listed name", find_names(text, names)),
+        ("a word without an end", lines_with(ENDLESS.search, whole)),
         ("a mail address", lines_with(MAIL.search, lines)),
         *((kind, lines_with(test, rest)) for kind, test in tests.items()),
     ]
@@ -162,17 +170,20 @@ def check_text(run, text, names, words):
     if problems:
         raise Failure(f"The text has {', '.join(problems)}.")
     name = f"{run.day}-{slug(lines[0])}-{LANGUAGE}{TEXT}"
-    return place(run, name, text), count
+    path = place(run, name, text)
+    seal(run, [path])
+    return path, count
 
 
-def check_prompt(path, names):
+def check_private(path, kind, names):
     """Args:
-        path: path of the prompt for the outside model.
+        path: path of a text that leaves the box.
+        kind: what the text is, for the message.
         names: patterns from read_names.
 
     Raises:
-        Failure: the prompt is missing, empty or holds private data.
+        Failure: the text is missing, empty or holds private data.
     """
     problems = describe(find_private(read_file(path), names))
     if problems:
-        raise Failure(f"The prompt has {', '.join(problems)}.")
+        raise Failure(f"The {kind} has {', '.join(problems)}.")

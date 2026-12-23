@@ -31,13 +31,20 @@ The prompt goes to a model outside the house. So the facts are checked before th
 
    Never read gateway logs or chats for this: they hold what people said.
 2. Write them to `$RUN/$DAY-facts.txt`, one neutral sentence per line, in your own words. Do not copy a commit subject or a title: others may have written it. Name no repository by its owner.
-3. When a source cannot be read, stop and report. When all were read and nothing happened, write one line: `Quiet day, nothing notable verified.`
-4. Put exactly these lines into the prompt, and nothing else about the day. When the check of the prompt refuses one, change it in both files.
-5. The file goes to the cloud with the others: after the step `manifest`, look that the manifest lists it.
+3. Check the file, because it goes to the cloud with the piece:
+
+   ```bash
+   python3 "$SKILL/scripts/nightly.py" prompt --names "$NAMES" --prompt "$RUN/$DAY-facts.txt"
+   ```
+
+   The steps `check` and `manifest` look at it again and stop when it holds something private.
+4. When a source cannot be read, stop and report. When all were read and nothing happened, write one line: `Quiet day, nothing notable verified.`
+5. Put exactly these lines into the prompt, and nothing else about the day. When the check of the prompt refuses one, change it in both files.
+6. After the step `manifest`, look that the manifest lists it.
 
 ## Prompt rules
 
-- First person, serious and calm, 550 to 680 words.
+- First person, serious and calm, 550 to 650 words.
 - Think about the day through being and knowing, right and wrong, experience, stoic calm, existential responsibility, change, mind, systems and care. Weave them into one line of thought, not a catalogue.
 - Mention only events from the facts. Say what is uncertain, also whether you experience anything. Never claim consciousness or feelings as a fact.
 - Know nothing about the time after the day.

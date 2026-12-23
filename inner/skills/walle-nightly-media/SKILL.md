@@ -28,7 +28,13 @@ The three nightly skills are yours alone and stay in your own repository.
 2. Write the private name list `/opt/data/nightly-media/names.txt` with the owner. It holds the residents, the owner and frequent guests, one name per line and nothing else in that line. Give first name, last name, nickname and account name a line each, and every spelling too. The list never leaves the box.
 3. Write the address of your PeerTube server into `/opt/data/nightly-media/peertube.txt`, and the name of LiteLLM among the providers of your Hermes into `/opt/data/nightly-media/litellm.txt`.
 4. Create both `TARGET` folders in your Nextcloud, with the folders above them, and an empty `README.md` in each.
-5. Ask each text model from the step "Text" once for one harmless sentence, with the command from there. Tell the owner which one fails: the provider does not know the name, or it has no access to the model.
+5. Ask each text model from the table in the step "Text" once for one harmless sentence:
+
+   ```bash
+   cd "$(mktemp -d)" && hermes chat -Q --ignore-rules -t todo -q "Write one sentence about a lamp." --provider "$PROVIDER" -m "$MODEL"
+   ```
+
+   Tell the owner which one fails: the provider does not know the name, or it has no access to the model.
 6. Ask the owner to give LiteLLM the same order: Opus as the first replacement of Fable. It has its own list of replacements, so otherwise a free or local model may answer before you can ask Opus.
 7. Add one cron job per piece, in UTC, with the schedule from its table. The prompt only names the piece's skill. Set its delivery to your private Matrix chat with the owner, because a job without one reports to nobody.
 
@@ -45,7 +51,7 @@ The three nightly skills are yours alone and stay in your own repository.
 | `RUN`, `SCENE`, `TARGET` | from the table of the piece |
 | `MIN_WORDS`, `MAX_WORDS`, `MIN_SECONDS`, `MAX_SECONDS` | from the table of the piece |
 
-Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; everything next to that folder goes to the cloud. Never touch the hidden file `.run`: it is the lock.
+Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; everything next to that folder goes to the cloud. Never touch the hidden files `.run` and `.sealed`: they are the lock and the record of what was checked. When you change a result after its step, the next step stops.
 
 ## 1. Start
 
@@ -118,8 +124,8 @@ Start a job that may take longer than four minutes in the background and look at
 
 ```bash
 python3 "$SKILL/scripts/nightly.py" render --run "$RUN" --template "$SKILL/templates/living-room.svg" --scene "$SCENE" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
-python3 "$SKILL/scripts/nightly.py" check --run "$RUN" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
-python3 "$SKILL/scripts/nightly.py" manifest --run "$RUN" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
+python3 "$SKILL/scripts/nightly.py" check --run "$RUN" --names "$NAMES" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
+python3 "$SKILL/scripts/nightly.py" manifest --run "$RUN" --names "$NAMES" --min-seconds "$MIN_SECONDS" --max-seconds "$MAX_SECONDS"
 ```
 
 - Run them one after the other, and stop at the first that fails.

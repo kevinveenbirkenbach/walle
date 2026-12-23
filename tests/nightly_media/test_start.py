@@ -1,7 +1,6 @@
 import os
 import shlex
 import subprocess
-import sys
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -9,10 +8,18 @@ from unittest import mock
 
 import run_folder
 
-from . import SKILL
-from .support import BODY, DAY, NAMES, SECONDS, TEMPLATE, TITLE, NightCase, step
-
-PROGRAM = [sys.executable, "-B", str(SKILL / "scripts" / "nightly.py")]
+from .support import (
+    BODY,
+    DAY,
+    NAMES,
+    PROGRAM,
+    SECONDS,
+    TEMPLATE,
+    TITLE,
+    NightCase,
+    run_alone,
+    step,
+)
 
 
 class StartTest(NightCase):
@@ -54,8 +61,18 @@ class StartTest(NightCase):
                 self.assertRegex(errors, r"\b2\b")
                 self.assertNotIn("Tamsin", errors)
 
+    def test_a_long_divider_in_the_list_is_refused_at_once(self):
+        paths = ("--names", self.names, "--run", self.run_path)
+        for line in (f"guests {'_' * 80} :", "a_" * 40 + "a (x)", "_" * 5000 + ":"):
+            with self.subTest(line=line[:20]):
+                self.names.write_text(f"{NAMES[0]}\n{line}\n", encoding="utf-8")
+                code, errors = run_alone("start", "--date", DAY, *paths)
+                self.assertEqual(1, code)
+                self.assertRegex(errors, r"\b2\b")
+
     def test_usual_ways_to_write_one_name_are_accepted(self):
         lines = ("Ode O’Quill", "J. R. Wrenfield", "Anne-Tamsin", "tamsin_7", " Zé ")
+        lines += ("_tamsin", "tamsin_", "ode__quill", "7tamsin", "Tamsin Jr.")
         self.names.write_text("\n".join(lines), encoding="utf-8")
         self.assertEqual((0, ""), self.start(DAY)[::2])
 
@@ -105,6 +122,57 @@ class StartTest(NightCase):
         self.assertEqual(0, done.returncode)
         self.assertEqual(["names.txt"], os.listdir(self.base))
         self.assertEqual(0, self.start(DAY)[0])
+
+    def hidden(self):
+        return [name for name in os.listdir(self.base) if name.startswith(".")]
+
+    def leave_a_rest(self):
+        self.start(DAY)
+        (self.run_path / "note").write_text("private", encoding="utf-8")
+        with mock.patch("shutil.rmtree", side_effect=OSError("stopped")):
+            self.assertEqual(1, step("clear", "--run", self.run_path)[0])
+        self.assertEqual(1, len(self.hidden()))
+
+    def test_a_second_clear_finishes_a_stopped_one(self):
+        self.leave_a_rest()
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
+        self.assertEqual(["names.txt"], os.listdir(self.base))
+        self.assertEqual(1, step("clear", "--run", self.run_path)[0])
+
+    def test_the_next_start_removes_what_a_stopped_clear_left(self):
+        self.leave_a_rest()
+        self.assertEqual(0, self.start(DAY)[0])
+        self.assertEqual([], self.hidden())
+
+    def test_the_next_clear_removes_every_rest_and_the_run(self):
+        self.leave_a_rest()
+        run_folder.beside(self.run_path, "old").mkdir()
+        self.assertEqual(0, self.start(DAY)[0])
+        run_folder.beside(self.run_path, "old").mkdir()
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
+        self.assertEqual(["names.txt"], os.listdir(self.base))
+
+    def test_only_an_old_rest_of_a_stopped_start_is_removed(self):
+        with (
+            mock.patch("os.rename", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.start(DAY)
+        (rest,) = self.hidden()
+        self.assertEqual(0, self.start(DAY)[0])
+        self.assertEqual([rest], self.hidden())
+        past = time.time() - 3 * 60 * 60
+        os.utime(self.base / rest, (past, past))
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
+        self.assertEqual([], self.hidden())
+
+    def test_hidden_folders_of_others_stay(self):
+        others = {".run-backup", ".run-old-notes", ".runner-old-" + "a" * 32}
+        for name in others:
+            (self.base / name).mkdir()
+        self.assertEqual(0, self.start(DAY)[0])
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
+        self.assertEqual(others, set(self.hidden()))
 
     def test_an_emptied_scratch_folder_does_not_lose_the_lock(self):
         self.start(DAY)

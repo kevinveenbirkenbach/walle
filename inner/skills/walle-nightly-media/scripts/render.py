@@ -15,6 +15,7 @@ from run_folder import (
     read_file,
     transcript,
 )
+from seal import need_sealed, seal
 
 FRAMES = "5"
 LINE_LENGTH = 36
@@ -109,7 +110,7 @@ def make_video(run, picture, sound, seconds):
         Path of the MP4 in the scratch folder.
 
     Raises:
-        Failure: ffmpeg cannot make the video.
+        Failure: ffmpeg cannot make the video or the sound changed meanwhile.
     """
     target = run.scratch / "video.mp4"
     options = ["-nostdin", "-v", "error", "-y"]
@@ -121,6 +122,7 @@ def make_video(run, picture, sound, seconds):
     end = ["-map_metadata", "-1", "-movflags", "+faststart", str(target)]
     try:
         run_tool(["ffmpeg", *options, *still, *voice, *image, *end])
+        need_sealed(run, [sound])
     except Failure:
         target.unlink(missing_ok=True)
         raise
@@ -141,11 +143,16 @@ def render(run, template, scene, limits):
         Failure: a file is missing, the sound is wrong or ffmpeg fails.
     """
     discard(run, [PICTURE, VIDEO])
-    title = read_file(transcript(run)).split("\n")[0]
+    text = transcript(run)
+    need_sealed(run, [text])
+    title = read_file(text).split("\n")[0]
     sound = need_file(product(run, SOUND))
+    seal(run, [text, sound])
     seconds = check_sound(probe(sound), limits)
     svg = fill_template(read_file(template), scene, title)
     picture = draw_picture(run, svg)
     video = make_video(run, picture, sound, seconds)
-    picture.replace(product(run, PICTURE))
-    return video.replace(product(run, VIDEO))
+    picture = picture.replace(product(run, PICTURE))
+    video = video.replace(product(run, VIDEO))
+    seal(run, [text, sound, picture, video])
+    return video

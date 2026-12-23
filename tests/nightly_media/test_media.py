@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -37,7 +38,7 @@ class MediaTest(NightCase):
         manifest = json.loads(self.result("manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((DAY, "Salt & Pepper"), (manifest["date"], manifest["title"]))
         names = {path.name for path in self.run_path.iterdir()}
-        expected = names - {".run", "scratch", f"{DAY}-manifest.json"}
+        expected = names - {".run", ".sealed", "scratch", f"{DAY}-manifest.json"}
         self.assertEqual(expected, set(manifest["files"]))
         self.assertEqual(4, len(expected))
         for name, entry in manifest["files"].items():
@@ -112,16 +113,79 @@ class MediaTest(NightCase):
         self.assertEqual(
             (0, 0), (self.render("sofa", TEMPLATE)[0], self.manifest(SECONDS)[0])
         )
-        self.speak(3.5)
         self.assertEqual(0, self.check(SECONDS)[0])
         self.assertEqual([], list(self.run_path.glob("*manifest.json")))
 
-    def test_results_changed_after_the_check_get_no_manifest(self):
+    def finish(self):
         self.speak(3)
-        self.assertEqual(0, self.render("sofa", TEMPLATE)[0])
-        self.assertEqual((0, 0), (self.check(SECONDS)[0], self.manifest(SECONDS)[0]))
-        self.speak(4)
-        self.assert_no_video(self.manifest(("1", "9")))
+        codes = [self.render("sofa", TEMPLATE)[0], self.check(SECONDS)[0]]
+        self.assertEqual([0, 0], codes)
+
+    def test_a_result_changed_after_its_step_gets_no_manifest(self):
+        for suffix in (".md", ".png", ".ogg", ".mp4"):
+            for judge in (self.check, self.manifest):
+                with self.subTest(suffix=suffix, step=judge.__name__):
+                    self.assertEqual(0, self.text(TITLE, BODY)[0])
+                    self.finish()
+                    with self.result(suffix).open("ab") as stream:
+                        stream.write(b"\n")
+                    self.assert_no_video(judge(SECONDS))
+
+    def test_another_sound_of_the_same_length_gets_no_manifest(self):
+        self.finish()
+        sound = self.result(".ogg")
+        louder = self.base / "louder.ogg"
+        command = ["ffmpeg", "-v", "error", "-i", str(sound), "-af", "volume=2"]
+        encoding = ["-ar", "48000", "-c:a", "libopus", str(louder)]
+        subprocess.run([*command, *encoding], check=True)
+        louder.replace(sound)
+        self.assert_no_video(self.manifest(SECONDS))
+
+    def test_a_text_changed_after_its_step_never_becomes_a_video(self):
+        self.speak(3)
+        self.result(".md").write_text(f"Another\n\n{BODY}\n", encoding="utf-8")
+        self.assert_no_video(self.render("sofa", TEMPLATE))
+
+    def test_a_sound_changed_while_the_video_is_made_leaves_no_video(self):
+        self.speak(3)
+        tool = render.run_tool
+
+        def speak_again(command):
+            tool(command)
+            self.speak(3.2)
+
+        with mock.patch("render.run_tool", speak_again):
+            self.assert_no_video(self.render("sofa", TEMPLATE))
+
+    def test_private_facts_get_no_manifest(self):
+        facts = self.run_path / f"{DAY}-facts.txt"
+        for line in (
+            "Tamsin called.",
+            "Mail from lamp@example.org.",
+            "Ring 030 123 45.",
+        ):
+            for judge in (self.check, self.manifest):
+                with self.subTest(line=line, step=judge.__name__):
+                    facts.write_text("A quiet day.\n", encoding="utf-8")
+                    self.finish()
+                    facts.write_text(f"A quiet day.\n{line}\n", encoding="utf-8")
+                    answer = judge(SECONDS)
+                    self.assert_no_video(answer)
+                    self.assertRegex(answer[2], r"\b2\b")
+                    self.assertNotIn("Tamsin", answer[2])
+
+    def test_neutral_facts_are_in_the_manifest(self):
+        facts = self.run_path / f"{DAY}-facts.txt"
+        facts.write_text("A quiet day.\n", encoding="utf-8")
+        self.finish()
+        self.assertEqual(0, self.manifest(SECONDS)[0])
+        manifest = json.loads(self.result("manifest.json").read_text(encoding="utf-8"))
+        self.assertIn(facts.name, manifest["files"])
+
+    def test_an_unknown_file_with_the_day_gets_no_manifest(self):
+        self.finish()
+        (self.run_path / f"{DAY}-notes.txt").write_text("mine", encoding="utf-8")
+        self.assert_no_video(self.manifest(SECONDS))
 
     def test_a_broken_encoder_leaves_no_video(self):
         self.speak(3)

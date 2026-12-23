@@ -5,7 +5,8 @@ from failure import Failure
 from run_folder import read_file
 
 LETTER = r"[^\W\d_]"
-ONE_NAME = re.compile(r"\w+(?:(?:\. ?|[ _'’-])\w+)*\.?")
+WORD = r"[^\W_]+"
+ONE_NAME = re.compile(rf"_*{WORD}(?:(?:\. ?|[ '’-]|_+){WORD})*_*\.?")
 SPECIAL = str.maketrans(
     {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "ı": "i", "æ": "ae", "œ": "oe", "þ": "th"}
 )
