@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -16,6 +17,7 @@ PROBES = {
     "openrouter": ("https://openrouter.ai/api/v1/key", lambda key: {"Authorization": f"Bearer {key}"}),
 }
 TIMEOUT = 40
+KEY = re.compile(r"[!-~]+")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -75,6 +77,12 @@ def _entries(data: object) -> list[tuple[str, int, str, object]]:
     return entries
 
 
+def _defect(key: str | None) -> str | None:
+    if key is None:
+        return "is not vault-encrypted, still a placeholder or plain text"
+    return None if KEY.fullmatch(key) else "is empty or holds a space, a line break or a special letter, store it again"
+
+
 def verify(
     data: object,
     decrypt: Callable[[object], str | None],
@@ -92,9 +100,9 @@ def verify(
     for provider, index, label, vaulted in _entries(data):
         key = decrypt(vaulted)
         name = f"{provider}[{index}] '{label}'"
-        if key is None:
+        if defect := _defect(key):
             good = False
-            lines.append(f"FAIL: {name} is not vault-encrypted, still a placeholder or plain text")
+            lines.append(f"FAIL: {name} {defect}")
             continue
         twin = seen.setdefault(hashlib.sha256(key.encode()).hexdigest(), name)
         repeated = twin != name
@@ -106,7 +114,7 @@ def verify(
     return lines, good
 
 
-def _decrypter(password_file: Path) -> Callable[[object], str]:
+def _decrypter(password_file: Path) -> Callable[[object], str | None]:
     from ansible.constants import DEFAULT_VAULT_ID_MATCH
     from ansible.parsing.vault import VaultLib, VaultSecret, is_encrypted
 

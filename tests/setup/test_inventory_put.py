@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "setup"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "setup"))
 
 import inventory_put
 

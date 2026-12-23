@@ -15,16 +15,16 @@ Neither inventory lives in this repository. Both are private repositories on the
 
 This repository holds only what is general and public:
 
-- [access.yml](../access.yml), the one place that lists every access of the box with its reason;
-- the templates in [inventory/](../inventory/) that both inventories start from;
-- the scripts in [scripts/](../scripts/) that build, unlock and deploy the Pi;
+- [access.yml](../../access.yml), the one place that lists every access of the box with its reason;
+- the templates in [inventory/](../../inventory) that both inventories start from;
+- the scripts in [scripts/](../../scripts) that build, unlock and deploy the Pi;
 - this documentation.
 
 It is written so that the agent can read it and rebuild the whole setup on its own. It never holds passwords, keys, host names of private services or personal data.
 
 ## access.yml
 
-[access.yml](../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
+[access.yml](../../access.yml) is the single point of truth for everything the box may reach: its type, image and limits, nesting and snapshot certificate, the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports forwarded into it, its LAN egress, volumes, the terminal rights inside it, and the accounts and secrets it holds. `make render` takes all of these from access.yml, so the templates and the variables in `inventory/vars.yml` hold no access of their own. Every widening of the box is a change to access.yml with a reason, reviewed by a human.
 
 ## make check-inventory
 

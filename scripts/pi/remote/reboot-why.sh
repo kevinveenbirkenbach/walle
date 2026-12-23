@@ -14,9 +14,10 @@ step() {
 step "boots known to the journal"
 journalctl --list-boots --no-pager -q | tail -n 8
 
-step "first and last journal line of the previous boot"
+step "first and last kernel or systemd line of the previous boot, then the time of its very last entry"
 journalctl -b -1 --no-pager -q -o short-iso -t kernel -t systemd | head -n 1
 journalctl -b -1 --no-pager -q -o short-iso -n 1 -t kernel -t systemd -t systemd-shutdown
+journalctl -b -1 --no-pager -q -o short-iso -n 1 | awk 'NR == 1 { print $1 }'
 
 step "reboot, power and crash signals of the previous boot"
 journalctl -b -1 --no-pager -q -o short-iso "${IDS[@]}" -g "$PATTERN" | tail -n 40

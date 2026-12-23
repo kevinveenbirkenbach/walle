@@ -162,7 +162,7 @@ print_quotas() {
 wizard_require
 TARGET="$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml"
 [ -f "$TARGET" ] || fail "$TARGET is missing; run make render and make provision first"
-"$PYTHON_BIN" -c 'import ruamel.yaml' 2>/dev/null || fail "$PYTHON_BIN has no ruamel.yaml to write $TARGET; install Infinito.Nexus as README step 1 describes"
+"$PYTHON_BIN" -c 'import ruamel.yaml' 2>/dev/null || fail "$PYTHON_BIN has no ruamel.yaml to write $TARGET; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
 
 step "1 of 4: what this wizard collects"
 tell "walle's LiteLLM gateway forwards the agent's questions to AI providers, and it needs your own API keys for that." \

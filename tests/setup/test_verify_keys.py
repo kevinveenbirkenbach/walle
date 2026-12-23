@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "setup"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "setup"))
 
 import verify_keys
 
@@ -43,6 +43,18 @@ def _verify(third, answers):
     return verify_keys.verify(data, str, lambda _provider, key: statuses[key])
 
 
+def _verify_first(plain):
+    stored = {key: key for key in KEYS} | {"key-a": plain}
+    sent = []
+
+    def check(_provider, key):
+        sent.append(key)
+        return 200
+
+    lines, good = verify_keys.verify(YAML().load(HOST_VARS.format(third="key-c")), stored.__getitem__, check)
+    return lines, good, sent
+
+
 class TestVerify(unittest.TestCase):
     def test_distinct_working_keys_pass(self):
         lines, good = _verify("key-c", ALL_WORK)
@@ -65,6 +77,14 @@ class TestVerify(unittest.TestCase):
         self.assertFalse(good)
         self.assertIn("not vault-encrypted", lines[0])
         self.assertEqual(4, len(lines))
+
+    def test_a_key_that_fits_no_header_is_named_and_never_sent(self):
+        for bad in ("key-a\n", "key a", "", "kéy-a"):
+            with self.subTest(bad=bad):
+                lines, good, sent = _verify_first(bad)
+                self.assertFalse(good)
+                self.assertEqual(["key-b", "key-c", "key-r"], sent)
+                self.assertIn("store it again", lines[0])
 
     def test_the_report_never_carries_a_key(self):
         lines, _good = _verify("key-c", ALL_WORK)

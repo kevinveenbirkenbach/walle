@@ -9,7 +9,7 @@ mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/unlock.log") 2>&1
 say "LUKS unlock of $PI_HOST through the initramfs key pinned as $BOOT_HOST_ALIAS"
 
-ssh-keygen -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS" >/dev/null || fail "$BOOT_HOST_ALIAS is not pinned in $PINNED_KNOWN_HOSTS; build the image with lim --type guided as README step 2 describes"
+ssh-keygen -F "$BOOT_HOST_ALIAS" -f "$PINNED_KNOWN_HOSTS" >/dev/null || fail "$BOOT_HOST_ALIAS is not pinned in $PINNED_KNOWN_HOSTS; build the image with lim --type guided as step 2 of docs/guide/setup.md describes"
 
 system_up() {
   ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes \
@@ -44,13 +44,13 @@ report_untrusted() {
       fi
       [ "$SECONDS" -lt "$until" ] || break
     done
-    fail "$PI_ADDRESS presents its trusted key but refuses the login of $PI_TARGET until the $UNLOCK_TIMEOUT s timeout; check the login username and SSH public key you gave lim in README step 2.2"
+    fail "$PI_ADDRESS presents its trusted key but refuses the login of $PI_TARGET until the $UNLOCK_TIMEOUT s timeout; check the login username and SSH public key you gave lim in step 2.2 of docs/guide/setup.md"
   fi
   if [ -n "$known" ]; then
-    fail "$PI_ADDRESS presents $fingerprint, not the key trusted in $SYSTEM_KNOWN_HOSTS; stop and check at the Pi's console as README step 3.2 describes, never replace the key blindly"
+    fail "$PI_ADDRESS presents $fingerprint, not the key trusted in $SYSTEM_KNOWN_HOSTS; stop and check at the Pi's console as step 3.2 of docs/guide/setup.md describes, never replace the key blindly"
   fi
   say "OK: the disk of $PI_HOST is unlocked and its system runs, but its sshd key is new and not trusted yet"
-  say "new key: $fingerprint (ED25519); compare it at the Pi's console as README step 3.2 describes before you trust it"
+  say "new key: $fingerprint (ED25519); compare it at the Pi's console as step 3.2 of docs/guide/setup.md describes before you trust it"
   exit 0
 }
 

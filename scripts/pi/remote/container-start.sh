@@ -17,6 +17,10 @@ networks_of() {
   "${IN[@]}" docker inspect "$1" --format '{{json .NetworkSettings.Networks}}' | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin) or {}))'
 }
 
+mounted_volumes() {
+  python3 -c 'import json, sys; c = json.load(sys.stdin); print("\n".join(sorted({c["volumes"][m["source"]]["name"] for s in c["services"].values() for m in s.get("volumes") or [] if m["type"] == "volume" and m.get("source")})))'
+}
+
 for container in "$@"; do
   step "$container before"
   if "${IN[@]}" docker inspect "$container" --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} finished={{.State.FinishedAt}} error={{printf "%.160s" .State.Error}}'; then
@@ -40,11 +44,12 @@ for container in "$@"; do
     echo "no container $container: recreating its deployed compose project $project in $workdir"
     COMPOSE=(incus exec "$INSTANCE" --project "$PROJECT" -- compose --chdir "$workdir" --project "$project" --)
 
-    step "named volumes of $project still present, so no empty database is created"
-    declared="$("${COMPOSE[@]}" config --volumes)" || { echo "FAIL: no compose project in $workdir"; exit 1; }
-    present="$("${IN[@]}" docker volume ls -q --filter "label=com.docker.compose.project=$project")"
-    echo "declared: ${declared:-none}; present: ${present:-none}"
-    [ -z "$declared" ] || [ -n "$present" ] || { echo "FAIL: the volumes of $project are gone; starting it would create empty ones"; exit 1; }
+    step "every named volume $project mounts still present, so no empty database is created"
+    needed="$("${COMPOSE[@]}" config --format json | mounted_volumes)" || { echo "FAIL: no compose project in $workdir"; exit 1; }
+    present="$("${IN[@]}" docker volume ls -q)" || { echo "FAIL: docker volume ls"; exit 1; }
+    missing="$(printf '%s\n' "$needed" | grep -vxF -f <(printf '%s\n' "$present"))"
+    echo "needed: ${needed:-none}; missing: ${missing:-none}"
+    [ -z "$missing" ] || { echo "FAIL: volumes of $project are gone; starting it would create empty ones"; exit 1; }
   fi
 
   step "drop the endpoint named $container that a hard kill left behind in any network"

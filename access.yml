@@ -54,10 +54,10 @@ devices:
       - path: /dev/gpiochip4
         reason: GPIO header of the Raspberry Pi 5
       - path: /dev/snd
-        reason: every sound node the box has when Hermes is created, whatever card numbers they got
+        reason: every sound node the box has when Hermes is created, whatever card numbers they got; whose voice may be recognised and kept is up to the skill guest-consent
     hotplug:
       - class: video4linux
-        reason: the camera reaches Hermes when it is plugged in at Hermes' creation; absent, Hermes starts blind instead of failing
+        reason: the camera reaches Hermes when it is plugged in at Hermes' creation; absent, Hermes starts blind instead of failing; whose face may be recognised and kept is up to the skill guest-consent
 
 network:
   proxies:

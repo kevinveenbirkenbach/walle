@@ -42,7 +42,7 @@ wizard_require() {
   for tool in curl jq sed sort; do
     command -v "$tool" >/dev/null || fail "$tool is not installed; install it with your package manager and run the wizard again"
   done
-  [ -x "$ANSIBLE_VAULT_BIN" ] || fail "$ANSIBLE_VAULT_BIN is missing; install Infinito.Nexus as README step 1 describes"
+  [ -x "$ANSIBLE_VAULT_BIN" ] || fail "$ANSIBLE_VAULT_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
   [ -s "$VAULT_PASSWORD_FILE" ] || fail "$VAULT_PASSWORD_FILE is missing; run make render and make provision first"
   (exec </dev/tty) 2>/dev/null || fail "the wizard needs a terminal to ask you questions"
   trap wizard_cleanup EXIT
