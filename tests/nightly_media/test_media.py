@@ -14,7 +14,6 @@ import run_folder
 from .support import BODY, DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, tone
 
 
-@NEEDS_FFMPEG
 def spoil(path):
     """Args:
         path: path of a file that gets a private line.
@@ -51,6 +50,7 @@ def after_the_tool(module, turn, change, path):
         yield
 
 
+@NEEDS_FFMPEG
 class MediaTest(NightCase):
     def setUp(self):
         super().setUp()

@@ -6,7 +6,10 @@ from run_folder import read_file
 
 LETTER = r"[^\W\d_]"
 WORD = r"[^\W_]+"
-ONE_NAME = re.compile(rf"_*{WORD}(?:(?:\. ?|[ '’-]|_+){WORD})*_*\.?")
+SIGN = r"(?:\. ?|[ '’-])_*"
+EDGE = r"_*(?:\._*)?"
+ONE_NAME = re.compile(rf"{EDGE}{WORD}(?:(?:_+(?:{SIGN})?|{SIGN}){WORD})*{EDGE}")
+JOINING = {"and", "or", "und", "oder"}
 SPECIAL = str.maketrans(
     {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "ı": "i", "æ": "ae", "œ": "oe", "þ": "th"}
 )
@@ -39,7 +42,7 @@ def pattern(name, line):
     """
     words = re.findall(f"{LETTER}+", fold(name))
     whole = unicodedata.normalize("NFC", name.strip())
-    if not words or not ONE_NAME.fullmatch(whole):
+    if not words or JOINING & set(words) or not ONE_NAME.fullmatch(whole):
         raise Failure(f"Line {line} of the name list is not just one name.")
     joined = r"[\W\d_]{0,3}".join(words)
     return re.compile(f"(?<!{LETTER}){joined}(?!{LETTER})")

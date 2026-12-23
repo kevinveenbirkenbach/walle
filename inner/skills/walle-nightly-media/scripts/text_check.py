@@ -5,6 +5,7 @@ import unicodedata
 
 from failure import Failure
 from name_list import find_names, fold
+from phone import has_phone
 from run_folder import LANGUAGE, TEXT, place, read_file
 from seal import seal
 
@@ -15,17 +16,10 @@ MARKUP = re.compile(
 )
 ENDLESS = re.compile(r"\S{200,}")
 MAIL = re.compile(r"[^\s@]+@[^\s@]+\.\w+")
-GAP = r"[ ./()\u2010-\u2015-]{0,3}"
 PRIVATE = {
     "a handle": re.compile(r"@\w|\w@"),
     "a web address": re.compile(
         r"\b[a-z][a-z0-9+.-]*://|\bwww\.|(?<!\w)(?:[\w-]+\.)+[^\W\d_]{2,}", re.I
-    ),
-    "a phone number": re.compile(
-        rf"(?<!\w)(?<!\d\.)(?:(?:\+|00)[1-9](?:{GAP}\d){{6}}"
-        rf"|(?:\(0\)? ?|0)[1-9]\d(?:{GAP}\d){{4}}"
-        r"|0[1-9](?:[ .-]\d\d){4}(?!\d)"
-        r"|\(?[2-9]\d\d\)?[ .-]{1,2}\d{3}[ .-]\d{4}(?!\d))"
     ),
     "a token-like string": re.compile(
         r"(?=[\w+/=]*(?:\d[+/=_]*[^\W\d_]|[^\W\d_][+/=_]*\d|[a-z][A-Z]))[\w+/=]{16,}"
@@ -97,7 +91,11 @@ def find_private(text, names):
     lines = [ENDLESS.sub(" ", line) for line in whole]
     rest = [MAIL.sub(" ", line) for line in lines]
     tests = {kind: test.search for kind, test in PRIVATE.items()}
-    tests |= {"an IP address": has_ip_address, "an invisible character": has_invisible}
+    tests |= {
+        "a phone number": has_phone,
+        "an IP address": has_ip_address,
+        "an invisible character": has_invisible,
+    }
     return [
         ("a listed name", find_names(text, names)),
         ("a word without an end", lines_with(ENDLESS.search, whole)),

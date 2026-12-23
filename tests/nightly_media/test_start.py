@@ -53,7 +53,13 @@ class StartTest(NightCase):
         self.assertFalse(self.run_path.exists())
 
     def test_a_list_line_that_is_not_one_name_is_told_by_its_number(self):
-        for line in ("---", "Tamsin, Ode", "Tamsin (guest)", "Tamsin - guest"):
+        for line in (
+            "---",
+            "Tamsin, Ode",
+            "Tamsin (guest)",
+            "Tamsin - guest",
+            "Tamsin and Ode",
+        ):
             with self.subTest(line=line):
                 self.names.write_text(f"{NAMES[0]}\n{line}\n", encoding="utf-8")
                 code, _output, errors = self.start(DAY)
@@ -72,7 +78,15 @@ class StartTest(NightCase):
 
     def test_usual_ways_to_write_one_name_are_accepted(self):
         lines = ("Ode O’Quill", "J. R. Wrenfield", "Anne-Tamsin", "tamsin_7", " Zé ")
-        lines += ("_tamsin", "tamsin_", "ode__quill", "7tamsin", "Tamsin Jr.")
+        lines += (
+            "_tamsin",
+            "tamsin_",
+            "ode__quill",
+            "7tamsin",
+            "Tamsin Jr.",
+            "_.tamsin",
+        )
+        lines += ("tamsin_.wren", "tamsin._", "tamsin_-wren", "Andy Orwell")
         self.names.write_text("\n".join(lines), encoding="utf-8")
         self.assertEqual((0, ""), self.start(DAY)[::2])
 

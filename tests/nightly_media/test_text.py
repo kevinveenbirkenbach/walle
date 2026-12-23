@@ -92,44 +92,6 @@ class TextTest(NightCase):
                 errors = self.assert_refused(4, TITLE, f"{BODY}\n{secret}")
                 self.assertNotIn(secret, errors)
 
-    def test_usual_ways_to_write_a_phone_number_are_found(self):
-        for number in (
-            "0170 123 4567",
-            "030 123 45 67",
-            "(030) 1234567",
-            "(0 30) 123 45 67",
-            "0170-123-4567",
-            "0170/1234567",
-            "0170.123.4567",
-            "0170 \u2013 123 4567",
-            "030 / 123 45 67",
-            "+49 170 1234567",
-            "+49 (0)170 123 45 67",
-            "(+49) 170 1234567",
-            "+49.170.1234567",
-            "0049 170 123 45 67",
-            "(0)170 1234567",
-            "01 23 45 67 89",
-            "555-123-4567",
-            "(555) 123-4567",
-        ):
-            for line in (number, f"call {number}.", f"Tel.{number}", f"tel:{number}"):
-                with self.subTest(line=line):
-                    self.assert_refused(4, TITLE, f"{BODY}\n{line}")
-
-    def test_ordinary_numbers_are_no_phone_numbers(self):
-        for line in (
-            "On 01.02.2026 and on 2026-02-01 03:00 the lamp slept",
-            "From 22/12/2026 to 05-01-2027 it was calm",
-            "Version 0.19.0 took 0.125 seconds of 1,200",
-            "Of 850 to 1300 words 100 200 300 were short",
-            "The check 0300 UTC, job 0042, had 007 tries",
-            "In 1984, 1999 and 2026 it had 12 000 000 lights",
-        ):
-            with self.subTest(line=line):
-                code, _output, errors = self.text(TITLE, f"{BODY}\n{line}.")
-                self.assertEqual((0, ""), (code, errors))
-
     def test_markup_is_found_in_its_line(self):
         for line in (
             "# Night",
@@ -215,6 +177,10 @@ class PromptTest(NightCase):
                 )
                 self.assertEqual(1, code)
                 self.assertRegex(errors, r"line 2\b")
+
+    def test_only_a_word_of_200_characters_has_no_end(self):
+        self.assertEqual(0, self.prompt(f"One {'a' * 199} well.")[0])
+        self.assertEqual(1, self.prompt(f"One {'a' * 200} well.")[0])
 
     def test_an_empty_prompt_is_refused(self):
         self.assertEqual(1, self.prompt("")[0])
