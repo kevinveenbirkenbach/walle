@@ -166,6 +166,16 @@ class StartTest(NightCase):
         self.assertEqual(0, step("clear", "--run", self.run_path)[0])
         self.assertEqual([], self.hidden())
 
+    def test_a_hidden_link_is_never_followed(self):
+        target = self.base / "kept"
+        target.mkdir()
+        link = run_folder.beside(self.run_path, "old")
+        link.symlink_to(target)
+        self.assertEqual(0, self.start(DAY)[0])
+        self.assertEqual(0, step("clear", "--run", self.run_path)[0])
+        self.assertTrue(target.is_dir())
+        self.assertTrue(link.is_symlink())
+
     def test_hidden_folders_of_others_stay(self):
         others = {".run-backup", ".run-old-notes", ".runner-old-" + "a" * 32}
         for name in others:

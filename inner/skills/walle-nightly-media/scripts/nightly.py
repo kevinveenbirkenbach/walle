@@ -65,15 +65,13 @@ def picture_and_video(options):
 
 def check_results(options):
     limits = (options.min_seconds, options.max_seconds)
-    names = read_names(options.names)
-    sound, video = check(load(options.run), names, limits)
+    sound, video, _record = check(load(options.run), options.names, limits)
     return f"The sound has {sound:.3f} and the video {video:.3f} seconds, all fine."
 
 
 def manifest(options):
     limits = (options.min_seconds, options.max_seconds)
-    names = read_names(options.names)
-    path = write_manifest(load(options.run), names, limits)
+    path = write_manifest(load(options.run), options.names, limits)
     return f"The manifest is ready: {path}."
 
 

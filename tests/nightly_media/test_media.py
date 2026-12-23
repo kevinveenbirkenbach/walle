@@ -2,7 +2,9 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 import media_check
@@ -13,6 +15,27 @@ from .support import BODY, DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCas
 
 
 @NEEDS_FFMPEG
+@contextmanager
+def after_the_tool(module, turn, change):
+    """Args:
+    module: name of the module that runs ffmpeg or ffprobe.
+    turn: number of the call after which the change happens.
+    change: function that changes a file.
+    """
+    tool = getattr(sys.modules[module], "run_tool")
+    calls = []
+
+    def run_tool(command):
+        answer = tool(command)
+        calls.append(command)
+        if len(calls) == turn:
+            change()
+        return answer
+
+    with mock.patch(f"{module}.run_tool", run_tool):
+        yield
+
+
 class MediaTest(NightCase):
     def setUp(self):
         super().setUp()
@@ -146,16 +169,57 @@ class MediaTest(NightCase):
         self.result(".md").write_text(f"Another\n\n{BODY}\n", encoding="utf-8")
         self.assert_no_video(self.render("sofa", TEMPLATE))
 
-    def test_a_sound_changed_while_the_video_is_made_leaves_no_video(self):
+    def test_a_change_while_the_video_is_made_leaves_no_video(self):
+        for suffix, change in (
+            (".ogg", lambda path: self.speak(3.2)),
+            (".ogg", lambda path: path.unlink()),
+            (".md", lambda path: path.write_text(f"{TITLE}\n\nTamsin.\n")),
+            (".md", lambda path: path.rename(path.with_name(f"{DAY}-other-en.md"))),
+        ):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(0, self.text(TITLE, BODY)[0])
+                self.speak(3)
+                path = self.result(suffix)
+                with after_the_tool("render", 2, lambda: change(path)):
+                    self.assert_no_video(self.render("sofa", TEMPLATE))
+                rest = os.listdir(self.run_path / "scratch")
+                self.assertNotIn("video.mp4", rest)
+
+    def test_a_change_while_the_video_is_finished_gets_no_manifest(self):
         self.speak(3)
-        tool = render.run_tool
+        text = self.result(".md")
+        real = render.make_video
 
-        def speak_again(command):
-            tool(command)
-            self.speak(3.2)
+        def late(*arguments):
+            video = real(*arguments)
+            text.write_text(f"{TITLE}\n\nTamsin.\n", encoding="utf-8")
+            return video
 
-        with mock.patch("render.run_tool", speak_again):
-            self.assert_no_video(self.render("sofa", TEMPLATE))
+        with mock.patch("render.make_video", late):
+            self.render("sofa", TEMPLATE)
+        self.assert_no_video(self.manifest(SECONDS))
+
+    def test_a_change_while_the_manifest_is_made_gets_none(self):
+        facts = self.run_path / f"{DAY}-facts.txt"
+        for suffix in (".md", ".ogg", "facts.txt"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(0, self.text(TITLE, BODY)[0])
+                facts.write_text("A quiet day.\n", encoding="utf-8")
+                self.finish()
+                path = self.result(suffix)
+
+                def change(target=path):
+                    with target.open("ab") as stream:
+                        stream.write(b"Tamsin called.\n")
+
+                with after_the_tool("media_check", 1, change):
+                    self.assert_no_video(self.manifest(SECONDS))
+
+    def test_a_broken_name_list_takes_the_old_manifest_away(self):
+        self.finish()
+        self.assertEqual(0, self.manifest(SECONDS)[0])
+        self.names.write_text("", encoding="utf-8")
+        self.assert_no_video(self.check(SECONDS))
 
     def test_private_facts_get_no_manifest(self):
         facts = self.run_path / f"{DAY}-facts.txt"
@@ -182,11 +246,6 @@ class MediaTest(NightCase):
         manifest = json.loads(self.result("manifest.json").read_text(encoding="utf-8"))
         self.assertIn(facts.name, manifest["files"])
 
-    def test_an_unknown_file_with_the_day_gets_no_manifest(self):
-        self.finish()
-        (self.run_path / f"{DAY}-notes.txt").write_text("mine", encoding="utf-8")
-        self.assert_no_video(self.manifest(SECONDS))
-
     def test_a_broken_encoder_leaves_no_video(self):
         self.speak(3)
         run = run_folder.load(self.run_path)
@@ -195,13 +254,15 @@ class MediaTest(NightCase):
             render.make_video(run, self.base / "absent.png", self.result(".ogg"), 3)
         self.assertEqual([], self.videos())
 
-    def test_a_file_without_the_day_fails_the_check(self):
-        self.speak(3)
-        self.assertEqual(0, self.render("sofa", TEMPLATE)[0])
-        (self.run_path / "speech.wav").write_text("raw", encoding="utf-8")
-        code, _output, errors = self.check(SECONDS)
-        self.assertEqual(1, code)
-        self.assertIn("speech.wav", errors)
+    def test_a_file_that_is_no_result_is_refused_without_its_name(self):
+        for name in ("tamsin.wav", f"{DAY}-tamsin.txt"):
+            with self.subTest(name=name):
+                self.finish()
+                (self.run_path / name).write_text("mine", encoding="utf-8")
+                answer = self.check(SECONDS)
+                self.assert_no_video(answer)
+                self.assertNotIn("tamsin", answer[2])
+                (self.run_path / name).unlink()
 
     def test_a_missing_ffmpeg_ends_with_one(self):
         self.speak(3)

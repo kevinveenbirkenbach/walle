@@ -30,7 +30,7 @@ The prompt goes to a model outside the house. So the facts are checked before th
    - records of snapshots, deploys and rollbacks.
 
    Never read gateway logs or chats for this: they hold what people said.
-2. Write them to `$RUN/$DAY-facts.txt`, one neutral sentence per line, in your own words. Do not copy a commit subject or a title: others may have written it. Name no repository by its owner.
+2. Write them to `$RUN/$DAY-facts.txt`, one neutral sentence per line, in your own words. Do not copy a commit subject or a title: others may have written it. Name no repository by its owner. When a source cannot be read, stop and report. When all were read and nothing happened, write one line: `Quiet day, nothing notable verified.`
 3. Check the file, because it goes to the cloud with the piece:
 
    ```bash
@@ -38,9 +38,8 @@ The prompt goes to a model outside the house. So the facts are checked before th
    ```
 
    The steps `check` and `manifest` look at it again and stop when it holds something private.
-4. When a source cannot be read, stop and report. When all were read and nothing happened, write one line: `Quiet day, nothing notable verified.`
-5. Put exactly these lines into the prompt, and nothing else about the day. When the check of the prompt refuses one, change it in both files.
-6. After the step `manifest`, look that the manifest lists it.
+4. Put exactly these lines into the prompt, and nothing else about the day. When the check of the prompt refuses one, change it in both files.
+5. After the step `manifest`, look that the manifest lists the facts file.
 
 ## Prompt rules
 

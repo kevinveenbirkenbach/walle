@@ -1,3 +1,4 @@
+import hashlib
 import ipaddress
 import re
 import unicodedata
@@ -170,9 +171,8 @@ def check_text(run, text, names, words):
     if problems:
         raise Failure(f"The text has {', '.join(problems)}.")
     name = f"{run.day}-{slug(lines[0])}-{LANGUAGE}{TEXT}"
-    path = place(run, name, text)
-    seal(run, [path])
-    return path, count
+    seal(run, {name: hashlib.sha256(text.encode()).hexdigest()})
+    return place(run, name, text), count
 
 
 def check_private(path, kind, names):

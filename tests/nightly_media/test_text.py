@@ -55,6 +55,8 @@ class TextTest(NightCase):
             "Tamsin,",
             "tamsin_7",
             "zephyrawrenfield",
+            "𝕋𝕒𝕞𝕤𝕚𝕟",
+            "ＴＡＭＳＩＮ",
         ):
             with self.subTest(spelling=spelling):
                 errors = self.assert_refused(

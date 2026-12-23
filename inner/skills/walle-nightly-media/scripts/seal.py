@@ -2,36 +2,58 @@ import hashlib
 import json
 
 from failure import Failure
-from run_folder import place, read_file
+from run_folder import need_file, place, read_file
 
 
-def sha256(path):
+def sums(paths):
     """Args:
-        path: path of a file.
+        paths: paths of files.
 
     Returns:
-        Its sha256 in hex digits.
+        The sha256 of each file in hex digits, by its name.
+
+    Raises:
+        Failure: a file is missing or empty.
     """
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+    found = {}
+    for path in paths:
+        with need_file(path).open("rb") as stream:
+            found[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return found
 
 
-def seal(run, paths):
+def seal(run, record):
     """Args:
         run: the open run.
-        paths: the results that just passed their step.
+        record: sha256 of each result that passed its step, by its name.
 
     Returns:
-        Path of the record that holds their sha256.
+        The same record.
     """
-    record = {path.name: sha256(path) for path in paths}
-    return place(run, run.seal.name, json.dumps(record))
+    place(run, run.seal.name, json.dumps(record))
+    return record
+
+
+def need_same(record, paths):
+    """Args:
+        record: sha256 of the files as they passed their step, by name.
+        paths: the files as they are now.
+
+    Raises:
+        Failure: a file is missing or not the one in the record.
+    """
+    for name, value in sums(paths).items():
+        if record.get(name) != value:
+            raise Failure(f"The file {name} was changed after its step.")
 
 
 def need_sealed(run, paths):
     """Args:
         run: the open run.
         paths: results that must be the ones that passed their step.
+
+    Returns:
+        The record of all results that passed their step.
 
     Raises:
         Failure: the record is missing or a file is not the one in it.
@@ -40,6 +62,5 @@ def need_sealed(run, paths):
         record = json.loads(read_file(run.seal))
     except ValueError as error:
         raise Failure(f"The record {run.seal} is not readable.") from error
-    for path in paths:
-        if record.get(path.name) != sha256(path):
-            raise Failure(f"The file {path} was changed after its step.")
+    need_same(record, paths)
+    return record

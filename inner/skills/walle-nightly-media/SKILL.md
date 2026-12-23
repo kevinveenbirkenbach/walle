@@ -51,7 +51,7 @@ The three nightly skills are yours alone and stay in your own repository.
 | `RUN`, `SCENE`, `TARGET` | from the table of the piece |
 | `MIN_WORDS`, `MAX_WORDS`, `MIN_SECONDS`, `MAX_SECONDS` | from the table of the piece |
 
-Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; everything next to that folder goes to the cloud. Never touch the hidden files `.run` and `.sealed`: they are the lock and the record of what was checked. When you change a result after its step, the next step stops.
+Every step of the program ends with 0 when it worked. Otherwise it ends with 1 and one sentence that says why. Put your own working files into `$RUN/scratch`; next to that folder lie only the results that go to the cloud, and the program refuses any other file there. Never touch the hidden files `.run` and `.sealed`: they are the lock and the record of what was checked. When you change a result after its step, the next step stops.
 
 ## 1. Start
 

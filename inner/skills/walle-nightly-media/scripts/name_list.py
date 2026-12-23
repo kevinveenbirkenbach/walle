@@ -19,7 +19,9 @@ def fold(text):
     Returns:
         The text in lower case and without accents, with the same line breaks.
     """
-    parts = unicodedata.normalize("NFKD", text.casefold())
+    parts = unicodedata.normalize(
+        "NFKD", unicodedata.normalize("NFKD", text).casefold()
+    )
     plain = "".join(sign for sign in parts if not unicodedata.combining(sign))
     return plain.translate(SPECIAL)
 
