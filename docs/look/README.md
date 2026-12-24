@@ -4,7 +4,8 @@ walle's visual identity, an original design chosen by the operator on 2026-12-18
 
 | File | Use |
 | --- | --- |
-| [avatar.png](avatar.png) | Matrix and Keycloak avatar, square, transparent background |
+| [portrait.jpg](portrait.jpg) | Profile picture on every account, rendered from walle.glb on 2026-12-24 |
+| [avatar.png](avatar.png) | Earlier flat avatar, square, transparent background |
 | [waving.png](waving.png) | Dashboard and stickers, full body, transparent background |
 | [walle.glb](walle.glb) | 3D model for web and AR viewers: 50 000 triangles, PBR textures. GitHub shows no preview of `.glb` files: download it and open it in Blender or another glTF viewer |
 
