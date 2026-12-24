@@ -49,7 +49,7 @@ Ten rules. A role that breaks one of them is not finished.
 | --- | --- | --- |
 | 1 | **One job.** It fits into one sentence without "and". | second reader |
 | 2 | **It runs alone.** It deploys on an empty machine without walle, and without the device it was made for. | deploy on GitHub |
-| 3 | **It can be pulled out.** Remove it, and every other role still works. Its tile disappears, nothing else. | deploy without it |
+| 3 | **It can be pulled out.** Remove it, and every other role still works. Its tile disappears, nothing else. A role that names it under "Needs" may do less or nothing without it: its tile says what is missing, and it goes on by itself when that is back. | deploy without it |
 | 4 | **It has doors, not holes.** Others reach it over a web address, a socket, a command or a folder that its README names. Nobody reads its files or its database. | test per door |
 | 5 | **It says what it needs.** Other roles stand in `meta/services.yml`, and each of them can be switched off. | variants |
 | 6 | **It knows nobody.** No name, address, serial number or room of a home stands in it. Such values come from the inventory. | search before every commit |

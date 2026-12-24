@@ -14,8 +14,6 @@ For developers: every settings file, the access list and the placeholders.
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
 | `inner/skills/**/walle-<thing>-<action>/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); the name tells them from the skills of others and says what they do; loaded only when a task needs one | the agent, cloned from `main` on every start |
 
-`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT`, `INSTANCE_APPS` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
-
 These settings of `config.env` work with the values of the example; most of them name a place that something else chose:
 
 | Setting | What it is, and when you change it |
@@ -43,6 +41,8 @@ These settings of `config.env` work with the values of the example; most of them
 | `BACKUP_DATABASE_CONTAINER` | the name of the database container in the box, whose content the copy takes too |
 | `LOG_DIR` | the folder for the logs of the deploys and of most other steps; `make status` reads the last deploys from it |
 | `HERMES_CLIENT_DIR` | for `make ask`: the folder with `auth.header` (the Authorization header of the Hermes API, as secret as a password) and `ca.crt` (the CA of the agent's web address) |
+
+`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT`, `INSTANCE_APPS` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
 
 ## access.yml and make check-inventory
 

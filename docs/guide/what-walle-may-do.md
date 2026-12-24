@@ -113,7 +113,7 @@ The steps for the owner are on [a separate page](revoking.md), the one for his a
 ## How this page can be wrong
 
 - This page is written by hand, so it can be out of date. His charter, the text with his rules, and the list decide, not this page.
-- Some things his rules speak of are not built yet: the light that shows when he sees or hears, the mute button, the program that deletes on time, and the check whether a message really comes from another AI of the owner. Until then he deletes by hand and says whether he sees or hears when somebody asks.
+- Some things his rules speak of are not built yet: the light that shows when he sees or hears, the mute button, and the program that deletes on time. Until then he deletes by hand and says whether he sees or hears when somebody asks.
 - The list says how his box is meant to be built. Each time the box is set up or updated the way the guide describes, a program first compares its devices, network and size with the list, and stops when they are more than allowed. It reads the settings, not the box itself, and it leaves out the accounts. Ask the owner whether the box in this home matches the list.
 - An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 

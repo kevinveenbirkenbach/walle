@@ -21,7 +21,7 @@ CLOCK_DRIFT = 30
 NAME = r"[a-z0-9][a-z0-9-]{0,31}"
 MARK = r"[0-9a-f]{12}"
 TIME = r"[0-9]{4}(?:-[0-9]{2}){2}T[0-9]{2}(?::[0-9]{2}){2}Z"
-MARKERS = ("begin walle order", "begin ssh signature")
+MARKERS = ("begin walle order", "begin ssh signature", "end ssh signature")
 BLOCK = re.compile(
     rf"^{BEGIN}\n(?P<order>.+?\n)"
     r"(?P<signature>-----BEGIN SSH SIGNATURE-----\n[A-Za-z0-9+/=\n]+\n-----END SSH SIGNATURE-----)$",
@@ -47,6 +47,7 @@ KEYGEN_REASONS = (
 )
 UNKNOWN_KEY = "the signature fits no key this helper has on the list"
 DAMAGED = "the signature is damaged or cannot be checked"
+OVER = "the time of the order is over"
 
 
 class Refused(Exception):
@@ -205,7 +206,7 @@ def check_time(order, now, start, checked):
         (now < checked, "the clock runs behind the last check"),
         (not 0 < order.until - order.written <= LONGEST, f"the order must count for 1 to {LONGEST // 60} minutes"),
         (order.written > now + CLOCK_DRIFT, "the order was written in the future"),
-        (now > order.until, "the time of the order is over"),
+        (now > order.until, OVER),
         (order.written <= start + CLOCK_DRIFT, "the order is older than the last start of the box, or less than a minute younger"),
     )
     for wrong, reason in problems:
@@ -213,30 +214,36 @@ def check_time(order, now, start, checked):
             raise Refused(reason)
 
 
-def use_up(order, path):
+def use_up(order, box):
     key = f"{order.sender} {order.number}"
     try:
-        with locked(path.parent) as handle:
+        with locked(box.numbers.parent) as handle:
             now = int(time.time())
-            numbers = read_numbers(path)
+            numbers = read_numbers(box.numbers)
             if order.mark != numbers.mark:
                 raise Refused("the order is for another box")
             if key in numbers.used:
                 raise Refused("the order was used before")
-            kept = {number: until for number, until in numbers.used.items() if until >= now}
-            write_numbers(path, handle, Numbers(numbers.mark, max(now, numbers.checked), {**kept, key: order.until}))
+            used = {**numbers.used, key: order.until}
+            try:
+                check_time(order, now, box_start(box.first_process), numbers.checked)
+            except Refused:
+                write_numbers(box.numbers, handle, numbers._replace(used=used))
+                raise
+            kept = {number: until for number, until in used.items() if until >= now}
+            write_numbers(box.numbers, handle, Numbers(numbers.mark, now, kept))
     except FileNotFoundError:
         raise Refused("the file of used numbers is missing") from None
     except OSError:
         raise Refused("the file of used numbers cannot be written") from None
-    return now, numbers.checked
+    if time.time() > order.until:
+        raise Refused(OVER)
 
 
 def check(message_file, box):
     order = read_order(read_message(message_file))
     check_signature(order, read_helpers(box.helpers))
-    now, checked = use_up(order, box.numbers)
-    check_time(order, now, box_start(box.first_process), checked)
+    use_up(order, box)
     return order
 
 

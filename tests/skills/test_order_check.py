@@ -204,6 +204,30 @@ class RefusedTimeTest(OrderCase):
                 self.assert_refused(block, "the clock runs behind the last check")
         self.assert_refused(block, "the order was used before")
 
+    def test_a_refused_order_never_sets_the_clock_for_the_others(self):
+        for ahead, kept in ((5000, {}), (5000, {"laptop old": self.now + 60})):
+            with self.subTest(kept=kept):
+                self.remember(kept)
+                block = self.block()
+                with unittest.mock.patch.object(check_order.time, "time", return_value=self.now + ahead):
+                    self.assert_refused(block, check_order.OVER)
+                self.assert_refused(block, "the order was used before")
+                self.assert_valid(self.block())
+                self.assertLessEqual(kept.items(), self.used().items())
+
+    def test_an_order_that_runs_out_while_its_number_is_kept(self):
+        block, late, write = self.block(until=60), [0], check_order.write_numbers
+
+        def write_late(*given):
+            write(*given)
+            late[0] = 61
+
+        with (
+            unittest.mock.patch.object(check_order.time, "time", lambda: self.now + late[0]),
+            unittest.mock.patch.object(check_order, "write_numbers", write_late),
+        ):
+            self.assert_refused(block, check_order.OVER)
+
 
 class RefusedNumberTest(OrderCase):
     def test_the_same_order_twice(self):
@@ -323,6 +347,7 @@ class RefusedMessageTest(OrderCase):
         reason = "the message holds more than one signed block"
         self.assert_refused(self.block() + self.block(), reason)
         self.assert_refused(self.block() + "-----begin walle order-----\nfrom: laptop\n", reason)
+        self.assert_refused(self.block(text="see\n-----END SSH SIGNATURE-----\nand more"), reason)
 
     def test_a_message_without_a_complete_block(self):
         block = self.block()

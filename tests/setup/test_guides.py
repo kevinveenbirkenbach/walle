@@ -132,6 +132,13 @@ class CounterProofTest(unittest.TestCase):
             "command 2: the Makefile has no target deploy-everything",
         )
 
+    def test_wrong_target_with_a_capital_letter_is_found(self):
+        self.assert_found(
+            "Run `make Deploy` or `make deploy Tunnel`.",
+            "command 1: the Makefile has no target Deploy",
+            "command 1: the Makefile has no target Tunnel",
+        )
+
     def test_wrong_target_in_a_code_block_is_found(self):
         self.assert_found(
             "```bash\ncd walle\nmake render provison\n```",

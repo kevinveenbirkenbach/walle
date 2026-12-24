@@ -32,9 +32,9 @@ As the owner I let walle build and care for these parts himself, and I know that
 | Dashboard | `web-app-dashboard` | in core | 1 |
 | Chat | `web-app-hermes` | runs already | 1, only its tile |
 | Files and whiteboards | none, a link to the owner's Nextcloud | runs already | 1, only its tile |
-| Cozmo | `web-app-cozmo` | the program is in this repository, the page is being built | 2 |
-| walle's own page | new | no | 3 |
-| State of the Pi | first a page from the recorder `walle-pulse`, later `web-app-grafana` | the recorder runs | 4 |
+| walle's own page | new | no | 2 |
+| State of the Pi | first a page from the recorder `walle-pulse`, later `web-app-grafana` | the recorder runs | 3 |
+| Cozmo | `web-app-cozmo` | the program is in this repository, the page is being built | 4 |
 | Skills hub, questions to the owner as buttons | from the [skills](https://github.com/kevinveenbirkenbach/skills) repository | on the laptop, too big for the Pi | 5 |
 | Backup to own disks | from [010](../system/010-backup.md) | in this repository | early, needs no tile |
 | Lamps, sockets, sensors | `web-app-homeassistant` | in core, policy in this repository | 6 |
@@ -127,8 +127,7 @@ flowchart TD
 
 1. walle runs again on a disk that is tested, with a nightly copy of his memory.
 2. Dashboard at `walle.local` with the tiles for what runs already.
-3. The page for Cozmo comes from a cloud agent as a package. walle makes a role of it.
-4. The other parts one after the other, in the order that [014](014-walle-in-roles.md) gives.
+3. The other parts one after the other, in the order that [014](014-walle-in-roles.md) gives. The page for Cozmo comes from a cloud agent as a package, and walle makes a role of it when its turn comes.
 
 ## Left out
 

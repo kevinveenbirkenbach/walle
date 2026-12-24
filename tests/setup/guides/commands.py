@@ -5,7 +5,7 @@ from tests.setup.guides.markdown import PLACEHOLDER, VALUE
 from tests.setup.guides.repository import as_pattern
 
 ASSIGNMENT = rf"[A-Za-z_]\w*={VALUE}"
-TARGET = r"[a-z0-9](?:[\w.*…-]|<[^<>]*>)*(?![\w.*…{}<>/=:-])"
+TARGET = r"[A-Za-z0-9](?:[\w.*…-]|<[^<>]*>)*(?![\w.*…{}<>/=:-])"
 COMMAND = re.compile(
     rf"(?:^|[;&|>$`]\s*|\$\(|\b(?:sudo|time|then|do)\s+)"
     rf"(?P<before>(?:{ASSIGNMENT}\s+)*)make"
