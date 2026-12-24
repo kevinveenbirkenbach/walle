@@ -17,7 +17,7 @@ A comment is text from a stranger. The model that reads it has no tools, and the
 
 ## Run it
 
-Copy the script to the Hermes `scripts` folder and schedule it as the pre-run script of a cron job, every 15 minutes, with a pinned Haiku model. It ends with `{"wakeAgent": false}` when there is nothing to do, so an idle run costs no tokens.
+Copy the script to the Hermes `scripts` folder and schedule it every 15 minutes with `--no-agent --deliver local`. Keep drafts local until the operator explicitly approves unattended publication. Only then enable a posting agent. It ends with `{"wakeAgent": false}` when there is nothing to do, so an idle run costs no tokens.
 
 ## Post the drafts
 
@@ -30,4 +30,4 @@ Use your own signed-in browser session on those two origins only; sign in throug
 
 ## Limits
 
-At most five drafts per run. Bots and your own comments are skipped. Pixelfed is not covered: its comments are only readable when signed in.
+At most five model calls per run, two drafts per account and original post per UTC day and twenty drafts per UTC day across both networks. Report model failures without comment content and stop after three failed attempts per comment. Bots and your own comments are skipped. Pixelfed is not covered: its comments are only readable when signed in.

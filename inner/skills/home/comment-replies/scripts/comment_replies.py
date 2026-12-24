@@ -4,6 +4,8 @@ import os
 import re
 import sys
 import urllib.request
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 MASTODON = "https://microblog.veen.world"
@@ -46,7 +48,7 @@ def plain(markup):
 def mastodon_comments():
     api = MASTODON + "/api/v1"
     me = read(f"{api}/accounts/lookup?acct={ACCOUNT}")["id"]
-    for status in read(f"{api}/accounts/{me}/statuses?limit=20"):
+    for status in read(f"{api}/accounts/{me}/statuses?limit=20&exclude_replies=true&exclude_reblogs=true"):
         if not status["replies_count"]:
             continue
         replies = read(f"{api}/statuses/{status['id']}/context")["descendants"]
@@ -57,7 +59,7 @@ def mastodon_comments():
             if reply["visibility"] not in ("public", "unlisted"):
                 continue
             yield {"network": "mastodon", "reply_to": reply["id"], "post": status["url"],
-                   "video": "", "text": plain(reply["content"])}
+                   "author": reply["account"]["id"], "video": "", "text": plain(reply["content"])}
 
 
 def walk(node):
@@ -83,6 +85,7 @@ def peertube_comments():
                 if any(is_mine(child["comment"]) for child in node["children"]):
                     continue
                 yield {"network": "peertube", "reply_to": str(comment["id"]), "video": video["uuid"],
+                       "author": comment["account"]["id"],
                        "post": f"{PEERTUBE}/w/{video['shortUUID']}", "text": plain(comment["text"])}
 
 
@@ -111,23 +114,62 @@ def collect(sources, failed):
     return found
 
 
-def drafts(comments, seen, model):
-    ready = []
-    fresh = [c for c in comments if f"{c['network']}:{c['reply_to']}" not in seen]
-    for comment in fresh[:PER_RUN]:
+def load_state(path):
+    data = json.loads(path.read_text()) if path.exists() else []
+    if isinstance(data, list):
+        data = {"seen": data, "errors": {}}
+    day = datetime.now(timezone.utc).date().isoformat()
+    if data.get("day") != day:
+        data.update(day=day, counts={})
+    return data
+
+
+def generate(comment, key, state, model, failed):
+    errors = state["errors"]
+    try:
         reply = checked(model(comment["text"]))
-        seen.add(f"{comment['network']}:{comment['reply_to']}")
+    except Exception as error:
+        errors[key] = errors.setdefault(key, 0) + 1
+        failed.append(f"{key}: {type(error).__name__} ({errors[key]}/3)")
+        return ""
+    errors.pop(key, None)
+    state["seen"].append(key)
+    return reply
+
+
+def drafts(comments, state, model, failed):
+    ready = []
+    visited = set(state["seen"])
+    counts = state["counts"] = Counter(state["counts"])
+    calls = 0
+    for comment in comments:
+        if sum(counts.values()) >= 20:
+            break
+        bucket = json.dumps([comment["network"], comment["post"], comment["author"]])
+        if counts[bucket] >= 2:
+            continue
+        key = f"{comment['network']}:{comment['reply_to']}"
+        if key in visited or (key in state["errors"] and state["errors"][key] >= 3):
+            continue
+        visited.add(key)
+        calls += 1
+        reply = generate(comment, key, state, model, failed)
         if reply:
-            ready.append({key: comment[key] for key in ("network", "reply_to", "video", "post")} | {"reply": reply})
+            counts[bucket] += 1
+            ready.append({k: comment[k] for k in ("network", "reply_to", "video", "post")} | {"reply": reply})
+        if calls >= PER_RUN:
+            break
     return ready
 
 
 def main():
-    seen = set(json.loads(STATE.read_text())) if STATE.exists() else set()
+    state = load_state(STATE)
     failed = []
-    ready = drafts(collect((mastodon_comments, peertube_comments), failed), seen, ask_model)
+    ready = drafts(collect((mastodon_comments, peertube_comments), failed), state, ask_model, failed)
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(sorted(seen)))
+    temp = STATE.with_suffix(".tmp")
+    temp.write_text(json.dumps(state))
+    temp.replace(STATE)
     if failed:
         print("; ".join(failed), file=sys.stderr)
     print(json.dumps({"wakeAgent": bool(ready), "replies": ready}, ensure_ascii=False))
