@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / "inner/skills/care/walle-mastodon-reshare/scripts/post_thought.py"
+PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-mastodon-reshare/scripts/post_thought.py"
 SPEC = importlib.util.spec_from_file_location("post_thought", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

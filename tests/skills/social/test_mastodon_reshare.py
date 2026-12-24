@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-PATH = Path(__file__).resolve().parents[2] / "inner/skills/care/walle-mastodon-reshare/scripts/mastodon_reshare.py"
+PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-mastodon-reshare/scripts/mastodon_reshare.py"
 SPEC = importlib.util.spec_from_file_location("mastodon_reshare", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
