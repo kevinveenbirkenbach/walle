@@ -102,4 +102,6 @@ install_library
 install_program
 write_config
 start_units
+runuser -u "$ACCOUNT" -- "$HOME_DIR/venv/bin/python" -I -m walle_cozmo.house "$CONFIG/settings.json" ||
+  fail "cannot check camera readiness as $ACCOUNT"
 printf 'OK: walle-cozmo is installed and waits for the robot\n'

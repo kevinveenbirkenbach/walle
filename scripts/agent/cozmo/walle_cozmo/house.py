@@ -4,9 +4,11 @@ import ctypes
 import json
 import os
 import struct
+import sys
 from datetime import datetime
+from pathlib import Path
 
-from .settings import Settings
+from .settings import Settings, load
 
 CAMERA_ALLOWED = frozenset({"idle", "listening", "thinking", "speaking", "hot"})
 CAMERA_REFUSED = {
@@ -66,11 +68,19 @@ class House:
         try:
             state = json.loads(state_file.read_text(encoding="utf-8"))["state"]
         except FileNotFoundError:
-            return f"The camera stays off, because {state_file} is missing."
+            return f"The camera stays off, because {state_file} is missing. Check walle-voice.service."
         except (OSError, ValueError, KeyError, TypeError):
             return f"The camera stays off, because {state_file} cannot be read."
+        if not isinstance(state, str):
+            return f"The camera stays off, because {state_file} names an unknown state."
         if state in CAMERA_ALLOWED:
             return ""
         if state in CAMERA_REFUSED:
             return CAMERA_REFUSED[state]
         return f"The camera stays off, because {state_file} names an unknown state."
+
+
+if __name__ == "__main__":
+    refusal = House(load(Path(sys.argv[1]))).camera_refusal()
+    if refusal:
+        print("NOTE: Camera and visual charger search unavailable. Check walle-voice.service and privacy settings.")

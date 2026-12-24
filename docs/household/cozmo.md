@@ -64,7 +64,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
 | walle says that Cozmo has not let him in | Close the old app on every phone: Cozmo talks to one device only. When that does not help, the password may be wrong. Run `make setup-cozmo` again and type `new` when it asks about your Cozmo, then run `make deploy-cozmo`. |
 | walle says that Cozmo sleeps, but its face is lit | The stick hears other networks, but not the one of Cozmo. Put the charger closer to the Pi. Then lift Cozmo off it and put it back. |
 | `already steers`, when `make deploy-cozmo` ends with an error | Somebody connected the stick by hand before. The line names the process. End it in the box and run `make deploy-cozmo` again. |
-| The camera stays off, because `/run/walle/state.json` is missing | walle must know whether guests are here before Cozmo may see. The file comes from walle's voice service. |
+| The camera stays off, because `/run/walle/state.json` is missing | walle must know whether guests are here before Cozmo may see. Check `systemctl status walle-voice.service` in the box. If absent, review [voice setup](voice.md) with the owner before enabling room audio. Only the voice service should publish the state. Never create it by hand. Camera and visual charger search stay off until the state allows them. |
 | Cozmo stops in front of its charger | It could not see the charger, or the camera has to stay off. Put it on by hand. |
 
 ## Take it away again
