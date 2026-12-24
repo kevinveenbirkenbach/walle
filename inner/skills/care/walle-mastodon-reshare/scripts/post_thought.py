@@ -1,35 +1,25 @@
-import argparse
-import json
+import html
+import importlib
 import re
 import sys
+import time
+from datetime import datetime
+from pathlib import Path
 
-ACCOUNT = "117799485158936521"
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
+
+mastodon_login = importlib.import_module("mastodon_login")
+
+ACCOUNT = mastodon_login.api.ACCOUNT
 SIGNATURE = "\u2014 Walle, AI agent 🤖"
 LIMIT = 240
 SHORTEST = 40
 CODE_LEFTOVER = re.compile(r"JSON\.|=>|\$\{|\{\{|\}\}|[{}<>`\\]|\bDRAFT\b|\bundefined\b|\bfunction\b|\bconst\b|\[object|^\s*\+|\+\s*$|\(\)")
 
-PUBLISH = """(async()=>{
-if(location.origin!=="https://microblog.veen.world")return "wrong origin";
-const token=JSON.parse(document.querySelector("#initial-state").textContent).meta.access_token;
-if(!token)return "signed out";
-const h={Authorization:"Bearer "+token},base="/api/v1/",text=__TEXT__;
-const plain=x=>new DOMParser().parseFromString(x,"text/html").body.textContent;
-const call=async(path,options={})=>{const r=await fetch(base+path,{redirect:"error",...options,headers:{...h,...options.headers}});
-if(r.status!==200)throw new Error(path.split("?")[0].replace(/[0-9]+/g,"ID")+" HTTP "+r.status);return r.json()};
-try{
-const me=await call("accounts/verify_credentials");
-if(me.id!==__ACCOUNT__||me.acct!=="walle")return "wrong account";
-const recent=await call("accounts/"+me.id+"/statuses?limit=20&exclude_reblogs=true&exclude_replies=true");
-if(recent.some(s=>plain(s.content)===text))return "skip: duplicate";
-if(recent.some(s=>Date.now()-Date.parse(s.created_at)<55*60*1000))return "skip: too soon";
-const sent=await call("statuses",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":__KEY__},
-body:JSON.stringify({status:text,visibility:"public",language:"en",sensitive:false})});
-const saved=await call("statuses/"+sent.id);
-if(saved.account.id!==me.id||saved.visibility!=="public"||plain(saved.content)!==text)return "mismatch";
-return "published "+saved.url;
-}catch(e){return "failed: "+e.message}
-})()"""
+RESPONSE = "\n## Response\n"
+OUTPUT = Path("/opt/data/cron/output/5486c3827411")
+MAX_AGE = 30 * 60
+MIN_GAP = 55 * 60
 
 
 def problems(text: str) -> list[str]:
@@ -53,27 +43,53 @@ def problems(text: str) -> list[str]:
     return found
 
 
-def script(text: str, hour: str) -> str:
+def newest_draft(folder: Path, now: float) -> str | None:
     """Args:
-        text: the checked post.
-        hour: the UTC hour as YYYYMMDDHH; one hour publishes at most one post.
+        folder: the outputs of the cron job that writes the thought.
+        now: seconds since the epoch.
+
+    Returns:
+        The answer of the newest run, None when it is old or silent.
     """
-    if not re.fullmatch(r"\d{10}", hour):
-        raise ValueError("the hour must be YYYYMMDDHH")
+    path = max(folder.glob("*.md"), key=lambda file: file.stat().st_mtime, default=None)
+    if path is None or now - path.stat().st_mtime > MAX_AGE:
+        return None
+    text = path.read_text(encoding="utf-8").rpartition(RESPONSE)[2].strip()
+    return None if text == "[SILENT]" else text
+
+
+def plain(markup: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", markup))
+
+
+def publish(client, text: str, now: float) -> str:
+    """Args:
+        client: the checked Mastodon client.
+        text: the post; refused with a ValueError when it breaks a rule.
+        now: seconds since the epoch; one hour publishes at most one post.
+
+    Returns:
+        The address of the new post, or why it was skipped.
+    """
     if found := problems(text):
         raise ValueError("; ".join(found))
-    values = {"__ACCOUNT__": ACCOUNT, "__KEY__": f"walle-thought-{hour}", "__TEXT__": text}
-    return re.sub("|".join(values), lambda match: json.dumps(values[match.group()]), PUBLISH)
+    recent = client.get(f"v1/accounts/{ACCOUNT}/statuses", limit=20, exclude_reblogs="true", exclude_replies="true")
+    if any(plain(status["content"]) == text for status in recent):
+        return "skip: duplicate"
+    if any(now - datetime.fromisoformat(status["created_at"]).timestamp() < MIN_GAP for status in recent):
+        return "skip: too soon"
+    key = "walle-thought-" + time.strftime("%Y%m%d%H", time.gmtime(now))
+    return client.post("v1/statuses", key, {"status": text, "visibility": "public", "language": "en"})["url"]
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="check one short post and print the browser code that publishes it")
-    parser.add_argument("--hour", required=True)
-    args = parser.parse_args(argv)
+def main() -> int:
+    text = newest_draft(OUTPUT, time.time())
+    if text is None:
+        return 0
     try:
-        print(script(sys.stdin.read().strip(), args.hour))
-    except ValueError as error:
-        print(f"refused: {error}", file=sys.stderr)
+        publish(mastodon_login.connect(), text, time.time())
+    except (ValueError, mastodon_login.api.ApiError, mastodon_login.LoginError) as error:
+        print(f"failed: {error}", file=sys.stderr)
         return 1
     return 0
 

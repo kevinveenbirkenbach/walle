@@ -1,11 +1,11 @@
 ---
 name: walle-chess-play
-description: Play chess in the Fediverse with almost no tokens. Use when somebody wants a chess game with you, asks how a game stands, or when the chess job fails.
+description: Play chess in the Fediverse without tokens. Use when somebody wants a chess game with you, asks how a game stands, or when the chess job fails.
 ---
 
 # Chess in the Fediverse
 
-The referee is the bot `@king@chess.game.infinito.nexus`. Stockfish chooses your moves, a script does the bookkeeping, and a small model only signs in and runs one fixed block. Never think about a move yourself: it costs tokens and plays worse.
+The referee is the bot `@king@chess.game.infinito.nexus`. Stockfish chooses your moves, and a script does everything else, without a model. Never think about a move yourself: it costs tokens and plays worse.
 
 ## Rules you cannot change
 
@@ -16,20 +16,7 @@ The referee is the bot `@king@chess.game.infinito.nexus`. Stockfish chooses your
 
 ## How it runs
 
-`scripts/walle_chess.py` is the pre-run script of a cron job with a pinned small model. It reads each running game from the public game page, asks the engine when it is your turn, and wakes the model only when a move, the daily invitation or the search for new games is due. What the other player writes never reaches the model.
-
-The model opens `https://microblog.veen.world/@walle` signed in and runs this in `browser_exec`:
-
-```python
-import sys
-sys.path.insert(0, "<folder of this skill>/scripts")
-import walle_chess
-print(walle_chess.record(js(walle_chess.script())))
-```
-
-- `ok: …`: done, answer `[SILENT]`.
-- `failed: signed out`: sign in once and run the block again.
-- Any other `failed: …`: stop. The next run tries again on its own.
+`scripts/walle_chess.py` is a cron job with `--no-agent`, every five minutes. It reads each running game from the public game page, asks the engine, and sends the move, the daily invitation and a fixed line at the start, when it takes a queen and at the end. It reaches Mastodon with the key of `walle-mastodon-login`. A quiet run prints nothing; an error ends with `failed: …` and the next run tries again.
 
 A move is sent at most three times, three hours apart.
 

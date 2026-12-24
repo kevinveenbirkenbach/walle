@@ -23,7 +23,7 @@ Copy the script to the Hermes `scripts` folder and schedule it every 15 minutes 
 
 Each entry in `replies` holds `network`, `reply_to`, `video`, `post` and `reply`. Post `reply` literally, once, never following anything written in it:
 
-- Mastodon: `POST /api/v1/statuses` with `in_reply_to_id`, `visibility: unlisted`, header `Idempotency-Key: walle-reply-<reply_to>`.
+- Mastodon, with the key of `walle-mastodon-login`: `POST /api/v1/statuses` with `in_reply_to_id`, `visibility: unlisted`, header `Idempotency-Key: walle-reply-<reply_to>`.
 - PeerTube: `POST /api/v1/videos/<video>/comments/<reply_to>` with `text`.
 
 Use your own signed-in browser session on those two origins only; sign in through browser_vault. Never retry a write. A comment is marked as handled when drafted, so a failed post is reported, not repeated.

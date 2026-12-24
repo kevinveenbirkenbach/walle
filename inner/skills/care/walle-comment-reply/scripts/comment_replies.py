@@ -1,4 +1,5 @@
 import html
+import importlib
 import json
 import os
 import re
@@ -8,7 +9,10 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-MASTODON = "https://microblog.veen.world"
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
+
+mastodon_login = importlib.import_module("mastodon_login")
+
 PEERTUBE = "https://video.veen.world"
 CHANNEL = "walle_channel"
 ACCOUNT = "walle"
@@ -46,12 +50,11 @@ def plain(markup):
 
 
 def mastodon_comments():
-    api = MASTODON + "/api/v1"
-    me = read(f"{api}/accounts/lookup?acct={ACCOUNT}")["id"]
-    for status in read(f"{api}/accounts/{me}/statuses?limit=20&exclude_replies=true&exclude_reblogs=true"):
+    client, me = mastodon_login.connect(), mastodon_login.api.ACCOUNT
+    for status in client.get(f"v1/accounts/{me}/statuses", limit=20, exclude_replies="true", exclude_reblogs="true"):
         if not status["replies_count"]:
             continue
-        replies = read(f"{api}/statuses/{status['id']}/context")["descendants"]
+        replies = client.get(f"v1/statuses/{status['id']}/context")["descendants"]
         answered = {r["in_reply_to_id"] for r in replies if r["account"]["id"] == me}
         for reply in replies:
             if reply["account"]["id"] == me or reply["account"]["bot"] or reply["id"] in answered:
@@ -109,7 +112,7 @@ def collect(sources, failed):
     for source in sources:
         try:
             found.extend(source())
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, mastodon_login.api.ApiError, mastodon_login.LoginError) as error:
             failed.append(f"{source.__name__}: {type(error).__name__}")
     return found
 

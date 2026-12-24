@@ -1,8 +1,7 @@
 import importlib.util
-import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-chess-play/scripts/walle_chess.py"
 SPEC = importlib.util.spec_from_file_location("walle_chess", PATH)
@@ -30,7 +29,7 @@ class ChessTest(unittest.TestCase):
 
     def plan_with(self, state, answer, changes):
         with patch.object(MODULE, "fetch", return_value=board(changes)), \
-                patch.object(MODULE, "best_move", return_value=answer) as engine:
+                patch.object(MODULE, "best_move", return_value=(answer, False)) as engine:
             return MODULE.plan(state, EVENING), engine.call_count
 
     def test_our_turn_sends_the_engine_move(self):
@@ -85,16 +84,29 @@ class ChessTest(unittest.TestCase):
         self.assertTrue(MODULE.apply(state, answer, EVENING).startswith("ok: 1 moves"))
         self.assertEqual((set(state["games"]), state["games"][GAME]["tries"]), ({GAME, other}, 1))
 
-    def test_signed_out_keeps_the_work(self):
-        state = running()
-        self.plan(state)
-        self.assertEqual(MODULE.apply(state, {"error": "signed out"}, EVENING), "failed: signed out")
-        self.assertIsNotNone(state["work"])
-
     def test_the_engine_gets_only_a_position(self):
         with self.assertRaises(ValueError):
             MODULE.best_move("startpos\nquit")
 
-    def test_the_page_holds_the_work_as_json(self):
-        with patch.object(MODULE, "load", return_value={"work": {"invite": {"text": 'a "b"'}}}):
-            self.assertIn(json.dumps({"invite": {"text": 'a "b"'}}), MODULE.script())
+    def act(self, moves, author):
+        client = Mock()
+        note = {"uri": NOTE, "id": "9", "account": {"acct": author}, "content": f"/games/{GAME}"}
+        client.get.side_effect = lambda path, **query: {"id": "1"} if "lookup" in path else [note] if "statuses" in path else {"statuses": [note], "accounts": []}
+        return MODULE.act(client, {"moves": moves, "invite": None}), client
+
+    def test_a_move_answers_the_referee_only(self):
+        move = {"game": GAME, "note": NOTE, "move": "e2e4", "key": "k", "quip": "", "opponent": "x"}
+        result, client = self.act([move], MODULE.KING)
+        self.assertEqual((result["sent"], result["games"]), ([GAME], [GAME]))
+        self.assertEqual(client.post.call_args.args[2]["status"], f"@{MODULE.KING} e2e4")
+        result, client = self.act([move], "fake@example.org")
+        self.assertEqual(result["sent"], [])
+        client.post.assert_not_called()
+
+    def test_the_quip_fits_the_moment(self):
+        self.assertEqual(MODULE.target_piece(START, "d1d8"), "q")
+        over = {"move": None, "mated": True}
+        self.assertEqual(MODULE.quip_for(board({}), over), "lost")
+        self.assertEqual(MODULE.quip_for(board({"whiteActor": "x"}), over), "won")
+        self.assertEqual(MODULE.quip_for(board({}), over | {"mated": False}), "draw")
+        self.assertEqual(MODULE.quip_for(board({}), {"move": "e2e4"}), "hello")
