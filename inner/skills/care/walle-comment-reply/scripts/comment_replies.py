@@ -1,4 +1,5 @@
 import html
+import importlib
 import json
 import os
 import re
@@ -10,7 +11,7 @@ from pathlib import Path
 
 sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
 
-import mastodon_login  # noqa: E402
+mastodon_login = importlib.import_module("mastodon_login")
 
 PEERTUBE = "https://video.veen.world"
 CHANNEL = "walle_channel"

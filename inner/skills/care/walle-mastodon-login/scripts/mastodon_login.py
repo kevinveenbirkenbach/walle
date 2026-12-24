@@ -6,7 +6,7 @@ import urllib.parse
 from html import unescape
 from pathlib import Path
 
-import mastodon_api as api
+import account_api as api
 
 signin, sso_core = api.login.signin, api.sso_core
 LoginError = sso_core.LoginError
@@ -99,7 +99,14 @@ def revoke(app: dict, token: str) -> None:
 
 
 def sign_in(access, clock) -> None:
-    """Signs in, checks the new key, stores it in the vault and ends the previous one."""
+    """Args:
+        access: the vault; the new key is stored there before the previous one ends.
+        clock: the sso_core.Clock.
+
+    Raises:
+        LoginError: the sign-in is refused.
+        ApiError: the new key does not work or belongs to another account.
+    """
     old = stored_key(access)
     app = app_of(old)
     credentials = access.account(api.SSO_ENTRY)

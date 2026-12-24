@@ -1,3 +1,4 @@
+import importlib
 import json
 import os
 import sys
@@ -10,8 +11,8 @@ KEY_ENTRY = "Mastodon/api"
 SSO_ENTRY = "Wall-E"
 sys.path.insert(0, "/opt/data/skills/charter/walle-matrix-login")
 
-import login  # noqa: E402
-import sso_core  # noqa: E402
+login = importlib.import_module("login")
+sso_core = importlib.import_module("sso_core")
 
 
 class ApiError(Exception):

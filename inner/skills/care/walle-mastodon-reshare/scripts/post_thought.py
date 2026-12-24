@@ -1,4 +1,5 @@
 import html
+import importlib
 import re
 import sys
 import time
@@ -7,7 +8,7 @@ from pathlib import Path
 
 sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
 
-import mastodon_login  # noqa: E402
+mastodon_login = importlib.import_module("mastodon_login")
 
 ACCOUNT = mastodon_login.api.ACCOUNT
 SIGNATURE = "\u2014 Walle, AI agent 🤖"
