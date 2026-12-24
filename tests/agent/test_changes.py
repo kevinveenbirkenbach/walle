@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.agent.bench import SOURCE, BenchCase
+from tests.agent.bench import NAMESPACE, SOURCE, BenchCase
 
 sys.path.insert(0, str(SOURCE))
 
@@ -140,6 +140,7 @@ class TestChangesDuringTheRun(BenchCase):
     def texts(self):
         return [path.read_text(encoding="utf-8") for path in self.tmp.rglob("*") if path.is_file()]
 
+    @unittest.skipUnless(NAMESPACE, "needs the right to mount a small disk")
     def test_a_full_disk_does_not_stop_the_deletion(self):
         self.work_in(self.clone(self.tmp / "work") / "new.txt")
         self.clone(self.tmp / "clean")
@@ -147,6 +148,7 @@ class TestChangesDuringTheRun(BenchCase):
         result, after = self.on_full_disk(self.tmp, 0)
         self.assertEqual((0, ["work"]), (result.code, os.listdir(after)), result.out + result.err)
 
+    @unittest.skipUnless(NAMESPACE, "needs the right to mount a small disk")
     def test_an_entry_that_changes_on_a_full_disk_stays(self):
         entry = self.entry()
         self.during = f"echo more >>{entry}/notes/old"

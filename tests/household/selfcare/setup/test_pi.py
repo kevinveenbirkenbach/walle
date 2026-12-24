@@ -111,18 +111,22 @@ class Upgrade(Pi):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertEqual(len(self.changed(FILES)), len(FILES))
 
+    def assert_failure_leaves_on(self, timers):
+        """Args:
+            timers: those that must run after a failed setup.
+        """
+        self.write("fails", MISHAPS[-1])
+        self.assertNotEqual(self.set_up().returncode, 0)
+        self.assertEqual((self.changed(FILES), self.on()), ([], timers))
+
     def test_a_failure_leaves_a_stopped_timer_stopped(self):
         self.old_version(True)
         self.start("systemctl", "stop", "walle-watch.timer")
-        self.write("fails", MISHAPS[-1])
-        self.assertNotEqual(self.set_up().returncode, 0)
-        self.assertEqual((self.changed(FILES), self.on()), ([], ["walle-sign.timer"]))
+        self.assert_failure_leaves_on(["walle-sign.timer"])
 
     def test_a_failure_does_not_wake_a_version_somebody_switched_off(self):
         self.old_version(False)
-        self.write("fails", MISHAPS[-1])
-        self.assertNotEqual(self.set_up().returncode, 0)
-        self.assertEqual((self.changed(FILES), self.on()), ([], []))
+        self.assert_failure_leaves_on([])
 
     def test_says_so_when_even_the_way_back_fails(self):
         self.old_version(True)

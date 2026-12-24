@@ -167,7 +167,7 @@ class TestOpenWork(CloneCase):
 
 class TestWhatGitRefuses(CloneCase):
     def test_a_clone_of_another_owner_stays(self):
-        self.replace("runuser", f"export GIT_TEST_ASSUME_DIFFERENT_OWNER=1\n{ANSWERS}")
+        self.replace("runuser", f"export GIT_CONFIG_NOSYSTEM=1 GIT_TEST_ASSUME_DIFFERENT_OWNER=1\n{ANSWERS}")
         self.kept("dubious ownership")
 
     def test_a_broken_index_stays(self):

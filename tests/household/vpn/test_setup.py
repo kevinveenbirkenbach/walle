@@ -39,6 +39,11 @@ class SetupTest(WorkspaceTest):
         command = ["bash", "scripts/household/vpn/switch.sh", value]
         return terminal.run(command, self.space.environment(), self.space.root, [], 60)
 
+    def set_up_and_switched_off(self):
+        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
+        self.assertEqual(self.switch("off")[0], 0)
+        self.save(self.file.read_text(encoding="utf-8"))
+
     def unchanged(self, run):
         before = self.space.pi_vars.read_text(), self.space.servers.read_text()
         status, shown = run()
@@ -90,9 +95,7 @@ class SetupTest(WorkspaceTest):
         self.unchanged(lambda: self.setup([(MISSING, "yes")], self.file))
 
     def test_core_that_locks_the_box_in_is_refused(self):
-        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
-        self.assertEqual(self.switch("off")[0], 0)
-        self.save(self.file.read_text(encoding="utf-8"))
+        self.set_up_and_switched_off()
         self.space.rules.write_text(BLOCKED, encoding="utf-8")
         for run in (lambda: self.setup([], self.file), lambda: self.switch("on")):
             self.unchanged(run)
@@ -118,9 +121,7 @@ class SetupTest(WorkspaceTest):
         yield ""
 
     def test_core_that_is_not_on_the_pi_yet_is_refused(self):
-        self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
-        self.assertEqual(self.switch("off")[0], 0)
-        self.save(self.file.read_text(encoding="utf-8"))
+        self.set_up_and_switched_off()
         rules = self.space.pi / "rules"
         for text in self.undeployed():
             with self.subTest(text=text):

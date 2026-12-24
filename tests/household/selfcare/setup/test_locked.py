@@ -49,6 +49,15 @@ class Locked(Machine):
         files = [path for path in (self.root / KEPT).rglob("*") if path.is_file()]
         return {path.read_text("utf-8") for path in files}
 
+    def assert_fails_without_a_trace(self, how, mishaps):
+        """Args:
+            how: how the start images become: good, poor or broken.
+            mishaps: commands that fail, one per line.
+        """
+        self.assertNotEqual(self.set_up(how, mishaps).returncode, 0)
+        there = [name for name in MINE if (self.root / name).exists()]
+        self.assertEqual((there, self.changed(IMAGES)), ([], []))
+
     def test_puts_the_sign_into_every_start_image(self):
         done = self.set_up("good", "")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -70,17 +79,13 @@ class Locked(Machine):
                 self.assertFalse((self.root / KEPT).exists())
 
     def test_a_first_failure_leaves_no_hook(self):
-        self.assertNotEqual(self.set_up("broken", "").returncode, 0)
-        there = [name for name in MINE if (self.root / name).exists()]
-        self.assertEqual((there, self.changed(IMAGES)), ([], []))
+        self.assert_fails_without_a_trace("broken", "")
 
     def test_a_first_try_cut_off_by_a_power_loss_leaves_no_hook(self):
         self.set_up("broken", f"cp |{KEPT}/|")
         for hook in HOOKS:
             self.write(hook, "from the try that was cut off\n")
-        self.assertNotEqual(self.set_up("good", "dbclient|").returncode, 0)
-        there = [name for name in MINE if (self.root / name).exists()]
-        self.assertEqual((there, self.changed(IMAGES)), ([], []))
+        self.assert_fails_without_a_trace("good", "dbclient|")
 
     def test_a_try_cut_off_before_a_restart_or_an_update_brings_no_old_image(self):
         for name, content in (
