@@ -110,12 +110,15 @@ def plan_move(game: str, memory: dict, now: float) -> dict | None:
         The move to send, None when it is not our turn, was just sent or was refused too often.
     """
     board = fetch(game)
-    if not my_turn(board):
+    if ME not in (board["whiteActor"], board["blackActor"]):
+        memory["over"] = True
         return None
     if memory.get("fen") != board["fen"]:
         memory.update(fen=board["fen"], tries=0, sent=0, move=best_move(board["fen"]))
     if memory["move"] is None:
         memory["over"] = True
+        return None
+    if not my_turn(board):
         return None
     if memory["tries"] >= TRIES or now - memory["sent"] < RETRY_SECONDS:
         return None

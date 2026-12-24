@@ -39,7 +39,10 @@ class ChessTest(unittest.TestCase):
         self.assertEqual((state["work"]["moves"][0]["move"], state["work"]["moves"][0]["note"]), ("e2e4", NOTE))
 
     def test_the_other_side_wakes_nobody(self):
-        self.assertEqual(self.plan(running(), whiteActor="https://example.org/users/b"), (False, 0))
+        state = running()
+        players = {"whiteActor": "https://example.org/users/b", "blackActor": MODULE.ME}
+        self.assertEqual([self.plan(state, **players) for _ in range(2)], [(False, 1), (False, 0)])
+        self.assertIn(GAME, state["games"])
 
     def test_a_sent_move_waits_and_gives_up(self):
         sent = {"fen": START, "move": "e2e4", "sent": EVENING - 60, "tries": 1}
@@ -50,6 +53,16 @@ class ChessTest(unittest.TestCase):
     def test_a_finished_game_leaves_the_list(self):
         state = running()
         self.plan_with(state, None, {})
+        self.assertEqual((state["games"], state["finished"]), ({}, [GAME]))
+
+    def test_a_game_of_other_players_leaves_the_list_without_the_engine(self):
+        state = running()
+        due = self.plan(state, whiteActor="https://example.org/users/b")
+        self.assertEqual((due, state["games"], state["finished"]), ((False, 0), {}, [GAME]))
+
+    def test_a_game_we_won_leaves_the_list(self):
+        state = running()
+        self.plan_with(state, None, {"whiteActor": "https://example.org/users/b", "blackActor": MODULE.ME})
         self.assertEqual((state["games"], state["finished"]), ({}, [GAME]))
 
     def test_a_note_of_another_server_is_ignored(self):
