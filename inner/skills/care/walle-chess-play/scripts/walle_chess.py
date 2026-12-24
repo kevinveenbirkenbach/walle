@@ -8,8 +8,8 @@ from pathlib import Path
 
 SERVER = "https://chess.game.infinito.nexus"
 KING = "king@chess.game.infinito.nexus"
-ME = "https://microblog.veen.world/users/walle"
 ACCOUNT = "117799485158936521"
+ME = f"https://microblog.veen.world/ap/users/{ACCOUNT}"
 STATE = Path("/opt/data/private/chess.json")
 ENGINE = "/opt/data/tools/stockfish/stockfish"
 THINK_MS = 4000
@@ -44,7 +44,8 @@ const post=(key,body)=>call("statuses",{method:"POST",headers:{"Content-Type":"a
 try{
 const me=await call("accounts/verify_credentials");
 if(me.id!==work.account)throw new Error("wrong account");
-const notes=(await call("notifications?types[]=mention&limit=40")).map(n=>n.status).filter(s=>s&&s.account.acct===work.king);
+const king=await call("accounts/lookup?acct="+encodeURIComponent(work.king));
+const notes=(await call("accounts/"+king.id+"/statuses?limit=40")).filter(s=>s.account.acct===work.king);
 out.games=notes.flatMap(s=>[...s.content.matchAll(/\\/games\\/([0-9a-f-]{36})/g)].map(m=>m[1]));
 for(const m of work.moves){
 let note=notes.find(s=>s.uri===m.note);
