@@ -49,7 +49,7 @@ The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKI
 
 ## Tests
 
-`tests/skills/test_private_words.py` pushes from real clones into a local bare repository, one case per criterion.
+`tests/skills/protected/test_private_words.py` pushes from real clones into a local bare repository, one case per criterion.
 
 On walle's box, after the merge: set the guard up as the skill describes, put an invented word on the list, commit it in a scratch clone and push. The push must stop, and GitHub must not show the branch.
 

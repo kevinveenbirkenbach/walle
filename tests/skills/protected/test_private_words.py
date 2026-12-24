@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 SKILL = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[3]
     / "inner"
     / "skills"
     / "home"

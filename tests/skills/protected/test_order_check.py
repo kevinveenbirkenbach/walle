@@ -11,7 +11,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "inner" / "skills" / "care" / "walle-order-check" / "scripts"
 SIGN_ORDER = ROOT / "scripts" / "agent" / "sign_order.py"
 sys.path[:0] = [str(SCRIPTS), str(SIGN_ORDER.parent)]
