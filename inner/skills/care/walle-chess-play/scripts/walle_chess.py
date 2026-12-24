@@ -118,7 +118,7 @@ def plan_move(game: str, memory: dict, now: float) -> dict | None:
         return None
     if memory["tries"] >= TRIES or now - memory["sent"] < RETRY_SECONDS:
         return None
-    note = (board["moves"] or [board["setupNote"]])[-1]["id"]
+    note = [board["setupNote"], *board["moves"]][-1]["id"]
     if not note.startswith(SERVER + "/objects/"):
         return None
     key = f"walle-chess-{game}-{board['fen'].split()[5]}-{board['fen'].split()[1]}-{memory['tries']}"
@@ -167,6 +167,11 @@ def script() -> str:
     return PAGE.replace("__WORK__", json.dumps(work))
 
 
+def add_games(state: dict, games: list[str]) -> None:
+    known = {*state["games"], *state["finished"]}
+    state["games"].update({game: {} for game in games if UUID.fullmatch(game) and game not in known})
+
+
 def apply(state: dict, result: dict, now: float) -> str:
     """Args:
         state: the state that held the work. Updated here.
@@ -178,19 +183,16 @@ def apply(state: dict, result: dict, now: float) -> str:
     """
     if result["error"] and "games" not in result:
         return "failed: " + result["error"]
-    for game in result["games"]:
-        if UUID.fullmatch(game) and game not in state["games"] and game not in state["finished"]:
-            state["games"][game] = {}
+    add_games(state, result["games"])
     for game in result["sent"]:
         memory = state["games"][game]
         memory.update(sent=now, tries=memory["tries"] + 1)
     if result["invited"]:
         state["invited"] = state["work"]["invite"]["day"]
-    if not result["error"]:
-        state["discovered"] = now
     state["work"] = None
     if result["error"]:
         return "failed: " + result["error"]
+    state["discovered"] = now
     return f"ok: {len(result['sent'])} moves, invited {result['invited']}, {len(state['games'])} games running"
 
 

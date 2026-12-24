@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-PATH = Path(__file__).resolve().parents[2] / "inner/skills/care/walle-chess-play/scripts/walle_chess.py"
+PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-chess-play/scripts/walle_chess.py"
 SPEC = importlib.util.spec_from_file_location("walle_chess", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -16,8 +16,8 @@ MORNING = 1798070400
 EVENING = MORNING + 17 * 3600
 
 
-def board(white=MODULE.ME, fen=START, note=NOTE):
-    return {"fen": fen, "whiteActor": white, "blackActor": "https://example.org/users/a", "moves": [], "setupNote": {"id": note}}
+def board(changes):
+    return {"fen": START, "whiteActor": MODULE.ME, "blackActor": "https://example.org/users/a", "moves": [], "setupNote": {"id": NOTE}} | changes
 
 
 def running(**memory):
@@ -25,10 +25,13 @@ def running(**memory):
 
 
 class ChessTest(unittest.TestCase):
-    def plan(self, state, now=EVENING, answer="e2e4", **changes):
-        with patch.object(MODULE, "fetch", return_value=board(**changes)), \
+    def plan(self, state, **changes):
+        return self.plan_with(state, "e2e4", changes)
+
+    def plan_with(self, state, answer, changes):
+        with patch.object(MODULE, "fetch", return_value=board(changes)), \
                 patch.object(MODULE, "best_move", return_value=answer) as engine:
-            return MODULE.plan(state, now), engine.call_count
+            return MODULE.plan(state, EVENING), engine.call_count
 
     def test_our_turn_sends_the_engine_move(self):
         state = running()
@@ -36,7 +39,7 @@ class ChessTest(unittest.TestCase):
         self.assertEqual((state["work"]["moves"][0]["move"], state["work"]["moves"][0]["note"]), ("e2e4", NOTE))
 
     def test_the_other_side_wakes_nobody(self):
-        self.assertEqual(self.plan(running(), white="https://example.org/users/b"), (False, 0))
+        self.assertEqual(self.plan(running(), whiteActor="https://example.org/users/b"), (False, 0))
 
     def test_a_sent_move_waits_and_gives_up(self):
         sent = {"fen": START, "move": "e2e4", "sent": EVENING - 60, "tries": 1}
@@ -46,11 +49,11 @@ class ChessTest(unittest.TestCase):
 
     def test_a_finished_game_leaves_the_list(self):
         state = running()
-        self.plan(state, answer=None)
+        self.plan_with(state, None, {})
         self.assertEqual((state["games"], state["finished"]), ({}, [GAME]))
 
     def test_a_note_of_another_server_is_ignored(self):
-        self.assertFalse(self.plan(running(), note="https://evil.test/objects/1")[0])
+        self.assertFalse(self.plan(running(), setupNote={"id": "https://evil.test/objects/1"})[0])
 
     def test_one_invitation_per_day_and_never_in_the_morning(self):
         state = MODULE.fresh()
