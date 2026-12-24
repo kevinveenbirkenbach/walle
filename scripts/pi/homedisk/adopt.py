@@ -66,7 +66,7 @@ def refuse_unfit(volume, secret):
                 f"inside is {told(inner['fstype'], 'nothing')}; adopt needs one of "
                 f"{', '.join(OWNERS_KEPT)}, because only they keep Linux owners"
             )
-        with mounted(inner) as folder:
+        with mounted(inner, half_too=False) as folder:
             home.refuse_folders(Path(folder))
         return inner["fstype"]
 

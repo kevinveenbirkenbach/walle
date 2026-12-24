@@ -19,6 +19,8 @@ from .desk import NETWORK, PASSWORD, ROOT, SPEECH_KEY, STUBS, Desk
 BOX = "scripts/agent/cozmo/box"
 ONE = "ADAPTER wlan0 uplink pi\\\\nADAPTER wlx00c0ca123456 usb pi\\\\nADAPTER wlan2 built-in pi"
 ANSWERS = ["", "yes", "", "12ab34", PASSWORD, "21:00", "07:00", "Europe/Berlin"]
+LONG = "-".join(("01234", "56789", "01234"))
+WRONG_LONG = (LONG.replace("-", ""), "0" * 17, "-" * 17, "-".join(("0123", "56789", "01234")), "-".join(("0" * 8, "0" * 8)))
 
 
 class TestWizard(Desk):
@@ -38,17 +40,24 @@ class TestWizard(Desk):
         box = load(self.pi)["applications"]["svc-virt-incus"]["services"]["incus"]["instances"]["walle-robot"]
         self.assertEqual((box["devices"]["wifi"], box["devices"]["gid"], box["nesting"]), ("wlx00c0ca123456", 44, True))
         self.assertEqual(load(self.instance)["tail"], "end")
-        self.deploys()
+        self.deploys(PASSWORD)
 
-    def deploys(self) -> None:
+    def test_the_password_of_a_cozmo_with_a_button_needs_its_lines_and_reaches_the_box(self) -> None:
+        answers = [*ANSWERS[:4], *WRONG_LONG, LONG, *ANSWERS[5:]]
+        code, shown = self.talk("household/cozmo/wizard.sh", answers, ONE)
+        self.assertEqual(code, 0, shown)
+        self.assertNotIn(LONG, shown + self.everything_written())
+        self.deploys(LONG)
+
+    def deploys(self, password: str) -> None:
         code, shown = self.talk("deploy/cozmo.sh install", [], "")
         self.assertEqual(code, 0, shown)
         chosen, *others = (self.root / "lines").read_text().splitlines()
-        self.assertEqual(others, ["wlx00c0ca123456", NETWORK, PASSWORD, SPEECH_KEY])
+        self.assertEqual(others, ["wlx00c0ca123456", NETWORK, password, SPEECH_KEY])
         self.assertEqual(settings.parse(json.loads(chosen), "box").timezone.key, "Europe/Berlin")
         self.assertIn("./box/install.sh", (self.root / "files").read_text().splitlines())
         for text in (shown, (self.root / "words").read_text()):
-            self.assertNotIn(PASSWORD, text)
+            self.assertNotIn(password, text)
             self.assertNotIn(SPEECH_KEY, text)
 
     def test_it_writes_nothing_when_something_is_wrong(self) -> None:
@@ -73,7 +82,7 @@ class TestWizard(Desk):
         kept = read_inventory.read(self.instance)[read_inventory.BLOCK]
         self.assertEqual(kept["quiet_from"], "22:00")
         self.assertEqual(str(kept["wifi_password"]), str(first["wifi_password"]))
-        self.deploys()
+        self.deploys(PASSWORD)
         fresh = ["", "yes", "maybe", "new", "", "AAAAAA", "B" * 12, *ANSWERS[5:]]
         self.assertEqual(self.talk("household/cozmo/wizard.sh", fresh, ONE)[0], 0)
         last = read_inventory.read(self.instance)[read_inventory.BLOCK]
@@ -132,6 +141,13 @@ class TestHelpers(Desk):
         self.assertEqual(self.write(f"wifi_password: {PASSWORD}")[0], 1)
         self.assertEqual(self.write("", keep=True)[0], 1)
         self.assertEqual([path.read_text() for path in (self.pi, self.instance)], before)
+
+    def test_a_password_from_the_inventory_has_one_of_the_two_shapes(self) -> None:
+        for good in (PASSWORD, LONG):
+            self.assertEqual(read_inventory.shaped("wifi_password", good), good)
+        for bad in WRONG_LONG:
+            with self.subTest(bad), self.assertRaises(read_inventory.InventoryError):
+                read_inventory.shaped("wifi_password", bad)
 
     def test_a_missing_line_is_named_and_a_wrong_secret_is_not_shown(self) -> None:
         self.assertEqual(self.write(self.vaulted("wifi_password", "no password"))[0], 0)

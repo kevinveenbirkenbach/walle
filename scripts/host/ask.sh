@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: $1 - file holding the message to walle; the message and his answer are appended to $LOG_DIR/ask.log
+# Param: $1 - file holding the message to walle; the message without a signed order and his answer are appended to $LOG_DIR/ask.log
 # Param: $2 - name of the server-side conversation walle keeps between messages
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../config.sh
@@ -25,7 +25,7 @@ conversation="${2:?usage: ask.sh <message file> <conversation name>}"
 mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/ask.log") 2>&1
 say "message to walle (conversation $conversation)"
-cat "$message_file"
+sed -e '/^-----BEGIN WALLE ORDER-----/i\[a signed order]' -e '/^-----BEGIN WALLE ORDER-----/,/^-----END SSH SIGNATURE-----/d' "$message_file"
 say "walle's answer"
 body="$(jq -n --rawfile text "$message_file" --arg conv "$conversation" '{model: "hermes-agent", input: $text, conversation: $conv}')"
 answer="$(mktemp)"

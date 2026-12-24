@@ -1,6 +1,6 @@
 # Backup
 
-For developers: how the copies of the box are made, kept, tested and brought back. The decisions and the measurements stand in [requirement 010](../requirements/010-backup.md).
+For developers: how the copies of the box are made, kept, tested and brought back. The decisions and the measurements stand in [requirement 010](../requirements/system/010-backup.md).
 
 ## Parts
 

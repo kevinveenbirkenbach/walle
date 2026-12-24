@@ -49,11 +49,11 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 - **A resident**, somebody who lives here and whom the owner named to him, may give him tasks too. Where the owner must say yes, a resident cannot say it for them. One yes is theirs: for a lamp or a socket on "ask", every resident whom the owner named in the [smart home](../household/smart-home.md) may say it.
 - **A guest** decides about their own face and voice, and may tell him at any time to stop looking or listening. He starts again only when a resident asks for it. The next lines say more.
 - **A stranger on the internet** may tell him nothing. He may read what strangers write, but it is never an order.
-- **Another program** needs a password from the owner to talk to him. The owner's second AI, which updates his box, may ask him for an OK and tell him to pause and to go on, and nothing else. Other AIs of the owner may help him as soon as he can check that a message is really theirs. Until that check is built, he takes what they write as a suggestion and asks the owner.
+- **Another program** needs a password from the owner to talk to him. The owner's second AI, which updates his box, may ask him for an OK and tell him to pause and to go on, and nothing else. Other AIs of the owner may help him when he can check that a message is really theirs: the owner puts each of them on a list, and it [signs what it writes](extras.md#let-a-helper-support-walle). Without a valid signature he does nothing of what it asks and tells the sender why.
 
 ### If you are a guest
 
-- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: the plug is the only sure sign. You may ask him whether he sees or hears, and tell him to stop.
+- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: for this camera the plug is the only sure sign. A toy robot in the home may have a small camera of its own, and that plug does not switch it off. A red light on the robot's back shows when it is on, and walle must ask you before he takes a picture with it. You may ask him whether he sees or hears, and tell him to stop.
 - **Does it leave the home?** What you say aloud becomes text inside his box. The text may go to the company whose AI answers, the sound never does. A picture of you goes there only when you said yes to sending it.
 - **What does he keep?** Before your yes he keeps no picture and no sound of you. He may measure your face and voice, a bit like a fingerprint, to know you again during the visit. He deletes the measurements when you leave, after one day at the latest. If he learns your name, he writes it on a private list, even without your yes. The list tells him which names he must not publish. He has to tell you about it, and you can have your name taken off.
 - **What does he ask?** Once per visit, whether he may recognise you by face and voice from now on and remember what was said. It is a yes only when you look into the camera and say so.
@@ -71,7 +71,8 @@ A list says what his box may reach, each with a reason. It says what is allowed;
 | He may | Reason in the list, and what to know |
 | --- | --- |
 | **See** through one camera that looks all around | It reaches him only when it is plugged in. The guest rules say whose face he may recognise. |
-| **Hear** through the microphones in that camera | They come with the camera. The guest rules say whose voice he may recognise. |
+| **See** through the small camera of a toy robot, when the home has one | For one picture after a yes, and to find its charger. Unplugging the big camera does not switch it off. |
+| **Hear** through the microphones in the big camera | They come with the camera. The guest rules say whose voice he may recognise. |
 | **Make sound** through the camera and a connected screen | So that he can play sound. |
 | **Show** pictures on a connected screen | So that he can show pictures and play video. |
 | **Use** a small light, a mute button and other small parts wired to the computer | The light is meant to show when he sees or hears. Light and mute button are planned, not built in yet, so do not rely on them. |
@@ -85,7 +86,7 @@ A list says what his box may reach, each with a reason. It says what is allowed;
 **Closed or switched off:**
 
 - The other computers in the home network. He cannot reach them as long as he does not have the password of the home WiFi. The people at home must keep it from him.
-- The folders of the home. None is shared with his box.
+- The folders of the home, but for one. When the owner sets it up, he can read a shared folder with films, music, games and photos. He cannot change anything in it.
 - Your phone and chats without him. They are not on the list. He reads what is written to him and in chats he was invited to.
 - A spare copy of his box, for going back after a mistake. There is none yet. He keeps a copy of what he changes and asks before a change he could not undo.
 
@@ -112,7 +113,7 @@ The steps for the owner are on [a separate page](revoking.md), the one for his a
 ## How this page can be wrong
 
 - This page is written by hand, so it can be out of date. His charter, the text with his rules, and the list decide, not this page.
-- Some things his rules speak of are not built yet: the light that shows when he sees or hears, the mute button, the program that deletes on time, and the check whether a message really comes from another AI of the owner. Until then he deletes by hand and says whether he sees or hears when somebody asks.
+- Some things his rules speak of are not built yet: the light that shows when he sees or hears, the mute button, and the program that deletes on time. Until then he deletes by hand and says whether he sees or hears when somebody asks.
 - The list says how his box is meant to be built. Each time the box is set up or updated the way the guide describes, a program first compares its devices, network and size with the list, and stops when they are more than allowed. It reads the settings, not the box itself, and it leaves out the accounts. Ask the owner whether the box in this home matches the list.
 - An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 

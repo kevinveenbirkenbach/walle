@@ -46,7 +46,7 @@ def show_plain(volume, depth):
         if volume["fstype"] == LVM:
             show_lvm(volume, depth)
             return
-        with mounted(volume) as folder:
+        with mounted(volume, half_too=True) as folder:
             for line in summary(folder):
                 say(depth, line)
         if has_open_journal(volume):

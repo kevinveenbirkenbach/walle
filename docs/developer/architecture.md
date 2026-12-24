@@ -50,7 +50,7 @@ Several cloud keys (for example Anthropic, OpenAI, OpenRouter) can sit behind ei
 | Box to LAN | only the entries of `network.lan_egress` in access.yml, for example a home Matrix server |
 | Box to internet | without a VPN: any; with one ([guide](../household/vpn.md)): only through the provider's WireGuard tunnel, and core's nftables kill switch drops everything else |
 
-The tunnel to the VPN provider ends on the Pi, outside the box ([requirement 011](../requirements/011-vpn.md)). Planned is a second one to the operator's own server (central LiteLLM, Matrix, Nextcloud, Gitea).
+The tunnel to the VPN provider ends on the Pi, outside the box ([requirement 011](../requirements/system/011-vpn.md)). Planned is a second one to the operator's own server (central LiteLLM, Matrix, Nextcloud, Gitea).
 
 ## Channels
 

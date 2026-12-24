@@ -27,7 +27,7 @@ require_core_passage() {
   [ -f "$VPN_CORE_TUNNEL" ] || fail "the core checkout in $INFINITO_DIR has no VPN tunnel yet; update that checkout"
   [ -f "$VPN_CORE_RULES" ] || fail "$VPN_CORE_RULES is missing; update the core checkout in $INFINITO_DIR"
   grep -qF INCUS_INSTANCE_TUNNEL "$VPN_CORE_RULES" ||
-    fail "this version of core would keep walle offline with a VPN: its firewall lets the box out through the network cable only; do not buy a VPN yet, docs/requirements/011-vpn.md says what core has to change"
+    fail "this version of core would keep walle offline with a VPN: its firewall lets the box out through the network cable only; do not buy a VPN yet, docs/requirements/system/011-vpn.md says what core has to change"
 }
 
 require_core_on_pi() {

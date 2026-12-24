@@ -9,7 +9,16 @@ from homedisk import adopt, home, prepare
 from homedisk.host import RefusedError, attempt, run
 from homedisk.look import look
 
-from .loops import FAST, FILE, FOLDER, SECRET, LoopCase, digest, mount, unlocked
+from .loops import (
+    FAST,
+    FILE,
+    FOLDER,
+    SECRET,
+    LoopCase,
+    digest,
+    mount,
+    unlocked,
+)
 
 
 class LookTest(LoopCase):
@@ -49,6 +58,13 @@ class LookTest(LoopCase):
                 self.assertIn(FOLDER, self.look(SECRET.decode()))
                 self.assertEqual(digest(image), before)
                 del self.serials[path]
+
+    def test_each_disk_of_a_btrfs_mirror_shows_the_folders_by_itself(self):
+        images = self.mirror("LEFT", "RIGHT")
+        before = [digest(image) for image in images]
+        shown = self.look(SECRET.decode(), SECRET.decode())
+        self.assertEqual(shown.count(FOLDER), 2)
+        self.assertEqual([digest(image) for image in images], before)
 
     def test_a_plain_read_only_mount_would_have_changed_it(self):
         image, path = self.left_open("CRYPT", "ext4")
@@ -146,6 +162,17 @@ class ChangeTest(LoopCase):
         ):
             adopt.adopt("CRYPT", self.finish)
         self.assertEqual(digest(image), before)
+        self.finish.assert_not_called()
+
+    def test_adopt_refuses_one_disk_of_a_mirror(self):
+        images = self.mirror("LEFT", "RIGHT")
+        before = [digest(image) for image in images]
+        with (
+            mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
+            self.assertRaisesRegex(RefusedError, "^mount "),
+        ):
+            adopt.adopt("LEFT", self.finish)
+        self.assertEqual([digest(image) for image in images], before)
         self.finish.assert_not_called()
 
     def test_adopt_refuses_a_link_that_leads_out_of_the_disk(self):

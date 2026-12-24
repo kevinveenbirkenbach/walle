@@ -172,10 +172,11 @@ def lvm_opened(path):
 
 
 @contextmanager
-def mounted(volume):
+def mounted(volume, half_too):
     """
     Args:
         volume: a device of lsblk with a file system.
+        half_too: whether one disk of a btrfs mirror is enough.
 
     Returns:
         A context with the folder the file system is mounted on, read-only and
@@ -187,6 +188,8 @@ def mounted(volume):
     if volume["fstype"] not in FILE_SYSTEMS:
         raise RefusedError(f"this command does not open {volume['fstype']}")
     driver, option = FILE_SYSTEMS[volume["fstype"]]
+    if half_too and driver == "btrfs":
+        option += ",degraded"
     with tempfile.TemporaryDirectory(prefix="homedisk-", dir="/run") as folder:
         options = GUARDS + option
         try:

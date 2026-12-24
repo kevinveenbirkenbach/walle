@@ -1,6 +1,6 @@
 # Selfcare
 
-The owner's page is [household/selfcare.md](../household/selfcare.md), the requirement is [009](../requirements/009-selfcare.md). This page explains how it is built and why.
+The owner's page is [household/selfcare.md](../household/selfcare.md), the requirement is [009](../requirements/system/009-selfcare.md). This page explains how it is built and why.
 
 ## Parts
 

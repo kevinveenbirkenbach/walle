@@ -20,6 +20,7 @@ Run `make disk-look`. For an encrypted disk it asks for the passphrase; press En
 - `health: good` is the disk's own verdict. Numbers other than 0 for replaced, waiting or unreadable sectors mean: copy what you love, soon.
 - `Its journal was not replayed` means that the disk was pulled while it was in use. The newest files may be missing in the list. Do not take it for empty. For XFS this line always appears, because XFS does not tell.
 - `Two disks report the same serial` can happen with a case that shows its own serial for both bays. Shut the Pi down and take the disk you do not mean out of its bay before you go on.
+- Two disks with the same folders can be one btrfs mirror that Linux made. Each of them shows everything by itself, so one passphrase is enough to look.
 - `USB case ...: separate` or `joined` tells how the switch on the back of the case stands. Joined means that one broken disk loses everything. Never move that switch while you still want what is on the disks: it can make both unreadable.
 
 ### Two disks as a mirror

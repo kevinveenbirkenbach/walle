@@ -100,6 +100,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] Every disk but the system disk is listed with size, model, serial, health, partitions, encryption and file system.
 - [ ] An encrypted one asks for its passphrase in the terminal. A wrong one is said and asked again, Enter alone skips it.
 - [ ] It prints free space and the size of each top folder, no file name and no name below.
+- [ ] Each disk of a btrfs mirror shows its folders by itself, also when the other one stays closed or is missing.
 - [ ] The disk has the same sha256 before and after, also with an open journal.
 - [ ] The mode of the case is named and never changed.
 

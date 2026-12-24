@@ -14,6 +14,34 @@ For developers: every settings file, the access list and the placeholders.
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
 | `inner/skills/**/walle-<thing>-<action>/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); the name tells them from the skills of others and says what they do; loaded only when a task needs one | the agent, cloned from `main` on every start |
 
+These settings of `config.env` work with the values of the example; most of them name a place that something else chose:
+
+| Setting | What it is, and when you change it |
+| --- | --- |
+| `INSTANCE_HOST` | the name of the container and of its host in the inventory; choose it before the first `make render`, because files and the Incus project carry it |
+| `DOMAIN_PRIMARY` | the domain the agent's web address ends with; a name that only your home network knows is enough |
+| `INCUS_REMOTE`, `INCUS_PROJECT` | the names under which the program `incus` on your computer finds the Pi and the project of the container; both follow from the host names |
+| `INCUS_SOCKET`, `INCUS_REMOTE_SOCKET` | the two ends of the SSH tunnel to Incus: a file on your computer and the socket on the Pi |
+| `BOOT_HOST_ALIAS`, `PINNED_KNOWN_HOSTS` | the name and the file under which lim stored the key of the small unlock system; `make unlock` trusts no other key |
+| `SYSTEM_KNOWN_HOSTS` | the file with the key of the running Pi; the scripts read it and never add a key |
+| `UNLOCK_COMMAND`, `UNLOCK_TIMEOUT` | what `make unlock` runs on the locked Pi, and how many seconds it then waits for the system |
+| `INFINITO_BIN`, `ANSIBLE_BIN` | two programs of Infinito.Nexus; if you installed it outside `/opt/venvs/infinito`, change them together with `ANSIBLE_VAULT_BIN` and `PYTHON_BIN` |
+| `PYTHON_BIN` | the Python beside them, for `make check-inventory`, `make test` and the wizards |
+| `INVENTORY_DIR`, `INVENTORY_FILE` | the folder of the live inventory, which holds your secrets, and the list of hosts in it |
+| `VARS_FILE` | the file with your values for the templates |
+| `PI_APPS`, `INSTANCE_APPS` | the Infinito.Nexus roles `make provision` writes into the inventory of the Pi and of the container, separated by spaces |
+| `DEPLOY_EXTRA_ARGS` | the options every deploy passes on to `infinito administration deploy dedicated` |
+| `INSTANCE_WAIT` | how many seconds `make deploy-instance` waits for the container to run before it starts it itself |
+| `HOME_HOST`, `HOME_IPV4` | the name and the fixed address of the second box, the one of Home Assistant; choose both before you set that box up, and never the address of walle's own box |
+| `HOME_APPS` | the Infinito.Nexus roles that go into that second box |
+| `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` | how many daily and weekly copies stay on the data disk; more copies need more space |
+| `BACKUP_KEEP_MONTHLY` | the same for the monthly copies |
+| `BACKUP_SECOND_PORT` | the SSH port of the server that holds the second copy; change it only when that server does not listen on 22 |
+| `BACKUP_AGENT_DATA` | the folder in walle's box that the nightly copy takes: chats, memory and settings; change it only when the role `web-app-hermes` moves it |
+| `BACKUP_DATABASE_CONTAINER` | the name of the database container in the box, whose content the copy takes too |
+| `LOG_DIR` | the folder for the logs of the deploys and of most other steps; `make status` reads the last deploys from it |
+| `HERMES_CLIENT_DIR` | for `make ask`: the folder with `auth.header` (the Authorization header of the Hermes API, as secret as a password) and `ca.crt` (the CA of the agent's web address) |
+
 `make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT`, `INSTANCE_APPS` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
 
 ## Choose the inner source

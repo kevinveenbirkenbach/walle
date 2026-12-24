@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-SKILLS = Path(__file__).resolve().parents[2] / "inner" / "skills"
+SKILLS = Path(__file__).resolve().parents[3] / "inner" / "skills"
 
 
 class Names(unittest.TestCase):
