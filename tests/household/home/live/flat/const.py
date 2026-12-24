@@ -13,3 +13,4 @@ CONTACTS = {
 SIRENS = {"siren": "Siren"}
 LOCKS = {"lock": "Front door"}
 BATTERIES = {"smoke": 90, "water": 90, "fridge": 90}
+METERS = {"plug": 0}

@@ -189,6 +189,7 @@ class RefusedTimeTest(OrderCase):
         for until in (check_order.LONGEST + 1, 0, -60):
             with self.subTest(until):
                 self.assert_refused(self.block(until=until), "the order must count for 1 to 60 minutes")
+                self.assertEqual(self.used(), {})
 
     def test_a_time_that_does_not_exist(self):
         order = self.order()
@@ -216,6 +217,7 @@ class RefusedTimeTest(OrderCase):
                 self.assertLessEqual(kept.items(), self.used().items())
 
     def test_an_order_that_runs_out_while_its_number_is_kept(self):
+        self.remember({"laptop old": self.now - 1})
         block, late, write = self.block(until=60), [0], check_order.write_numbers
 
         def write_late(*given):
@@ -227,6 +229,9 @@ class RefusedTimeTest(OrderCase):
             unittest.mock.patch.object(check_order, "write_numbers", write_late),
         ):
             self.assert_refused(block, check_order.OVER)
+        self.assertEqual(check_order.read_numbers(self.box.numbers).checked, 0)
+        self.assertIn("laptop old", self.used())
+        self.assert_refused(block, "the order was used before")
 
 
 class RefusedNumberTest(OrderCase):

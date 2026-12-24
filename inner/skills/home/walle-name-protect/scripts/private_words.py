@@ -153,7 +153,7 @@ def report(reader, words_file):
             f"STOP, nothing was sent. The number is the line in {words_file}. Do not repeat the word anywhere."
         )
     if unread:
-        commits = ",".join(dict.fromkeys(commit for commit, _ in unread))
+        commits = ",".join(sorted({commit for commit, _ in reader.unread}))
         sys.exit(
             f"STOP, nothing was sent. Open each of these files yourself. Do they show nothing private? Then push again with {LOOKED}={commits}"
         )

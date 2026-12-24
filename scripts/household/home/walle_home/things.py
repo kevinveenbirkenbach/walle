@@ -6,13 +6,15 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.helpers import device_registry, entity_registry
 
 from . import policy as rulebook
-from .rules import dangers
+from .rules import GONE, dangers, polled
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from homeassistant.core import HomeAssistant
 
 FORBIDDEN = frozenset({"lock", "alarm_control_panel", "climate", "water_heater"})
@@ -20,10 +22,12 @@ KINDS = {"light": rulebook.LAMP, "switch": rulebook.SOCKET}
 HELPERS = frozenset({"group", "template", "switch_as_x"})
 NO_ROOM = "new"
 OTHER = "other"
-NAMELESS = "a sensor"
-GONE = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
+NAMELESS, SOMETHING = "a sensor", "a device"
 ANSWER_SECONDS = 10
 SETTLE_SECONDS = 5
+BLIND = "this device does not report whether it switched"
+SILENT = "it has not answered, so I do not know whether it switched"
+STUBBORN = "it answered, but it did not switch"
 _TOLD: set[str] = set()
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,7 +61,7 @@ class Thing:
 
         Returns:
             Whether a resident has to say yes first, also before the fan of a
-            projector loses its power.
+            projector or a printer loses its power.
         """
         return self.rule != rulebook.ALONE or (self.cools and action == "off")
 
@@ -286,7 +290,8 @@ def things(hass: HomeAssistant, policy: rulebook.Policy) -> list[Thing]:
                 room=entry.room if entry else NO_ROOM,
                 name=name,
                 rule=rule,
-                cools=rulebook.cools(f"{name} {entry.plugged_in if entry else ''}"),
+                cools=rulebook.cools(f"{name} {entry.plugged_in if entry else ''}")
+                or (entry is not None and entry.standby is not None),
             )
         )
     return result
@@ -308,13 +313,60 @@ def state_of(hass: HomeAssistant, entity_id: str) -> str:
     return f"{state.state} {measure}" if measure else state.state
 
 
-async def _settled(hass: HomeAssistant, entity_id: str, wanted: str) -> bool:
+def _word(hass: HomeAssistant, entity_id: str) -> tuple[str, datetime] | None:
+    state = hass.states.get(entity_id)
+    if state is None or state.state in GONE:
+        return None
+    own = state.last_changed if polled(hass, entity_id) else state.last_reported
+    return state.state, own
+
+
+async def _echoes(hass: HomeAssistant, entity_id: str, action: str) -> list[Any] | None:
+    """
+    Returns:
+        What it shows after the order without having answered, or None when the
+        order did not get out.
+    """
+    target = {"entity_id": entity_id}
+    domain = entity_id.partition(".")[0]
+    before, spoke = _word(hass, entity_id), None
+    try:
+        async with asyncio.timeout(ANSWER_SECONDS):
+            await hass.services.async_call(
+                domain, f"turn_{action}", target, blocking=True
+            )
+            spoke = _word(hass, entity_id) != before
+            await hass.services.async_call(
+                "homeassistant", "update_entity", target, blocking=True
+            )
+    except Exception as err:
+        _LOGGER.warning("%s did not answer: %s", entity_id, type(err).__name__)
+    if spoke is None:
+        return None
+    after = _word(hass, entity_id)
+    if spoke or before is None or after is None:
+        return [before]
+    return [before, (before[0], after[1])]
+
+
+async def _settled(
+    hass: HomeAssistant, entity_id: str, wanted: str, echoes: list[Any]
+) -> bool | None:
+    said = None
     for _ in range(SETTLE_SECONDS * 10):
-        state = hass.states.get(entity_id)
-        if state is not None and state.state == wanted:
-            return True
+        word = _word(hass, entity_id)
+        if word is not None and word not in echoes:
+            said = word[0] == wanted
+        if said:
+            break
         await asyncio.sleep(0.1)
-    return False
+    return said
+
+
+def _why(sent: bool, assumed: bool, said: bool | None) -> str:
+    if sent and assumed:
+        return BLIND
+    return SILENT if said is None else STUBBORN
 
 
 async def switch(hass: HomeAssistant, entity_id: str, action: str) -> dict[str, Any]:
@@ -325,71 +377,21 @@ async def switch(hass: HomeAssistant, entity_id: str, action: str) -> dict[str, 
         action: on or off.
 
     Returns:
-        The result and the state that the device itself reported afterwards.
+        done only when the device itself reported it after the order.
     """
-    target = {"entity_id": entity_id}
-    domain = entity_id.partition(".")[0]
-    try:
-        async with asyncio.timeout(ANSWER_SECONDS):
-            await hass.services.async_call(
-                domain, f"turn_{action}", target, blocking=True
-            )
-            await hass.services.async_call(
-                "homeassistant", "update_entity", target, blocking=True
-            )
-        answered = True
-    except Exception as err:
-        _LOGGER.warning("%s did not answer: %s", entity_id, type(err).__name__)
-        answered = False
-    settled = await _settled(hass, entity_id, action)
+    echoes, said = await _echoes(hass, entity_id, action), None
     state = hass.states.get(entity_id)
-    if state is not None and state.attributes.get("assumed_state"):
-        return {
-            "result": "sent",
-            "state": "unknown",
-            "reason": "this device does not report whether it switched",
-        }
-    if answered and settled:
+    assumed = state is not None and bool(state.attributes.get("assumed_state"))
+    sent = echoes is not None
+    if sent and not assumed:
+        said = await _settled(hass, entity_id, action, echoes)
+    if said:
         return {"result": "done", "state": action}
+    shown = state_of(hass, entity_id)
+    if shown == action or (assumed and shown in ("on", "off")):
+        shown = "unknown"
     return {
-        "result": "failed",
-        "state": state_of(hass, entity_id),
-        "reason": "the device did not confirm it",
+        "result": "sent" if sent and shown == "unknown" else "failed",
+        "state": shown,
+        "reason": _why(sent, assumed, said),
     }
-
-
-def last_heard(hass: HomeAssistant, unit: Unit) -> float | None:
-    """
-    Args:
-        hass: Home Assistant.
-        unit: the device.
-
-    Returns:
-        When the device itself last sent something, None if never.
-    """
-    platform, _, address = unit.key.partition(":")
-    if platform == "zha":
-        return _zigbee_last_seen(hass, address)
-    entities = [*unit.readings.values(), unit.battery]
-    states = [hass.states.get(entity) for entity in entities if entity]
-    return max(
-        (
-            state.last_reported.timestamp()
-            for state in states
-            if state is not None and state.state not in GONE
-        ),
-        default=None,
-    )
-
-
-def _zigbee_last_seen(hass: HomeAssistant, address: str) -> float | None:
-    from homeassistant.components.zha.helpers import get_zha_gateway
-
-    try:
-        devices = get_zha_gateway(hass).devices
-    except (KeyError, ValueError):
-        return None
-    for ieee, device in devices.items():
-        if str(ieee) == address:
-            return device.last_seen
-    return None

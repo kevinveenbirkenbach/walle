@@ -19,6 +19,7 @@ SIDES = ("wal", "shm", "journal")
 GZIP = b"\x1f\x8b"
 HEAD = 8192
 MOST = 32 << 20
+TOO_LONG = f"not looked through to its end, because it holds more than {MOST >> 20} MiB"
 PROGRAMS = ("skills", "plugins", "hooks", "installs", "runtime", "SOUL.md")
 PLAIN = "deleted"
 CHAT = "state.db"
@@ -70,31 +71,60 @@ def clean_text(path: Path, search: Search) -> None:
         write_same_owner(path, cleaned.encode(coding, errors="surrogateescape"))
 
 
+class TooLong(Exception):
+    pass
+
+
+def unpacked(path: Path) -> Iterator[str]:
+    """Args:
+        path: a packed file.
+
+    Returns:
+        Its lines.
+
+    Raises:
+        TooLong: when it holds more than MOST bytes. No byte behind them is kept.
+    """
+    left = MOST
+    with gzip.open(path) as packed:
+        while raw := packed.readline(left + 1):
+            left -= len(raw)
+            if left < 0:
+                raise TooLong
+            yield from raw.decode(errors="replace").splitlines()
+
+
 def clean_packed(path: Path, search: Search) -> None:
     search.place = f"{search.file}, the whole packed file"
     found: dict[str, None] = {}
     try:
-        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as lines:
-            for line in lines:
-                if search.certainly(line):
-                    path.unlink()
-                    return
-                if search.any.search(line):
-                    found[line.strip()] = None
+        for line in unpacked(path):
+            if search.certainly(line):
+                path.unlink()
+                return
+            if search.any.search(line):
+                found[line.strip()] = None
     except (gzip.BadGzipFile, EOFError, zlib.error):
-        note_closed(search)
+        note(search, search.closed)
+        return
+    except TooLong:
+        if search.careful:
+            search.long.add(search.file)
+        elif search.decided(TOO_LONG, " | ".join([TOO_LONG, *map(search.near, found)]), False):
+            path.unlink()
         return
     if search.about("\n".join(found), search.excerpts(found)):
         path.unlink()
 
 
-def note_closed(search: Search) -> None:
+def note(search: Search, files: set[Path]) -> None:
     """Args:
-        search: what finds the person. The file it is at goes on the list of those nobody could look into, except
-            programs and what another person said yes to.
+        search: what finds the person.
+        files: the list the file it is at goes on, of those nobody could look into or look through, except programs and
+            what another person said yes to.
     """
     if search.file.parts[0] not in (*PROGRAMS, PEOPLE):
-        search.closed.add(search.file)
+        files.add(search.file)
 
 
 def beside_database(path: Path) -> bool:
@@ -110,9 +140,9 @@ def clean_file(path: Path, search: Search) -> None:
     elif head.startswith(GZIP):
         clean_packed(path, search)
     elif b"\0" not in head:
-        note_closed(search) if path.stat().st_size > MOST else clean_text(path, search)
+        note(search, search.long) if path.stat().st_size > MOST else clean_text(path, search)
     elif not beside_database(path):
-        note_closed(search)
+        note(search, search.closed)
 
 
 def plain_tables(db: sqlite3.Connection) -> list[str]:

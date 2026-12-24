@@ -14,10 +14,10 @@ from unittest import mock, skipUnless
 
 import yaml
 from walle_guest import __main__ as program
-from walle_guest import closing, devices, guest, keeper, settings, shared
+from walle_guest import closing, guest, keeper, settings, shared
 
 from . import HOME, cloud
-from .case import forced
+from .case import DeviceFiles, forced
 from .test_guest import HOLD, RESIDENT, GuestCase
 
 ACCESS = HOME.parents[2] / "access.yml"
@@ -80,7 +80,7 @@ class KeeperCase(GuestCase):
                 os.symlink("/", os.fsencode(memories) + b"/\xff\n%03d" % number + b"x" * 200)
 
 
-class TestDevices(KeeperCase):
+class TestDevices(DeviceFiles, KeeperCase):
     def test_nobody_opens_a_device_while_guest_mode_is_on(self):
         self.works("on")
         self.assertEqual(0, rights(self.camera))
@@ -117,31 +117,26 @@ class TestDevices(KeeperCase):
 
     @skipUnless(os.geteuid() == 0, "needs root to make a device file")
     def test_the_device_of_a_container_is_closed_and_opens_again(self):
-        room = self.root / "room"
-        inside = pathlib.Path(f"{room}{self.root}") / "dev"
-        inside.mkdir(parents=True)
-        own, link, secret, odd = inside / "video0", inside / "video1", self.root / "secret", inside / "video2"
-        self.camera.unlink()
-        for node, number in ((self.camera, 250), (own, 250), (odd, 251)):
-            os.mknod(node, stat.S_IFCHR | 0o600, os.makedev(1, number))
-            node.chmod(0o660)
+        inside = self.container()
+        own, odd, secret = inside / "video0", inside / "video2", self.root / "secret"
         secret.touch(mode=0o640)
-        link.symlink_to(secret)
-        for number in ("40", "41"):
-            process = self.root / "rooms" / number
-            (process / "ns").mkdir(parents=True)
-            (process / "ns" / "mnt").symlink_to("mnt:[7]")
-            (process / "root").symlink_to(room)
-        with mock.patch.object(devices, "PROC", self.root / "rooms"):
-            self.works("on")
-            self.assertEqual(0, rights(own))
-            own.chmod(0o660)
-            self.assertIn(f"/40/root{self.root}/dev/video0", self.fails("status"))
-            self.tick()
-            self.assertEqual(0, rights(own))
-            self.off()
-            self.assertEqual(0o660, rights(odd))
-        self.assertEqual((0o660, 0o640), (rights(own), rights(secret)))
+        (inside / "video1").symlink_to(secret)
+        self.works("on")
+        self.assertEqual(0, rights(own))
+        own.chmod(0o660)
+        self.assertIn(f"/40/root{self.root}/dev/video0", self.fails("status"))
+        self.tick()
+        self.assertEqual(0, rights(own))
+        self.off()
+        self.assertEqual((0o660, 0o660, 0o640), (rights(odd), rights(own), rights(secret)))
+
+    @skipUnless(os.geteuid() == 0, "needs root to make a device file")
+    def test_a_file_behind_a_swapped_folder_of_a_container_keeps_its_rights(self):
+        inside, secrets = self.container(), self.secrets("video0")
+        self.swap_after_the_look(inside, secrets)
+        said = self.fails("on")
+        self.assertEqual((0, 0o640), (rights(self.camera), rights(secrets / "video0")))
+        self.assertIn(f"/40/root{self.root}/dev/video0", said)
 
     def test_a_restart_closes_the_devices_before_anything_else(self):
         self.works("on")
@@ -158,6 +153,59 @@ class TestDevices(KeeperCase):
         self.works("on")
         self.assertIn(str(self.camera), self.fails("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT)))
         self.assertFalse(self.mute.exists())
+
+
+class TestTerminals(DeviceFiles, KeeperCase):
+    def setUp(self):
+        super().setUp()
+        self.own, self.foreign = self.terminal(), self.terminal()
+        self.before = rights(self.own)
+        self.link = self.root / "dev" / self.own.name
+        self.link.symlink_to(self.own)
+        patterns = json.dumps([str(self.link), str(self.link.with_name(self.foreign.name))])
+        lines = self.config.read_text(encoding="utf-8").splitlines()
+        self.config.write_text("\n".join(f"devices = {patterns}" if line.startswith("devices") else line for line in lines), encoding="utf-8")
+
+    def test_a_device_only_a_container_has_keeps_its_rights(self):
+        room = self.root / "room"
+        inside = pathlib.Path(f"{room}{self.root}") / "dev"
+        inside.parent.mkdir(parents=True)
+        inside.symlink_to(self.foreign.parent)
+        self.rooms(room)
+        self.works("on")
+        self.assertEqual((0, self.before), (rights(self.own), rights(self.foreign)))
+        self.off()
+        self.assertEqual((self.before, self.before), (rights(self.own), rights(self.foreign)))
+
+    def test_another_device_behind_a_swapped_link_keeps_its_rights(self):
+        self.swap_after_the_look(self.link, self.foreign)
+        said = self.fails("on")
+        self.assertEqual(self.before, rights(self.foreign))
+        self.assertIn(str(self.link), said)
+
+    def test_a_file_behind_a_swapped_folder_keeps_its_rights(self):
+        secrets = self.secrets(self.own.name)
+        self.swap_after_the_look(self.link.parent, secrets)
+        said = self.fails("on")
+        self.assertEqual(0o640, rights(secrets / self.own.name))
+        self.assertIn(str(self.link), said)
+
+    def test_a_file_behind_a_swapped_file_keeps_its_rights(self):
+        self.link.unlink()
+        self.link.touch()
+        secrets = self.secrets("plan")
+        self.swap_after_the_look(self.link, secrets / "plan")
+        said = self.fails("on")
+        self.assertEqual(0o640, rights(secrets / "plan"))
+        self.assertIn(str(self.link), said)
+
+    def test_a_closed_file_behind_a_swapped_folder_does_not_open(self):
+        secrets = self.secrets(self.own.name)
+        (secrets / self.own.name).chmod(0)
+        self.works("on")
+        self.swap(self.link.parent, secrets)
+        self.call("off", "--sender", RESIDENT, "--code", self.ask(RESIDENT))
+        self.assertEqual(0, rights(secrets / self.own.name))
 
 
 class TestNeighbour(KeeperCase):

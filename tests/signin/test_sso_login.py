@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -83,6 +84,7 @@ def run_wizard(name, typed, answers, inventory):
 
 class FakeServer:
     server_address = ("127.0.0.1", 1)
+    way = "/invented"
 
     def __enter__(self):
         return self
@@ -103,14 +105,39 @@ class SsoLoginTest(unittest.TestCase):
 
     def test_listener_catches_login_token(self):
         server = sso_login.catch_login_token()
-        port = server.server_address[1]
+        address = f"http://127.0.0.1:{server.server_address[1]}{server.way}"
         worker = threading.Thread(target=server.handle_request)
         worker.start()
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/?loginToken=abc") as page:
+        with urllib.request.urlopen(f"{address}?loginToken=abc") as page:
             self.assertEqual(page.status, 200)
         worker.join()
         server.server_close()
         self.assertEqual(sso_login.TokenCatcher.token, "abc")
+
+    def test_only_an_answer_to_the_own_return_address_ends_the_sign_in(self):
+        sent = []
+
+        def visit(*pages):
+            for page in pages:
+                with contextlib.suppress(OSError):
+                    urllib.request.urlopen(page).close()
+
+        def browser(url, _account):
+            (back,) = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["redirectUrl"]
+            foreign = urllib.parse.urljoin(back, "/?loginToken=foreign")
+            pages = (foreign, foreign, f"{back}?loginToken=own")
+            threading.Thread(target=visit, args=pages).start()
+
+        def answer(_url, data):
+            sent.append(data)
+            return 200, {"user_id": "@walle:example.org", "access_token": "t"}
+
+        with (
+            mock.patch.object(sso_login, "open_in_private_window", side_effect=browser),
+            mock.patch.object(sso_login, "request", side_effect=answer),
+        ):
+            sso_login.matrix_login(MATRIX, "@walle:example.org")
+        self.assertEqual([data["token"] for data in sent], ["own"])
 
     def test_a_silent_connection_does_not_hold_up_the_sign_in(self):
         server = sso_login.catch_login_token()

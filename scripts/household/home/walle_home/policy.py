@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -12,10 +13,12 @@ RULES = (ALONE, ASK, NEVER)
 LAMP, SOCKET, SENSOR = "lamp", "socket", "sensor"
 STAGES = ("lamps", "sockets")
 STAGE_OF = {LAMP: "lamps", SOCKET: "sockets"}
-GUARDS = ("fridge",)
+MUST_BE_ON = "must be on"
+GUARDS = ("fridge", MUST_BE_ON)
 KEYS = {"version", "stages", "chat", "quiet", "devices"}
 CHAT_KEYS = {"homeserver", "room", "agent", "residents"}
-DEVICE_KEYS = {"name", "room", "rule", "plugged_in", "hot", "guard"}
+MAY_LACK = {"plugged_in", "hot", "guard", "standby"}
+DEVICE_KEYS = {"name", "room", "rule", *MAY_LACK}
 CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 MATRIX_ID = re.compile(r"@[^\s:]+:[^\s]+")
 HOT_WORDS = frozenset(
@@ -60,7 +63,8 @@ LOCKS = re.compile(
     r"|schl(oss|öss|oess|iess)|riegel|pforte"
     r"|opener|öffner|oeffner|einbruch|alarm|siren"
 )
-COOLS = re.compile(r"projector|projektor|beamer")
+COOLS = re.compile(r"projector|projektor|beamer|printer|drucker")
+SPOILS = re.compile(r"freez|fridge|refrigerator|k(ü|ue)hl|gefrier")
 SEAM = re.compile(r"(?<=[a-zäöüß])(?=[A-ZÄÖÜ])")
 HOT, LOCK = "hot", "lock"
 
@@ -92,6 +96,7 @@ class Entry:
     plugged_in: str
     hot: bool | None
     guard: str | None
+    standby: float | None = None
 
 
 @dataclass(frozen=True)
@@ -150,10 +155,22 @@ def cools(text: str) -> bool:
         text: how the owner calls a device and what is plugged in.
 
     Returns:
-        Whether a word names a projector, whose fan has to run on until its lamp
-        is cold.
+        Whether a word names a projector or a printer, whose fan has to run on
+        until it is cold.
     """
     return any(COOLS.search(word) for word in _words(text))
+
+
+def spoils(text: str) -> bool:
+    """
+    Args:
+        text: what the owner says is plugged in.
+
+    Returns:
+        Whether a word names a fridge or a freezer, whose food goes bad without
+        power.
+    """
+    return any(SPOILS.search(word) for word in _words(text))
 
 
 def sounds(kind: str, name: str) -> str | None:
@@ -230,9 +247,14 @@ def _quiet(value: object) -> tuple[str, str]:
     return quiet["from"], quiet["to"]
 
 
+def _is_power(value: object) -> bool:
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    return number and 0 <= value < math.inf
+
+
 def _entry(key: str, value: object) -> Entry:
     where = f"devices.{key}"
-    entry = _exact(where, value, DEVICE_KEYS, {"plugged_in", "hot", "guard"})
+    entry = _exact(where, value, DEVICE_KEYS, MAY_LACK)
     if entry["rule"] not in RULES:
         raise PolicyError(f"{where}.rule is not one of {', '.join(RULES)}")
     hot = entry.get("hot")
@@ -241,6 +263,9 @@ def _entry(key: str, value: object) -> Entry:
     guard = entry.get("guard")
     if guard is not None and guard not in GUARDS:
         raise PolicyError(f"{where}.guard is not one of {', '.join(GUARDS)}")
+    standby = entry.get("standby")
+    if standby is not None and not _is_power(standby):
+        raise PolicyError(f"{where}.standby is no number of watts")
     plugged_in = entry.get("plugged_in")
     return Entry(
         name=_text(f"{where}.name", entry["name"]),
@@ -249,6 +274,7 @@ def _entry(key: str, value: object) -> Entry:
         plugged_in="" if plugged_in is None else _text(where, plugged_in),
         hot=hot,
         guard=guard,
+        standby=standby,
     )
 
 
@@ -313,6 +339,18 @@ def load(path: Path) -> Policy:
         raise PolicyError(f"{path} cannot be read: {err.strerror}") from err
     except PolicyError as err:
         raise PolicyError(f"{path}: {err}") from err
+
+
+def locks(maker: str, entry: Entry) -> bool:
+    """
+    Args:
+        maker: what its maker calls the device.
+        entry: its line in the policy.
+
+    Returns:
+        Whether a word in it means a door, a gate, a lock or an alarm.
+    """
+    return means(f"{maker} {entry.name} {entry.room} {entry.plugged_in}") == LOCK
 
 
 def _barred(kind: str, entry: Entry) -> bool:

@@ -34,6 +34,45 @@ class UnreadableTest(ForgetTest):
         self.assertNotIn("node.bin", said)
         self.assertNotIn("consent.ogg", said)
 
+    def test_a_long_file_is_named_and_not_looked_through(self):
+        name = "Quillon Testmann wrote\n"
+        many, one = "bins on Friday\n" * (3 << 20), "Quillon " * (5 << 20)
+        packed = {
+            "logs/many.log.gz": gzip.compress((many + name).encode(), 1),
+            "logs/one.log.gz": gzip.compress((one + name).encode(), 1),
+            "skills/tool.log.gz": gzip.compress((many + name).encode(), 1),
+        }
+        long = {"logs/chat.log": (many + name).encode(), **packed}
+        for path, content in long.items():
+            self.write(path, content)
+        early = self.write("logs/early.log.gz", gzip.compress((name + many).encode(), 1))
+        said = self.withdraw()
+        self.assert_open(said)
+        (line,) = [line for line in said if "logs/chat.log" in line]
+        self.assertIn("skills/tool.log.gz", line)
+        for path, content in long.items():
+            self.assertEqual(path in line, path not in self.asked())
+            self.assertEqual((self.data / path).read_bytes(), content)
+        self.assertFalse(early.exists())
+
+    def test_nobody_is_gone_before_the_owner_decided_about_a_long_packed_file(self):
+        self.enterContext(unittest.mock.patch.object(sys.modules["traces"], "MOST", 100))
+        for answer, left in (("none", True), ("all", False)):
+            with self.subTest(answer):
+                self.record(QUILLON, {"names": ["Quillon Testmann", "Quillon"], "contacts": []})
+                log = self.write("logs/old.log.gz", gzip.compress(b"Quillon came\n" + b"bins\n" * 40 + b"Quillon Testmann wrote"))
+                self.assert_open(self.withdraw())
+                self.assertIn("Quillon came", self.asked())
+                self.assert_gone(forget.answer(self.data, QUILLON, answer))
+                self.assertEqual(log.exists(), left)
+
+    def test_a_long_packed_file_is_no_fault_in_a_rehearsal(self):
+        self.enterContext(unittest.mock.patch.object(sys.modules["traces"], "MOST", 100))
+        log = self.write("logs/old.log.gz", gzip.compress(b"bins\n" * 40))
+        forget.rehearse(self.data, "")
+        self.assertTrue(log.exists())
+        self.assertEqual({path.name for path in (self.data / "people").iterdir()}, {QUILLON, BRISA, "withdrawn.csv"})
+
     def test_the_files_a_database_keeps_beside_it_are_no_riddle(self):
         db = self.database([], [("group", "Quillon Testmann wrote"), ("group", "dinner")])
         db.execute("PRAGMA journal_mode = WAL")
@@ -66,11 +105,15 @@ class UnreadableTest(ForgetTest):
         self.assertEqual([path.name for path in (self.data / "logs").iterdir()], ["two.log.2.gz"])
 
     def test_the_owner_reads_every_line_of_a_packed_log_that_may_name_the_person(self):
-        lines = ["Quillon wrote", "nobody wrote", *(f"Quillon came {number}" for number in range(11))]
-        self.write("logs/agent.log.2.gz", gzip.compress("\n".join(lines).encode()))
+        came = [f"Quillon came {number}" for number in range(40)]
+        long = f"start {'a' * 300} Quillon left {'b' * 300} end"
+        self.write("logs/agent.log.2.gz", gzip.compress("\n".join([*came, "nobody wrote", long]).encode()))
         self.assert_open(self.withdraw())
-        self.assertRegex(self.asked(), "Quillon wrote .* Quillon came 8 .* and 2 more lines")
-        self.assertNotIn("nobody", self.asked())
+        shown = self.asked()
+        self.assertEqual([line for line in came if line not in shown], [])
+        self.assertIn("Quillon left", shown)
+        for word in ("nobody", "start", "end"):
+            self.assertNotIn(word, shown)
 
     def test_a_database_that_cannot_be_searched_is_named_and_the_next_try_ends_the_work(self):
         broken = self.write("cache.db", JUNK)

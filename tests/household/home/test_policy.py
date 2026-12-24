@@ -7,6 +7,7 @@ from scripts.household.home.walle_home.policy import (
     ALONE,
     ASK,
     LAMP,
+    MUST_BE_ON,
     NEVER,
     SENSOR,
     SOCKET,
@@ -15,6 +16,7 @@ from scripts.household.home.walle_home.policy import (
     cools,
     parse,
     rule_for,
+    spoils,
     switched_on,
 )
 
@@ -164,7 +166,14 @@ class WhichRuleHolds(unittest.TestCase):
     def test_a_projector_has_to_cool_down(self) -> None:
         for thing in ("projector", "Beamer", "Deckenprojektor", "HomeProjector"):
             self.assertTrue(cools(thing), thing)
+        for thing in ("printer", "Laserdrucker", "3D-Drucker", "LaserPrinter"):
+            self.assertTrue(cools(thing), thing)
         self.assertFalse(cools("lamp project"))
+
+    def test_what_keeps_food_cold_is_known(self) -> None:
+        for thing in ("freezer", "Tiefkühlschrank", "Gefriertruhe", "deep freeze"):
+            self.assertTrue(spoils(thing), thing)
+        self.assertFalse(spoils("fan"))
 
     def test_the_light_and_the_sensor_of_a_door_are_no_door(self) -> None:
         for name in ("front door light", "Haustürlampe", "Torbeleuchtung"):
@@ -233,6 +242,27 @@ class WhichFileIsGood(unittest.TestCase):
     def test_an_unknown_rule_is_refused(self) -> None:
         device = {"name": "a", "room": "b", "rule": "always"}
         self.refused(self.changed(devices={"zha:1": device}), "rule")
+
+    def test_a_device_can_have_to_be_on(self) -> None:
+        device = {"name": "a", "room": "b", "rule": "never", "guard": "must be on"}
+        policy = parse(self.changed(devices={"zha:1": device}))
+        self.assertEqual(policy.devices["zha:1"].guard, MUST_BE_ON)
+        device["guard"] = "must be of"
+        self.refused(self.changed(devices={"zha:1": device}), "guard")
+
+    def test_the_power_of_a_device_at_rest_is_a_number_of_watts(self) -> None:
+        device = {"name": "a", "room": "b", "rule": "ask"}
+        for watts in (0, 5, 0.4):
+            line = device | {"standby": watts}
+            policy = parse(self.changed(devices={"zha:1": line}))
+            self.assertEqual(policy.devices["zha:1"].standby, watts)
+        self.assertIsNone(
+            parse(self.changed(devices={"zha:1": device})).devices["zha:1"].standby
+        )
+        for wrong in ("5 W", True, -1, float("nan"), float("inf"), [5]):
+            with self.subTest(wrong):
+                line = device | {"standby": wrong}
+                self.refused(self.changed(devices={"zha:1": line}), "standby")
 
     def test_an_unquoted_time_is_refused(self) -> None:
         text = self.changed().replace("'22:00'", "22:00")

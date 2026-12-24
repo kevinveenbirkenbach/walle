@@ -20,6 +20,14 @@ As a resident, I want to tell walle in plain words what a lamp or socket should 
 10. **Three stages, switched on by the owner in this order:** watching and alarms, then lamps, then sockets.
 11. **The power of a projector goes only after a yes.** Its fan has to cool the lamp down, and Home Assistant cannot see the fan. So a socket that is called projector or Beamer, or that has one plugged in, may be switched on by its rule, but switching it off always asks a resident, and the wizard does not try it out.
 
+Proposed by an agent on 24 December 2026, after a try in an invented flat. Nobody has decided them yet:
+
+12. **"Done" needs a word of the device.** Only a report that came after the order counts, also when it repeats the old state. Without one walle says that he does not know. Rejected: the state that Home Assistant shows, because it can be hours old.
+13. **`guard: must be on` in the policy file.** It is for a socket that must never lose its power, like the one of a freezer. When it is off or cannot be reached for 5 minutes, one message comes, and one more when it has been on again for 5 minutes, at night too. The guard switches nothing.
+14. **A device on `never` that comes back switched on is told once.** Home Assistant cannot see a power cut. So the guard takes every device on `never` that was out of reach and is on within 5 minutes after it came back. It tells it again only after the device was off for 10 minutes. A device that must be on is left out. walle still switches nothing.
+15. **`standby` in the policy file: the watts that a device draws when it is off.** Above it walle refuses to cut the socket of a projector or a printer, also after a yes. A resident is still asked each time (decision 11), and without a power reading or without this number the question is all there is. Every other socket with this number is asked about as well before its power goes.
+16. **One message for a lost stick.** When nothing answers any more over a stick or hub with a detector and at least one more detector or siren, one message tells how many are deaf. A single detector is told as before.
+
 ## Approach
 
 ```mermaid
@@ -95,6 +103,15 @@ A ticked line is proven in a container: a real Home Assistant with virtual devic
 - [x] A sensor that dies during its alarm does not make the sirens ring for ever.
 - [ ] Every lamp and socket keeps working by hand; nothing switches it back. It needs a real lamp.
 - [ ] Neither time without power nor a clock that was set makes a sensor count as silent. It needs one more run of `make test-home`.
+
+### The home tells only what is true (proposal of an agent)
+
+- [x] A lamp that says nothing after the order is never "done", also when Home Assistant already showed the wanted state; one that repeats its old state is.
+- [x] A device whose state is only assumed is never "done".
+- [x] A device with `guard: must be on` that is off or out of reach for 5 minutes brings one message, and one more when it is on again, also at night.
+- [x] A device on `never` that comes back switched on brings one message and no order.
+- [x] A projector or a printer that draws more than its `standby` keeps its power, also after a yes; without a power reading a resident is asked.
+- [x] A stick that is gone for ten minutes brings one message with the number of deaf detectors; a single silent detector is told as before.
 
 ### Tests
 

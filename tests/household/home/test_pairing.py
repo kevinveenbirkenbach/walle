@@ -11,7 +11,7 @@ from scripts.household.home.wizard import pairing, stages
 from scripts.household.home.wizard.book import Book
 from scripts.household.home.wizard.hub import HubError
 
-from .owner import Owner
+from .owner import BEFORE, KEPT, Owner
 
 RECORDED = json.loads((Path(__file__).parent / "recorded" / "pairing.json").read_text())
 LAMP = RECORDED["lamp"]["units"][0]["key"]
@@ -131,6 +131,17 @@ class PairingTest(unittest.TestCase):
                 self.pair(hub, "yes", *known, plugged, *more, "room", "plug", "no")
                 self.assertEqual(self.rule(plug), rule)
                 self.assertEqual(hub.switched, [])
+
+    def test_what_must_be_on_and_what_it_draws_are_never_lost_silently(self):
+        for name, before, answers, *after in KEPT:
+            key = RECORDED[name]["units"][-1]["key"]
+            with self.subTest(before=before, answers=answers):
+                self.book.begin(QUIET)
+                self.book.put(key, BEFORE | before, [])
+                answers = ("yes", "no", *answers, "cellar", "socket", "no")
+                self.pair(Playback(name), *answers)
+                line = self.book.open().devices[key]
+                self.assertEqual([line.guard, line.standby], after)
 
     def test_a_name_that_is_taken_is_asked_again(self):
         self.pair(Playback("lamp"), "yes", "yes", "1", "kitchen", "lamp", "no")

@@ -147,6 +147,7 @@ class Pairing:
         what = ", ".join(sorted(unit["readings"]))
         self._terminal.tell(f"It is {words} {what}".rstrip() + ".")
         line = self._rule(unit)
+        self._keep(line, known)
         units = self._hub.ask("walle_home/units")
         gone = self._gone(unit, units)
         while True:
@@ -255,6 +256,22 @@ class Pairing:
         if may and not self._try(unit["switch"]):
             return line | {"rule": rulebook.ASK}
         return line | {"rule": self._choose()}
+
+    def _keep(self, line: dict[str, Any], known: rulebook.Entry | None) -> None:
+        plugged = line["plugged_in"] if "plugged_in" in line else ""
+        kept = known is not None and known.guard == rulebook.MUST_BE_ON
+        if (kept or rulebook.spoils(plugged)) and self._terminal.yes(
+            "Must it always be on? Then I tell everybody when it is off."
+        ):
+            line["guard"] = rulebook.MUST_BE_ON
+        if known is None or known.standby is None:
+            return
+        if plugged.casefold() == known.plugged_in.casefold():
+            line["standby"] = known.standby
+        else:
+            self._terminal.tell(
+                "I drop its standby power: something else is in it now."
+            )
 
     def _try(self, entity_id: str) -> bool:
         while True:

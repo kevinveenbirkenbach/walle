@@ -25,10 +25,33 @@ def rooms():
     return list(found.values())
 
 
-def change(path, mode):
+def number_of(info):
+    """
+    Args:
+        info: the state of a file.
+
+    Returns:
+        The number of a character device; for every other file one below zero that no other file beside it has.
+    """
+    return info.st_rdev if stat.S_ISCHR(info.st_mode) else -info.st_ino
+
+
+def change(path, mode, number):
+    """
+    Args:
+        path: a device file.
+        mode: its new rights.
+        number: what number_of said about it when it was looked at.
+
+    Returns:
+        False when something else lies there by now; its rights stay as they are.
+    """
     handle = os.open(path, os.O_PATH | (os.O_NOFOLLOW if path.startswith(f"{PROC}/") else 0))
     try:
-        os.chmod(f"/proc/self/fd/{handle}", mode)
+        same = number_of(os.fstat(handle)) == number
+        if same:
+            os.chmod(f"/proc/self/fd/{handle}", mode)
+        return same
     finally:
         os.close(handle)
 
@@ -60,9 +83,9 @@ def everywhere(patterns):
         the box has too.
     """
     own = [(path, info) for path, info in matching("", patterns, os.stat) if not stat.S_ISDIR(info.st_mode)]
-    numbers = {info.st_rdev for _, info in own if stat.S_ISCHR(info.st_mode)}
+    numbers = {number_of(info) for _, info in own if stat.S_ISCHR(info.st_mode)}
     inside = [entry for room in rooms() for entry in matching(room, patterns, os.lstat)]
-    return [*own, *((path, info) for path, info in inside if stat.S_ISCHR(info.st_mode) and info.st_rdev in numbers)]
+    return [*own, *((path, info) for path, info in inside if number_of(info) in numbers)]
 
 
 def opened(patterns):
@@ -71,12 +94,12 @@ def opened(patterns):
         patterns: device files, as patterns.
 
     Returns:
-        Path to its rights, for every device file somebody may open.
+        Path to its rights and its number, for every device file somebody may open.
     """
     found, seen = {}, set()
     for path, info in everywhere(patterns):
         if info.st_mode & RIGHTS and (info.st_dev, info.st_ino) not in seen:
-            found[path] = stat.S_IMODE(info.st_mode)
+            found[path] = stat.S_IMODE(info.st_mode), number_of(info)
         seen.add((info.st_dev, info.st_ino))
     return found
 
@@ -84,7 +107,7 @@ def opened(patterns):
 def recall(settings):
     try:
         kept = json.loads(settings.nodes_file.read_text(encoding="utf-8"))
-        return {path: int(mode) for path, mode in kept.items()}
+        return {path: (int(mode), int(number)) for path, (mode, number) in kept.items()}
     except (FileNotFoundError, ValueError, AttributeError, TypeError):
         return {}
 
@@ -105,9 +128,10 @@ def shut(settings):
     try:
         put(settings.nodes_file, json.dumps({**recall(settings), **found}), 0o600)
     finally:
-        for path in found:
+        for path, (_mode, number) in found.items():
             try:
-                change(path, CLOSED)
+                if not change(path, CLOSED, number):
+                    stuck.append(path)
             except FileNotFoundError:
                 continue
             except OSError:
@@ -121,10 +145,10 @@ def release(settings):
     Args:
         settings: the Settings; every device file guest mode closed gets its rights back.
     """
-    for path, mode in sorted(recall(settings).items()):
+    for path, (mode, number) in sorted(recall(settings).items()):
         with contextlib.suppress(FileNotFoundError, NotADirectoryError):
             if not os.stat(path).st_mode & RIGHTS:
-                change(path, mode)
+                change(path, mode, number)
     settings.nodes_file.unlink(missing_ok=True)
 
 

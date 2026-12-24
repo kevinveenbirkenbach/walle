@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import hashlib
 import json
 import re
@@ -13,20 +14,40 @@ SHORT = 3
 LEAST = 5
 NUMBER = 7
 AROUND = 80
-SHOWN = 10
+DAYS = ("%Y%m%d", "%d%m%Y", "%m%d%Y")
+MOMENTS = {7: DAYS, 8: DAYS, 10: ("%Y%m%d%H",), 12: ("%Y%m%d%H%M",), 14: ("%Y%m%d%H%M%S",)}
+YEARS = range(1900, 2100)
 ADDRESS = re.compile(r"[^@\s]+@[^@\s]+|@[^@:\s]+:[^@\s]+")
+
+
+def may_be_a_day(digits: str) -> bool:
+    """Args:
+        digits: the digits of a number.
+
+    Returns:
+        Whether somebody may have written a day that way, such as 20261223 or 23122026, also with the time behind it.
+    """
+    for order in MOMENTS[len(digits)] if len(digits) in MOMENTS else ():
+        with contextlib.suppress(ValueError):
+            if datetime.datetime.strptime(digits, order).year in YEARS:
+                return True
+    return False
 
 
 def certain(word: str) -> bool:
     """Args:
-        word: a name or a contact of a person, or the time of their consent.
+        word: a name or a contact of a person.
 
     Returns:
-        Whether it means this person and nothing else: an address, a long number, or a full name with capital letters.
+        Whether it means this person and nothing else: an address, a long number, unless it is digits and signs alone
+        and could be a day, or a full name with capital letters.
     """
     parts = word.split()
     full = len(parts) > 1 and parts[0][0].isupper() and parts[-1][0].isupper()
-    return full or ADDRESS.fullmatch(word) is not None or sum(sign.isdigit() for sign in word) >= NUMBER
+    digits = "".join(filter(str.isdigit, word))
+    day = may_be_a_day(digits) and not any(map(str.isalpha, word))
+    number = len(digits) >= NUMBER and not day
+    return full or number or ADDRESS.fullmatch(word) is not None
 
 
 def forms(words: set[str], others: set[str]) -> str:
@@ -74,6 +95,7 @@ class Search:
         self.open: dict[str, tuple[bool, str]] = {}
         self.kept: set[Path] = set()
         self.closed: set[Path] = set()
+        self.long: set[Path] = set()
         self.failed: list[str] = []
 
     def enter(self, file: Path, careful: bool) -> None:
@@ -101,11 +123,21 @@ class Search:
             if self.same.search(text):
                 self.kept.add(self.file)
             return False
+        return self.decided(text, shown or self.near(text), self.same.search(text) is None)
+
+    def decided(self, text: str, shown: str, other: bool) -> bool:
+        """Args:
+            text: what the owner decides about, as a whole.
+            shown: what the owner reads about it.
+            other: whether the word is written in another way than the name.
+
+        Returns:
+            Whether it goes, because the owner chose it. Otherwise it is noted for the owner.
+        """
         mark = hashlib.sha256(f"{self.place}\n{text.strip()}".encode(errors="backslashreplace")).hexdigest()
         if mark in self.chosen:
             return True
-        around = shown or self.near(text)
-        self.open[mark] = (self.same.search(text) is None, f"{self.place}: {' '.join(around.split())}")
+        self.open[mark] = (other, f"{self.place}: {' '.join(shown.split())}")
         return False
 
     def near(self, text: str) -> str:
@@ -117,11 +149,9 @@ class Search:
             lines: lines that hold a word of the person, and that stay or go together.
 
         Returns:
-            What the owner reads about them: the words around the name in the first ones, and how many more there are.
+            What the owner reads about them: the words around the name in each one.
         """
-        first = " | ".join(self.near(line) for line in list(lines)[:SHOWN])
-        more = len(lines) - SHOWN
-        return f"{first} | and {more} more lines" if more > 0 else first
+        return " | ".join(map(self.near, lines))
 
     def readable(self, value: object) -> str:
         """Args:

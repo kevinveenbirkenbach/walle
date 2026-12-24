@@ -2,7 +2,7 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
 
 from . import Virtual
-from .const import BATTERIES, CONTACTS
+from .const import BATTERIES, CONTACTS, METERS, SWITCHES
 
 
 class Battery(Virtual, SensorEntity):
@@ -15,10 +15,21 @@ class Battery(Virtual, SensorEntity):
         self.async_write_ha_state()
 
 
+class Meter(Battery):
+    _attr_device_class = "power"
+    _attr_native_unit_of_measurement = "W"
+    _attr_entity_category = None
+
+
 async def async_setup_entry(_hass, _entry, add) -> None:
     batteries = []
     for key, percent in BATTERIES.items():
         battery = Battery(key, CONTACTS[key][0], "battery")
         battery._attr_native_value = percent
         batteries.append(battery)
-    add(batteries)
+    meters = []
+    for key, watts in METERS.items():
+        meter = Meter(key, SWITCHES[key], "power")
+        meter._attr_native_value = watts
+        meters.append(meter)
+    add([*batteries, *meters])

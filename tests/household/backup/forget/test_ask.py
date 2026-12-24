@@ -129,6 +129,27 @@ class AskTest(ForgetTest):
         self.assert_gone(forget.answer(self.data, QUILLON, "none"))
         self.assertEqual(len(self.messages(db)), 100)
 
+    def test_a_number_that_may_be_a_day_deletes_nothing_by_itself(self):
+        for number in ("20261223", "23122026", "12232026", "2026123", "23.12.2026", "202612231830", "20261223183000"):
+            with self.subTest(number):
+                self.record(QUILLON, {"names": ["Quillon Testmann"], "contacts": [number]})
+                diary = self.write(f"notes/{number}.md", "bins\n")
+                notes = self.write("notes/list.md", f"{number} dentist\nQuillon Testmann came\n")
+                self.assert_open(self.withdraw())
+                self.assertTrue(diary.exists())
+                self.assertEqual(notes.read_text(encoding="utf-8"), f"{number} dentist\n")
+                self.assert_gone(forget.answer(self.data, QUILLON, "all"))
+                self.assertFalse(diary.exists())
+                self.assertEqual(notes.read_text(encoding="utf-8"), "")
+
+    def test_a_number_that_is_no_day_goes_at_once(self):
+        for number in ("quillon14081990", "55512345", "5551234", "20261323", "491713920001", "03023125001", "+49 30 23125 001"):
+            with self.subTest(number):
+                self.record(QUILLON, {"names": [], "contacts": [number]})
+                notes = self.write("notes/list.md", f"{number} called\nbins\n")
+                self.assert_gone(self.withdraw())
+                self.assertEqual(notes.read_text(encoding="utf-8"), "bins\n")
+
     def test_a_second_try_keeps_the_day_of_the_first_one(self):
         self.write("notes/list.md", "Quillon a\n")
         self.withdraw()

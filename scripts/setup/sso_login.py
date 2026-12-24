@@ -3,6 +3,7 @@ import base64
 import http.server
 import importlib
 import json
+import secrets
 import sys
 import time
 import urllib.parse
@@ -42,6 +43,10 @@ class TokenCatcher(http.server.BaseHTTPRequestHandler):
     token = None
 
     def do_GET(self):
+        way = self.path.partition("?")[0]
+        if not secrets.compare_digest(way.encode(), self.server.way.encode()):
+            self.send_error(404)
+            return
         TokenCatcher.token = sso_core.token_in(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -57,6 +62,7 @@ class TokenCatcher(http.server.BaseHTTPRequestHandler):
 def catch_login_token():
     server = http.server.HTTPServer(("127.0.0.1", 0), TokenCatcher)
     server.timeout = POLL_SECONDS
+    server.way = f"/{secrets.token_urlsafe()}"
     return server
 
 
@@ -73,7 +79,7 @@ def matrix_login(homeserver, user):
         LoginError: no login within the wait time, or the wrong account.
     """
     server = catch_login_token()
-    back = f"http://127.0.0.1:{server.server_address[1]}/"
+    back = f"http://127.0.0.1:{server.server_address[1]}{server.way}"
     url = (
         f"{homeserver}/_matrix/client/v3/login/sso/redirect?"
         + urllib.parse.urlencode({"redirectUrl": back})

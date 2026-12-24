@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 from daily_life import __main__ as program
+from walle_guest import devices
 
 from . import cloud
 
@@ -40,6 +41,77 @@ def forced(path):
         yield
     finally:
         path.chmod(rights)
+
+
+class DeviceFiles:
+    def rooms(self, room):
+        """
+        Args:
+            room: the root folder of a container in which two processes run.
+        """
+        for number in ("40", "41"):
+            process = self.root / "rooms" / number
+            (process / "ns").mkdir(parents=True)
+            (process / "ns" / "mnt").symlink_to("mnt:[7]")
+            (process / "root").symlink_to(room)
+        self.enterContext(mock.patch.object(devices, "PROC", self.root / "rooms"))
+
+    def container(self):
+        """
+        Returns:
+            The device folder of a container with the camera of the box and with one the box does not have.
+        """
+        room = self.root / "room"
+        inside = Path(f"{room}{self.root}") / "dev"
+        inside.mkdir(parents=True)
+        self.camera.unlink()
+        for node, number in ((self.camera, 250), (inside / "video0", 250), (inside / "video2", 251)):
+            os.mknod(node, stat.S_IFCHR | 0o600, os.makedev(1, number))
+            node.chmod(0o660)
+        self.rooms(room)
+        return inside
+
+    def secrets(self, name):
+        """
+        Args:
+            name: a device file.
+
+        Returns:
+            A folder with a plain file of the same name.
+        """
+        folder = self.root / "secrets"
+        folder.mkdir()
+        (folder / name).touch()
+        (folder / name).chmod(0o640)
+        return folder
+
+    def swap(self, path, target):
+        path.rename(self.root / "away")
+        path.symlink_to(target)
+
+    def swap_after_the_look(self, path, target):
+        """
+        Args:
+            path: what is a link by the time guest mode changes its rights.
+            target: where the link leads.
+        """
+        put = devices.put
+
+        def late(*arguments):
+            put(*arguments)
+            self.swap(path, target)
+
+        self.enterContext(mock.patch.object(devices, "put", late))
+
+    def terminal(self):
+        """
+        Returns:
+            A character device that everybody may make; it is gone after the test.
+        """
+        pair = os.openpty()
+        for handle in pair:
+            self.addCleanup(os.close, handle)
+        return Path(os.ttyname(pair[1]))
 
 
 class ProgramCase(TestCase):

@@ -106,6 +106,8 @@ def read_order(message):
         written, until = seconds(fields["written"]), seconds(fields["until"])
     except ValueError:
         raise Refused("the order names an impossible time") from None
+    if not 0 < until - written <= LONGEST:
+        raise Refused(f"the order must count for 1 to {LONGEST // 60} minutes")
     return Order(
         block["order"],
         block["signature"],
@@ -204,7 +206,6 @@ def box_start(first_process):
 def check_time(order, now, start, checked):
     problems = (
         (now < checked, "the clock runs behind the last check"),
-        (not 0 < order.until - order.written <= LONGEST, f"the order must count for 1 to {LONGEST // 60} minutes"),
         (order.written > now + CLOCK_DRIFT, "the order was written in the future"),
         (now > order.until, OVER),
         (order.written <= start + CLOCK_DRIFT, "the order is older than the last start of the box, or less than a minute younger"),
@@ -214,30 +215,34 @@ def check_time(order, now, start, checked):
             raise Refused(reason)
 
 
-def use_up(order, box):
+def spend(order, box, handle):
     key = f"{order.sender} {order.number}"
+    now = int(time.time())
+    numbers = read_numbers(box.numbers)
+    if order.mark != numbers.mark:
+        raise Refused("the order is for another box")
+    if key in numbers.used:
+        raise Refused("the order was used before")
+    used = {**numbers.used, key: order.until}
+    try:
+        check_time(order, now, box_start(box.first_process), numbers.checked)
+        kept = {number: until for number, until in used.items() if until >= now}
+        write_numbers(box.numbers, handle, Numbers(numbers.mark, now, kept))
+        if time.time() > order.until:
+            raise Refused(OVER)
+    except Refused:
+        write_numbers(box.numbers, handle, numbers._replace(used=used))
+        raise
+
+
+def use_up(order, box):
     try:
         with locked(box.numbers.parent) as handle:
-            now = int(time.time())
-            numbers = read_numbers(box.numbers)
-            if order.mark != numbers.mark:
-                raise Refused("the order is for another box")
-            if key in numbers.used:
-                raise Refused("the order was used before")
-            used = {**numbers.used, key: order.until}
-            try:
-                check_time(order, now, box_start(box.first_process), numbers.checked)
-            except Refused:
-                write_numbers(box.numbers, handle, numbers._replace(used=used))
-                raise
-            kept = {number: until for number, until in used.items() if until >= now}
-            write_numbers(box.numbers, handle, Numbers(numbers.mark, now, kept))
+            spend(order, box, handle)
     except FileNotFoundError:
         raise Refused("the file of used numbers is missing") from None
     except OSError:
         raise Refused("the file of used numbers cannot be written") from None
-    if time.time() > order.until:
-        raise Refused(OVER)
 
 
 def check(message_file, box):

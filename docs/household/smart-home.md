@@ -71,8 +71,16 @@ Home Assistant has its own page: `https://home.<DOMAIN_PRIMARY>:8443`.
 - A socket stays on ask until you say what is plugged in. **When you plug something else in, run `make setup-home` and change the rule of that socket.** Nobody can see that change for you.
 - Ovens, irons, heaters, doors, gates, locks and alarms are always never. This holds for a door opener or a garage door that hangs on a simple switch, too. Home Assistant knows all of them by their type, by the name you give and by the name the maker gave, in English and in German. So call an oven "oven" and a door opener "door opener", and not "Bertha".
 - It works the other way too: a coffee grinder counts as hot because of the word coffee, so call it "grinder". An alarm clock counts as an alarm, so call it "clock". For doors, gates, locks and alarms the name of the room counts as well.
-- A projector has to cool down before its power goes. Call it "projector" or "Beamer". walle may then switch its socket on by the rule you gave it, but before he cuts the power a resident has to say yes each time. Say yes only when its lamp is off and its fan stands still.
+- A projector and a printer have to cool down before their power goes. Call them "projector", "Beamer", "printer" or "Drucker". walle may then switch the socket on by the rule you gave it, but before he cuts the power a resident has to say yes each time. Say yes only when the device is switched off and its fan stands still.
+- If the socket measures power, you can write below it in `inventory/live/home/policy.yml` how many watts the device draws when it is switched off but plugged in, and run `make deploy-home`:
+
+  ```yaml
+      standby: 5
+  ```
+
+  Home Assistant shows the power of the socket. Switch the device off, wait until its fan stands still, read the number and add a little. As long as the socket measures more, walle refuses to cut the power, also after a yes, and says what to do. He is not told the number, but he learns in this way that the device runs. Below that number, without a reading and on a power strip with several switches a resident is asked. The line works for every other socket too. From then on walle asks each time before he cuts its power, also with the rule alone.
 - When walle may read a sensor, its values can go to the company whose AI answers him. The sensor of a door shows when somebody is at home. Say no to "May walle read it?" when you do not want that; the alarms work anyway.
+- walle says "done" only when the lamp or socket itself reported it after his order. When it stays silent he says that he does not know. Then have a look.
 - Every lamp and socket keeps working by hand.
 
 ## Alarms
@@ -87,8 +95,21 @@ They run in Home Assistant alone, without walle.
 | battery of a sensor low | one chirp, not at night | after the chirp |
 | sensor silent for a day | one chirp, not at night | after the chirp |
 | detector or siren cannot be reached for 10 minutes | one chirp, at night only in the morning | at once |
+| nothing answers any more over the Zigbee stick or a hub for 10 minutes | one chirp, at night only in the morning | one for all, with the number of deaf detectors, again every day |
+| a device that must be on is off or cannot be reached for 5 minutes | one chirp, at night only in the morning | once, also at night, and once more when it has been on again for 5 minutes |
+| a device on never comes back switched on after a power cut | one chirp, at night only in the morning | once, also at night |
 
-Each detector and each siren is watched by itself, so you hear about one dead siren while the others still work. The chat does not name a device that walle must not see, and every siren is one of them. The message then sends you to Home Assistant, which shows the name.
+Each detector and each siren is watched by itself, so you hear about one dead siren while the others still work. When the stick itself is gone you get one message and not one for each of them. After it is back, the detectors get 10 minutes to report before you hear about a single one. When it comes and goes, you hear about each detector that stays away. The chat does not name a device that walle must not see, and every siren is one of them. The message then sends you to Home Assistant, which shows the name.
+
+A freezer must always be on. `make setup-home` asks you about it when you say that a fridge or a freezer is plugged in, and writes one line below that socket in `inventory/live/home/policy.yml`. You can write the same line below any other lamp or socket and run `make deploy-home`. After an update always run `make deploy-home` before `make setup-home`, because an old Home Assistant part refuses a file with a line that it does not know:
+
+```yaml
+    guard: must be on
+```
+
+It is a warning only: nobody switches the socket back on by itself. Give a freezer the rule never too, then walle cannot switch it off. The chat then names only its room. A Zigbee socket that lost its power looks alive to Home Assistant for up to two hours, so that message comes late.
+
+After a power cut some sockets come back switched on, also the one of a kettle or a heater. walle and Home Assistant do not switch it off, because somebody may need it. The message says in which room to look; for a lock or a door it only sends you to Home Assistant. walle reads the chat, so he and the company whose AI answers him then know the room and that something is on there. When you do not want that, write another word than the room in the line `room` of this device in `inventory/live/home/policy.yml`, one that only you understand, and run `make deploy-home`. You get the next one only after that socket was off for 10 minutes. The same message comes when Home Assistant starts anew while such a device runs. It cannot come when only one room lost its power for a short time: a Zigbee socket then looks as if a hand had switched it on. Better sockets have a setting for what they do after a power cut: choose off.
 
 You silence an alarm in two ways: reply `quiet` to its message in the chat, or switch a siren off in Home Assistant, which silences all alarms. They ring again after 10 minutes, as long as the sensor still reports.
 

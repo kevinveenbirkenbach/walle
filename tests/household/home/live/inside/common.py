@@ -8,7 +8,7 @@ sys.path.insert(0, "/part")
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry, device_registry, entity_registry
-from walle_home import ask, guard, policy
+from walle_home import ask, guard, policy, things
 from walle_home import home as whole
 
 RESIDENT = "@resident:chat"
@@ -51,8 +51,12 @@ class Inside(unittest.IsolatedAsyncioTestCase):
         for registry in (area_registry, device_registry, entity_registry):
             await registry.async_load(self.hass)
         self.clock = Clock()
-        for part in (ask, guard):
-            patch = mock.patch.object(part, "time", self.clock)
+        for part, name, value in (
+            (ask, "time", self.clock),
+            (guard, "time", self.clock),
+            (things, "SETTLE_SECONDS", 1),
+        ):
+            patch = mock.patch.object(part, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         self.home = whole.Home(self.hass)
@@ -71,6 +75,22 @@ class Inside(unittest.IsolatedAsyncioTestCase):
 
     async def says(self, text: str, line: str | None = None) -> None:
         await self.writes(RESIDENT, text, line)
+
+    async def shows(self, entity_id: str, state: str | None, **values: object) -> None:
+        if state is None:
+            self.hass.states.async_remove(entity_id)
+        else:
+            now = self.clock.time()
+            self.hass.states.async_set(entity_id, state, values, timestamp=now)
+        await self.hass.async_block_till_done()
+
+    async def later(self, minutes: int) -> list[str]:
+        self.home._outbox.clear()
+        for _ in range(minutes):
+            self.clock.now += MINUTE
+            await self.home._guard._check(None)
+        await self.hass.async_block_till_done()
+        return self.written()
 
     def written(self) -> list[str]:
         return self.home._outbox.texts()

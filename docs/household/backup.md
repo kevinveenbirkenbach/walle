@@ -97,7 +97,7 @@ People who took back their consent do not come back with an old copy. They are d
 | Line | What to do |
 | --- | --- |
 | `gone: 2` | Nothing. Two people were in the old copy and are deleted again. |
-| `ask: ...` | Some places may be about a deleted person, or about somebody or something else. A first name can also be an ordinary word, such as Will or Mark. Nothing was deleted there. Tell walle: "Finish the open deletions with your skill walle-person-forget." He sends you the list, and you say which numbers are about the person. |
+| `ask: ...` | Some places may be about a deleted person, or about somebody or something else. A first name can also be an ordinary word, such as Will or Mark. A packed log that is too long to look through is on the list too: its number deletes the whole log, and without it the log stays and may still name the person. Nothing was deleted there. Tell walle: "Finish the open deletions with your skill walle-person-forget." He sends you the list, and you say which numbers are about the person. |
 | `not searched: ...` | These files could not be opened, so the person may still be in them. Tell walle the names of the files and the same sentence. |
 | `look yourself: ...` | Ask walle to look there. It names files nobody can search, such as pictures, and names that two people share. His files in Nextcloud and the database server are always on this list. The database server normally holds no names. |
 
@@ -105,7 +105,7 @@ Can the present state not be saved, because the data disk is full or walle is to
 
 ### Somebody wants to be forgotten
 
-Tell walle, or let the person tell him. He deletes at once what is certain. When a place may be about somebody else, he sends you a list with numbers. Answer with `all`, `none`, or the numbers that are about the person, such as `1,3-5`. Until you answer, the person is not completely forgotten.
+Tell walle, or let the person tell him. He deletes at once what is certain. When a place may be about somebody else, or a packed log is too long to look through, he sends you a list with numbers. Answer with `all`, `none`, or the numbers that are about the person, such as `1,3-5`. Until you answer, the person is not completely forgotten.
 
 ### Somebody took walle over
 

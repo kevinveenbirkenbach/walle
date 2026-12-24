@@ -139,13 +139,13 @@ deploy_pi() {
   run_deploy "$PI_HOST" "$PI_LOG"
 }
 
+incus_remote_address() {
+  incus remote list --format csv </dev/null \
+    | awk -F, -v name="$INCUS_REMOTE" '$1 == name || $1 == name " (current)" { print $2 }'
+}
+
 incus_remote_exists() {
-  local remotes
-  remotes="$(incus remote list --format csv </dev/null)"
-  case "$remotes" in
-    "$INCUS_REMOTE",* | "$INCUS_REMOTE (current)",* | *$'\n'"$INCUS_REMOTE",* | *$'\n'"$INCUS_REMOTE (current)",*) return 0 ;;
-    *) return 1 ;;
-  esac
+  [ -n "$(incus_remote_address)" ]
 }
 
 open_incus_tunnel() {

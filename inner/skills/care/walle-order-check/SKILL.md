@@ -51,7 +51,7 @@ Inside your own box:
 
 You still ask your operator about:
 
-- money,
+- money, also the cryptocurrency in your own wallets,
 - accounts and passwords,
 - deleting,
 - publishing,
