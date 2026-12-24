@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+import os
+import sys
+import time
+
+with open(f"{os.environ['FAKE_ROOM']}/cards", "a") as cards:
+    cards.write(sys.argv[-1] + "\n")
+if os.path.exists(f"{os.environ['FAKE_ROOM']}/slow-card"):
+    time.sleep(8)

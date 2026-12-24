@@ -1,0 +1,10 @@
+---
+ansible_connection: community.general.incus
+ansible_incus_remote: "{{ INCUS_REMOTE }}"
+ansible_incus_project: "{{ HOME_PROJECT }}"
+DOMAIN_PRIMARY: "{{ DOMAIN_PRIMARY }}"
+TLS_MODE: "{{ TLS_MODE }}"
+users:
+  administrator:
+    authorized_keys:
+      - "{{ ADMIN_SSH_PUBLIC_KEY }}"

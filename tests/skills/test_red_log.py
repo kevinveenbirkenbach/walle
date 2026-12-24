@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "pr-watch" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "walle-pr-watch" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 red_log = importlib.import_module("red_log")

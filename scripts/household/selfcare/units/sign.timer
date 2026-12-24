@@ -1,0 +1,9 @@
+[Unit]
+Description=walle leaves a sign of life every five minutes
+
+[Timer]
+OnCalendar=*:0/5:30
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

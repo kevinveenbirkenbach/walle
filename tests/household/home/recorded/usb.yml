@@ -1,0 +1,7 @@
+hub: {port: "1-1", vendor: "2109", product_id: "3431", maker: "", product: "USB2.0 Hub", serial: ""}
+keyboard: {port: "1-1.1", vendor: "046d", product_id: "c31c", maker: "Logitech", product: "USB Keyboard", serial: ""}
+sonoff: {port: "1-1.2", vendor: "10c4", product_id: "ea60", maker: "ITead", product: "Sonoff Zigbee 3.0 USB Dongle Plus", serial: "0001", tty: "ttyUSB0"}
+conbee: {port: "1-1.3", vendor: "1cf1", product_id: "0030", maker: "dresden elektronik ingenieurtechnik GmbH", product: "ConBee II", serial: "DE0002", tty: "ttyACM0"}
+zwave: {port: "1-1.4", vendor: "0658", product_id: "0200", maker: "", product: "", serial: "", tty: "ttyACM1"}
+sonoff_zwave: {port: "1-1.4", vendor: "10c4", product_id: "ea60", maker: "ITead", product: "SONOFF ZWave 800 USB Dongle Plus", serial: "0003", tty: "ttyUSB1"}
+stranger: {port: "1-1.2", vendor: "1a86", product_id: "7523", maker: "", product: "USB Serial", serial: "", tty: "ttyUSB0"}

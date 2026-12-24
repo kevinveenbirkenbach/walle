@@ -1,0 +1,19 @@
+[Unit]
+Description=walle deletes the texts of spoken questions that are older than a day
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/walle-voice/scripts/household/voice/box/room/forget.sh
+TimeoutStartSec=2h
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

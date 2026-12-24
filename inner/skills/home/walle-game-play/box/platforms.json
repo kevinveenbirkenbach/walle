@@ -1,0 +1,90 @@
+{
+  "nes": {
+    "name": "Nintendo Entertainment System",
+    "core": "nestopia_libretro.so",
+    "package": "libretro-nestopia",
+    "component": "main",
+    "browser": "nes",
+    "files": ["nes", "unf", "unif", "zip"]
+  },
+  "snes": {
+    "name": "Super Nintendo",
+    "core": "bsnes_mercury_performance_libretro.so",
+    "package": "libretro-bsnes-mercury-performance",
+    "component": "main",
+    "browser": "snes",
+    "files": ["sfc", "smc", "zip"]
+  },
+  "gb": {
+    "name": "Game Boy",
+    "core": "gambatte_libretro.so",
+    "package": "libretro-gambatte",
+    "component": "main",
+    "browser": "gb",
+    "files": ["gb", "zip"]
+  },
+  "gbc": {
+    "name": "Game Boy Color",
+    "core": "gambatte_libretro.so",
+    "package": "libretro-gambatte",
+    "component": "main",
+    "browser": "gb",
+    "files": ["gbc", "gb", "zip"]
+  },
+  "gba": {
+    "name": "Game Boy Advance",
+    "core": "mgba_libretro.so",
+    "package": "libretro-mgba",
+    "component": "main",
+    "browser": "gba",
+    "files": ["gba", "zip"]
+  },
+  "virtualboy": {
+    "name": "Virtual Boy",
+    "core": "mednafen_vb_libretro.so",
+    "package": "libretro-beetle-vb",
+    "component": "main",
+    "browser": "vb",
+    "files": ["vb", "vboy", "zip"]
+  },
+  "wonderswan": {
+    "name": "WonderSwan",
+    "core": "mednafen_wswan_libretro.so",
+    "package": "libretro-beetle-wswan",
+    "component": "main",
+    "browser": "ws",
+    "files": ["ws", "zip"]
+  },
+  "wonderswancolor": {
+    "name": "WonderSwan Color",
+    "core": "mednafen_wswan_libretro.so",
+    "package": "libretro-beetle-wswan",
+    "component": "main",
+    "browser": "ws",
+    "files": ["wsc", "zip"]
+  },
+  "megadrive": {
+    "name": "Sega Mega Drive",
+    "core": "genesis_plus_gx_libretro.so",
+    "package": "libretro-genesisplusgx",
+    "component": "non-free",
+    "browser": "segaMD",
+    "files": ["md", "gen", "smd", "bin", "zip"]
+  },
+  "mastersystem": {
+    "name": "Sega Master System",
+    "core": "genesis_plus_gx_libretro.so",
+    "package": "libretro-genesisplusgx",
+    "component": "non-free",
+    "browser": "segaMS",
+    "files": ["sms", "zip"]
+  },
+  "gamegear": {
+    "name": "Sega Game Gear",
+    "core": "genesis_plus_gx_libretro.so",
+    "package": "libretro-genesisplusgx",
+    "component": "non-free",
+    "browser": "segaGG",
+    "files": ["gg", "zip"]
+  }
+}

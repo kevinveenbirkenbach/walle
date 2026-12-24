@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2436"/>
+      <stop offset="1" stop-color="#2e3350"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ffd98a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+    </radialGradient>
+    <g id="face">
+      <rect x="-14" y="40" width="28" height="22" fill="#17181c"/>
+      <circle cx="-62" cy="4" r="17" fill="#d9a020"/>
+      <circle cx="62" cy="4" r="17" fill="#d9a020"/>
+      <rect x="-60" y="-48" width="120" height="96" rx="30" fill="#17181c"/>
+      <rect x="-48" y="-36" width="96" height="72" rx="20" fill="#ffd23f"/>
+      <circle cx="-20" cy="-4" r="9" fill="#17181c"/>
+      <circle cx="20" cy="-4" r="9" fill="#17181c"/>
+      <circle cx="-17" cy="-8" r="3" fill="#ffffff"/>
+      <circle cx="23" cy="-8" r="3" fill="#ffffff"/>
+      <ellipse cx="-34" cy="12" rx="7" ry="4" fill="#f0776c"/>
+      <ellipse cx="34" cy="12" rx="7" ry="4" fill="#f0776c"/>
+      <path d="M-10 13 Q0 23 10 13" fill="none" stroke="#17181c" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g id="sofa" class="scene">
+      <g transform="translate(330 330)">
+        <rect x="-40" y="52" width="80" height="78" rx="22" fill="#26282f"/>
+        <rect x="-62" y="62" width="22" height="58" rx="11" fill="#17181c"/>
+        <rect x="40" y="62" width="22" height="58" rx="11" fill="#17181c"/>
+        <rect x="-34" y="122" width="26" height="66" rx="12" fill="#17181c"/>
+        <rect x="8" y="122" width="26" height="66" rx="12" fill="#17181c"/>
+        <use href="#face"/>
+      </g>
+    </g>
+    <g id="bookcase" class="scene">
+      <g transform="translate(770 352)">
+        <rect x="-40" y="52" width="80" height="84" rx="22" fill="#26282f"/>
+        <rect x="-62" y="62" width="22" height="62" rx="11" fill="#17181c"/>
+        <path d="M42 74 L86 40" stroke="#17181c" stroke-width="22" stroke-linecap="round"/>
+        <rect x="-32" y="128" width="26" height="70" rx="12" fill="#17181c"/>
+        <rect x="6" y="128" width="26" height="70" rx="12" fill="#17181c"/>
+        <use href="#face"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1280" height="720" fill="url(#wall)"/>
+  <rect y="500" width="1280" height="220" fill="#4a3630"/>
+  <ellipse cx="560" cy="545" rx="440" ry="34" fill="#7a4b52"/>
+  <g>
+    <rect x="560" y="80" width="200" height="190" rx="8" fill="#6b4938"/>
+    <rect x="572" y="92" width="176" height="166" fill="#0d1530"/>
+    <circle cx="700" cy="134" r="22" fill="#f6efc9"/>
+    <g fill="#f6efc9">
+      <circle cx="604" cy="122" r="2.5"/>
+      <circle cx="636" cy="176" r="2"/>
+      <circle cx="612" cy="222" r="2.5"/>
+      <circle cx="722" cy="212" r="2"/>
+    </g>
+    <path d="M660 92 V258 M572 175 H748" stroke="#6b4938" stroke-width="8"/>
+  </g>
+  <g>
+    <circle cx="96" cy="190" r="190" fill="url(#glow)"/>
+    <rect x="91" y="210" width="10" height="292" fill="#8a6a4a"/>
+    <ellipse cx="96" cy="506" rx="42" ry="9" fill="#8a6a4a"/>
+    <path d="M62 140 H130 L152 214 H40 Z" fill="#ffd98a"/>
+  </g>
+  <g>
+    <rect x="170" y="330" width="400" height="130" rx="30" fill="#5f4b8b"/>
+    <rect x="190" y="420" width="360" height="70" rx="16" fill="#7a63ad"/>
+    <rect x="150" y="390" width="48" height="112" rx="22" fill="#54427c"/>
+    <rect x="542" y="390" width="48" height="112" rx="22" fill="#54427c"/>
+    <path d="M176 500 V520 M564 500 V520" stroke="#2b2030" stroke-width="12" stroke-linecap="round"/>
+    <rect x="446" y="366" width="74" height="64" rx="14" fill="#e08e6d" transform="rotate(10 483 398)"/>
+  </g>
+  <g>
+    <rect x="870" y="100" width="320" height="410" rx="8" fill="#6b4938"/>
+    <path d="M886 116 H1174 V226 H886 Z M886 242 H1174 V352 H886 Z M886 368 H1174 V494 H886 Z" fill="#3d2a22"/>
+    <path d="M900 140 h22 v86 h-22 Z M950 132 h26 v94 h-26 Z M1080 150 h24 v76 h-24 Z M920 268 h24 v84 h-24 Z M1040 262 h26 v90 h-26 Z M900 396 h26 v98 h-26 Z M1010 404 h22 v90 h-22 Z" fill="#c96f53"/>
+    <path d="M924 150 h22 v76 h-22 Z M1056 138 h20 v88 h-20 Z M896 258 h22 v94 h-22 Z M1070 274 h22 v78 h-22 Z M930 388 h24 v106 h-24 Z M1036 392 h26 v102 h-26 Z" fill="#7fb0a2"/>
+    <path d="M980 144 h20 v82 h-20 Z M1108 134 h26 v92 h-26 Z M948 262 h20 v90 h-20 Z M1096 260 h24 v92 h-24 Z M958 400 h22 v94 h-22 Z M1066 398 h20 v96 h-20 Z" fill="#e3bf6a"/>
+    <circle cx="1146" cy="326" r="20" fill="#7fb0a2"/>
+    <path d="M1112 494 h44 l-6 -40 h-32 Z" fill="#c96f53"/>
+    <path d="M1134 454 q-30 -30 -8 -52 q6 24 8 52 q4 -34 26 -40 q2 26 -26 40" fill="#6fa35c"/>
+  </g>
+  <use href="#{{SCENE}}"/>
+  <rect y="578" width="1280" height="142" fill="#10131f" fill-opacity="0.88"/>
+  <text x="640" y="660" fill="#fff4d6" font-family="DejaVu Sans, Liberation Sans, Noto Sans, sans-serif" font-size="34" text-anchor="middle">{{TITLE}}</text>
+</svg>

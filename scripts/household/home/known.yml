@@ -1,0 +1,31 @@
+sticks:
+  - {id: "10c4:ea60", text: "*sonoff*zwave*", name: SONOFF ZWave 800 Dongle Plus, radio: zwave}
+  - {id: "10c4:ea60", text: "*sonoff*plus*", name: SONOFF Zigbee Dongle Plus, radio: zigbee}
+  - {id: "1a86:55d4", text: "*sonoff*plus*", name: SONOFF Zigbee Dongle Plus V2, radio: zigbee}
+  - {id: "10c4:ea60", text: "*sonoff*max*", name: SONOFF Dongle Max, radio: zigbee}
+  - {id: "10c4:ea60", text: "*sonoff*lite*mg21*", name: SONOFF Dongle Lite, radio: zigbee}
+  - {id: "10c4:ea60", text: "*skyconnect v1.0*", name: Home Assistant SkyConnect, radio: zigbee}
+  - {id: "10c4:ea60", text: "*home assistant connect zbt-1*", name: Home Assistant Connect ZBT-1, radio: zigbee}
+  - {id: "303a:4001", text: "*zbt-2*", name: Home Assistant Connect ZBT-2, radio: zigbee}
+  - {id: "303a:831a", text: "*zbt-2*", name: Home Assistant Connect ZBT-2, radio: zigbee}
+  - {id: "1cf1:0030", text: "*conbee*", name: ConBee II, radio: zigbee}
+  - {id: "0403:6015", text: "*conbee*", name: ConBee III, radio: zigbee}
+  - {id: "10c4:ea60", text: "*slzb-07*", name: SMLIGHT SLZB-07, radio: zigbee}
+  - {id: "10c4:ea60", text: "*2652*", name: CC2652 stick, radio: zigbee}
+  - {id: "10c4:ea60", text: "*tubeszb*", name: TubesZB coordinator, radio: zigbee}
+  - {id: "1a86:7523", text: "*tubeszb*", name: TubesZB coordinator, radio: zigbee}
+  - {id: "1a86:7523", text: "*zigstar*", name: ZigStar coordinator, radio: zigbee}
+  - {id: "0403:6015", text: "*zigate*", name: ZiGate+, radio: zigbee}
+  - {id: "10c4:ea60", text: "*zigate*", name: ZiGate, radio: zigbee}
+  - {id: "10c4:8a2a", text: "*", name: Nortek HUSBZB-1, radio: zigbee}
+  - {id: "10c4:8b34", text: "*bv 2010/10*", name: Bitron Video AV2010/10, radio: zigbee}
+  - {id: "0658:0200", text: "*", name: Aeotec Z-Stick, radio: zwave}
+  - {id: "303a:4001", text: "*zwa-2*", name: Home Assistant Connect ZWA-2, radio: zwave}
+good_for:
+  zigbee: >-
+    It is your spare. Put it in a drawer: when the first one breaks, make home-restore writes the
+    saved network onto it and no device has to be paired again.
+  zwave: >-
+    It speaks Z-Wave, another radio than Zigbee. No Zigbee device can use it, so it stays unused here.
+needs_account: [devolo_home_control, enphase_envoy, overkiz, plex, tplink, xiaomi_miio]
+cameras_and_locks: [axis, doorbird, loqed, unifiprotect]

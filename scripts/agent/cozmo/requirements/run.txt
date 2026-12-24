@@ -1,0 +1,9 @@
+pycozmo @ https://github.com/Kurtisone/pycozmo/archive/821a0ed6d8b30efc7ea83c20e5874cdff969aa75.tar.gz --hash=sha256:1a10b279f331aea9947e98e1b7adf9d02416bf47a7c4ff8f5fda65b0269ad08c
+dpkt==1.9.8 --hash=sha256:4da4d111d7bf67575b571f5c678c71bddd2d8a01a3d57d489faf0a92c748fbfd
+flatbuffers==25.12.19 --hash=sha256:7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4
+numpy==2.4.6 \
+    --hash=sha256:72fbe16c6fac95aedf5937fa873445cec2110be35d8a4e9433d7501fd98dae6b \
+    --hash=sha256:a7830bab239b79cda9c08c2da014761cafb48da6150e1da17ac06283f43b6089
+Pillow==13.0.0 \
+    --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 \
+    --hash=sha256:19b66ca0a4d25cc0200b381ce824c7ea090db61427315e73cfb05dbf1b35c369

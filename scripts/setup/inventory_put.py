@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -78,7 +79,10 @@ def _child_col(data: object, path: tuple[str, ...], col: int) -> int:
 
 
 def _shift(block: list[str], delta: int) -> list[str]:
-    return [" " * (_indent(line) + delta) + line.lstrip(" ") if line.strip() else line for line in block]
+    return [
+        " " * (_indent(line) + delta) + line.lstrip(" ") if line.strip() else line
+        for line in block
+    ]
 
 
 def _block_of(fragment: str, path: tuple[str, ...]) -> tuple[list[str], int]:
@@ -111,6 +115,7 @@ def put(text: str, fragment: str, path: tuple[str, ...]) -> str:
         depth -= 1
     if depth:
         line, col = _find(data, path[:depth])
+        lines[line] = re.sub(r":\s*\{\s*\}(?=\s*(#|$))", ":", lines[line])
         at, col = _end(lines, line), _child_col(data, path[:depth], col)
     else:
         at, col = len(lines), 0
@@ -161,6 +166,23 @@ def _check(text: str, fragment: str) -> list[str]:
     return report
 
 
+def replace_file(target: Path, text: str) -> None:
+    """
+    Args:
+        target: the file to replace; it keeps its mode, and a link stays a link.
+        text: its new content.
+    """
+    target = target.resolve()
+    handle, temp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
+            out.write(text)
+        os.chmod(temp, target.stat().st_mode & 0o777)
+        os.replace(temp, target)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def main(argv: list[str]) -> int:
     """Args:
         argv: the host_vars file and the fragment file.
@@ -172,11 +194,7 @@ def main(argv: list[str]) -> int:
     fragment = fragment_path.read_text(encoding="utf-8")
     text = merge(target.read_text(encoding="utf-8"), fragment)
     report = _check(text, fragment)
-    handle, temp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
-        out.write(text)
-    os.chmod(temp, target.stat().st_mode & 0o777)
-    os.replace(temp, target)
+    replace_file(target, text)
     for line in report:
         sys.stdout.write(f"OK: {target}: {line}\n")
     return 0

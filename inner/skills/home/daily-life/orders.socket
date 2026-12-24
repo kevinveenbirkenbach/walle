@@ -1,0 +1,14 @@
+[Unit]
+Description=walle takes orders that were spoken in the room
+
+[Socket]
+ListenStream=/run/walle-orders.sock
+SocketUser=root
+SocketGroup=walle-orders
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
