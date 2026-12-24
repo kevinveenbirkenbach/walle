@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly test that brings a copy of walle to life
+
+[Timer]
+Unit=walle-backup@monthly.service
+OnCalendar=*-*-01 04:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

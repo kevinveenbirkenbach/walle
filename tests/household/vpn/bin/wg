@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "handshake" holds the age of the last handshake in seconds, no such file stands for a tunnel wg cannot show
+set -uo pipefail
+[ -e "$FAKE_PI/handshake" ] || exit 1
+printf 'key\t%s\n' "$(($(date +%s) - $(cat "$FAKE_PI/handshake")))"

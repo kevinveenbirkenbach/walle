@@ -1,0 +1,283 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--black);
+  color: var(--yellow);
+  font-family: var(--font);
+  cursor: none;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage {
+  --free-top: 0;
+  --free-bottom: 100;
+  position: relative;
+  width: calc(var(--u) * 177.7778);
+  height: calc(var(--u) * 100);
+  overflow: hidden;
+}
+
+.dark .stage {
+  display: none;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform var(--calm) ease;
+}
+
+.carded .face {
+  --span: calc(var(--free-bottom) - var(--free-top));
+  --fit: max(0.2, min(0.86, calc((var(--span) - 4) / 71.2)));
+  transform: translateY(calc((var(--free-top) + var(--span) / 2 - 50 + 10 * var(--fit)) * var(--u))) scale(var(--fit));
+}
+
+[data-show="photos"] .face,
+.alarmed .face {
+  display: none;
+}
+
+.shell {
+  fill: var(--shell);
+  stroke: var(--shell-edge);
+  stroke-width: 6;
+}
+
+.display {
+  fill: var(--yellow);
+  stroke: var(--yellow-deep);
+  stroke-width: 16;
+}
+
+.ear {
+  fill: var(--yellow-deep);
+}
+
+.ear-ring {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 10;
+}
+
+.cheeks {
+  fill: var(--blush);
+}
+
+.pupil {
+  fill: var(--ink);
+}
+
+.glint {
+  fill: var(--white);
+}
+
+.gaze {
+  --look-x: 0;
+  --look-y: 0;
+  --lift: 0;
+  --shift: 0;
+  --grow: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(calc((var(--look-x) + var(--shift)) * var(--dot)), calc((var(--look-y) + var(--lift)) * var(--dot))) scale(var(--grow));
+  transition: transform var(--calm) ease;
+}
+
+.eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--quick) ease-in;
+}
+
+.blink .eye-open {
+  transform: scaleY(0.08);
+}
+
+.eye-rest,
+.eye-glad,
+.eye-tight,
+.mouth {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: var(--line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.eye-rest,
+.eye-glad,
+.eye-tight,
+.mouth-flat,
+.mouth-open,
+.mouth-wavy,
+.waves,
+.thought,
+.sweat,
+.badge {
+  display: none;
+}
+
+.mouth-hole {
+  fill: var(--ink);
+}
+
+.mouth-open {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wave {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: var(--line-thick);
+  stroke-linecap: round;
+}
+
+.bubble {
+  fill: var(--yellow);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sweat {
+  fill: var(--drop);
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+
+.badge-disc {
+  fill: var(--ink);
+  stroke: var(--yellow);
+  stroke-width: 12;
+}
+
+.icon-line {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-fill {
+  fill: var(--yellow);
+}
+
+.slash-back {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 40;
+  stroke-linecap: round;
+}
+
+.slash {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+
+[data-state="listening"] .gaze {
+  --lift: -30;
+  --grow: 1.18;
+}
+
+[data-state="listening"] .waves {
+  display: inline;
+}
+
+[data-state="listening"] .face[data-beat] .wave {
+  opacity: 0.3;
+}
+
+[data-state="listening"] .face[data-beat="1"] .wave-1,
+[data-state="listening"] .face[data-beat="2"] .wave-2,
+[data-state="listening"] .face[data-beat="3"] .wave-3 {
+  opacity: 1;
+}
+
+[data-state="thinking"] .gaze {
+  --lift: -34;
+  --shift: 30;
+}
+
+[data-state="thinking"] .mouth-smile,
+[data-state="speaking"] .mouth-smile,
+[data-state="hot"] .mouth-smile {
+  display: none;
+}
+
+[data-state="thinking"] .mouth-flat,
+[data-state="thinking"] .thought {
+  display: inline;
+}
+
+[data-state="thinking"] .face[data-beat] .bubble {
+  opacity: 0.35;
+}
+
+[data-state="thinking"] .face[data-beat="1"] .bubble-1,
+[data-state="thinking"] .face[data-beat="2"] .bubble-2,
+[data-state="thinking"] .face[data-beat="3"] .bubble-3 {
+  opacity: 1;
+}
+
+[data-state="speaking"] .mouth-open {
+  display: inline;
+}
+
+[data-state="speaking"] .face[data-beat="0"] .mouth-open {
+  transform: scaleY(0.3);
+}
+
+[data-state="speaking"] .face[data-beat="2"] .mouth-open {
+  transform: scaleY(0.55);
+}
+
+[data-state="speaking"] .face[data-beat="3"] .mouth-open {
+  transform: scaleY(0.8);
+}
+
+[data-state="muted"] .eye-open,
+[data-state="guest"] .eye-open,
+[data-state="hot"] .eye-open {
+  display: none;
+}
+
+[data-state="muted"] .eye-rest,
+[data-state="muted"] .badge-muted {
+  display: inline;
+}
+
+[data-state="guest"] .eye-glad {
+  display: inline;
+}
+
+[data-state="guest"]:not(.carded) .face {
+  transform: translateX(-27%) scale(0.62);
+}
+
+[data-state="hot"] .eye-tight,
+[data-state="hot"] .mouth-wavy,
+[data-state="hot"] .sweat,
+[data-state="hot"] .badge-hot {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face,
+  .gaze,
+  .eye {
+    transition: none;
+  }
+}

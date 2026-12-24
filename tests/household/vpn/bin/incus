@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "state" holds what Incus tells about the box, "own-<task>" what the box answers itself, "box-<task>" when there is no such file
+set -uo pipefail
+[ "$1" != query ] || exec cat "$FAKE_PI/state"
+while [ "$1" != - ]; do shift; done
+cat >/dev/null
+[ ! -e "$FAKE_PI/own-$2" ] || exec cat "$FAKE_PI/own-$2"
+exec cat "$FAKE_PI/box-$2"

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-PATH = Path(__file__).resolve().parents[2] / "inner/skills/home/comment-replies/scripts/comment_replies.py"
+PATH = Path(__file__).resolve().parents[2] / "inner/skills/care/walle-comment-reply/scripts/comment_replies.py"
 SPEC = importlib.util.spec_from_file_location("comment_replies", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

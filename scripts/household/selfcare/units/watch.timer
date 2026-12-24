@@ -1,0 +1,9 @@
+[Unit]
+Description=walle looks after his own computer every minute
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

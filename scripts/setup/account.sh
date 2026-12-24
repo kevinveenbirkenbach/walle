@@ -7,8 +7,6 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
-SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
-
 # Param: $1 - the prompt shown to the operator
 # Param: $2 - the service name used in the error message
 # Param: $3 - an example address used in the error message
@@ -21,26 +19,8 @@ ask_https_address() {
   printf '%s' "$address"
 }
 
-# Param: matrix_token - the Matrix access this run was granted, empty once the inventory lines are printed
-# Param: app_password - the Nextcloud app password this run was granted, empty once the inventory lines are printed
-# Param: open_grant - where the operator ends the access a running browser sign-in may have created, empty while none runs
-revoke_unused() {
-  if [ -n "$open_grant" ]; then
-    printf 'WARN: the sign-in did not finish; if you already allowed it in the browser, end the newest entry under %s\n' "$open_grant" >&2
-  fi
-  if [ -n "$matrix_token$app_password" ]; then
-    printf '%s\n%s\n' "$matrix_token" "$app_password" |
-      "$PYTHON_BIN" -I "$SSO_LOGIN" revoke --homeserver "$homeserver" --url "$nextcloud" --account "$account" ||
-      printf 'FAIL: not every access of this run is revoked; follow Cut the agent off in docs/guide/revoking.md\n' >&2
-  fi
-  wizard_cleanup
-}
-
 wizard_require
 [ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
-matrix_token=""
-app_password=""
-open_grant=""
 trap revoke_unused EXIT
 
 step "1 of 6: what you need before you start"
@@ -99,9 +79,15 @@ step "6 of 6: encrypt the secrets"
 vaulted_app_password="$(vault_secret vault_nextcloud_app_password)"
 WIZARD_SECRET="$matrix_token"
 vaulted_token="$(vault_secret matrix_access_token)"
-WIZARD_SECRET="$(head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)"
-[ "${#WIZARD_SECRET}" -eq 40 ] || fail "could not generate the vault master password; run the wizard again"
-vaulted_master="$(vault_secret vault_master_password)"
+vaulted_master=""
+if grep -qsE '^ *vault_master_password: +!vault' "$INVENTORY_DIR/host_vars/$INSTANCE_HOST.yml"; then
+  master_note="Your inventory already holds a vault_master_password. Keep that line: only it opens the agent's password database."
+else
+  WIZARD_SECRET="$(head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' | cut -c1-40)"
+  [ "${#WIZARD_SECRET}" -eq 40 ] || fail "could not generate the vault master password; run the wizard again"
+  vaulted_master="$(vault_secret vault_master_password)"
+  master_note="The vault_master_password is new; the next deploy makes a password database with it. If the agent has one already, vault the password that opens it instead."
+fi
 {
   tell "applications:" "  web-app-hermes:" "    services:" "      hermes:" \
     "        vault:" "          enabled: true" "          url: \"$nextcloud\"" "          user: \"$account\"" \
@@ -111,11 +97,11 @@ vaulted_master="$(vault_secret vault_master_password)"
   tell "    secrets:" "      credentials:"
   printf '%s\n' "$vaulted_token" | indent 8
   printf '%s\n' "$vaulted_app_password" | indent 8
-  printf '%s\n' "$vaulted_master" | indent 8
+  [ -z "$vaulted_master" ] || printf '%s\n' "$vaulted_master" | indent 8
 } | show_inventory_lines
 matrix_token=""
 app_password=""
-tell "The Matrix access, the Nextcloud app password and the agent's own KeePass master password are encrypted above. None of them was shown." \
+tell "Every secret above is encrypted, and none of them was shown." "$master_note" \
   "To cut the agent off later, follow Cut the agent off in docs/guide/revoking.md: it signs in to Matrix by itself, so ending its session alone does not keep it out." \
   "Does your Matrix server or Nextcloud run in your home network? Then also allow the box to reach it: add it under network.lan_egress in access.yml, render and deploy the Pi, as step 7 of docs/guide/extras.md shows."
 say "OK: account $account set up for Matrix and Nextcloud with ${#WIZARD_MATRIX_USERS[@]} allowed user(s)"

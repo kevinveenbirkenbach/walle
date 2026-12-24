@@ -1,0 +1,163 @@
+[sound]
+# Param: sound.microphone - part of the name in /proc/asound/cards; the number in front of it moves, the name stays
+microphone = "Coolpo Pana Audio"
+# Param: sound.speaker - part of the name of the sound card that plays the answer
+speaker = "Coolpo Pana Audio"
+# Param: sound.lost - card the screen shows when the microphone is gone
+lost = "Mein Mikrofon ist weg, ich höre nichts. My microphone is gone, I hear nothing."
+# Param: sound.unsure - card the screen shows when the speech service failed after the wake phrase; he then mutes himself, because somebody may have said mute
+unsure = "Ich habe dich nicht verstanden und bin jetzt stumm. I did not understand you and am muted now."
+
+[wake]
+# Param: wake.keywords - the wake and mute phrases as sounds
+keywords = "/usr/local/lib/walle-voice/scripts/household/voice/wake/keywords.txt"
+# Param: wake.model_dir - folder of the keyword model
+model_dir = "/var/lib/walle-voice/models/wake"
+# Param: wake.speech_model - file of the model that tells speech from noise
+speech_model = "/var/lib/walle-voice/models/silero_vad.onnx"
+
+[listen]
+# Param: listen.silence_seconds - silence that ends a question
+silence_seconds = 0.8
+# Param: listen.wait_seconds - how long he waits for a question after the wake phrase alone
+wait_seconds = 4
+# Param: listen.question_seconds - longest question
+question_seconds = 20
+
+[speech]
+# Param: speech.url - the model gateway inside the box, up to and including /v1
+url = "http://127.0.0.1:8081/v1"
+# Param: speech.header_file - file with the line "Authorization: Bearer <key of the gateway>"
+header_file = "/etc/walle-voice/speech.header"
+# Param: speech.hear_model - name of the speech to text model behind the gateway
+hear_model = "whisper-1"
+# Param: speech.speak_model - name of the text to speech model behind the gateway
+speak_model = "tts-1"
+# Param: speech.timeout_seconds - longest wait for the speech service
+timeout_seconds = 60
+# Param: speech.containers - containers of this box that may hear and speak; the gateway may lead to no other place
+containers = ["speech", "piper"]
+# Param: speech.cloud - true lets the sound of a question leave the flat; only the operator sets it
+cloud = false
+
+[agent]
+# Param: agent.url - the API of walle's profile for the room inside the box, up to and including /v1
+url = "http://127.0.0.1:8092/p/room/v1"
+# Param: agent.header_file - file with the line "Authorization: Bearer <key of that profile>"
+header_file = "/etc/walle-voice/room.header"
+# Param: agent.tools - every tool a spoken question may start; when the profile has one more, no question goes there
+tools = ["web_search", "web_extract"]
+# Param: agent.timeout_seconds - longest wait for his answer
+timeout_seconds = 180
+
+[language]
+# Param: language.allowed - languages he answers in, each with a table [voice.<language>]
+allowed = ["de", "en"]
+# Param: language.fallback - language he takes when the recogniser names another one
+fallback = "de"
+
+[voice.de]
+# Param: voice.<language>.engine - piper speaks here with a model file, gateway asks speech.speak_model
+engine = "piper"
+# Param: voice.<language>.model - the model file for piper, the name of the voice for the gateway
+model = "/var/lib/walle-voice/models/de/de_DE-thorsten-medium.onnx"
+# Param: voice.<language>.sorry - what he says when his own API does not answer
+sorry = "Ich kann gerade nicht nachdenken. Frag mich bitte gleich noch einmal."
+# Param: voice.<language>.guests - what he says when guest mode is on
+guests = "Privatmodus ist an. Kamera und Mikrofon sind aus."
+# Param: voice.<language>.alone - what he says when nobody confirms guest mode; he then mutes himself
+alone = "Ich bin jetzt stumm. Ob der Privatmodus an ist, weiß ich nicht. Schreib es mir bitte in den Chat."
+# Param: voice.<language>.noted - what he says when a thing is noted, also while the list is offline and gets it later; {thing} is the thing as he understood it
+noted = "Notiert für die Einkaufsliste: {thing}."
+# Param: voice.<language>.unsure - what he says when nobody confirms the thing; it may still reach the list
+unsure = "Ich bin nicht sicher, ob das geklappt hat. Schau bitte auf die Liste."
+# Param: voice.<language>.long - what he says when the thing has more than 80 letters, because the list takes no longer name
+long = "Das ist zu lang für die Liste. Sag es bitte kürzer."
+# Param: voice.<language>.failed - what he says when nobody takes a thing for the list, or after five things in ten minutes
+failed = "Das ging nicht. Schreib es mir bitte in den Chat."
+
+[voice.en]
+engine = "gateway"
+model = "default"
+sorry = "I cannot think right now. Please ask me again in a moment."
+guests = "Privacy mode is on. Camera and microphone are off."
+alone = "I am muted now. I do not know whether privacy mode is on. Please write it to me in the chat."
+noted = "Noted for the shopping list: {thing}."
+unsure = "I am not sure whether that worked. Please look at the list."
+long = "That is too long for the list. Please say it shorter."
+failed = "That did not work. Please write it to me in the chat."
+
+[orders]
+# Param: orders.socket - where the program for daily life takes the two orders below; no AI model is asked for them
+socket = "/run/walle-orders.sock"
+# Param: orders.guests - sentences that switch guest mode on, said after "Hey walle"; [] turns this off
+guests = [
+  "Privatmodus",
+  "Privatmodus an",
+  "Privatmodus ein",
+  "den Privatmodus an",
+  "den Privatmodus ein",
+  "privacy mode",
+  "privacy mode on",
+  "turn on privacy mode",
+  "turn privacy mode on",
+  "switch on privacy mode",
+  "switch privacy mode on",
+]
+# Param: orders.shopping - sentences that put a thing on the shopping list; {thing} stands for the thing; [] turns this off
+shopping = [
+  "{thing} auf die Einkaufsliste",
+  "auf die Einkaufsliste {thing}",
+  "{thing} auf den Einkaufszettel",
+  "{thing} zur Einkaufsliste hinzu",
+  "{thing} zur Einkaufsliste hinzufügen",
+  "put {thing} on the shopping list",
+  "write {thing} on the shopping list",
+  "add {thing} to the shopping list",
+]
+# Param: orders.around - words that may stand in such a sentence and do not count
+around = [
+  "bitte", "mal", "noch", "auch", "doch", "jetzt", "danke", "mir", "uns",
+  "setz", "setze", "setzen", "schreib", "schreibe", "schreiben", "pack", "packe", "packen",
+  "tu", "tue", "mach", "mache", "leg", "lege", "notier", "notiere", "füg", "füge", "schalt", "schalte", "kommt",
+  "please", "now", "also", "just", "some", "thanks",
+]
+# Param: orders.never - words that never belong to a thing; with one of them the sentence is a question or a story, and his AI model answers it
+never = [
+  "wer", "was", "wie", "wo", "wann", "warum", "wieso", "welche", "welcher", "welches", "ob", "wenn", "dass", "weil",
+  "ich", "du", "er", "sie", "es", "wir", "ihr", "man", "dich", "mich",
+  "ist", "sind", "war", "waren", "hat", "habe", "haben", "hast", "steht", "stehen", "kann", "kannst", "können", "könntest",
+  "soll", "sollen", "sollte", "muss", "müssen", "darf", "will", "möchte", "schau", "guck", "sieh", "blick", "geh", "hör",
+  "nicht", "nichts", "nie", "kein", "keine", "keinen",
+  "who", "what", "how", "where", "when", "why", "which", "if", "that", "I", "you", "he", "she", "it", "we", "they", "me", "us", "them",
+  "is", "are", "was", "were", "has", "have", "had", "do", "does", "did", "can", "could", "should", "would",
+  "not", "nothing", "never", "don't",
+]
+
+[quiet]
+# Param: quiet.start - when the quiet hours begin; the same time as quiet.end turns them off
+start = "22:00"
+# Param: quiet.end - when they end
+end = "07:00"
+# Param: quiet.timezone - time zone of the flat
+timezone = "Europe/Berlin"
+# Param: quiet.mode - soft speaks with quiet.volume, text only shows the answer on the screen
+mode = "soft"
+# Param: quiet.volume - loudness between 0 and 1 in the quiet hours
+volume = 0.25
+
+[panel]
+# Param: panel.chip - GPIO chip of the button and the light, such as gpiochip0, or none
+chip = "none"
+# Param: panel.button - GPIO line of the mute button, which connects it to ground, or -1
+button = -1
+# Param: panel.light - GPIO line of the light, or -1
+light = -1
+
+[screen]
+# Param: screen.command - command that shows a card, such as ["/usr/local/bin/walle-screen", "say"]; the text is added; [] without a screen, but then panel.light must be set
+command = []
+# Param: screen.seen - command that exits 0 while people can see walle's face on the screen; he then hears only as long as it does; [] without a screen, but then panel.light must be set
+seen = []
+# Param: screen.dark_seconds - seconds without news after which the screen goes black, the same as SCREEN_IDLE_SECONDS in /etc/walle/screen.env
+dark_seconds = 600

@@ -1,0 +1,9 @@
+[Unit]
+Description=once a day walle deletes the texts of spoken questions that are older than a day
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

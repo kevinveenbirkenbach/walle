@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+import os
+import sys
+import time
+
+LEVELS = {"silence": 0, "wake": 1, "mute": 2, "speech": 3, "word": 4}
+WIDTH, SHIFT = {"S32_LE": (4, 16), "S16_LE": (2, 0)}[sys.argv[sys.argv.index("-f") + 1]]
+room = os.environ["FAKE_ROOM"]
+card = sys.argv[sys.argv.index("-D") + 1].split(":")[1].split(",")[0]
+status = f"{room}/asound/card{card}/pcm0c/sub0/status"
+if os.path.exists(f"{room}/busy"):
+    sys.exit("arecord: main: audio open error: Device or resource busy")
+
+
+def write(text):
+    if os.path.exists(os.path.dirname(status)):
+        with open(status, "w") as file:
+            file.write(text)
+
+
+alive, held = os.pipe()
+if os.fork() == 0:
+    os.close(held)
+    for number in (0, 1, 2):
+        os.close(number)
+    os.read(alive, 1)
+    write("closed\n")
+    os._exit(0)
+os.close(alive)
+write("state: RUNNING\n")
+with open(f"{room}/opened", "a") as log:
+    log.write("x")
+frame = 1280
+while os.path.exists(f"{room}/asound/card{card}"):
+    script = f"{room}/say"
+    if os.path.exists(script):
+        with open(script) as file:
+            words = file.read().split()
+        os.remove(script)
+        for word in words:
+            name, _, count = word.partition("*")
+            sample = (LEVELS[name] << SHIFT).to_bytes(WIDTH, "little")
+            for _ in range(int(count)):
+                os.write(1, sample * frame)
+                time.sleep(0.004)
+    if not os.path.exists(f"{room}/silent"):
+        os.write(1, bytes(WIDTH * frame))
+    time.sleep(0.004)
+sys.exit("arecord: pcm_read: read error: No such device")

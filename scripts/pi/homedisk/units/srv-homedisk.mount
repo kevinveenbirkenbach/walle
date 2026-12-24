@@ -1,0 +1,16 @@
+[Unit]
+Description=Home disk with films, music, games, photos and backups
+Requires=homedisk-unlock.service systemd-fsck@dev-mapper-homedisk.service
+After=homedisk-unlock.service systemd-fsck@dev-mapper-homedisk.service
+Before=incus.service incus-startup.service
+
+[Mount]
+What=/dev/mapper/homedisk
+Where=/srv/homedisk
+Type=$fstype
+Options=nofail,noatime,nodev,nosuid
+
+[Install]
+WantedBy=multi-user.target $device
+
+[X-Homedisk]

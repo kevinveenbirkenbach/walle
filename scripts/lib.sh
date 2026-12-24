@@ -68,13 +68,22 @@ assert_no_placeholders() {
   done
 }
 
+# Param: HOME_FLAGS - set here: what the inventory check has to know about the second box, empty without one
+home_flags() {
+  HOME_FLAGS=()
+  [ -d "$INVENTORY_DIR/home" ] || return 0
+  HOME_FLAGS=(--home-host "${HOME_HOST:?copy the HOME_ lines of inventory/config.env.example into config.env}")
+  [ ! -f "$INVENTORY_DIR/home/lan.yml" ] || HOME_FLAGS+=(--home-lan "$INVENTORY_DIR/home/lan.yml")
+}
+
 # Param: $1 - pi or instance, the one that is about to be deployed
 # Param: $2 - its inventory host
 check_access() {
   [ "$(dirname "$INVENTORY_FILE")" -ef "$INVENTORY_DIR" ] \
     || fail "INVENTORY_FILE does not lie in INVENTORY_DIR, so the check would read other files than the deploy; correct config.env"
+  home_flags
   "$PYTHON_BIN" "$WALLE_ROOT/scripts/check/check_inventory.py" --access "$WALLE_ROOT/access.yml" \
-    "--$1" "$INVENTORY_DIR/host_vars/$2.yml" --instance-host "$INSTANCE_HOST" </dev/null \
+    "--$1" "$INVENTORY_DIR/host_vars/$2.yml" --instance-host "$INSTANCE_HOST" "${HOME_FLAGS[@]}" </dev/null \
     || fail "the inventory gives the box more than access.yml allows, see the BLOCK lines above; take it out there, or add it to access.yml with a reason"
 }
 
@@ -113,6 +122,21 @@ run_deploy() {
   check_deploy_log "$log" "$host"
   [ "$status" -eq 0 ] || fail "the deploy of $host exited with status $status although its log looks green; read $log"
   say "OK: $host deployed, log $log"
+}
+
+deploy_pi() {
+  local output free_gb
+  assert_no_placeholders "$INVENTORY_DIR/host_vars/$PI_HOST.yml"
+  check_access pi "$PI_HOST"
+  require_trusted_pi
+  output="$(ssh_pi df --output=avail -BG /)" || fail "could not read the free disk space of $PI_HOST over SSH"
+  free_gb="$(tail -n 1 <<<"$output" | tr -dc '0-9')"
+  [ -n "$free_gb" ] || fail "could not parse the free disk space of $PI_HOST from: $output"
+  if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
+    fail "only $free_gb GB free on / of $PI_HOST, $MIN_FREE_GB GB needed; grow the root partition first"
+  fi
+  say "$free_gb GB free on / of $PI_HOST"
+  run_deploy "$PI_HOST" "$PI_LOG"
 }
 
 incus_remote_exists() {

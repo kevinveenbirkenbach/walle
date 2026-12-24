@@ -1,0 +1,11 @@
+device	usb1	1d6b:0002	Linux 6.12.47+rpt-rpi-2712 xhci-hcd xHCI Host Controller
+device	1-1	04f2:b604	Chicony Electronics Co.,Ltd. Integrated Camera
+keys	1-1	100000 0 0 0
+device	1-2	17ef:6009	Lite-On Technology Corp. ThinkPad USB Keyboard with TrackPoint
+keys	1-2	1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe
+keys	1-2	40000000000000 10000000000000 68870000 500b00102000 c00040780111cc00 1e000000000000 0
+device	3-1	054c:09cc	Sony Interactive Entertainment Wireless Controller
+keys	3-1	0
+keys	3-1	2420 10000 0 0 0 0
+keys	3-1	7fdb000000000000 0 0 0 0
+end
