@@ -64,6 +64,10 @@ class UndoTest(Bench):
         with mock.patch.object(restore, "Box", return_value=box):
             return restore.undo(CONFIG)
 
+    def assert_brought_back(self, box):
+        self.assertTrue(self.undo(box))
+        self.assertEqual((box.content, box.on, box.saved, box.setting(restore.MARK)), ("present", True, {}, ""))
+
     def test_nothing_happens_without_a_restore(self):
         box = FakeBox("", "present")
         self.assertFalse(self.undo(box))
@@ -72,8 +76,7 @@ class UndoTest(Bench):
     def test_a_half_made_snapshot_is_never_brought_back(self):
         box = FakeBox(f"{restore.HALTED} {restore.RUNNING}", "present")
         box.saved[restore.BEFORE] = ("half", {})
-        self.assertTrue(self.undo(box))
-        self.assertEqual((box.content, box.on, box.saved, box.setting(restore.MARK)), ("present", True, {}, ""))
+        self.assert_brought_back(box)
 
     def test_a_half_replaced_box_gets_its_state_back(self):
         for before, on in ((restore.RUNNING, True), (restore.STOPPED, False)):
@@ -87,8 +90,7 @@ class UndoTest(Bench):
         config.note({"replacing": f"{restore.REPLACING} {restore.RUNNING}"})
         box = FakeBox("", "half")
         box.saved[restore.BEFORE] = ("present", {restore.MARK: f"{restore.HALTED} {restore.RUNNING}"})
-        self.assertTrue(self.undo(box))
-        self.assertEqual((box.content, box.on, box.saved, box.setting(restore.MARK)), ("present", True, {}, ""))
+        self.assert_brought_back(box)
         self.assertFalse(self.undo(box))
 
 
