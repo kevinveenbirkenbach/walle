@@ -12,7 +12,7 @@ SPEC.loader.exec_module(MODULE)
 GAME = "ee059224-8ca2-44aa-a02e-796b84cb162b"
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 NOTE = MODULE.SERVER + "/objects/1"
-MORNING = 1798099200
+MORNING = 1798070400
 EVENING = MORNING + 17 * 3600
 
 
