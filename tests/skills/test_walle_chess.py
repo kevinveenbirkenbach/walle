@@ -1,0 +1,84 @@
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+PATH = Path(__file__).resolve().parents[2] / "inner/skills/care/walle-chess-play/scripts/walle_chess.py"
+SPEC = importlib.util.spec_from_file_location("walle_chess", PATH)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+GAME = "ee059224-8ca2-44aa-a02e-796b84cb162b"
+START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+NOTE = MODULE.SERVER + "/objects/1"
+MORNING = 1798099200
+EVENING = MORNING + 17 * 3600
+
+
+def board(white=MODULE.ME, fen=START, note=NOTE):
+    return {"fen": fen, "whiteActor": white, "blackActor": "https://example.org/users/a", "moves": [], "setupNote": {"id": note}}
+
+
+def running(**memory):
+    return MODULE.fresh() | {"games": {GAME: memory}, "discovered": EVENING, "invited": "2026-12-24"}
+
+
+class ChessTest(unittest.TestCase):
+    def plan(self, state, now=EVENING, answer="e2e4", **changes):
+        with patch.object(MODULE, "fetch", return_value=board(**changes)), \
+                patch.object(MODULE, "best_move", return_value=answer) as engine:
+            return MODULE.plan(state, now), engine.call_count
+
+    def test_our_turn_sends_the_engine_move(self):
+        state = running()
+        self.assertEqual(self.plan(state), (True, 1))
+        self.assertEqual((state["work"]["moves"][0]["move"], state["work"]["moves"][0]["note"]), ("e2e4", NOTE))
+
+    def test_the_other_side_wakes_nobody(self):
+        self.assertEqual(self.plan(running(), white="https://example.org/users/b"), (False, 0))
+
+    def test_a_sent_move_waits_and_gives_up(self):
+        sent = {"fen": START, "move": "e2e4", "sent": EVENING - 60, "tries": 1}
+        self.assertEqual(self.plan(running(**sent)), (False, 0))
+        self.assertEqual(self.plan(running(**sent | {"sent": 0})), (True, 0))
+        self.assertEqual(self.plan(running(**sent | {"sent": 0, "tries": MODULE.TRIES})), (False, 0))
+
+    def test_a_finished_game_leaves_the_list(self):
+        state = running()
+        self.plan(state, answer=None)
+        self.assertEqual((state["games"], state["finished"]), ({}, [GAME]))
+
+    def test_a_note_of_another_server_is_ignored(self):
+        self.assertFalse(self.plan(running(), note="https://evil.test/objects/1")[0])
+
+    def test_one_invitation_per_day_and_never_in_the_morning(self):
+        state = MODULE.fresh()
+        self.assertIsNone(MODULE.plan_invite(state, MORNING))
+        invite = MODULE.plan_invite(state, EVENING)
+        self.assertLessEqual(len(invite["text"]), 500)
+        self.assertIn("AI agent", invite["text"])
+        state["invited"] = invite["day"]
+        self.assertIsNone(MODULE.plan_invite(state, EVENING))
+
+    def test_the_result_updates_the_state(self):
+        state = running()
+        self.plan(state)
+        other = GAME.replace("e", "a")
+        answer = {"games": [other, "../x"], "sent": [GAME], "invited": False, "error": ""}
+        self.assertTrue(MODULE.apply(state, answer, EVENING).startswith("ok: 1 moves"))
+        self.assertEqual((set(state["games"]), state["games"][GAME]["tries"]), ({GAME, other}, 1))
+
+    def test_signed_out_keeps_the_work(self):
+        state = running()
+        self.plan(state)
+        self.assertEqual(MODULE.apply(state, {"error": "signed out"}, EVENING), "failed: signed out")
+        self.assertIsNotNone(state["work"])
+
+    def test_the_engine_gets_only_a_position(self):
+        with self.assertRaises(ValueError):
+            MODULE.best_move("startpos\nquit")
+
+    def test_the_page_holds_the_work_as_json(self):
+        with patch.object(MODULE, "load", return_value={"work": {"invite": {"text": 'a "b"'}}}):
+            self.assertIn(json.dumps({"invite": {"text": 'a "b"'}}), MODULE.script())
