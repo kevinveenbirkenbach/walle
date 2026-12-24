@@ -1,11 +1,9 @@
 import importlib.util
 import json
 import unittest
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-mastodon-reshare/scripts/mastodon_reshare.py"
 SPEC = importlib.util.spec_from_file_location("mastodon_reshare", PATH)
@@ -34,10 +32,19 @@ class ReshareTest(unittest.TestCase):
         done = {"https://picture.veen.world/p/walle/1"}
         self.assertEqual(MODULE.pending([VIDEO, PICTURE, VIDEO], done), [VIDEO])
     def tick(self, confirmed):
-        output = StringIO()
-        with patch.object(MODULE, "boosted", return_value=confirmed), redirect_stdout(output):
+        with patch.object(MODULE, "boosted", return_value=confirmed), patch.object(MODULE, "boost_all", return_value=0) as boost:
             MODULE.main()
-        return json.loads(output.getvalue())["boost"]
+        return boost.call_args.args[0] if boost.called else []
+
+    def test_only_our_own_public_post_is_boosted(self):
+        client = Mock()
+        client.get.return_value = {"statuses": [status(VIDEO, "other@video.veen.world", "public") | {"id": "1"}]}
+        with self.assertRaises(MODULE.ApiError):
+            MODULE.boost(client, VIDEO)
+        client.post.assert_not_called()
+        client.get.return_value["statuses"].append(status(VIDEO, OWN, "public") | {"id": "2"})
+        MODULE.boost(client, VIDEO)
+        self.assertEqual(client.post.call_args.args[0], "v1/statuses/2/reblog")
 
     def test_only_confirmed_boosts_are_done(self):
         with TemporaryDirectory() as folder:

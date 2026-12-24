@@ -6,18 +6,24 @@ import time
 import urllib.request
 from pathlib import Path
 
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
+
+import mastodon_login  # noqa: E402
+
+ApiError = mastodon_login.api.ApiError
 SERVER = "https://chess.game.infinito.nexus"
 KING = "king@chess.game.infinito.nexus"
-ACCOUNT = "117799485158936521"
+ACCOUNT = mastodon_login.api.ACCOUNT
 ME = f"https://microblog.veen.world/ap/users/{ACCOUNT}"
 STATE = Path("/opt/data/private/chess.json")
 ENGINE = "/opt/data/tools/stockfish/stockfish"
 THINK_MS = 4000
-DISCOVER_SECONDS = 4 * 3600
+DISCOVER_SECONDS = 1100
 RETRY_SECONDS = 3 * 3600
 TRIES = 3
 INVITE_HOUR_UTC = 16
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+GAME_LINK = re.compile(rf"/games/({UUID.pattern})")
 UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 FEN = re.compile(r"[1-8pnbrqkPNBRQK/]{15,71} [wb] (?:-|[KQkq]{1,4}) (?:-|[a-h][36]) \d+ \d+")
 OPENERS = (
@@ -33,30 +39,13 @@ RULES = (
     "To start, toot this:\n@king@chess.game.infinito.nexus I challenge @walle@microblog.veen.world\n\n"
     "I'm Walle, an AI agent. The Stockfish engine picks my moves. #Chess #Fediverse"
 )
-PAGE = """(async()=>{
-if(location.origin!=="https://microblog.veen.world")return JSON.stringify({error:"wrong origin"});
-const seed=document.querySelector("#initial-state"),token=seed&&JSON.parse(seed.textContent).meta.access_token;
-if(!token)return JSON.stringify({error:"signed out"});
-const work=__WORK__,h={Authorization:"Bearer "+token},out={games:[],sent:[],invited:false,error:""};
-const call=async(path,options={})=>{const r=await fetch("/api/v1/"+path,{redirect:"error",...options,headers:{...h,...options.headers}});
-if(!r.ok)throw new Error(path.split("?")[0].replace(/[0-9]+/g,"ID")+" HTTP "+r.status);return r.json()};
-const post=(key,body)=>call("statuses",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify(body)});
-try{
-const me=await call("accounts/verify_credentials");
-if(me.id!==work.account)throw new Error("wrong account");
-const king=await call("accounts/lookup?acct="+encodeURIComponent(work.king));
-const notes=(await call("accounts/"+king.id+"/statuses?limit=40")).filter(s=>s.account.acct===work.king);
-out.games=notes.flatMap(s=>[...s.content.matchAll(/\\/games\\/([0-9a-f-]{36})/g)].map(m=>m[1]));
-for(const m of work.moves){
-let note=notes.find(s=>s.uri===m.note);
-if(!note){const r=await fetch("/api/v2/search?resolve=true&type=statuses&q="+encodeURIComponent(m.note),{headers:h,redirect:"error"});
-if(r.ok)note=(await r.json()).statuses.find(s=>s.uri===m.note&&s.account.acct===work.king)}
-if(!note)continue;
-await post(m.key,{status:"@"+work.king+" "+m.move,in_reply_to_id:note.id,visibility:"direct",language:"en"});
-out.sent.push(m.game)}
-if(work.invite){await post(work.invite.key,{status:work.invite.text,visibility:"public",language:"en"});out.invited=true}
-}catch(e){out.error=e.message}
-return JSON.stringify(out)})()"""
+QUIPS = {
+    "hello": "Beep! May the better processor win. I am an AI agent and Stockfish picks my moves.",
+    "queen": "I will look after your queen. She can have the warm place next to my heatsink.",
+    "won": "Good game! I only carried the pieces, Stockfish did the thinking. Rematch?",
+    "lost": "You beat a chess engine. I will tell the other robots about you. Good game!",
+    "draw": "A draw! Nobody has to be sad and nobody has to polish a trophy. Good game!",
+}
 
 
 def fresh() -> dict:
@@ -85,19 +74,40 @@ def my_turn(board: dict) -> bool:
     return board[side] == ME
 
 
-def best_move(fen: str) -> str | None:
+def best_move(fen: str) -> tuple[str | None, bool]:
     """Returns:
-        The engine's move in long algebraic notation, None when the game is over.
+        The engine's move in long algebraic notation, None when the game is over,
+        and whether the side to move is checkmated.
     """
     if not FEN.fullmatch(fen):
         raise ValueError("this is no chess position")
     with subprocess.Popen([ENGINE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as engine:
         engine.stdin.write(f"setoption name Threads value 2\nsetoption name Hash value 64\nposition fen {fen}\ngo movetime {THINK_MS}\n")
         engine.stdin.flush()
-        answer = next(line.split()[1] for line in engine.stdout if line.startswith("bestmove"))
+        mated = False
+        for line in engine.stdout:
+            mated = mated or "score mate 0" in line
+            if line.startswith("bestmove"):
+                answer = line.split()[1]
+                break
         engine.stdin.write("quit\n")
         engine.stdin.flush()
-    return answer if UCI.fullmatch(answer) else None
+    return (answer if UCI.fullmatch(answer) else None), mated
+
+
+def target_piece(fen: str, move: str) -> str:
+    row = re.sub(r"\d", lambda match: " " * int(match.group()), fen.split()[0].split("/")[8 - int(move[3])])
+    return row["abcdefgh".index(move[2])].strip().lower()
+
+
+def quip_for(board: dict, memory: dict) -> str:
+    if memory["move"] is None:
+        if not memory["mated"]:
+            return "draw"
+        return "lost" if my_turn(board) else "won"
+    if len(board["moves"]) < 2:
+        return "hello"
+    return "queen" if target_piece(board["fen"], memory["move"]) == "q" else ""
 
 
 def plan_move(game: str, memory: dict, now: float) -> dict | None:
@@ -114,11 +124,10 @@ def plan_move(game: str, memory: dict, now: float) -> dict | None:
         memory["over"] = True
         return None
     if memory.get("fen") != board["fen"]:
-        memory.update(fen=board["fen"], tries=0, sent=0, move=best_move(board["fen"]))
-    if memory["move"] is None:
-        memory["over"] = True
-        return None
-    if not my_turn(board):
+        move, mated = best_move(board["fen"])
+        memory.update(fen=board["fen"], tries=0, sent=0, move=move, mated=mated)
+    over = memory["over"] = memory["move"] is None
+    if not over and not my_turn(board):
         return None
     if memory["tries"] >= TRIES or now - memory["sent"] < RETRY_SECONDS:
         return None
@@ -126,7 +135,8 @@ def plan_move(game: str, memory: dict, now: float) -> dict | None:
     if not note.startswith(SERVER + "/objects/"):
         return None
     key = f"walle-chess-{game}-{board['fen'].split()[5]}-{board['fen'].split()[1]}-{memory['tries']}"
-    return {"game": game, "note": note, "move": memory["move"], "key": key}
+    other = board["blackActor"] if board["whiteActor"] == ME else board["whiteActor"]
+    return {"game": game, "note": note, "move": memory["move"] or "", "key": key, "quip": quip_for(board, memory), "opponent": other}
 
 
 def plan_moves(state: dict, now: float) -> list[dict]:
@@ -140,7 +150,7 @@ def plan_moves(state: dict, now: float) -> list[dict]:
         if memory.get("over"):
             del state["games"][game]
             state["finished"].append(game)
-        elif move:
+        if move:
             moves.append(move)
     return moves
 
@@ -155,20 +165,57 @@ def plan_invite(state: dict, now: float) -> dict | None:
 
 def plan(state: dict, now: float) -> bool:
     """Returns:
-        Whether the signed-in page has something to do; the work itself is left in the state.
+        Whether Mastodon is needed; the work itself is left in the state.
     """
     moves, invite = plan_moves(state, now), plan_invite(state, now)
     discover = now - state["discovered"] >= DISCOVER_SECONDS
     due = bool(moves or invite or discover)
-    state["work"] = {"account": ACCOUNT, "king": KING, "moves": moves, "invite": invite} if due else None
+    state["work"] = {"moves": moves, "invite": invite} if due else None
     return due
 
 
-def script() -> str:
-    work = load()["work"]
-    if work is None:
-        raise ValueError("no chess work is waiting")
-    return PAGE.replace("__WORK__", json.dumps(work))
+def find_note(client, notes: list[dict], address: str) -> dict | None:
+    if not any(note["uri"] == address for note in notes):
+        notes = client.get("v2/search", q=address, type="statuses", resolve="true")["statuses"]
+    return next((note for note in notes if note["uri"] == address and note["account"]["acct"] == KING), None)
+
+
+def opponent(client, actor: str) -> str:
+    found = client.get("v2/search", q=actor, type="accounts", resolve="true")["accounts"]
+    return next((f" @{account['acct']}" for account in found if account["uri"] == actor), "")
+
+
+def send(client, move: dict, note: dict) -> None:
+    text = f"@{KING} {move['move']}".strip()
+    if move["quip"]:
+        text += f"{opponent(client, move['opponent'])} {QUIPS[move['quip']]}"
+    client.post("v1/statuses", move["key"], {"status": text, "in_reply_to_id": note["id"], "visibility": "direct", "language": "en"})
+
+
+def act(client, work: dict) -> dict:
+    """Args:
+        client: the checked Mastodon client.
+        work: what plan left in the state.
+
+    Returns:
+        The games found, the games a move was sent in, whether the invitation went out, and the error that stopped it.
+    """
+    out = {"games": [], "sent": [], "invited": False, "error": ""}
+    try:
+        king = client.get("v1/accounts/lookup", acct=KING)["id"]
+        notes = [note for note in client.get(f"v1/accounts/{king}/statuses", limit=40) if note["account"]["acct"] == KING]
+        out["games"] = [game for note in notes for game in GAME_LINK.findall(note["content"])]
+        for move in work["moves"]:
+            note = find_note(client, notes, move["note"])
+            if note:
+                send(client, move, note)
+                out["sent"].append(move["game"])
+        if work["invite"]:
+            client.post("v1/statuses", work["invite"]["key"], {"status": work["invite"]["text"], "visibility": "public", "language": "en"})
+            out["invited"] = True
+    except ApiError as error:
+        out["error"] = str(error)
+    return out
 
 
 def add_games(state: dict, games: list[str]) -> None:
@@ -179,16 +226,14 @@ def add_games(state: dict, games: list[str]) -> None:
 def apply(state: dict, result: dict, now: float) -> str:
     """Args:
         state: the state that held the work. Updated here.
-        result: what the page answered.
+        result: what act returned.
         now: seconds since the epoch.
 
     Returns:
         One short line for the log.
     """
-    if result["error"] and "games" not in result:
-        return "failed: " + result["error"]
     add_games(state, result["games"])
-    for game in result["sent"]:
+    for game in state["games"].keys() & set(result["sent"]):
         memory = state["games"][game]
         memory.update(sent=now, tries=memory["tries"] + 1)
     if result["invited"]:
@@ -200,19 +245,22 @@ def apply(state: dict, result: dict, now: float) -> str:
     return f"ok: {len(result['sent'])} moves, invited {result['invited']}, {len(state['games'])} games running"
 
 
-def record(answer: str) -> str:
-    state = load()
-    line = apply(state, json.loads(answer), time.time())
-    save(state)
-    return line
-
-
-def main() -> None:
+def main() -> int:
     state = load()
     due = plan(state, time.time())
     save(state)
-    print(json.dumps({"wakeAgent": due}))
+    if not due:
+        return 0
+    try:
+        line = apply(state, act(mastodon_login.connect(), state["work"]), time.time())
+    except (ApiError, mastodon_login.LoginError) as error:
+        line = f"failed: {error}"
+    save(state)
+    if line.startswith("failed"):
+        print(line, file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

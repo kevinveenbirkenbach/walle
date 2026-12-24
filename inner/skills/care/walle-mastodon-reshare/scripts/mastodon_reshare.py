@@ -5,6 +5,11 @@ import urllib.request
 from collections import Counter
 from pathlib import Path
 
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
+
+import mastodon_login  # noqa: E402
+
+ApiError = mastodon_login.api.ApiError
 MASTODON = "https://microblog.veen.world"
 HOSTS = ("video.veen.world", "picture.veen.world")
 MIRRORS = ("walle@video.veen.world", "walle_channel@video.veen.world", "walle@picture.veen.world")
@@ -57,6 +62,34 @@ def pending(urls, done):
     return [fresh[key] for key in sorted(fresh)][:PER_RUN]
 
 
+def boost(client, url):
+    """Args:
+        client: the checked Mastodon client.
+        url: the address of one of our own media.
+
+    Raises:
+        ApiError: the post is not found, not ours, not public, or the server refuses.
+    """
+    found = client.get("v2/search", q=url, type="statuses", resolve="true")["statuses"]
+    for status in found:
+        if status["account"]["acct"] in MIRRORS and status["visibility"] == "public" and normalise(status["url"]) == normalise(url):
+            client.post(f"v1/statuses/{status['id']}/reblog", f"walle-boost-{status['id']}", {"visibility": "public"})
+            return
+    raise ApiError(f"{url} is not found as our own public post")
+
+
+def boost_all(todo):
+    failed = 0
+    client = mastodon_login.connect()
+    for url in todo:
+        try:
+            boost(client, url)
+        except ApiError as error:
+            failed = 1
+            print(error, file=sys.stderr)
+    return failed
+
+
 def main():
     state = json.loads(STATE.read_text()) if STATE.exists() else []
     if isinstance(state, list):
@@ -74,8 +107,11 @@ def main():
     temp = STATE.with_suffix(".tmp")
     temp.write_text(json.dumps({"done": sorted(done), "attempts": attempts}))
     temp.replace(STATE)
-    print(json.dumps({"wakeAgent": bool(todo), "boost": todo}))
+    return boost_all(todo) if todo else 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(main())
+    except (ApiError, mastodon_login.LoginError) as error:
+        sys.exit(f"failed: {error}")
