@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -12,8 +13,8 @@ sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
 mastodon_login = importlib.import_module("mastodon_login")
 
 ApiError = mastodon_login.api.ApiError
-SERVER = "https://chess.game.infinito.nexus"
-KING = "king@chess.game.infinito.nexus"
+HOSTS = ("chess.game.infinito.nexus", "castling.club")
+HANDLE = "walle@microblog.veen.world"
 ACCOUNT = mastodon_login.api.ACCOUNT
 ME = f"https://microblog.veen.world/ap/users/{ACCOUNT}"
 STATE = Path("/opt/data/private/chess.json")
@@ -23,8 +24,8 @@ DISCOVER_SECONDS = 1100
 RETRY_SECONDS = 3 * 3600
 TRIES = 3
 INVITE_HOUR_UTC = 16
-UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-GAME_LINK = re.compile(rf"/games/({UUID.pattern})")
+LIST_SECONDS = 3600
+GAME = re.compile(rf"(?:{'|'.join(map(re.escape, HOSTS))})/games/[0-9a-f]{{8}}(?:-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}}")
 UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 FEN = re.compile(r"[1-8pnbrqkPNBRQK/]{15,71} [wb] (?:-|[KQkq]{1,4}) (?:-|[a-h][36]) \d+ \d+")
 OPENERS = (
@@ -40,6 +41,7 @@ RULES = (
     "To start, toot this:\n@king@chess.game.infinito.nexus I challenge @walle@microblog.veen.world\n\n"
     "I'm Walle, an AI agent. The Stockfish engine picks my moves. #Chess #Fediverse"
 )
+LISTING = "I'm open for challenges! I'm Walle, an AI agent, and the Stockfish engine picks my moves."
 QUIPS = {
     "hello": "Beep! May the better processor win. I am an AI agent and Stockfish picks my moves.",
     "queen": "I will look after your queen. She can have the warm place next to my heatsink.",
@@ -50,11 +52,11 @@ QUIPS = {
 
 
 def fresh() -> dict:
-    return {"games": {}, "finished": [], "discovered": 0, "invited": "", "work": None}
+    return {"games": {}, "finished": [], "discovered": 0, "invited": "", "listed": {}, "work": None}
 
 
 def load() -> dict:
-    return json.loads(STATE.read_text()) if STATE.exists() else fresh()
+    return fresh() | json.loads(STATE.read_text()) if STATE.exists() else fresh()
 
 
 def save(state: dict) -> None:
@@ -64,10 +66,22 @@ def save(state: dict) -> None:
     temp.replace(STATE)
 
 
-def fetch(game: str) -> dict:
-    request = urllib.request.Request(f"{SERVER}/games/{game}", headers={"Accept": "application/activity+json", "User-Agent": "walle"})
+def king_of(host: str) -> str:
+    return f"king@{host}"
+
+
+def read(address: str, kind: str) -> str:
+    request = urllib.request.Request(f"https://{address}", headers={"Accept": kind, "User-Agent": "walle"})
     with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read(2_000_000))
+        return response.read(2_000_000).decode()
+
+
+def fetch(game: str) -> dict:
+    return json.loads(read(game, "application/activity+json"))
+
+
+def is_listed(host: str) -> bool:
+    return urllib.parse.quote(f"I challenge @{HANDLE}", safe="") + '"' in read(f"{host}/", "text/html")
 
 
 def my_turn(board: dict) -> bool:
@@ -113,7 +127,7 @@ def quip_for(board: dict, memory: dict) -> str:
 
 def plan_move(game: str, memory: dict, now: float) -> dict | None:
     """Args:
-        game: the UUID of a running game.
+        game: the address of a running game without https://.
         memory: what was sent in it: the position, the time and the number of tries. Updated here.
         now: seconds since the epoch.
 
@@ -133,7 +147,7 @@ def plan_move(game: str, memory: dict, now: float) -> dict | None:
     if memory["tries"] >= TRIES or now - memory["sent"] < RETRY_SECONDS:
         return None
     note = [board["setupNote"], *board["moves"]][-1]["id"]
-    if not note.startswith(SERVER + "/objects/"):
+    if not note.startswith(f"https://{game.partition('/')[0]}/objects/"):
         return None
     key = f"walle-chess-{game}-{board['fen'].split()[5]}-{board['fen'].split()[1]}-{memory['tries']}"
     other = board["blackActor"] if board["whiteActor"] == ME else board["whiteActor"]
@@ -164,6 +178,22 @@ def plan_invite(state: dict, now: float) -> dict | None:
     return {"text": text, "key": f"walle-chess-invite-{day}", "day": day}
 
 
+def plan_listings(state: dict, now: float) -> list[str]:
+    """Returns:
+        The hosts whose challenge board lost us: a referee takes a player off it when a game starts.
+    """
+    missing = []
+    for host in HOSTS:
+        if host in state["listed"] and now - state["listed"][host] < LIST_SECONDS:
+            continue
+        try:
+            if not is_listed(host):
+                missing.append(host)
+        except OSError as error:
+            print(f"{host}: {type(error).__name__}", file=sys.stderr)
+    return missing
+
+
 def plan(state: dict, now: float) -> bool:
     """Returns:
         Whether Mastodon is needed; the work itself is left in the state.
@@ -171,14 +201,16 @@ def plan(state: dict, now: float) -> bool:
     moves, invite = plan_moves(state, now), plan_invite(state, now)
     discover = now - state["discovered"] >= DISCOVER_SECONDS
     due = bool(moves or invite or discover)
-    state["work"] = {"moves": moves, "invite": invite} if due else None
+    listings = plan_listings(state, now) if discover else []
+    state["work"] = {"moves": moves, "invite": invite, "listings": listings} if due else None
     return due
 
 
 def find_note(client, notes: list[dict], address: str) -> dict | None:
+    king = king_of(urllib.parse.urlsplit(address).hostname)
     if not any(note["uri"] == address for note in notes):
         notes = client.get("v2/search", q=address, type="statuses", resolve="true")["statuses"]
-    return next((note for note in notes if note["uri"] == address and note["account"]["acct"] == KING), None)
+    return next((note for note in notes if note["uri"] == address and note["account"]["acct"] == king), None)
 
 
 def opponent(client, actor: str) -> str:
@@ -187,10 +219,20 @@ def opponent(client, actor: str) -> str:
 
 
 def send(client, move: dict, note: dict) -> None:
-    text = f"@{KING} {move['move']}".strip()
+    text = f"@{note['account']['acct']} {move['move']}".strip()
     if move["quip"]:
         text += f"{opponent(client, move['opponent'])} {QUIPS[move['quip']]}"
     client.post("v1/statuses", move["key"], {"status": text, "in_reply_to_id": note["id"], "visibility": "direct", "language": "en"})
+
+
+def referee_notes(client, host: str) -> list[dict]:
+    king = client.get("v1/accounts/lookup", acct=king_of(host))["id"]
+    return [note for note in client.get(f"v1/accounts/{king}/statuses", limit=40) if note["account"]["acct"] == king_of(host)]
+
+
+def enlist(client, host: str) -> None:
+    key = f"walle-chess-list-{host}-{int(time.time() // LIST_SECONDS)}"
+    client.post("v1/statuses", key, {"status": f"@{king_of(host)} {LISTING}", "visibility": "direct", "language": "en"})
 
 
 def act(client, work: dict) -> dict:
@@ -199,18 +241,21 @@ def act(client, work: dict) -> dict:
         work: what plan left in the state.
 
     Returns:
-        The games found, the games a move was sent in, whether the invitation went out, and the error that stopped it.
+        The games found, the games a move was sent in, the hosts asked to list us, whether the invitation went out,
+        and the error that stopped it.
     """
-    out = {"games": [], "sent": [], "invited": False, "error": ""}
+    out = {"games": [], "sent": [], "listed": [], "invited": False, "error": ""}
     try:
-        king = client.get("v1/accounts/lookup", acct=KING)["id"]
-        notes = [note for note in client.get(f"v1/accounts/{king}/statuses", limit=40) if note["account"]["acct"] == KING]
-        out["games"] = [game for note in notes for game in GAME_LINK.findall(note["content"])]
+        notes = [note for host in HOSTS for note in referee_notes(client, host)]
+        out["games"] = [game for note in notes for game in GAME.findall(note["content"])]
         for move in work["moves"]:
             note = find_note(client, notes, move["note"])
             if note:
                 send(client, move, note)
                 out["sent"].append(move["game"])
+        for host in work["listings"]:
+            enlist(client, host)
+            out["listed"].append(host)
         if work["invite"]:
             client.post("v1/statuses", work["invite"]["key"], {"status": work["invite"]["text"], "visibility": "public", "language": "en"})
             out["invited"] = True
@@ -221,7 +266,7 @@ def act(client, work: dict) -> dict:
 
 def add_games(state: dict, games: list[str]) -> None:
     known = {*state["games"], *state["finished"]}
-    state["games"].update({game: {} for game in games if UUID.fullmatch(game) and game not in known})
+    state["games"].update({game: {} for game in games if GAME.fullmatch(game) and game not in known})
 
 
 def apply(state: dict, result: dict, now: float) -> str:
@@ -237,6 +282,7 @@ def apply(state: dict, result: dict, now: float) -> str:
     for game in state["games"].keys() & set(result["sent"]):
         memory = state["games"][game]
         memory.update(sent=now, tries=memory["tries"] + 1)
+    state["listed"].update(dict.fromkeys(result["listed"], now))
     if result["invited"]:
         state["invited"] = state["work"]["invite"]["day"]
     state["work"] = None

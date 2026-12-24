@@ -8,9 +8,10 @@ SPEC = importlib.util.spec_from_file_location("walle_chess", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
-GAME = "ee059224-8ca2-44aa-a02e-796b84cb162b"
+GAME = MODULE.HOSTS[0] + "/games/ee059224-8ca2-44aa-a02e-796b84cb162b"
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-NOTE = MODULE.SERVER + "/objects/1"
+NOTE = f"https://{MODULE.HOSTS[0]}/objects/1"
+KING = MODULE.king_of(MODULE.HOSTS[0])
 MORNING = 1798070400
 EVENING = MORNING + 17 * 3600
 
@@ -79,8 +80,8 @@ class ChessTest(unittest.TestCase):
     def test_the_result_updates_the_state(self):
         state = running()
         self.plan(state)
-        other = GAME.replace("e", "a")
-        answer = {"games": [other, "../x"], "sent": [GAME], "invited": False, "error": ""}
+        other = GAME.replace("ee059224", "aa059224")
+        answer = {"games": [other, "../x", GAME.replace("chess", "evil")], "sent": [GAME], "listed": [], "invited": False, "error": ""}
         self.assertTrue(MODULE.apply(state, answer, EVENING).startswith("ok: 1 moves"))
         self.assertEqual((set(state["games"]), state["games"][GAME]["tries"]), ({GAME, other}, 1))
 
@@ -92,16 +93,30 @@ class ChessTest(unittest.TestCase):
         client = Mock()
         note = {"uri": NOTE, "id": "9", "account": {"acct": author}, "content": f"/games/{GAME}"}
         client.get.side_effect = lambda path, **query: {"id": "1"} if "lookup" in path else [note] if "statuses" in path else {"statuses": [note], "accounts": []}
-        return MODULE.act(client, {"moves": moves, "invite": None}), client
+        return MODULE.act(client, {"moves": moves, "invite": None, "listings": []}), client
 
     def test_a_move_answers_the_referee_only(self):
         move = {"game": GAME, "note": NOTE, "move": "e2e4", "key": "k", "quip": "", "opponent": "x"}
-        result, client = self.act([move], MODULE.KING)
+        result, client = self.act([move], KING)
         self.assertEqual((result["sent"], result["games"]), ([GAME], [GAME]))
-        self.assertEqual(client.post.call_args.args[2]["status"], f"@{MODULE.KING} e2e4")
+        self.assertEqual(client.post.call_args.args[2]["status"], f"@{KING} e2e4")
         result, client = self.act([move], "fake@example.org")
         self.assertEqual(result["sent"], [])
         client.post.assert_not_called()
+
+    def test_a_lost_place_on_the_board_is_taken_back(self):
+        state = MODULE.fresh() | {"listed": {MODULE.HOSTS[1]: EVENING - 60}}
+        with patch.object(MODULE, "is_listed", return_value=False):
+            self.assertEqual(MODULE.plan_listings(state, EVENING), [MODULE.HOSTS[0]])
+        with patch.object(MODULE, "is_listed", return_value=True):
+            self.assertEqual(MODULE.plan_listings(MODULE.fresh(), EVENING), [])
+
+    def test_the_referee_is_asked_in_private(self):
+        client = Mock()
+        MODULE.enlist(client, MODULE.HOSTS[1])
+        body = client.post.call_args.args[2]
+        self.assertEqual(body["visibility"], "direct")
+        self.assertRegex(body["status"], "^@king@castling.club I'm open for challenges!.*AI agent")
 
     def test_the_quip_fits_the_moment(self):
         self.assertEqual(MODULE.target_piece(START, "d1d8"), "q")
