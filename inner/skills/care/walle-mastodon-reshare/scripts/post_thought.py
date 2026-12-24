@@ -1,16 +1,13 @@
-"""Check one short post and print the browser code that publishes it, so that no model ever writes that code."""
-
 import argparse
 import json
 import re
 import sys
 
 ACCOUNT = "117799485158936521"
-SIGNATURE = "— Walle, AI agent 🤖"
+SIGNATURE = "\u2014 Walle, AI agent 🤖"
 LIMIT = 240
 SHORTEST = 40
-# Leftovers of a program or of a template, instead of a thought.
-CODE = re.compile(r"JSON\.|=>|\$\{|\{\{|\}\}|[{}<>`\\]|\bDRAFT\b|\bundefined\b|\bfunction\b|\bconst\b|\[object|^\s*\+|\+\s*$|\(\)")
+CODE_LEFTOVER = re.compile(r"JSON\.|=>|\$\{|\{\{|\}\}|[{}<>`\\]|\bDRAFT\b|\bundefined\b|\bfunction\b|\bconst\b|\[object|^\s*\+|\+\s*$|\(\)")
 
 PUBLISH = """(async()=>{
 if(location.origin!=="https://microblog.veen.world")return "wrong origin";
@@ -47,7 +44,7 @@ def problems(text: str) -> list[str]:
     thought = text.removesuffix(SIGNATURE).strip()
     if len(thought) < SHORTEST or len(thought.split()) < 6:
         found.append("too short for a thought")
-    if CODE.search(thought):
+    if CODE_LEFTOVER.search(thought):
         found.append("looks like code")
     if re.search(r"https?://|www\.|[@#]\w", thought):
         found.append("holds a link, a mention or a tag")
@@ -70,7 +67,7 @@ def script(text: str, hour: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="check one short post and print the browser code that publishes it")
     parser.add_argument("--hour", required=True)
     args = parser.parse_args(argv)
     try:
