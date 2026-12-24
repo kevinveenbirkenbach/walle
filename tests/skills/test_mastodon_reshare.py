@@ -1,6 +1,11 @@
 import importlib.util
+import json
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 PATH = Path(__file__).resolve().parents[2] / "inner/skills/home/mastodon-reshare/scripts/mastodon_reshare.py"
 SPEC = importlib.util.spec_from_file_location("mastodon_reshare", PATH)
@@ -28,3 +33,20 @@ class ReshareTest(unittest.TestCase):
     def test_boosted_media_are_not_repeated(self):
         done = {"https://picture.veen.world/p/walle/1"}
         self.assertEqual(MODULE.pending([VIDEO, PICTURE, VIDEO], done), [VIDEO])
+    def tick(self, confirmed):
+        output = StringIO()
+        with patch.object(MODULE, "boosted", return_value=confirmed), redirect_stdout(output):
+            MODULE.main()
+        return json.loads(output.getvalue())["boost"]
+
+    def test_only_confirmed_boosts_are_done(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "state.json"
+            path.write_text(json.dumps([VIDEO]))
+            posts = [status(url, OWN, "public") for url in (VIDEO, PICTURE)]
+            with patch.object(MODULE, "STATE", path), patch.object(MODULE, "public_statuses", return_value=posts):
+                self.assertCountEqual(self.tick(set()), [VIDEO, PICTURE])
+                self.assertEqual(self.tick({PICTURE}), [VIDEO])
+                self.assertEqual(self.tick(set()), [VIDEO])
+                self.assertEqual(self.tick(set()), [])
+                self.assertEqual(json.loads(path.read_text())["done"], [MODULE.normalise(PICTURE)])

@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 MASTODON = "https://microblog.veen.world"
@@ -47,7 +48,7 @@ def boosted():
     api = MASTODON + "/api/v1"
     me = json.loads(read(f"{api}/accounts/lookup?acct={ACCOUNT}"))["id"]
     statuses = json.loads(read(f"{api}/accounts/{me}/statuses?limit=40"))
-    return {normalise(s["reblog"]["url"]) for s in statuses if s.get("reblog") and s["reblog"].get("url")}
+    return {normalise(s["reblog"]["url"]) for s in statuses if s["visibility"] == "public" and s.get("reblog") and s["reblog"].get("url")}
 
 
 def pending(urls, done):
@@ -57,11 +58,22 @@ def pending(urls, done):
 
 
 def main():
-    done = set(json.loads(STATE.read_text())) if STATE.exists() else set()
-    done |= boosted()
-    todo = pending(mirrored(public_statuses()), done)
+    state = json.loads(STATE.read_text()) if STATE.exists() else []
+    if isinstance(state, list):
+        state = {"done": [], "attempts": {}}
+    done = set(state["done"]) | {normalise(url) for url in boosted()}
+    attempts = Counter(state["attempts"])
+    for key in done:
+        attempts.pop(key, None)
+    exhausted = {url for url, n in attempts.items() if n >= 3}
+    todo = pending(mirrored(public_statuses()), done | exhausted)
+    for url in todo:
+        key = normalise(url)
+        attempts[key] += 1
     STATE.parent.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(sorted(done | {normalise(u) for u in todo})))
+    temp = STATE.with_suffix(".tmp")
+    temp.write_text(json.dumps({"done": sorted(done), "attempts": attempts}))
+    temp.replace(STATE)
     print(json.dumps({"wakeAgent": bool(todo), "boost": todo}))
 
 
