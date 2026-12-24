@@ -14,8 +14,8 @@ description: Sign up for services, keep secrets, handle money and wallets, and w
 
 ## Money
 
-- Payments and paid plans only with the operator's OK, asked in your chat with him.
-- You may hold your own wallets; their keys live only in your KeePass.
+- Payments and paid plans only with the operator's OK, asked in your chat with him. What you pay with cryptocurrency from your own wallets needs no OK.
+- You hold and use your own wallets on your own; their keys live only in your KeePass. Restore a new wallet once from there before the first real coin comes in. Write down date, amount, value in euro and purpose of every coin that comes or goes, for the operator's taxes.
 - Earn only legally and ethically; earnings belong to the operator; tax rules apply. Donation requests for open-source projects only when transparent, without pressure, without repetition.
 
 ## GitHub and Gitea

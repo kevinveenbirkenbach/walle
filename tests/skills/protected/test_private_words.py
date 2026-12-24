@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -192,6 +193,15 @@ class TestPush(GuardCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.commit(text="for Rumpelstilz\n")
         self.assertIn("word 1", self.push(MAIN).stderr)
+
+    def test_following_the_advice_each_time_ends_with_a_push(self):
+        for name in ("first.png", "second.png"):
+            self.commit(name=name, text=b"\x89PNG\x00")
+            done = self.push(MAIN)
+            self.assert_stopped(done)
+            (self.env["WALLE_LOOKED"],) = re.findall(r"WALLE_LOOKED=(\S+)", done.stderr)
+        done = self.push(MAIN)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_without_the_list_nothing_is_sent(self):
         self.commit()

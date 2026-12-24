@@ -1,6 +1,6 @@
 # What walle may do
 
-walle is an AI in a small computer at home, and while a camera is plugged in he can see and hear the room. Without asking he may chat, look after his own files and programs and use the AI services the owner pays for, but he must ask the owner before he pays for anything else or reaches further into the home. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
+walle is an AI in a small computer at home, and while a camera is plugged in he can see and hear the room. Without asking he may chat, look after his own files, programs and digital coins and use the AI services the owner pays for, but he must ask the owner before he spends other money or reaches further into the home. Anybody in the room can switch him off by pulling the plug of the small computer, and a resident can unplug just the camera.
 
 Are you a guest? Start with the [lines for you](#if-you-are-a-guest).
 
@@ -34,7 +34,7 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 | **Chatting:** he answers you and joins in where he was invited. | He asks before he promises something to others. | He never pretends to be a human. (**rule**) |
 | **Files:** he uses the files in his box and in his own online folder. | He asks before he downloads something big. | He cannot open files on your phone or computer unless somebody shares them with him. (**wall**) |
 | **His own programs:** he installs and changes programs inside his box. | He asks before he changes security settings, and before a change he could not undo. | He cannot get into the computer around his box. (**wall**) |
-| **Money:** he uses the AI services the owner pays for, up to a limit the owner can set, and may earn money. | He asks before he pays for anything else, and, when no limit is set, before a task that clearly costs more than usual. | He never owns what he earns; it belongs to the owner. (**rule**) |
+| **Money:** he uses the AI services the owner pays for, up to a limit the owner can set, and may earn money. Digital coins such as Bitcoin, in his own wallets, he keeps and spends without asking. | He asks before he spends other money, and, when no limit is set, before a task that clearly costs more than usual. | He never owns what he earns; it belongs to the owner. (**rule**) |
 | **Deleting:** without a yes he deletes what he measured by the end of the visit; if you take one back, all he kept for it. | He asks before anything else is gone for good. | He never deletes what you wrote on a shared whiteboard. (**rule**) |
 | **Publishing:** he suggests changes to programs on a public website. A program he writes himself starts private. | He asks before he makes anything else public, his own programs too. | He never publishes private things about you without your own yes. (**rule**) |
 | **Accounts and passwords:** he opens free accounts for himself and says there that he is an AI. | He asks before he changes who has access to something. | He never writes a password into a chat. (**rule**) |

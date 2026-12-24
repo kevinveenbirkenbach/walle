@@ -1,11 +1,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from homeassistant.core import HomeAssistant, State, StateMachine
+
+    from .things import Unit
 
 MINUTE, HOUR = 60.0, 3600.0
 DAY = 24 * HOUR
+ONCE = float("inf")
 FRIDGE, BATTERY, SILENT, DEAF = "fridge", "battery", "silent", "deaf"
 NO_SIREN, DEAD_SIREN, JUDGED = "no siren", "dead siren", "judged"
+DARK, BACK, RUNS = "without power", "with power again", "came back running"
+STICK = "stick"
+GONE = frozenset({"unavailable", "unknown"})
 DANGERS = frozenset({"smoke", "gas", "carbon_monoxide", "moisture"})
 OPENINGS = frozenset({"door", "window", "opening", "garage_door"})
 WAITS = {
@@ -16,6 +28,10 @@ WAITS = {
     NO_SIREN: 10 * MINUTE,
     DEAD_SIREN: 10 * MINUTE,
     JUDGED: DAY,
+    DARK: 5 * MINUTE,
+    BACK: 0.0,
+    RUNS: MINUTE,
+    STICK: 10 * MINUTE,
 }
 REPEATS = {
     FRIDGE: 30 * MINUTE,
@@ -25,9 +41,16 @@ REPEATS = {
     NO_SIREN: DAY,
     DEAD_SIREN: DAY,
     JUDGED: DAY,
+    DARK: ONCE,
+    BACK: ONCE,
+    RUNS: ONCE,
+    STICK: DAY,
 }
 NOT_AT_NIGHT = frozenset({BATTERY, SILENT, JUDGED})
-MUTE_AT_NIGHT = frozenset({DEAF, NO_SIREN, DEAD_SIREN})
+MUTE_AT_NIGHT = frozenset({DEAF, NO_SIREN, DEAD_SIREN, DARK, RUNS, STICK})
+MUTE = frozenset({BACK})
+TO_BE_FOUND = frozenset({DARK, BACK, RUNS})
+JUST_BACK, STEADY, OFF_FOR_LONG = 5 * MINUTE, 5 * MINUTE, 10 * MINUTE
 LOW_BATTERY = 15.0
 TEXTS = {
     FRIDGE: "{label} is open.",
@@ -37,7 +60,26 @@ TEXTS = {
     NO_SIREN: "There is {label}, but no siren that I can reach. I cannot make noise.",
     DEAD_SIREN: "I can no longer reach {label}. It would not ring now.",
     JUDGED: "{label} still reports danger, and I ignore it. Repair or replace it.",
+    DARK: "{label} must be on, but it is off or I cannot reach it. Look at it now.",
+    BACK: "{label} is on again.",
+    RUNS: (
+        "{label} is on, and before that I could not see it. After a power cut a "
+        "socket can come back switched on. Look whether it should run."
+    ),
+    STICK: "Nothing answers any more over {label}. Look whether it is plugged in.",
 }
+ZIGBEE, HUB = "the Zigbee stick", "a hub (Home Assistant shows which one)"
+DEAFENED, MUTED = ". Deaf detectors: {deaf}", ". Its sirens cannot ring either"
+WORDS = {
+    "smoke": "SMOKE",
+    "gas": "GAS",
+    "carbon_monoxide": "CARBON MONOXIDE",
+    "moisture": "WATER",
+}
+HOW = (
+    "Use Reply on this message: quiet stops the noise for 10 minutes, "
+    "over ends the alarm when somebody looked and all is well."
+)
 
 
 def dangers(readings: dict[str, str]) -> set[str]:
@@ -70,6 +112,20 @@ class Fact:
     @property
     def text(self) -> str:
         return TEXTS[self.kind].format(label=self.label)
+
+    def shown(self, place: str | None, hidden: str) -> str:
+        """
+        Args:
+            place: says where a device is that walle must not see, without its name,
+                or None when nobody told its room.
+            hidden: the text for such a device when people need not find it now.
+
+        Returns:
+            The text for the chat, in which walle reads too.
+        """
+        if self.private and place and self.kind in TO_BE_FOUND:
+            return TEXTS[self.kind].format(label=place)
+        return hidden if self.private else self.text
 
 
 def quiet_now(clock: str, quiet: tuple[str, str]) -> bool:
@@ -104,10 +160,154 @@ def battery_low(state: str, binary: bool) -> bool:
         return False
 
 
+def begun(
+    unit: Unit, fridge: bool, states: StateMachine, now: float
+) -> dict[str, float]:
+    """
+    Args:
+        unit: the device.
+        fridge: it hangs on the door of a fridge.
+        states: what Home Assistant knows.
+        now: the time.
+
+    Returns:
+        Since when its battery is low and since when the fridge is open.
+    """
+    found = {}
+    battery = states.get(unit.battery) if unit.battery else None
+    if battery is not None and battery_low(
+        battery.state, unit.battery.startswith("binary_sensor.")
+    ):
+        found[BATTERY] = now
+    doors = [
+        states.get(unit.readings[kind]) for kind in OPENINGS & unit.readings.keys()
+    ]
+    since = [
+        door.last_changed.timestamp()
+        for door in doors
+        if door is not None and door.state == "on"
+    ]
+    if fridge and since:
+        found[FRIDGE] = min(since)
+    return found
+
+
+def _is(state: State | None, wanted: str) -> bool:
+    return state is not None and state.state == wanted
+
+
+def _age(state: State, now: float) -> float:
+    return now - state.last_changed.timestamp()
+
+
+class Sockets:
+    def __init__(self, states: StateMachine, watch: Watch) -> None:
+        """
+        Args:
+            states: what Home Assistant knows.
+            watch: knows what the people were told.
+        """
+        self._states, self._watch = states, watch
+        self.dark: dict[str, float] = {}
+        self.away: dict[str, float] = {}
+        self.back: dict[str, float] = {}
+        self.runs: dict[str, float] = {}
+
+    def times(self) -> list[dict[str, float]]:
+        return [self.dark, self.away, self.back, self.runs]
+
+    def changed(self, entity_id: str, before: str | None, now: float) -> None:
+        """
+        Args:
+            entity_id: a socket or a lamp whose state is new.
+            before: its state before, None when it is new.
+            now: the time.
+        """
+        state = self._states.get(entity_id)
+        if state is None or state.state in GONE:
+            if before not in {None, *GONE}:
+                self.away[entity_id] = now if before == "on" else now - MINUTE
+            return
+        if entity_id in self.away and now - self.away.pop(entity_id) >= MINUTE:
+            self.back[entity_id] = now
+        came = entity_id in self.back and now - self.back[entity_id] < JUST_BACK
+        if came and state.state == "on":
+            self.runs.setdefault(entity_id, now)
+
+    def came_on(
+        self,
+        units: list[Unit],
+        never: set[str],
+        name: Callable[[Unit], str],
+        now: float,
+    ) -> list[Fact]:
+        """
+        Args:
+            units: every device.
+            never: the keys of those that only a person may switch.
+            name: gives the name and the room of a device.
+            now: the time.
+
+        Returns:
+            Each one that came back switched on, until it was off for a while.
+        """
+        facts, before, self.runs = [], self.runs, {}
+        for unit in units:
+            if unit.key not in never or unit.switch not in before:
+                continue
+            state = self._states.get(unit.switch)
+            told = (RUNS, unit.key) in self._watch.told
+            if _is(state, "off") and not (told and _age(state, now) < OFF_FOR_LONG):
+                continue
+            since = self.runs[unit.switch] = before[unit.switch]
+            if told or _is(state, "on"):
+                facts.append(Fact(RUNS, unit.key, name(unit), since, True))
+        return facts
+
+    def kept_on(
+        self, wanted: dict[str, str], units: list[Unit], hidden: set[str], now: float
+    ) -> list[Fact]:
+        """
+        Args:
+            wanted: name and room of each device that must be on, by its key.
+            units: every device.
+            hidden: the keys of those that walle must not see.
+            now: the time.
+
+        Returns:
+            Each one that is off, out of reach or cannot be watched, and each one
+            that is steadily on again after the people were told.
+        """
+        facts = []
+        states = {
+            unit.key: self._states.get(unit.switch) for unit in units if unit.switch
+        }
+        self.dark = {key: at for key, at in self.dark.items() if key in wanted}
+        for key, label in wanted.items():
+            state = states[key] if key in states else None
+            if (kind := self._kind(key, state, now)) is not None:
+                since = self.dark[key] if kind == DARK else now
+                private = key in hidden or state is None
+                facts.append(Fact(kind, key, label, since, private))
+        return facts
+
+    def _kind(self, key: str, state: State | None, now: float) -> str | None:
+        told = (DARK, key) in self._watch.told
+        on = _is(state, "on") and not state.attributes.get("assumed_state")
+        if on and _age(state, now) >= STEADY:
+            self.dark.pop(key, None)
+            return BACK if told else None
+        if on and not told:
+            return None
+        self.dark.setdefault(key, now)
+        return DARK
+
+
 @dataclass
 class Watch:
     told: dict[tuple[str, str], float] = field(default_factory=dict)
     owed: set[tuple[str, str]] = field(default_factory=set)
+    ruled: bool = True
 
     def due(
         self, facts: list[Fact], now: float, quiet: bool
@@ -123,7 +323,9 @@ class Watch:
             ended is forgotten; noise that the night held back comes after it.
         """
         present = {fact.name for fact in facts}
-        self.told = {name: at for name, at in self.told.items() if name in present}
+        self.told = {
+            name: at for name, at in self.told.items() if self._lasts(name, present)
+        }
         self.owed &= present
         noise = bool(self.owed) and not quiet
         if not quiet:
@@ -132,12 +334,16 @@ class Watch:
         self.told |= {fact.name: now for fact in due}
         return due, self._loud(due, quiet) or noise
 
+    def _lasts(self, name: tuple[str, str], present: set[tuple[str, str]]) -> bool:
+        return name in present or (not self.ruled and name[0] in TO_BE_FOUND)
+
     def _loud(self, due: list[Fact], quiet: bool) -> bool:
+        loud = [fact for fact in due if fact.kind not in MUTE]
         if not quiet:
-            return bool(due)
-        held = {fact.name for fact in due if fact.kind in MUTE_AT_NIGHT}
+            return bool(loud)
+        held = {fact.name for fact in loud if fact.kind in MUTE_AT_NIGHT}
         self.owed |= held
-        return len(held) < len(due)
+        return len(held) < len(loud)
 
     def _ripe(self, fact: Fact, now: float, quiet: bool) -> bool:
         if quiet and fact.kind in NOT_AT_NIGHT:
@@ -147,3 +353,21 @@ class Watch:
         if fact.name not in self.told:
             return True
         return now - self.told[fact.name] >= REPEATS[fact.kind]
+
+
+def polled(hass: HomeAssistant, entity_id: str) -> bool:
+    """
+    Args:
+        hass: Home Assistant.
+        entity_id: the lamp or socket.
+
+    Returns:
+        Whether Home Assistant writes its state again after each order, also when
+        the device said nothing.
+    """
+    from homeassistant.helpers.entity_component import DATA_INSTANCES
+
+    known = hass.data[DATA_INSTANCES] if DATA_INSTANCES in hass.data else {}
+    domain = entity_id.partition(".")[0]
+    entity = known[domain].get_entity(entity_id) if domain in known else None
+    return entity is not None and entity.should_poll

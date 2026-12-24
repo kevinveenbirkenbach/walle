@@ -53,7 +53,7 @@ In a public chat room these rules hold:
 
 ## How to get something deleted
 
-Tell walle, a resident or its owner. One sentence is enough, and you need no reason. walle then deletes your face and voice numbers, the recording of your yes, your name and your contacts at once. It keeps one line with two dates: when you said yes, and when you took it back. Some notes hold only your first name, and that can be somebody else or an ordinary word. Then walle asks a resident which of them are about you, and your name and contacts stay until the answer. Has somebody else here the same first name? Then those notes stay, and walle looks at them himself. The private list of names that must not be published is a separate one: walle asks you whether your name shall come off it, too.
+Tell walle, a resident or its owner. One sentence is enough, and you need no reason. walle then deletes your face and voice numbers and the recording of your yes at once. Your name and your contacts go at once too, unless he has to ask something first. It keeps one line with two dates: when you said yes, and when you took it back. Some notes hold only your first name, or your phone number when it reads like a date, such as 20261223, and that can be somebody else or something ordinary. Some old log files are too long to search. Then walle asks a resident which of them are about you, and your name and contacts stay until the answer. Has somebody else here the same first name? Then those notes stay, and walle looks at them himself. The private list of names that must not be published is a separate one: walle asks you whether your name shall come off it, too.
 
 What walle has already published, others may have copied. So tell its owner early.
 

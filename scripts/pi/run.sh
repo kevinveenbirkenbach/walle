@@ -16,5 +16,5 @@ mkdir -p "$LOG_DIR"
 find "$LOG_DIR" -maxdepth 1 -type f '(' -name 'pi-*.log' -o -name ask.log ')' -mtime +7 -delete
 exec > >(tee "$log") 2>&1
 say "$(basename "$remote") as root on $PI_HOST for $INSTANCE_HOST; log $log"
-ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script \
-  -a "$remote $INSTANCE_HOST $INCUS_PROJECT $*"
+words="$("$PYTHON_BIN" "$WALLE_ROOT/scripts/pi/words.py" "$remote" "$INSTANCE_HOST" "$INCUS_PROJECT" "$@")"
+ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script -a "$words"

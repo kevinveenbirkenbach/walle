@@ -36,7 +36,7 @@ You need a Nextcloud with the apps Calendar, Tasks and Contacts, and an own acco
 
 1. Share the shopping list with walle's account and allow it to edit. Share the calendars for the household, the birthdays and the bins without edit rights.
 2. Sign in as walle and make an app password under Settings, Security.
-3. In the box of walle, run the installer. Run it again after every update of the skills; it keeps your settings.
+3. Is guest mode on? Let a resident end it first, otherwise camera and microphone stay closed until the box restarts. Then run the installer in the box of walle. Do the same after every update of the skills; it keeps your settings.
 
    ```sh
    sudo bash /var/lib/docker/volumes/hermes_hermes_data/_data/skills/charter/home/daily-life/install.sh /

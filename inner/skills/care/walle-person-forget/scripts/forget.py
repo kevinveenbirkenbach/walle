@@ -27,7 +27,7 @@ from record import (
     words_of_others,
     write_same_owner,
 )
-from traces import flooded, sweep
+from traces import MOST, flooded, sweep
 from words import Search, certain
 
 ALL = "all"
@@ -79,10 +79,11 @@ def advice(data: Path, consent: str, search: Search) -> list[str]:
     shared = sum(word.casefold() in search.others for word in own)
     tops = ", ".join(sorted({path.parts[0] for path in search.kept}))
     lines = {
-        f"the record of {consent} names nobody, so only the folder is gone": not own,
+        f"the record of {consent} names nobody, so only the time of the consent could be looked for": not own,
         f"somebody else has {shared} names or contacts of {consent} too, so those entries stayed": shared,
-        f"programs and settings lose only full names and contacts, and the first name stands there too: {tops}": tops,
+        f"programs and settings lose only what is certain, and another name or number of the person stands there too: {tops}": tops,
         f"nobody can search these files for a name: {gathered(search.closed)}": search.closed,
+        f"not looked through, because they hold more than {MOST >> 20} MiB: {gathered(search.long)}": search.long,
     }
     return [*(f"look yourself: {line}" for line, true in lines.items() if true), OUTSIDE]
 
@@ -318,6 +319,8 @@ def rehearse(data: Path, text: str) -> list[str]:
     missed = [line for line in said if line.startswith(MISSED)]
     if missed:
         raise Refused("; ".join(missed))
+    if (folder / MARKS).is_file():
+        answer(data, INVENTED, NONE)
     if folder.exists() or trace.read_text(encoding="utf-8"):
         raise Refused("a deletion left something of an invented person")
     return said

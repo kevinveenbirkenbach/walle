@@ -20,7 +20,7 @@ python3 "$home" check "<request>" --wait 60
 |---|---|
 | `alone` | you may switch it when somebody asks you to |
 | `ask` | a resident has to say yes in the home chat each time |
-| `on alone, off ask` | a projector: you may switch it on, but before its power is cut a resident has to say yes |
+| `on alone, off ask` | a projector, a printer or a socket that knows its power at rest: you may switch it on, but before its power is cut a resident has to say yes |
 | `not yet` | the owner has not switched on this kind of device for you |
 | `read` | a sensor, `state` holds its values |
 | `not read` | a sensor whose values are not for you |
@@ -40,7 +40,7 @@ python3 "$home" check "<request>" --wait 60
 | result | what it means | what you say |
 |---|---|---|
 | `done` | the device itself confirmed the new state | "Done, the kitchen light is off." |
-| `sent` | it was sent, but this device cannot report back | "Sent. I cannot see whether it worked, please have a look." |
+| `sent` | it was sent, but the device cannot report back or has not answered | "Sent. I cannot see whether it worked, please have a look." |
 | `failed` | it did not confirm | what `state` and `reason` say; offer one more try |
 | `waiting` | a resident has to say yes | "I asked in the home chat. Somebody has to say yes there." |
 | `switching` | a resident said yes and the device is on its way | nothing yet, run `check` again |
@@ -58,9 +58,11 @@ Never say "done" before you have read `done`.
 - After a no: accept it, and do not ask again unless somebody asks you to.
 - The resident has to reply to the message of the home itself. A yes to a message of yours switches nothing, so never write such a question into the home chat yourself.
 
-## A projector
+## A projector or a printer
 
-Its fan has to cool the lamp down before the power goes. Switch the projector itself off first, with `walle-screen show off` if you have that command, and say that the fan needs a few minutes. Only then run `switch` with `off`. The home asks a resident whether the fan stands still.
+Its fan has to cool it down before the power goes. Switch the projector itself off first, with `walle-screen show off` if you have that command, and say that the fan needs a few minutes. Only then run `switch` with `off`. The home asks a resident whether the fan stands still.
+
+When the answer is `refused` because it still draws power, say what `reason` says. Do not run `switch` again before somebody tells you that it is off and quiet.
 
 ## Report
 

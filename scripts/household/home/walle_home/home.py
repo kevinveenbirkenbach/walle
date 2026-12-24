@@ -92,6 +92,10 @@ class Home:
     def quiet(self) -> tuple[str, str]:
         return self._last_good.quiet if self._last_good else NO_QUIET
 
+    @property
+    def ruled(self) -> bool:
+        return self._last_good is not None
+
     def write(self, text: str) -> str | None:
         """
         Args:
@@ -124,6 +128,34 @@ class Home:
         """
         entry = self.entry(unit.key)
         return f"{entry.name} ({entry.room})" if entry else unit.label
+
+    def kept_on(self) -> dict[str, str]:
+        """
+        Returns:
+            Name and room of each device that must always be on, by its key.
+        """
+        lines = self._last_good.devices if self._last_good else {}
+        return {
+            key: f"{entry.name} ({entry.room})"
+            for key, entry in lines.items()
+            if entry.guard == rulebook.MUST_BE_ON
+        }
+
+    def spot(self, key: str) -> str | None:
+        """
+        Args:
+            key: the key of a device that walle must not see.
+
+        Returns:
+            Its room alone, or None when nobody told it or when it locks something.
+        """
+        entry = self.entry(key)
+        units = [unit for unit in devices.units(self.hass) if unit.key == key]
+        if entry is None or not units or units[0].forbidden:
+            return None
+        if rulebook.locks(units[0].maker, entry):
+            return None
+        return f"{devices.SOMETHING} ({entry.room})"
 
     def hidden(self) -> set[str]:
         """
