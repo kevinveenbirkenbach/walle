@@ -105,6 +105,14 @@ class TestMerge(unittest.TestCase):
         quotas = data["applications"]["svc-ai-litellm"]["services"]["litellm"]["quotas"]
         self.assertEqual(2, len(quotas["openrouter"]))
 
+    def test_an_empty_mapping_is_opened_for_the_first_block(self):
+        for empty in ("API: {}\n", "API: { }  # none yet\n"):
+            with self.subTest(empty=empty):
+                merged = inventory_put.put(empty + "tail: end\n", FRAGMENT, ("API", "anthropic"))
+                data = _load(merged)
+                self.assertIn("api_key", data["API"]["anthropic"])
+                self.assertEqual("end", data["tail"])
+
     def test_other_providers_keep_their_quotas(self):
         with_openrouter = inventory_put.merge(HOST_VARS, FRAGMENT.replace("anthropic", "openrouter"))
         merged = inventory_put.merge(with_openrouter, FRAGMENT)

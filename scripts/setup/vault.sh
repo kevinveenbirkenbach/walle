@@ -7,8 +7,6 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=wizard.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wizard.sh"
 
-SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
-
 # Param: $1 - curl config line with the agent's login
 # Param: $2 - URL of the request
 # Param: $3 - file the response body is written to
@@ -18,11 +16,16 @@ dav_request() {
     "$(jq -rn --arg value "$2" '$value | tojson')" "$(jq -rn --arg value "$3" '$value | tojson')" "${4:-}" | secret_request
 }
 
+# Param: $1 - path in the form a web address has
+plain_path() {
+  printf '%b' "${1//%/\\x}"
+}
+
 wizard_require
 [ -x "$PYTHON_BIN" ] || fail "$PYTHON_BIN is missing; install Infinito.Nexus as step 1 of docs/guide/setup.md describes"
 command -v keepassxc-cli >/dev/null || fail "keepassxc-cli is not installed; install KeePassXC with your package manager and run the wizard again"
 database="$(mktemp)"
-trap 'rm -f "$database"; wizard_cleanup' EXIT
+trap 'rm -f "$database"; revoke_unused' EXIT
 
 step "1 of 6: share the password database with the agent"
 tell "The agent keeps its secrets in your KeePass database, for example Passwords.kdbx." \
@@ -42,9 +45,12 @@ account="$(ask "The agent's account name (for example walle): ")"
 dav_root="/remote.php/dav/files/$account"
 
 step "3 of 6: give the agent a new Nextcloud app password"
+open_grant="Nextcloud, Settings, Security"
 cloud="$("$PYTHON_BIN" -I "$SSO_LOGIN" nextcloud --url "$nextcloud" --account "$account" </dev/null)" ||
   fail "the Nextcloud grant did not finish; run the wizard again"
-WIZARD_SECRET="$(printf '%s' "$cloud" | jq -r '.app_password')"
+app_password="$(printf '%s' "$cloud" | jq -r '.app_password')"
+open_grant=""
+WIZARD_SECRET="$app_password"
 unset cloud
 auth="$(printf '%s' "$WIZARD_SECRET" | jq -Rrs --arg user "$account" '"user = \(($user + ":" + .) | tojson)"')"
 vaulted_app_password="$(vault_secret vault_nextcloud_app_password)"
@@ -58,14 +64,15 @@ mapfile -t found < <(grep -oE '<d:href>[^<]*\.kdbx</d:href>' "$database" | sed -
   fail "the agent sees no .kdbx file; share the database or its folder with $account, click Update share, and run the wizard again"
 tell "The agent sees these databases:"
 for index in "${!found[@]}"; do
-  tell "  $((index + 1)). $(printf '%b' "${found[index]//%/\\x}")"
+  tell "  $((index + 1)). $(plain_path "${found[index]}" | tr -d '[:cntrl:]')"
 done
 pick="$(ask "Number of the database the agent should use: ")"
 if [[ ! "$pick" =~ ^[0-9]+$ ]] || [ "$pick" -lt 1 ] || [ "$pick" -gt "${#found[@]}" ]; then
   fail "'$pick' is no number from the list; run the wizard again"
 fi
 href="${found[pick - 1]}"
-path="$(printf '%b' "${href//%/\\x}")"
+path="$(plain_path "$href")"
+[[ ! "$path" =~ [[:cntrl:]\"\\] ]] || fail "the name of this database holds a quote, a backslash or a hidden character; rename the file and run the wizard again"
 code="$(dav_request "$auth" "$nextcloud$dav_root$href" "$database")" ||
   fail "could not reach $nextcloud; check the address and your internet connection"
 unset auth
@@ -94,5 +101,6 @@ pause
   printf '%s\n' "$vaulted_app_password" | indent 8
   printf '%s\n' "$vaulted_master" | indent 8
 } | show_inventory_lines
+app_password=""
 tell "Replace the old vault_nextcloud_app_password and vault_master_password lines with these; none of the secrets was shown."
 say "OK: the agent's vault points to $path"

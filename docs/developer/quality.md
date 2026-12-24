@@ -4,3 +4,17 @@ How changes to this repository are checked.
 
 
 This repository follows [infinito-nexus/quality](https://github.com/infinito-nexus/quality). `make quality` checks the staged changes with an installed `quality` (`nix profile install github:infinito-nexus/quality/<release-tag>`); `.github/workflows/quality.yml` gates every pull request and every push to `main` with Quality's reusable workflow, pinned to a release commit that Dependabot moves.
+
+## Tests
+
+`.github/workflows/tests.yml` runs every test below `tests/` on each pull request and each push to `main`: one job per folder directly below `tests/` and one for the test files beside them. The page of the run shows per folder how many tests ran, were skipped, with the reason, and failed. Tests that hang are stopped after ten minutes. The job `result` is red when any folder is red.
+
+A folder is also red when `unittest` would leave something out without a word: a folder without an `__init__.py`, a name that does not follow `test_something.py`, or a file named like that without a test of its own. Helpers and shared classes therefore get another name.
+
+The block below does the same at home from the root of the repository, with Python 3.14, Node and git installed. A package that a test needs stands in `tests/requirements.txt` with its exact version and hashes: add the line `name==version`, then run `uv pip compile --universal --python-version 3.14 --only-binary :all: --emit-build-options --generate-hashes --no-annotate --no-header tests/requirements.txt -o tests/requirements.txt`.
+
+```sh
+python3.14 -m venv ~/.venvs/walle-tests
+. ~/.venvs/walle-tests/bin/activate
+python -m pip install --require-hashes --requirement tests/requirements.txt
+python -m unittest discover -s tests -t . -v --durations 5 </dev/null```

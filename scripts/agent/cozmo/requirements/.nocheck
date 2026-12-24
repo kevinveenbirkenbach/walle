@@ -1,0 +1,1 @@
+# nocheck: security.vulnerable-dependency -- CVE-2026-137940 in Pillow 13.0.0, the newest release on 24 December 2026, has no repaired version yet; it needs the division or modulo of ImageMath, which neither this service nor pycozmo uses. Remove this file with the next update of Pillow

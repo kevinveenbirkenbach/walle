@@ -39,4 +39,18 @@ else
     "$HERMES_FQDN" "$LOCAL_DNS_MARK" <"$(dirname "${BASH_SOURCE[0]}")/etc-hosts.sh" || fail "$HERMES_FQDN does not resolve inside $INSTANCE_HOST; check /etc/hosts there"
 fi
 
+in_box=(incus exec "$INCUS_REMOTE:$INSTANCE_HOST" --project "$INCUS_PROJECT" --)
+
+end_deploy() {
+  "${in_box[@]}" systemctl stop 'walle-deploy*' </dev/null || say "NOTE: walle-deploy still runs in $INSTANCE_HOST; it ends by itself after six hours"
+  if kill -0 "$TUNNEL_PID" 2>/dev/null; then
+    kill "$TUNNEL_PID"
+  fi
+}
+
+trap end_deploy EXIT
+"${in_box[@]}" systemctl stop 'walle-deploy*' </dev/null
+"${in_box[@]}" systemd-run --quiet --collect --unit=walle-deploy --property=RuntimeMaxSec=6h sleep infinity </dev/null \
+  || say "NOTE: the watcher of the Pi does not know about this deploy, so it may restart an ill service meanwhile"
+
 run_deploy "$INSTANCE_HOST" "$INSTANCE_LOG"

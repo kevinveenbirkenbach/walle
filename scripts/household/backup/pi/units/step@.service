@@ -1,0 +1,12 @@
+[Unit]
+Description=Backup of walle: %i
+After=incus.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/walle-backup.pyz %i
+TimeoutStartSec=20h
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
