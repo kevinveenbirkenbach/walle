@@ -28,7 +28,7 @@ FIXED = {
 SHAPES = {
     "adapter": (re.compile(r"[a-z][a-z0-9]{0,14}"), "the name of a WiFi adapter such as wlx00c0ca123456"),
     "network": (re.compile(r"Cozmo_[0-9A-F]{6}"), "the name on the face of the robot, such as Cozmo_12AB34"),
-    PASSWORD: (re.compile(r"[0-9A-F]{12}|[0-9-]{17}"), "12 signs from 0 to 9 and A to F, or 15 digits and two -"),
+    PASSWORD: (re.compile(r"[0-9A-F]{12}|(?=.{17}\Z)(?:[0-9]+-){2}[0-9]+"), "12 signs from 0 to 9 and A to F, or 15 digits and two -"),
 }
 
 

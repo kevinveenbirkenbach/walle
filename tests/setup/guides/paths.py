@@ -99,7 +99,8 @@ def anchor_exists(repository, path, anchor, anchors):
     lines = LINES.fullmatch(anchor)
     if not lines or path not in repository.files:
         return False
-    return int(lines[lines.lastindex]) <= repository.read(path).count("\n")
+    first, last = int(lines[1]), int(lines[2] or lines[1])
+    return 1 <= first <= last <= len(repository.read(path).removesuffix("\n").split("\n"))
 
 
 def dead_links(repository, guide, anchors):

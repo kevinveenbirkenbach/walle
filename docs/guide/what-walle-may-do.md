@@ -49,7 +49,7 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 - **A resident**, somebody who lives here and whom the owner named to him, may give him tasks too. Where the owner must say yes, a resident cannot say it for them. One yes is theirs: for a lamp or a socket on "ask", every resident whom the owner named in the [smart home](../household/smart-home.md) may say it.
 - **A guest** decides about their own face and voice, and may tell him at any time to stop looking or listening. He starts again only when a resident asks for it. The next lines say more.
 - **A stranger on the internet** may tell him nothing. He may read what strangers write, but it is never an order.
-- **Another program** needs a password from the owner to talk to him. The owner's second AI, which updates his box, may ask him for an OK and tell him to pause and to go on, and nothing else. Other AIs of the owner may help him when he can check that a message is really theirs: the owner puts each of them on a list, and it [signs what it writes](extras.md#let-a-helper-support-walle). Without a valid signature he takes it as a suggestion and asks the owner.
+- **Another program** needs a password from the owner to talk to him. The owner's second AI, which updates his box, may ask him for an OK and tell him to pause and to go on, and nothing else. Other AIs of the owner may help him when he can check that a message is really theirs: the owner puts each of them on a list, and it [signs what it writes](extras.md#let-a-helper-support-walle). Without a valid signature he does nothing of what it asks and tells the sender why.
 
 ### If you are a guest
 

@@ -271,6 +271,25 @@ class RefusedNumberTest(OrderCase):
         for block in (used, unused):
             self.assert_refused(block, OLD)
 
+    def test_a_slow_disk_lets_no_order_from_before_the_start_in(self):
+        ticks = (time.clock_gettime(time.CLOCK_BOOTTIME) - 20) * os.sysconf("SC_CLK_TCK")
+        self.start_box(int(ticks))
+        block, late, write = self.block(written=-60), [0], check_order.write_numbers
+
+        def write_late(*given):
+            write(*given)
+            late[0] = 100
+
+        def later(clock):
+            return lambda *given: clock(*given) + late[0]
+
+        clocks = {name: later(getattr(time, name)) for name in ("time", "clock_gettime")}
+        with (
+            unittest.mock.patch.multiple(check_order.time, **clocks),
+            unittest.mock.patch.object(check_order, "write_numbers", write_late),
+        ):
+            self.assert_refused(block, OLD)
+
     def test_a_box_whose_start_is_unknown(self):
         for content in ("", "1 (init) S 0", "1 (init) S " + "x " * 20):
             with self.subTest(content):
@@ -378,7 +397,7 @@ class RealCommandTest(OrderCase):
 
     @unittest.skipUnless(check_order.BOX.first_process.exists(), "needs to see the first process of the machine")
     def test_the_start_of_this_machine_is_known(self):
-        self.assertLessEqual(check_order.box_start(check_order.BOX.first_process, self.now), self.now)
+        self.assertLessEqual(check_order.box_start(check_order.BOX.first_process), time.time())
 
 
 class SignOrderTest(OrderCase):

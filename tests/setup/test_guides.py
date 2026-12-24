@@ -162,6 +162,32 @@ class CounterProofTest(unittest.TestCase):
             "command 1: make ask reads CONVERSATION only behind the target",
         )
 
+    def test_variable_the_makefile_passes_on_is_fine_before_the_command(self):
+        self.assert_found("`SIZE=200GiB make pool-grow`")
+
+    def test_a_dot_in_a_target_stands_for_itself(self):
+        self.assert_found(
+            "`make deploy.instance`",
+            "command 1: the Makefile has no target deploy.instance",
+        )
+
+    def test_a_line_never_runs_on_into_the_next_block(self):
+        self.assert_found(
+            "```text\nprefix\\\n```\n\n```bash\nmake deplyo\n```",
+            "command 6: the Makefile has no target deplyo",
+        )
+
+    def test_lines_that_a_file_does_not_have_are_found(self):
+        last = len(REPOSITORY.read("Makefile").splitlines())
+        bad = ("L0", f"L{last + 1}", f"L{last + 1}-L1", "L5-L3")
+        self.assert_found(
+            "\n".join(f"[a](/Makefile#{lines})" for lines in ("L1", f"L1-L{last}", *bad)),
+            *(
+                f"link {line}: Makefile has no heading with the anchor #{lines}"
+                for line, lines in enumerate(bad, 3)
+            ),
+        )
+
     def test_missing_path_is_found(self):
         self.assert_found(
             "Read `docs/guide/setup.md` and\n`docs/guide/set-up.md`.",

@@ -54,9 +54,9 @@ As the owner I let walle build and care for these parts himself, and I know that
 ### Driving Cozmo
 
 8. **The browser reads the controller.** Nothing is installed, and the Pi needs no Bluetooth. Two thumbs on a phone do the same.
-9. **Every limit of [006](../006-cozmo.md) stays.** The page is one more door to the same guard. While the stick is held, it sends one short path after the other; when the page closes or the WiFi drops, the last one ends by itself.
+9. **Every limit of [006](../006-cozmo.md) stays, but one:** on the floor Cozmo may back up over ground it has not seen, see point 11. The page is one more door to the same guard. While the stick is held, it sends one short path after the other; when the page closes or the WiFi drops, the last one ends by itself.
 10. **One driver at a time.** The others watch. walle waits, and `stop` works for everybody.
-11. **Table or floor.** The page asks before the first metre. Only on the floor may Cozmo back up freely, and only there is a fast gear, after its stopping distance has been measured.
+11. **Table or floor.** The page asks before the first metre. At a table it backs up only over ground it has just driven over, as 006 says. On the floor there is no edge behind it, so it may back up freely, still in short paths. Only there is a fast gear, after its stopping distance has been measured.
 12. **The picture is never kept.** With guests or while muted there is none. A photo is saved on the driver's device, not in the box.
 
 ## Memory
@@ -112,7 +112,7 @@ flowchart TD
 
 - [ ] An Xbox controller drives Cozmo from a browser on another device.
 - [ ] Closed page, lost WiFi, controller without battery: the wheels stand still within one second.
-- [ ] Every action the owner picked works, and none of them loosens a limit of 006.
+- [ ] Every action the owner picked works, and none of them loosens a limit of 006, except backing up on the floor.
 
 ### Roles
 

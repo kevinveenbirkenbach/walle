@@ -19,6 +19,8 @@ from .desk import NETWORK, PASSWORD, ROOT, SPEECH_KEY, STUBS, Desk
 BOX = "scripts/agent/cozmo/box"
 ONE = "ADAPTER wlan0 uplink pi\\\\nADAPTER wlx00c0ca123456 usb pi\\\\nADAPTER wlan2 built-in pi"
 ANSWERS = ["", "yes", "", "12ab34", PASSWORD, "21:00", "07:00", "Europe/Berlin"]
+LONG = "-".join(("01234", "56789", "01234"))
+WRONG_LONG = (LONG.replace("-", ""), "0" * 17, "-" * 17, "-".join(("0123", "56789", "01234")), "-".join(("0" * 8, "0" * 8)))
 
 
 class TestWizard(Desk):
@@ -41,12 +43,11 @@ class TestWizard(Desk):
         self.deploys(PASSWORD)
 
     def test_the_password_of_a_cozmo_with_a_button_needs_its_lines_and_reaches_the_box(self) -> None:
-        password = "-".join(("01234", "56789", "01234"))
-        answers = [*ANSWERS[:4], password.replace("-", ""), password, *ANSWERS[5:]]
+        answers = [*ANSWERS[:4], *WRONG_LONG, LONG, *ANSWERS[5:]]
         code, shown = self.talk("household/cozmo/wizard.sh", answers, ONE)
         self.assertEqual(code, 0, shown)
-        self.assertNotIn(password, shown + self.everything_written())
-        self.deploys(password)
+        self.assertNotIn(LONG, shown + self.everything_written())
+        self.deploys(LONG)
 
     def deploys(self, password: str) -> None:
         code, shown = self.talk("deploy/cozmo.sh install", [], "")
@@ -140,6 +141,13 @@ class TestHelpers(Desk):
         self.assertEqual(self.write(f"wifi_password: {PASSWORD}")[0], 1)
         self.assertEqual(self.write("", keep=True)[0], 1)
         self.assertEqual([path.read_text() for path in (self.pi, self.instance)], before)
+
+    def test_a_password_from_the_inventory_has_one_of_the_two_shapes(self) -> None:
+        for good in (PASSWORD, LONG):
+            self.assertEqual(read_inventory.shaped("wifi_password", good), good)
+        for bad in WRONG_LONG:
+            with self.subTest(bad), self.assertRaises(read_inventory.InventoryError):
+                read_inventory.shaped("wifi_password", bad)
 
     def test_a_missing_line_is_named_and_a_wrong_secret_is_not_shown(self) -> None:
         self.assertEqual(self.write(self.vaulted("wifi_password", "no password"))[0], 0)

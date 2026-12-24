@@ -41,7 +41,7 @@ A helper is a program of yours that writes to walle, for example an agent on you
 **Every robot trusts the helpers on the list in the repository it reads.** So another household needs its own fork for its own helpers: set `charter.repository` in `inventory/live/host_vars/<INSTANCE_HOST>.yml` to your fork and run `make deploy-instance`, before you add a key.
 
 1. Make a key for this helper alone, without a passphrase, because a program cannot type one: `ssh-keygen -t ed25519 -N "" -C "" -f ~/.ssh/walle-laptop`. Whoever has this file can give walle orders, so never copy it anywhere.
-2. Add one line to `inner/skills/care/walle-order-check/allowed_signers` in a pull request inside your repository and merge it yourself: a name for the helper (small letters, digits and `-`), the purpose `walle-order`, the day on which the key stops at 00:00 UTC, and the content of `~/.ssh/walle-laptop.pub`. One wrong line blocks all helpers. The key in this example is invented:
+2. Add one line to `inner/skills/care/walle-order-check/allowed_signers` in a pull request inside your repository and merge it yourself: a name for the helper (at most 32 small letters, digits and `-`, and no `-` at the start), the purpose `walle-order`, the day on which the key stops at 00:00 UTC, and the content of `~/.ssh/walle-laptop.pub`. One wrong line blocks all helpers. The key in this example is invented:
 
    ```text
    laptop namespaces="walle-order",valid-before="20270331Z" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIThisKeyIsInventedAndBelongsToNobodyAtAll123
@@ -50,7 +50,7 @@ A helper is a program of yours that writes to walle, for example an agent on you
 3. Run `make hermes-start`, because walle reads the list when he starts.
 4. Ask walle in your chat: "What is the mark of your box?" He answers with 12 characters. An order counts only in the box whose mark it names. If he ever tells you a new mark, use that one.
 5. Write the order into a file, here `text.txt`, with an editor, never on the command line, because copied text can start a command on your computer. Describe an error instead of copying it. walle carries out what you sign, so the text must be clear on its own.
-6. Sign the file and send it, with the mark of your box after `--for`. An order counts once and for the minutes you give, at most 60. `make ask` needs two files in the folder `~/.config/walle-hermes` on your computer. `auth.header` holds one line, `Authorization: Bearer <api_server_key>`; [the page about the channels](../developer/channels.md) says how to read that key. Keep this file to yourself, because whoever has it can write to walle. `ca.crt` is a copy of the file `walle-ca.crt` from the [setup](setup.md):
+6. Sign the file and send it, with the mark of your box after `--for`. An order counts once and for the minutes you give, at most 60. `make ask` needs two files in the folder `~/.config/walle-hermes` on your computer. `auth.header` holds one line, `Authorization: Bearer <api_server_key>`; [the page about the channels](../developer/channels.md) says how to read that key. Keep this file to yourself, because whoever has it can write to walle. `ca.crt` is a copy of the file `walle-ca.crt` from the [setup](setup.md). With `TLS_MODE: letsencrypt` there is no such file; then copy the list of authorities your computer trusts, on Debian, Ubuntu and Arch `/etc/ssl/certs/ca-certificates.crt`:
 
    ```bash
    python3 scripts/agent/sign_order.py --from laptop --for 0123456789ab --minutes 15 ~/.ssh/walle-laptop text.txt > order.txt

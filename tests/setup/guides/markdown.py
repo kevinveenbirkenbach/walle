@@ -53,7 +53,7 @@ def blank(match):
 
 def join_lines(code):
     """Args:
-        code: (True for the shell, piece) for every line of the code blocks.
+        code: (True for the shell, piece) for every line of one code block.
 
     Returns:
         The same with every line that ends in a backslash joined to the next.
@@ -75,7 +75,7 @@ def cut_blocks(text):
         The text with every fenced code block blanked, and (True for the shell,
         piece) for every line of those blocks.
     """
-    kept, code, fence, language = [], [], None, None
+    kept, code, block, fence, language = [], [], [], None, None
     for number, line in enumerate(text.split("\n"), 1):
         match = FENCE.match(line)
         if fence is None and match:
@@ -84,11 +84,11 @@ def cut_blocks(text):
             kept.append(line)
             continue
         elif match and match[1].startswith(fence) and not match[2]:
-            fence = None
+            code, block, fence = code + join_lines(block), [], None
         else:
-            code.append((language in SHELL, Piece(number, line.strip())))
+            block.append((language in SHELL, Piece(number, line.strip())))
         kept.append("")
-    return "\n".join(kept), join_lines(code)
+    return "\n".join(kept), code + join_lines(block)
 
 
 def slug(heading):

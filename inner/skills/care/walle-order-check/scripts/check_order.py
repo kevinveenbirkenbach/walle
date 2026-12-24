@@ -192,12 +192,12 @@ def write_numbers(path, handle, numbers):
     os.fsync(handle)
 
 
-def box_start(first_process, now):
+def box_start(first_process):
     try:
         ticks = int(first_process.read_text(encoding="utf-8").rpartition(")")[2].split()[19])
     except (OSError, ValueError, IndexError):
         raise Refused("the start of the box cannot be read") from None
-    return now - int(time.clock_gettime(time.CLOCK_BOOTTIME) - ticks / os.sysconf("SC_CLK_TCK"))
+    return int(time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + ticks / os.sysconf("SC_CLK_TCK"))
 
 
 def check_time(order, now, start, checked):
@@ -236,7 +236,7 @@ def check(message_file, box):
     order = read_order(read_message(message_file))
     check_signature(order, read_helpers(box.helpers))
     now, checked = use_up(order, box.numbers)
-    check_time(order, now, box_start(box.first_process, now), checked)
+    check_time(order, now, box_start(box.first_process), checked)
     return order
 
 

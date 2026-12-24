@@ -160,7 +160,7 @@ A step that cannot be taken back, for example sending or deleting, is noted **be
 | Secret | one generated password for the page, the password of the robot's WiFi |
 | Memory | at most 512 MB, to be measured |
 | Without walle | full use; without a robot it drives the invented one |
-| Finished when | the criteria for Cozmo in [013](013-home-page.md) hold and no limit of [006](../006-cozmo.md) got looser |
+| Finished when | the criteria for Cozmo in [013](013-home-page.md) hold and no other limit of [006](../006-cozmo.md) got looser |
 
 ### 4. `web-app-pulse`: how is the computer?
 
@@ -341,7 +341,7 @@ The first version of a role on this page comes from the cloud. For those walle b
 2. **Check the name** against the roles of core and `meta/official_roles.yml`. A taken name stops the work; ask in the pull request.
 3. **Start from core's template**, never from an empty folder: `python -m cli.contributing.role.repository schema` shows the fields, `render` writes the files. `python -m cli.meta.roles.mapping types` says which files a role must have.
 4. **Write the tests for the doors first**, against the test role. They have to be red.
-5. **Move the code** with `git mv`, so that its history stays. The old command keeps working and calls the new place.
+5. **Move the code** together with its history: `git subtree split --prefix=<folder> --branch <name>` cuts the folder out of this repository, and `git subtree add --prefix=<folder> <path of this repository> <name>` puts it into the role's repository. The old command keeps working and calls the new place.
 6. **Quality:** `quality check --staged` in the version that GitHub pins, without a finding. A finding that is wrong gets a reason in the change, never a silent exception.
 7. **Core's checks** on GitHub, through the short workflow file that `render` writes. Nothing of this runs on the Pi.
 8. **Pull request in his fork.** GitHub deploys the role without a device, with every variant, on both kinds of processor. A second reader who did not build it follows the README word for word and writes down where he had to guess.

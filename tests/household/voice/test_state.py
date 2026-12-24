@@ -203,6 +203,20 @@ class TwoMutes(Shelf):
 
         return mock.patch.object(Path, "lstat", look)
 
+    def test_a_person_who_unmutes_while_he_looks_stays_heard(self):
+        self.mute.close()
+        self.mute.follow()
+        self.file.unlink()
+        looked = []
+
+        def came():
+            looked.append(True)
+            return len(looked) == 2 and state.Mute(self.board, self.kept.parent).open()
+
+        with mock.patch.object(self.mute, "_came", came):
+            self.mute.follow()
+        self.assertEqual((len(looked), self.mute.on()), (2, False))
+
     def test_unmute_never_takes_a_mute_that_comes_at_that_moment(self):
         for name in ("os.rename", "pathlib.Path.unlink"):
             with self.subTest(name):

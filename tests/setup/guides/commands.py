@@ -2,6 +2,7 @@ import re
 from itertools import chain
 
 from tests.setup.guides.markdown import PLACEHOLDER, VALUE
+from tests.setup.guides.repository import as_pattern
 
 ASSIGNMENT = rf"[A-Za-z_]\w*={VALUE}"
 TARGET = r"[a-z0-9](?:[\w.*…-]|<[^<>]*>)*(?![\w.*…{}<>/=:-])"
@@ -35,7 +36,7 @@ def targets_like(repository, name):
     Returns:
         The targets of the Makefile it stands for.
     """
-    pattern = re.compile(re.sub(r"\*+", ".*", PLACEHOLDER.sub("*", name)))
+    pattern = re.compile(as_pattern(PLACEHOLDER.sub("*", name)))
     return [target for target in repository.targets if pattern.fullmatch(target)]
 
 

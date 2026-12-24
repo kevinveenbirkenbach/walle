@@ -165,7 +165,11 @@ class Repository:
 
     @cached_property
     def fixed_in_makefile(self):
-        return {name for name, _ in MAKE_ASSIGNMENT.findall(self.makefile)}
+        return {
+            name
+            for name, value in MAKE_ASSIGNMENT.findall(self.makefile)
+            if value != f"$(value {name})"
+        }
 
     @cached_property
     def settings(self):

@@ -412,7 +412,7 @@ class Mute:
             self._share()
 
     def _outlives(self, owner: str, before: str) -> bool:
-        return owner == NOBODY and _there(self.kept) and (before != PERSON or self._came())
+        return owner == NOBODY and (before != PERSON or self._came()) and _there(self.kept)
 
     def _settled(self) -> bool:
         number = _inode(self.file)
