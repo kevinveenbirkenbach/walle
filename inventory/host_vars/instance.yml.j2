@@ -71,6 +71,13 @@ applications:
         vault_nextcloud_app_password: "<vault: Nextcloud app password of the agent's own account>"
         vault_master_password: "<vault: master password of the agent's KeePassXC database>"
 {% endif %}
+{% if 'web-app-jellyfin' in INSTANCE_APPS.split() %}
+  web-app-jellyfin:
+    services:
+      jellyfin:
+        mem_reservation: 256m
+        mem_limit: "{{ JELLYFIN_MEM_LIMIT | mandatory('inventory/vars.yml has no JELLYFIN_MEM_LIMIT yet, add this line: JELLYFIN_MEM_LIMIT: 1g') }}"
+{% endif %}
   svc-ai-ollama:
     services:
       ollama:

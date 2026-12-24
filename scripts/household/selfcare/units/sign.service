@@ -1,0 +1,26 @@
+[Unit]
+Description=walle leaves a sign of life on the second machine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m walle_selfcare sign --root / --instance ${INSTANCE} --project ${PROJECT} --etc /etc/walle-selfcare --var /var/lib/walle-selfcare
+TimeoutStartSec=120
+EnvironmentFile=/etc/walle-selfcare/box.env
+Environment=INCUS_CONF=/var/lib/walle-selfcare/incus
+WorkingDirectory=/usr/local/lib/walle-selfcare
+StateDirectory=walle-selfcare
+StateDirectoryMode=0700
+RuntimeDirectory=walle-selfcare
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

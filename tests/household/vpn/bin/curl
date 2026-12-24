@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "web" holds the status code of the web page, or one line per scheme
+# Param: $@ - a curl call that ends with the address
+set -uo pipefail
+scheme="${!#%%:*}"
+awk -v scheme="$scheme" 'NF == 1 || $1 == scheme { printf "%s", $NF }' "$FAKE_PI/web"

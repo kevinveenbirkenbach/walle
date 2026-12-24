@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Param: FAKE_PI - folder: "armed" stands for the timer and holds its arguments; a second one is refused, as systemd does
+set -uo pipefail
+[ ! -e "$FAKE_PI/armed" ] || exit 1
+printf 'arm\n' >>"$FAKE_PI/calls"
+printf '%s\n' "$@" >"$FAKE_PI/armed"

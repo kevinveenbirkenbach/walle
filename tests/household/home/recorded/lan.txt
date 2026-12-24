@@ -1,0 +1,8 @@
++;eth0;IPv4;Lamp\032Strip;_hue._tcp;local
+=;eth0;IPv4;Hue\032Bridge\032-\0320A0B0C;_hue._tcp;local;hue.local;192.0.2.10;443;"modelid=BSB002" "bridgeid=001788fffe0a0b0c"
+=;eth0;IPv6;Hue\032Bridge\032-\0320A0B0C;_hue._tcp;local;hue.local;2001:db8::10;443;"modelid=BSB002"
+=;eth0;IPv4;shellyplus1-0a0b0c;_http._tcp;local;shelly.local;192.0.2.11;80;"gen=2"
+=;eth0;IPv4;printer;_http._tcp;local;printer.local;192.0.2.12;80;
+=;eth0;IPv4;axis-0a0b0c;_axis-video._tcp;local;cam.local;192.0.2.13;80;"macaddress=00408C0A0B0C"
+=;eth0;IPv4;tahoma;_kizboxdev._tcp;local;tahoma.local;192.0.2.14;8443;"gateway_pin=1234"
+=;eth0;IPv4;Speaker;_googlecast._tcp;local;speaker.local;192.0.2.15;8009;"id=1"

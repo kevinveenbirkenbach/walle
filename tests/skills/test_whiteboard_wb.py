@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 
-wb = importlib.import_module("inner.skills.whiteboard-brainstorm.scripts.wb")
+wb = importlib.import_module("inner.skills.walle-whiteboard-brainstorm.scripts.wb")
 
 NODE = shutil.which("node")
 URL = json.dumps(wb.dav_url("walle", "Ideen/Tafel 1.whiteboard"))

@@ -1,0 +1,16 @@
+# Param: silent_minutes - after so many minutes without a sign of life the owner gets a message
+silent_minutes = 15
+# Param: sign_minutes - the Pi leaves a sign this often
+sign_minutes = 5
+# Param: router - name of the home router that answers a ping from outside; "" when there is none, then power and network cannot be told apart from here
+router = ""
+
+[message]
+# Param: kind - matrix or telegram
+kind = "matrix"
+# Param: server - https://matrix.example.org, or https://api.telegram.org
+server = "https://matrix.example.org"
+# Param: room - Matrix room id, or Telegram chat number; everybody in that room reads the messages
+room = "!room:example.org"
+# Param: quiet_minutes - never two messages about the same thing in this time; at least 60
+quiet_minutes = 60

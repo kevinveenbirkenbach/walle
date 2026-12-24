@@ -1,0 +1,17 @@
+[Unit]
+Description=walle screen director: runs the kiosk while a projector is plugged in
+
+[Service]
+Environment=WALLE_SCREEN_CONFIG=/etc/walle/screen.env
+Environment=PYTHONPATH=/usr/local/lib/walle-screen
+Environment=PYTHONUNBUFFERED=1
+Group=walle-screen
+RuntimeDirectory=walle-screen
+RuntimeDirectoryMode=2770
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -P -B -m scripts.household.screen.director
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

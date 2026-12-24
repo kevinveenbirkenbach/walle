@@ -9,13 +9,14 @@ from contextlib import closing
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[2] / "inner/skills/home/routine-review/scripts/routine_review.py"
+    Path(__file__).resolve().parents[2] / "inner/skills/care/walle-routine-review/scripts/routine_review.py"
 )
 SCHEMA = """
 CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id, role, content, tool_calls, tool_name, timestamp);
 CREATE TABLE sessions (source, model, billing_provider, api_call_count, input_tokens, output_tokens,
  cache_read_tokens, started_at);
 """
+SESSION = Path(__file__).with_name("insert_session.sql").read_text()
 MESSAGE = (
     "INSERT INTO messages (session_id, role, content, tool_calls, tool_name, timestamp)"
     " VALUES (?, ?, ?, ?, ?, ?)"
@@ -104,7 +105,7 @@ class TestRoutineReview(unittest.TestCase):
         with closing(self.connect()) as database, database:
             for model, requests in (("small", 3), ("cloud/small", 2), ("unknown", 1)):
                 row = ("cron", model, "cloud", requests, 1_000_000, 500_000, 1_000_000, self.now)
-                database.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
+                database.execute(SESSION, row)
         report = self.report()
         self.assertEqual([entry["list_price_usd"] for entry in report["models"]], [3.0, 3.0, None])
         self.assertEqual(report["listed_usd_per_million"], {"cloud: small": [1, 2]})

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Param: $1 - seconds; the longest wait for a login shrinks so that the tests stay short
+set -uo pipefail
+exec /usr/bin/timeout 2 "${@:2}"
