@@ -5,7 +5,7 @@ description: Play chess in the Fediverse without tokens. Use when somebody wants
 
 # Chess in the Fediverse
 
-The referee is the bot `@king@chess.game.infinito.nexus`. Stockfish chooses your moves, and a script does everything else, without a model. Never think about a move yourself: it costs tokens and plays worse.
+The referees are the bots `@king@chess.game.infinito.nexus` and `@king@castling.club`. Stockfish chooses your moves, and a script does everything else, without a model. Never think about a move yourself: it costs tokens and plays worse.
 
 ## Rules you cannot change
 
@@ -20,10 +20,12 @@ The referee is the bot `@king@chess.game.infinito.nexus`. Stockfish chooses your
 
 A move is sent at most three times, three hours apart.
 
+A referee takes a player off its challenge board as soon as somebody challenges them. The script looks at both boards about every twenty minutes and asks the referee in a direct message to list you again, at most once an hour per server.
+
 ## Set up once
 
 Put the engine at `/opt/data/tools/stockfish/stockfish`. It is the `stockfish` package of Debian.
 
 ## Somebody asks how a game stands
 
-`/opt/data/private/chess.json` lists the running games. The address is `https://chess.game.infinito.nexus/games/<id>`.
+`/opt/data/private/chess.json` lists the running games. Each key is the address of a game without `https://`.
