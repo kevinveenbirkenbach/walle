@@ -41,12 +41,13 @@ def mount(path, *options):
 
 @contextmanager
 def unlocked(path):
-    run(["cryptsetup", "open", "--key-file", "-", path, "homedisk-test-fill"], SECRET)
+    name = f"homedisk-test-{Path(path).name}"
+    run(["cryptsetup", "open", "--key-file", "-", path, name], SECRET)
     try:
-        yield "/dev/mapper/homedisk-test-fill"
+        yield f"/dev/mapper/{name}"
     finally:
         run(["udevadm", "settle"])
-        run(["cryptsetup", "close", "homedisk-test-fill"])
+        run(["cryptsetup", "close", name])
 
 
 @unittest.skipUnless(READY, f"needs root, the device mapper and {NEEDED}")
@@ -95,6 +96,24 @@ class LoopCase(unittest.TestCase):
             (folder / FOLDER / FILE).write_bytes(b"x" * 100000)
             for change in extra:
                 change(folder)
+
+    def mirror(self, *serials):
+        """
+        Args:
+            serials: what the two disks report.
+
+        Returns:
+            Images of two encrypted disks that hold one btrfs mirror.
+        """
+        images = [self.image(serial, SIZES["btrfs"]) for serial in serials]
+        paths = [self.attach(image, image.name) for image in images]
+        for path in paths:
+            run(["cryptsetup", "luksFormat", "--batch-mode", *FAST, path], SECRET)
+        with unlocked(paths[0]) as left, unlocked(paths[1]) as right:
+            run(["mkfs.btrfs", "-q", "-d", "raid1", "-m", "raid1", left, right])
+            with mount(left) as folder:
+                (folder / FOLDER).mkdir()
+        return images
 
     def left_open(self, serial, kind):
         """

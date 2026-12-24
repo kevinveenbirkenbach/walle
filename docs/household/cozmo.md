@@ -20,7 +20,7 @@ Cozmo is a small toy robot. Its maker closed and its app is old. With this page 
    make setup-cozmo
    ```
 
-   It asks whether the stick is free for the robot. Then you put Cozmo on its charger and move its lift up and down once. Its face shows the name of its WiFi and a password. You type both. The password stays hidden and goes straight into your vault. At the end it asks for the quiet hours and your time zone.
+   It asks whether the stick is free for the robot. Then you put Cozmo on its charger and move its lift up and down once. Its face shows the name of its WiFi and a password. You type both. The password has 12 signs. A Cozmo with a button on its back shows 15 digits and two lines instead: type the lines, too. The password stays hidden and goes straight into your vault. At the end it asks for the quiet hours and your time zone.
 
    You should see `OK: ... is written` two times.
 

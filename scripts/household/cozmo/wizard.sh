@@ -54,8 +54,9 @@ ask_password() {
     ask_secret "Second line on its face, the password: "
     WIZARD_SECRET="${WIZARD_SECRET//[[:space:]]/}"
     WIZARD_SECRET="${WIZARD_SECRET^^}"
-    [[ ! "$WIZARD_SECRET" =~ ^[0-9A-F]{12}$ ]] || return 0
+    [[ ! "$WIZARD_SECRET" =~ ^([0-9A-F]{12}|[0-9-]{17})$ ]] || return 0
     tell "This is not the password of a Cozmo. It has 12 signs, each from 0 to 9 or from A to F." \
+      "A Cozmo with a button on its back shows 15 digits and two lines instead. Type the lines, too." \
       "A round sign is always the digit 0, never the letter O. Please try again."
   done
 }

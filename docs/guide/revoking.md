@@ -2,6 +2,11 @@
 
 What to do when a password or key leaked.
 
+Do you really suspect that somebody else steers your walle? Then do this first, in this order:
+
+1. Pull the power plug of the Pi. From that moment nobody can use it, and its encrypted disk stays locked until you run `make unlock`.
+2. On another device, change every password that stood in the agent's password store (its KeePass database in Nextcloud): its own ones and also those you shared with it. Take all of them for copied.
+3. Then follow the list below, and [Cut the agent off](#cut-the-agent-off). Plug the Pi in again only when a step needs it.
 
 If a password or key leaked, revoke it from the outside in; each step stands on its own.
 
@@ -27,6 +32,7 @@ If a password or key leaked, revoke it from the outside in; each step stands on 
 | Token of the account that writes the [messages about the copies](../household/backup.md), `BACKUP_NEWS_TOKEN` | Matrix: end all sessions of that account in Element (All settings, Sessions); Telegram: send `/revoke` to @BotFather and pick that bot | `make backup-account` with the new token, `make backup-install`, then `make backup-news` to see that it arrives |
 | LUKS passphrase | `sudo cryptsetup luksChangeKey <device>`; `luksKillSlot` for a leaked slot | store the new passphrase |
 | Vault password | re-encrypt every vaulted value with a new password file | delete every copy of the old file |
+| Key of a helper | remove every line with this key and every line with the name of this helper from `inner/skills/care/walle-order-check/allowed_signers` in a pull request and merge it | `make hermes-start`; until then walle still trusts the key |
 
 A leaked value stays in old logs and in the `--backup` copy of `host_vars`: delete both once the redeploy is green.
 

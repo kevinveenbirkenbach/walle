@@ -33,7 +33,7 @@ flowchart LR
     draft["draft of a pull request<br>or comment"] --> guard
 ```
 
-The skill [walle-name-protect](../../inner/skills/home/walle-name-protect/SKILL.md) holds the steps for walle.
+The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKILL.md) holds the steps for walle.
 
 ## Acceptance criteria
 

@@ -10,7 +10,7 @@ It runs on your hardware, inside a locked box, and only touches what you allow.<
 <p align="center">
   <a href="docs/guide/setup.md">🛠️ Build one</a> ·
   <a href="docs/guide/troubleshooting.md">🩺 Help</a> ·
-  <a href="#-for-developers">👩‍💻 Developers</a>
+  <a href="#%E2%80%8D-for-developers">👩‍💻 Developers</a>
 </p>
 
 ---

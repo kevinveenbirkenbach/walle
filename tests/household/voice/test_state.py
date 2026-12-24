@@ -171,6 +171,38 @@ class TwoMutes(Shelf):
         self.assertTrue(self.mute.on())
         self.assertEqual(self.file.read_text(), "")
 
+    def test_a_mute_of_a_person_outlives_a_service_that_comes_or_goes_while_he_looks(self):
+        for comes, before in ((False, False), (True, True), (True, False)):
+            with self.subTest(comes=comes, before=before):
+                self.mute.close()
+                if not comes:
+                    self.service_mutes()
+                self.mute.follow()
+                self.mute.follow()
+                with self.goes_at_the_look(comes, before):
+                    self.mute.follow()
+                self.mute.follow()
+                self.assertTrue(self.mute.on())
+                self.assertEqual(self.file.read_text(), "")
+
+    def goes_at_the_look(self, comes, before):
+        real, looked = Path.lstat, []
+
+        def look(path):
+            first = path == self.file and not looked
+            if first:
+                looked.append(path)
+                if comes:
+                    self.service_mutes()
+                if before:
+                    path.unlink()
+            found = real(path)
+            if first:
+                path.unlink()
+            return found
+
+        return mock.patch.object(Path, "lstat", look)
+
     def test_unmute_never_takes_a_mute_that_comes_at_that_moment(self):
         for name in ("os.rename", "pathlib.Path.unlink"):
             with self.subTest(name):

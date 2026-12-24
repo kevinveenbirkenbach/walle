@@ -2,7 +2,7 @@
 
 walle remembers what a household told him for months, and all of it lies on one disk beside a warm computer. After this work a copy is made every night, a second one lies in another place, and once a month a copy is really brought back to life to prove that it works. When a copy fails, the owner hears it the next morning and not on the day he needs it.
 
-For the owner: [Copies of walle](../household/backup.md) and [The Pi is broken](../household/pi-is-broken.md). For developers: [Backup](../developer/backup.md).
+For the owner: [Copies of walle](../../household/backup.md) and [The Pi is broken](../../household/pi-is-broken.md). For developers: [Backup](../../developer/backup.md).
 
 ## Decisions
 
@@ -93,7 +93,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 - [x] A person deleted after the copy is still gone after the restore. Places that may be about somebody else wait for the owner, and a file that cannot be searched is named.
 - [x] A first name that is also an ordinary word deletes nothing by itself.
 - [x] A damaged state file stops neither the copies nor the messages.
-- [ ] walle did the steps of [tests/on-pi/backup.md](../../tests/on-pi/backup.md) on his own Pi.
+- [ ] walle did the steps of [tests/on-pi/backup.md](../../../tests/on-pi/backup.md) on his own Pi.
 
 ## Tests
 

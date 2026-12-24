@@ -38,17 +38,25 @@ class TestWizard(Desk):
         box = load(self.pi)["applications"]["svc-virt-incus"]["services"]["incus"]["instances"]["walle-robot"]
         self.assertEqual((box["devices"]["wifi"], box["devices"]["gid"], box["nesting"]), ("wlx00c0ca123456", 44, True))
         self.assertEqual(load(self.instance)["tail"], "end")
-        self.deploys()
+        self.deploys(PASSWORD)
 
-    def deploys(self) -> None:
+    def test_the_password_of_a_cozmo_with_a_button_needs_its_lines_and_reaches_the_box(self) -> None:
+        password = "-".join(("01234", "56789", "01234"))
+        answers = [*ANSWERS[:4], password.replace("-", ""), password, *ANSWERS[5:]]
+        code, shown = self.talk("household/cozmo/wizard.sh", answers, ONE)
+        self.assertEqual(code, 0, shown)
+        self.assertNotIn(password, shown + self.everything_written())
+        self.deploys(password)
+
+    def deploys(self, password: str) -> None:
         code, shown = self.talk("deploy/cozmo.sh install", [], "")
         self.assertEqual(code, 0, shown)
         chosen, *others = (self.root / "lines").read_text().splitlines()
-        self.assertEqual(others, ["wlx00c0ca123456", NETWORK, PASSWORD, SPEECH_KEY])
+        self.assertEqual(others, ["wlx00c0ca123456", NETWORK, password, SPEECH_KEY])
         self.assertEqual(settings.parse(json.loads(chosen), "box").timezone.key, "Europe/Berlin")
         self.assertIn("./box/install.sh", (self.root / "files").read_text().splitlines())
         for text in (shown, (self.root / "words").read_text()):
-            self.assertNotIn(PASSWORD, text)
+            self.assertNotIn(password, text)
             self.assertNotIn(SPEECH_KEY, text)
 
     def test_it_writes_nothing_when_something_is_wrong(self) -> None:
@@ -73,7 +81,7 @@ class TestWizard(Desk):
         kept = read_inventory.read(self.instance)[read_inventory.BLOCK]
         self.assertEqual(kept["quiet_from"], "22:00")
         self.assertEqual(str(kept["wifi_password"]), str(first["wifi_password"]))
-        self.deploys()
+        self.deploys(PASSWORD)
         fresh = ["", "yes", "maybe", "new", "", "AAAAAA", "B" * 12, *ANSWERS[5:]]
         self.assertEqual(self.talk("household/cozmo/wizard.sh", fresh, ONE)[0], 0)
         last = read_inventory.read(self.instance)[read_inventory.BLOCK]

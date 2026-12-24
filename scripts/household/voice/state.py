@@ -412,7 +412,7 @@ class Mute:
             self._share()
 
     def _outlives(self, owner: str, before: str) -> bool:
-        return owner == NOBODY and before != PERSON and _there(self.kept)
+        return owner == NOBODY and _there(self.kept) and (before != PERSON or self._came())
 
     def _settled(self) -> bool:
         number = _inode(self.file)
@@ -443,17 +443,19 @@ class Mute:
             raise OSError(error.errno, error.strerror, str(self.kept)) from error
 
     def _owner(self) -> str:
-        for path in (self.file, self.leaving):
-            if _there(path):
-                return PERSON if _of_a_person(path) else OTHER
+        owner = _owner_of(self.file)
+        return _owner_of(self.leaving) if owner == NOBODY else owner
+
+
+def _owner_of(path: Path) -> str:
+    try:
+        found = path.lstat()
+        return PERSON if stat.S_ISREG(found.st_mode) and (not found.st_size or not _read(path).strip()) else OTHER
+    except FileNotFoundError:
         return NOBODY
+    except OSError:
+        return OTHER
 
 
 def _of_a_person(path: Path) -> bool:
-    try:
-        found = path.lstat()
-        return stat.S_ISREG(found.st_mode) and (not found.st_size or not _read(path).strip())
-    except FileNotFoundError:
-        return True
-    except OSError:
-        return False
+    return _owner_of(path) != OTHER
