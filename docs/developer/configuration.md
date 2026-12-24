@@ -12,21 +12,23 @@ For developers: every settings file, the access list and the placeholders.
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
 | `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
-| `inner/skills/*/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); loaded only when a task needs one | the agent, cloned from `main` on every start |
+| `inner/skills/**/walle-<thing>-<action>/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); the name tells them from the skills of others and says what they do; loaded only when a task needs one | the agent, cloned from `main` on every start |
 
-`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
+`make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT`, `INSTANCE_APPS` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
 
 ## access.yml and make check-inventory
 
 [access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone. One thing comes only from you: `devices.wifi` says that the box may have a WiFi adapter, and its name, for example `wlx00c0ca123456`, holds its hardware address, so write it only into your own `host_vars/<PI_HOST>.yml` as `devices.wifi`.
 
-`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` in the Pi file and `ROBOT_DEVICE_ALLOWLIST`, `ROBOT_DEVICE_HOTPLUG` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
+`make check-inventory` compares a live inventory with access.yml, reading only the instance subtree of `svc-virt-incus` and the settings of the VPN tunnel in the Pi file, and `ROBOT_DEVICE_ALLOWLIST`, `ROBOT_DEVICE_HOTPLUG` and the Hermes terminal in the instance file. It never prints a vaulted or any other value beyond a device path, USB id, port or limit.
 
 | Result | When |
 | --- | --- |
 | `BLOCK:` (exit 1) | the inventory grants more than access.yml: a device, USB id, port, LAN egress entry or allowlist path not in it; GPU, nesting, snapshot certificate or a WiFi adapter on where access.yml says off, or a flag that is no plain true or false (a quoted or vaulted value); a higher or missing limit; another `gid`, instance type or terminal mode above it; a shared directory or volume not in it; snapshots not required where access.yml requires them |
 | `WARN:` | the inventory grants less or differs harmlessly: a device or port missing, a lower limit, another image, autostart, no `gid` |
 | `OK:` | the file matches access.yml |
+
+While the VPN tunnel is switched on, its settings (`applications.svc-net-wireguard.networks.provider` in the Pi's host_vars) are compared as well: it may open nothing that access.yml does not list, and it must hold the box.
 
 It checks the deployed `inventory/live/host_vars/<PI_HOST>.yml` and `inventory/live/host_vars/<INSTANCE_HOST>.yml` by default. Point it at an inventory kept elsewhere with `CHECK_PI_VARS` and `CHECK_INSTANCE_VARS`:
 

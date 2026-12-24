@@ -2,6 +2,7 @@
 # Param: WIZARD_SECRET - set by ask_secret, read by vault_secret and the wizards; unset on exit
 # Param: WIZARD_MATRIX_USERS - set by ask_matrix_users, the Matrix IDs allowed to talk to the agent
 
+SSO_LOGIN="$(dirname "${BASH_SOURCE[0]}")/sso_login.py"
 WIZARD_MATRIX_ID='^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]{1,5})?$'
 
 ask_matrix_users() {
@@ -35,6 +36,28 @@ wizard_cleanup() {
   unset WIZARD_SECRET
   stty echo </dev/tty 2>/dev/null ||
     printf 'FAIL: could not switch the terminal echo back on; type reset and press Enter if you cannot see what you type\n' >&2
+}
+
+# Param: matrix_token - the Matrix access this run was granted, empty once the inventory lines are printed
+# Param: app_password - the Nextcloud app password this run was granted, empty once the inventory lines are printed
+# Param: homeserver, nextcloud, account - where those two belong to; homeserver may be empty without a matrix_token
+# Param: open_grant - where the operator ends the access a running browser sign-in may have created, empty while none runs
+homeserver=""
+nextcloud=""
+account=""
+matrix_token=""
+app_password=""
+open_grant=""
+revoke_unused() {
+  if [ -n "$open_grant" ]; then
+    printf 'WARN: the sign-in did not finish; if you already allowed it in the browser, end the newest entry under %s\n' "$open_grant" >&2
+  fi
+  if [ -n "$matrix_token$app_password" ]; then
+    printf '%s\n%s\n' "$matrix_token" "$app_password" |
+      "$PYTHON_BIN" -I "$SSO_LOGIN" revoke --homeserver "$homeserver" --url "$nextcloud" --account "$account" ||
+      printf 'FAIL: not every access of this run is revoked; follow Cut the agent off in docs/guide/revoking.md\n' >&2
+  fi
+  wizard_cleanup
 }
 
 wizard_require() {

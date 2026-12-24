@@ -6,4 +6,4 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 cd "$WALLE_ROOT"
-"$PYTHON_BIN" -m unittest discover -s tests </dev/null
+"$PYTHON_BIN" -m unittest discover -s tests -t . </dev/null

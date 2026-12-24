@@ -10,7 +10,7 @@ SKILL = (
     / "inner"
     / "skills"
     / "home"
-    / "keep-names-private"
+    / "walle-name-protect"
 )
 GUARD = SKILL / "scripts" / "private_words.py"
 WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n"
@@ -178,11 +178,20 @@ class TestPush(GuardCase):
                 self.assert_stopped(self.push(MAIN), word)
                 self.git(self.clone, "update-ref", "-d", "HEAD")
 
-    def test_a_file_without_text_is_named_and_does_not_stop(self):
+    def test_a_file_without_text_stops_until_somebody_looked_at_it(self):
         self.commit(name="photo.png", text=b"\x89PNG\x00Rumpelstilz\x00")
         done = self.push(MAIN)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_stopped(done)
         self.assertIn("photo.png: no text", done.stderr)
+        key, commit = done.stderr.split("push again with ")[1].split()[0].split("=")
+        self.commit(name="second.png", text=b"\x89PNG\x00")
+        self.env[key] = commit
+        self.assert_stopped(self.push(MAIN))
+        self.env[key] += f",{self.git(self.clone, 'rev-parse', 'HEAD')[:12]}"
+        done = self.push(MAIN)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.commit(text="for Rumpelstilz\n")
+        self.assertIn("word 1", self.push(MAIN).stderr)
 
     def test_without_the_list_nothing_is_sent(self):
         self.commit()

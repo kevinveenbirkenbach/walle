@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import os
+import sys
+import time
+
+room = os.environ["FAKE_ROOM"]
+slow = os.path.exists(f"{room}/slow")
+with open(f"{room}/played", "ab", buffering=0) as out:
+    while piece := sys.stdin.buffer.read(3200):
+        out.write(piece)
+        time.sleep(0.05 if slow else 0)

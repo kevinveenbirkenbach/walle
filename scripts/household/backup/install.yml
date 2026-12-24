@@ -1,0 +1,137 @@
+---
+- name: "Install the backup of walle on the Pi"
+  hosts: "{{ lookup('ansible.builtin.env', 'PI_HOST') }}"
+  become: true
+  gather_facts: false
+  vars:
+    stage: "{{ lookup('ansible.builtin.env', 'BACKUP_STAGE') }}"
+    folder: "{{ lookup('ansible.builtin.env', 'BACKUP_DIR') }}"
+    news: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS') }}"
+    agent: "{{ hostvars[lookup('ansible.builtin.env', 'INSTANCE_HOST')].applications['web-app-hermes'] }}"
+    own_accounts:
+      matrix: "{{ agent.services.hermes.matrix.user | default('') }}"
+      telegram: "{{ (agent.secrets.credentials.telegram_bot_token | default('')).split(':')[0] }}"
+    settings:
+      box: "{{ lookup('ansible.builtin.env', 'INSTANCE_HOST') }}"
+      project: "{{ lookup('ansible.builtin.env', 'INCUS_PROJECT') }}"
+      folder: "{{ folder }}"
+      agent_data: "{{ lookup('ansible.builtin.env', 'BACKUP_AGENT_DATA') }}"
+      database_container: "{{ lookup('ansible.builtin.env', 'BACKUP_DATABASE_CONTAINER') }}"
+      keep_daily: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_DAILY') | int }}"
+      keep_weekly: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_WEEKLY') | int }}"
+      keep_monthly: "{{ lookup('ansible.builtin.env', 'BACKUP_KEEP_MONTHLY') | int }}"
+      second: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND') }}"
+      second_port: "{{ lookup('ansible.builtin.env', 'BACKUP_SECOND_PORT') | int }}"
+      news: "{{ news }}"
+      news_server: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_SERVER') }}"
+      news_to: "{{ lookup('ansible.builtin.env', 'BACKUP_NEWS_TO') }}"
+  tasks:
+    - name: "Stop when the token belongs to the other messenger"
+      ansible.builtin.assert:
+        that: (BACKUP_NEWS_ACCOUNT | string).startswith('@') == (news == 'matrix')
+        fail_msg: "BACKUP_NEWS_ACCOUNT is no {{ news }} account; run make backup-account for {{ news }}"
+      when: news != 'none'
+
+    - name: "Stop when walle's own account would write the messages"
+      ansible.builtin.assert:
+        that: BACKUP_NEWS_ACCOUNT | string != own_accounts[news]
+        fail_msg: "BACKUP_NEWS_ACCOUNT is walle's own account; run make backup-account with another one"
+      when: news != 'none'
+
+    - name: "Look for the place of the copies"
+      ansible.builtin.stat:
+        path: "{{ folder | dirname }}"
+      register: place
+
+    - name: "Stop when the data disk is not there"
+      ansible.builtin.assert:
+        that: place.stat.isdir | default(false)
+        fail_msg: "{{ folder | dirname }} does not exist on the Pi; connect the data disk or change BACKUP_DIR"
+
+    - name: "Ask which disk holds that place and which one the system"
+      ansible.builtin.command:
+        argv: [findmnt, --noheadings, --nofsroot, --output, SOURCE, --target, "{{ item }}"]
+      loop: ["{{ folder | dirname }}", "/"]
+      register: disks
+      changed_when: false
+      check_mode: false
+
+    - name: "Stop when the system disk would hold the copies"
+      ansible.builtin.assert:
+        that: disks.results[0].stdout != disks.results[1].stdout
+        fail_msg: "{{ folder | dirname }} lies on the system disk of the Pi, which would take walle and his copies with it when it breaks; connect and open the data disk or change BACKUP_DIR"
+
+    - name: "Install restic"
+      ansible.builtin.package:
+        name: restic
+        state: present
+
+    - name: "Create the folders of the program"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: ["/etc/walle-backup", "/var/lib/walle-backup"]
+
+    - name: "Copy the program and the timers"
+      ansible.builtin.copy:
+        src: "{{ item.from }}"
+        dest: "{{ item.to }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {from: "{{ stage }}/walle-backup.pyz", to: /usr/local/lib/walle-backup.pyz}
+        - {from: pi/units/step@.service, to: "/etc/systemd/system/walle-backup@.service"}
+        - {from: pi/units/night.timer, to: /etc/systemd/system/walle-backup-night.timer}
+        - {from: pi/units/watch.timer, to: /etc/systemd/system/walle-backup-watch.timer}
+        - {from: pi/units/monthly.timer, to: /etc/systemd/system/walle-backup-monthly.timer}
+
+    - name: "Write the settings and the keys"
+      ansible.builtin.copy:
+        content: "{{ item.content }}\n"
+        dest: "/etc/walle-backup/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - {name: config.json, content: "{{ settings | to_json }}"}
+        - {name: key, content: "{{ BACKUP_KEY }}"}
+        - {name: known_hosts, content: "{{ lookup('ansible.builtin.file', stage ~ '/known_hosts') }}"}
+        - {name: news_token, content: "{{ '' if news == 'none' else BACKUP_NEWS_TOKEN }}"}
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: "Create the key for the second place"
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N "" -C walle-backup -f /etc/walle-backup/second_key
+        creates: /etc/walle-backup/second_key
+
+    - name: "Prepare the folder of the copies"
+      ansible.builtin.command:
+        cmd: /usr/bin/python3 -I /usr/local/lib/walle-backup.pyz prepare
+      register: prepared
+      changed_when: false
+
+    - name: "Close the folder of the copies, which is one by now"
+      ansible.builtin.file:
+        path: "{{ folder }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: "Say what the folder holds"
+      ansible.builtin.debug:
+        msg: "{{ prepared.stdout }}"
+
+    - name: "Start the timers"
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop: [walle-backup-night.timer, walle-backup-watch.timer, walle-backup-monthly.timer]

@@ -14,7 +14,7 @@ All of them are proposals until this requirement is merged.
 |---|---|---|
 | Where is it checked? | In walle's box, before `git push` sends anything. | A check on GitHub sees the name after it is public. |
 | Where is the list of names? | In a private file in the box, outside every repository. | A public list of residents would be the leak itself. |
-| May walle keep such a list? | Yes, for this one purpose: only what a text could give away, a visitor only as long as needed. Everybody on it knows about it and can have the entry deleted. | It serves the people on it, who do not want to be published (GDPR Art. 6(1)(f)), inside a private household (Art. 2(2)(c), as in the skill guest-consent). No legal advice. |
+| May walle keep such a list? | Yes, for this one purpose: only what a text could give away, a visitor only as long as needed. Everybody on it knows about it and can have the entry deleted. | It serves the people on it, who do not want to be published (GDPR Art. 6(1)(f)), inside a private household (Art. 2(2)(c), as in the skill walle-consent-ask). No legal advice. |
 | What is read? | Every commit that is new for the remote: added lines, file names, message, author, branch and tag name. | A later commit that removes a name still publishes the earlier one. |
 | What happens on a hit, or without a list? | The push stops. | A guard that fails open protects nobody. |
 | What does the message say? | Commit, file and line of the list, never the word. | walle copies messages into chats and pull requests. |
@@ -33,7 +33,7 @@ flowchart LR
     draft["draft of a pull request<br>or comment"] --> guard
 ```
 
-The skill [keep-names-private](../../inner/skills/home/keep-names-private/SKILL.md) holds the steps for walle.
+The skill [walle-name-protect](../../inner/skills/home/walle-name-protect/SKILL.md) holds the steps for walle.
 
 ## Acceptance criteria
 
@@ -42,6 +42,7 @@ The skill [keep-names-private](../../inner/skills/home/keep-names-private/SKILL.
 - [ ] A push that takes a word away which is already public goes through.
 - [ ] Capitals, accents, a genitive s and JSON escapes do not hide a word; a longer word that only contains it does not stop the push.
 - [ ] Without the list, or with an empty one, nothing is sent.
+- [ ] A push with a file the guard cannot read stops until walle says for its commit that he opened it.
 - [ ] No message of the guard contains the word it found.
 - [ ] A clone made after the set-up is guarded without a further step.
 - [ ] A hook that a clone already has stays, and the set-up names it.
@@ -54,5 +55,5 @@ On walle's box, after the merge: set the guard up as the skill describes, put an
 
 ## Left out
 
-- Pictures, documents and other files without text. The guard names them, walle opens them himself.
+- Reading pictures, documents and other files without text. The guard stops and names them, and the push goes on once walle says that he opened them.
 - Names that are not on the list. Finding unknown names needs a language model, which would have to read every push.

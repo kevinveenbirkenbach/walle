@@ -1,0 +1,29 @@
+[Unit]
+Description=walle games on the projector: the menu and the games, full screen
+Wants=walle-tv-games-models.service
+
+[Service]
+User=walle-games
+Group=walle-games
+UMask=0002
+EnvironmentFile=/etc/walle/games.env
+Environment=HOME=/var/lib/walle-tv-games
+Environment=PYTHONPATH=/usr/local/lib/walle-tv-games
+Environment=XDG_RUNTIME_DIR=/run/walle-tv-games
+RuntimeDirectory=walle-tv-games
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/walle-tv-games
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+PrivateDevices=yes
+DeviceAllow=char-input
+DeviceAllow=char-drm
+DeviceAllow=char-alsa
+BindPaths=/dev/input -/dev/dri -/dev/snd/timer
+BindPaths=-/dev/snd/controlC0 -/dev/snd/pcmC0D0p -/dev/snd/controlC1 -/dev/snd/pcmC1D0p -/dev/snd/controlC2 -/dev/snd/pcmC2D0p
+ExecStart=/bin/bash /usr/local/lib/walle-tv-games/menu.sh
+ExecStop=/bin/bash /usr/local/lib/walle-tv-games/stop.sh menu
+KillMode=mixed
+TimeoutStopSec=30
