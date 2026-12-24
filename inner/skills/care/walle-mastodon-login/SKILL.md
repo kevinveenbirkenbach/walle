@@ -8,7 +8,7 @@ description: Give scripts access to your Mastodon account without a model or a b
 `scripts/mastodon_login.py` signs in through the single sign-on with password and one-time code, approves your own app, checks that the key belongs to your account, stores it in the vault entry `Mastodon/api` and ends the previous key. No model and no browser takes part.
 
 ```
-python3 mastodon_login.py
+python3 /opt/data/skills/charter/care/walle-mastodon-login/scripts/mastodon_login.py
 ```
 
 It prints one `OK` or `FAIL` line. The key may read accounts, posts and search and write posts, nothing else.
