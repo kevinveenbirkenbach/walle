@@ -11,7 +11,7 @@ box:
     reason: Docker inside the box runs Hermes and the agent's own services
   snapshot_certificate:
     enabled: false
-    reason: the agent asks the outer deploy for snapshots until the restricted snapshot certificate is wired
+    reason: no snapshots until the restricted snapshot certificate is wired; until then the agent keeps a copy of what it changes
 
 devices:
   gid:
@@ -27,10 +27,14 @@ devices:
       reason: GPIO header of the Raspberry Pi 5
     - path: /dev/snd/controlC0
       reason: HDMI 0 audio control
+    - path: /dev/snd/pcmC0D0c
+      reason: camera microphone when a restart makes the camera sound card 0
     - path: /dev/snd/pcmC0D0p
       reason: HDMI 0 audio playback
     - path: /dev/snd/controlC1
       reason: HDMI 1 audio control
+    - path: /dev/snd/pcmC1D0c
+      reason: camera microphone when a restart makes the camera sound card 1
     - path: /dev/snd/pcmC1D0p
       reason: HDMI 1 audio playback
     - path: /dev/snd/pcmC2D0c
@@ -39,6 +43,10 @@ devices:
       reason: camera speaker playback; udev gives PCM nodes no USB vendor id, so hotplug misses them
     - path: /dev/snd/timer
       reason: ALSA timer every sound client needs
+    - path: /dev/cec0
+      reason: HDMI 0 CEC, so that "screen off" sends the projector to standby and wakes it again
+    - path: /dev/cec1
+      reason: HDMI 1 CEC, the same for a projector on the second port
   usb:
     - id: 1d6b:b206
       reason: 360-degree camera as a USB device, for resets from inside the box
@@ -57,10 +65,10 @@ devices:
       - path: /dev/gpiochip4
         reason: GPIO header of the Raspberry Pi 5
       - path: /dev/snd
-        reason: every sound node the box has when Hermes is created, whatever card numbers they got; whose voice may be recognised and kept is up to the skill guest-consent
+        reason: every sound node the box has when Hermes is created, whatever card numbers they got; whose voice may be recognised and kept is up to the skill walle-consent-ask
     hotplug:
       - class: video4linux
-        reason: the camera reaches Hermes when it is plugged in at Hermes' creation; absent, Hermes starts blind instead of failing; whose face may be recognised and kept is up to the skill guest-consent
+        reason: the camera reaches Hermes when it is plugged in at Hermes' creation; absent, Hermes starts blind instead of failing; whose face may be recognised and kept is up to the skill walle-consent-ask
 
 network:
   proxies:
@@ -73,6 +81,11 @@ network:
   lan_egress: []
 
 storage:
+  shared_directory:
+    source: /srv/homedisk/shared
+    path: /srv/shared
+    readonly: true
+    reason: films, music, games and photos for the film page, the games and the photo frame; the backup folder next to it stays outside, because the agent is root in the box
   volumes: []
 
 rights:
@@ -85,10 +98,10 @@ rights:
 
 accounts:
   sso:
-    reason: the agent's own account on the operator's single sign-on, with two-factor login; its password and TOTP seed live only in the agent's own KeePass, never in this repository or the inventory, and the agent signs in to Matrix with them by itself (skill matrix-login)
+    reason: the agent's own account on the operator's single sign-on, with two-factor login; its password and TOTP seed live only in the agent's own KeePass, never in this repository or the inventory, and the agent signs in to Matrix with them by itself (skill walle-matrix-login)
     secrets: []
   nextcloud:
-    reason: files, the whole account synced into the box, and the agent's KeePass database; reached with its own revocable app password
+    reason: files, the whole account synced into the box, the agent's KeePass database, and the shopping list and calendars people share with the account; reached with its own revocable app password
     secrets:
       - vault_nextcloud_app_password
       - vault_master_password
@@ -105,6 +118,8 @@ accounts:
     secrets: []
 
 secrets:
+  walle-cozmo:
+    - wifi_password
   web-app-hermes:
     - litellm_api_key
     - api_server_key
@@ -114,3 +129,31 @@ secrets:
     - vault_nextcloud_app_password
     - vault_master_password
     - telegram_bot_token
+
+home:
+  reason: a second box with Home Assistant; the rules that protect the flat live there, where walle has no rights
+  box:
+    type: container
+    image: images:debian/13/cloud
+    limits:
+      cpu: 2
+      memory: 2GiB
+      disk: 16GiB
+    autostart: true
+    nesting:
+      enabled: true
+      reason: Docker inside the box runs Home Assistant
+  devices:
+    hotplug:
+      reason: the Zigbee stick alone; make setup-home writes its USB id into the live inventory
+  network:
+    proxies:
+      - listen: tcp:0.0.0.0:8443
+        connect: tcp:127.0.0.1:443
+        reason: Home Assistant for the residents in the home LAN over TLS
+      - listen: tcp:127.0.0.1:18123
+        connect: tcp:127.0.0.1:8092
+        reason: the tools for walle, on the loopback of the Pi only; no other door of this box
+    lan_egress: []
+  token:
+    reason: walle's box holds /etc/walle/home-token, made by make deploy-home; it opens the three tools of the policy and no account

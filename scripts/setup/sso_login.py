@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-SKILL_DIR = Path(__file__).resolve().parents[2] / "inner" / "skills" / "matrix-login"
+SKILL_DIR = Path(__file__).resolve().parents[2] / "inner" / "skills" / "walle-matrix-login"
 sys.path.insert(0, str(SKILL_DIR))
 
 sso_core = importlib.import_module("sso_core")
@@ -38,6 +38,7 @@ def open_in_private_window(url, account):
 
 
 class TokenCatcher(http.server.BaseHTTPRequestHandler):
+    timeout = POLL_SECONDS
     token = None
 
     def do_GET(self):
@@ -139,6 +140,31 @@ def revoke(homeserver, nextcloud, account, token, app_password):
     return left
 
 
+def texts_in(answer, *paths):
+    """
+    Args:
+        answer: what the Nextcloud answered.
+        paths: the keys that lead to each wanted text.
+
+    Returns:
+        The texts, in the order of the paths.
+
+    Raises:
+        LoginError: one of them is missing or no plain text.
+    """
+    found = []
+    for path in paths:
+        value = answer
+        for key in path:
+            value = value.get(key) if isinstance(value, dict) else None
+        if not isinstance(value, str) or not value.isprintable():
+            raise LoginError(
+                f"the answer of the Nextcloud holds no {' '.join(path)}; check its address"
+            )
+        found.append(value)
+    return found
+
+
 def nextcloud_login(nextcloud, account):
     """
     Args:
@@ -154,29 +180,33 @@ def nextcloud_login(nextcloud, account):
     status, flow = request(f"{nextcloud}/index.php/login/v2", b"")
     if status != 200 or not flow:
         raise LoginError(f"Nextcloud did not start a login ({status})")
-    for address in (flow["login"], flow["poll"]["endpoint"]):
+    page, endpoint, ticket = texts_in(
+        flow, ("login",), ("poll", "endpoint"), ("poll", "token")
+    )
+    for address in (page, endpoint):
         sso_core.require_origin(address, {sso_core.https_origin(nextcloud)})
-    open_in_private_window(flow["login"], account)
-    poll = urllib.parse.urlencode({"token": flow["poll"]["token"]}).encode()
+    open_in_private_window(page, account)
+    poll = urllib.parse.urlencode({"token": ticket}).encode()
     deadline = time.monotonic() + WAIT_SECONDS
     while time.monotonic() < deadline:
-        status, grant = request(flow["poll"]["endpoint"], poll)
+        status, grant = request(endpoint, poll)
         if status == 200 and grant:
             break
         time.sleep(POLL_SECONDS)
     else:
         raise LoginError("no Nextcloud grant arrived within 10 minutes")
-    if grant["loginName"] != account:
+    login, app_password = texts_in(grant, ("loginName",), ("appPassword",))
+    if login != account:
         mismatch = (
-            f"the browser granted access for {grant['loginName']}, not {account}; "
+            f"the browser granted access for {login}, not {account}; "
             "use a private window and sign in as the agent"
         )
         if not sso_core.is_ended(
-            lambda: revoke_app_password(nextcloud, grant["loginName"], grant["appPassword"])
+            lambda: revoke_app_password(nextcloud, login, app_password)
         ):
             mismatch += f"; the new app password is still valid, end it in {CLOUD_PASSWORDS}"
         raise LoginError(mismatch)
-    return {"login_name": grant["loginName"], "app_password": grant["appPassword"]}
+    return {"login_name": login, "app_password": app_password}
 
 
 def main(argv=None):
@@ -209,6 +239,9 @@ def main(argv=None):
             result = nextcloud_login(args.url, args.account)
     except LoginError as error:
         tell(f"FAIL: {error}")
+        return 1
+    except KeyboardInterrupt:
+        tell("FAIL: you stopped the sign-in")
         return 1
     print(json.dumps(result))
     return 0

@@ -1,0 +1,41 @@
+[Unit]
+Description=walle does one order that was spoken in the room
+CollectMode=inactive-or-failed
+
+[Service]
+Environment=PYTHONPATH=/usr/local/lib/walle
+EnvironmentFile=-/etc/walle/daily-life.env
+ExecStart=/usr/bin/python3 -P -m walle_orders --guest /etc/walle/walle-guest.toml --list /etc/walle/daily-life.toml
+RuntimeMaxSec=90
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+
+ProtectSystem=strict
+StateDirectory=walle-guest walle-daily-life
+StateDirectoryMode=0700
+ReadWritePaths=/run /etc/tmpfiles.d /etc/systemd/system -/var/lib/docker/volumes
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_SYS_PTRACE
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+MemoryMax=200M
+TasksMax=16
+LimitCORE=0

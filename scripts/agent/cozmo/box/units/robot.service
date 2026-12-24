@@ -1,0 +1,31 @@
+[Unit]
+Description=Cozmo, the one program that talks to the robot
+Requires=walle-cozmo-wifi.service
+After=walle-cozmo-wifi.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=walle-cozmo
+RuntimeDirectory=walle-cozmo
+RuntimeDirectoryMode=0750
+ExecStart=/opt/walle-cozmo/venv/bin/python -I -m walle_cozmo.service /etc/walle-cozmo/settings.json /run/walle-cozmo/orders.sock
+ExecStartPost=+/usr/bin/chgrp hermes /run/walle-cozmo
+Restart=always
+RestartSec=5
+LimitCORE=0
+MemoryMax=512M
+MemorySwapMax=0
+CapabilityBoundingSet=
+LockPersonality=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

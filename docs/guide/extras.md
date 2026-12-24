@@ -26,7 +26,7 @@ The printed `matrix` and `telegram` keys need a core checkout whose `web-app-her
 
 ## 9. Optional: hand the agent your KeePass database
 
-`make setup-vault` points the agent's credential vault at a KeePass database you share with its Nextcloud account, with edit rights, alone or with its folder. The wizard gives the agent a new Nextcloud app password through a private browser window, lists every `.kdbx` file the agent sees, lets you pick one, checks that the agent can read it, asks for the database's master password without showing it and checks that it opens the file. It then asks you to delete the agent's older app passwords and prints the `vault` lines with `path` and the two encrypted secrets for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`.
+`make setup-vault` points the agent's credential vault at a KeePass database you share with its Nextcloud account, with edit rights, alone or with its folder. The wizard gives the agent a new Nextcloud app password through a private browser window, lists every `.kdbx` file the agent sees, lets you pick one, checks that the agent can read it, asks for the database's master password without showing it and checks that it opens the file. It then asks you to delete the agent's older app passwords and prints the `vault` lines with `path` and the two encrypted secrets for `inventory/live/host_vars/<INSTANCE_HOST>.yml`; then run `make deploy-instance`. A run that stops before it prints the lines takes the new app password back.
 
 ## 10. Optional: give the gateway your AI provider keys
 

@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+import os
+import sqlite3
+import sys
+
+GONE = ("DELETE FROM messages WHERE session_id = ?", "DELETE FROM sessions WHERE id = ?")
+
+room = os.environ["FAKE_ROOM"]
+_, profile, _, verb, *rest = sys.argv[1:]
+with open(f"{room}/told", "a") as told:
+    told.write(" ".join(sys.argv[1:]) + "\n")
+if os.path.exists(f"{room}/locked-{rest[-1] if rest else verb}"):
+    sys.exit(1)
+base = sqlite3.connect(f"{room}/data/profiles/{profile}/state.db", isolation_level=None)
+if verb == "delete":
+    for statement in GONE:
+        base.execute(statement, rest[-1:])
+else:
+    base.execute("VACUUM")
+base.close()
+print("a title with the words of a question")
