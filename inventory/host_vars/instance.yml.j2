@@ -36,8 +36,15 @@ applications:
         model: "{{ HERMES_MODEL }}"
         charter:
           enabled: true
+{% if WALLE_INNER_SOURCE is defined and WALLE_INNER_SOURCE == 'upstream' %}
           repository: "https://github.com/kevinveenbirkenbach/walle.git"
           branch: main
+{% elif WALLE_INNER_SOURCE is defined and WALLE_INNER_SOURCE == 'fork' %}
+          repository: "https://github.com/wallededomo/walle.git"
+          branch: inner-live
+{% else %}
+          repository: {{ undef('Set WALLE_INNER_SOURCE to upstream or fork in inventory/vars.yml') }}
+{% endif %}
           path: inner
           skills: inner/skills
 {% if terminal_mode %}

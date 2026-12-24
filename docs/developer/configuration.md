@@ -16,6 +16,15 @@ For developers: every settings file, the access list and the placeholders.
 
 `make render` also passes these `config.env` values into the templates: `PI_HOST`, `INSTANCE_HOST`, `PI_ADDRESS`, `PI_ADMIN_USER`, `DOMAIN_PRIMARY`, `HERMES_FQDN`, `INCUS_REMOTE`, `INCUS_PROJECT`, `INSTANCE_APPS` and `HOSTS_SELF_RESOLVE`. After the first `make provision`, a changed value reaches a deploy only once you copy it from `inventory/live/vars/<host>.yml` into `inventory/live/host_vars/<host>.yml` (or re-apply every rendered value with `REPROVISION=true make provision`, see [setup guide, step 4](../guide/setup.md#4-create-the-configuration)).
 
+## Choose the inner source
+
+Set `WALLE_INNER_SOURCE` in `inventory/vars.yml` on the control machine. Existing inventories must add this key before their next render. Use `upstream` for `kevinveenbirkenbach/walle:main`. Use `fork` for `wallededomo/walle:inner-live`. Other values stop rendering. This selects **both** the charter and the skills. The provisioning checkout, core roles and `access.yml` stay upstream.
+
+1. Before opting in, create `inner-live` in the fork from a reviewed upstream commit. Protect it against direct pushes and require operator review. Keep `inner/SOUL.md` identical to reviewed upstream. Do not select an unprotected branch.
+2. Run `make render`. Inspect `applications.web-app-hermes.services.hermes.charter` in the rendered instance variables. For an existing installation copy only that block as described above, then snapshot and run `make deploy-instance` from the trusted control checkout. Check the source and loaded skills.
+3. Develop reversible local changes on topic branches in the fork. Use pull requests for review, including upstream contributions. Keep private settings in the inner inventory. Selecting a source does not grant merge rights, install a sync job or change the approval rules for local or external work.
+4. To revert, select `upstream`, render and deploy the same block again. Restore the snapshot if checks fail.
+
 ## access.yml and make check-inventory
 
 [access.yml](../../access.yml) is the one place that lists what the box may reach. `make render` takes the box (type, image, limits, autostart, nesting, snapshot certificate), the devices (`gid`, `gpu`, `unix_char`, `usb`, `hotplug`, and for Hermes `agent.allowlist` and `agent.hotplug`), the ports (`network.proxies`), the LAN egress and the terminal rights from it; `inventory/vars.yml` holds only the values around them. To grant the box more, change access.yml with a reason, never the inventory alone. One thing comes only from you: `devices.wifi` says that the box may have a WiFi adapter, and its name, for example `wlx00c0ca123456`, holds its hardware address, so write it only into your own `host_vars/<PI_HOST>.yml` as `devices.wifi`.
