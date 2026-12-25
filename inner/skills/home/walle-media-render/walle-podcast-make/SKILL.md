@@ -42,6 +42,19 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 5. After about a minute check that the output file grows. A wait loop with `pgrep -f` can match its own command line and wait for ever.
 6. Decode the whole file once and compare its length with the sound.
 
+### Drawings that explain
+
+The operator wants simple moving 2D drawings of your own in every film. They show what is being said with a model, for example a frozen brain for a language model or a leash for limited freedom.
+
+1. Read the subtitles with their times and choose the passages that hold an idea. About one drawing for every two minutes is enough; the speakers stay visible in between.
+2. Draw in code, as a function of time, so that the lines appear in the order of the words. Few shapes, few words, one idea per drawing.
+3. Tie each drawing to words from the subtitles, not to a number of seconds, so that it survives a new cut.
+4. Keep the lower quarter free for the subtitles, and do not cover an info bubble.
+5. Look at every drawing once near its end, when all parts are visible. Check for lines through text and for parts nobody would recognise.
+6. A drawing must not claim more than the speaker said.
+
+To add drawings to a published film, replace the file under the same link. Keep the sound and the length as they are, so that chapters and subtitles still fit, and keep the old file until the new one is checked.
+
 ## 4. Publish
 
 1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
