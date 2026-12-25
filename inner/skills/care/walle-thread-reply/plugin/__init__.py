@@ -92,6 +92,18 @@ def transcript(events, own):
     return lines[-MESSAGES:]
 
 
+def in_group_thread(event):
+    """Args:
+        event: the incoming message.
+
+    Returns:
+        Whether it is plain talk in a thread of a Matrix group.
+    """
+    source = event.source
+    in_group = source.platform.value == "matrix" and source.chat_type == "group"
+    return in_group and bool(source.thread_id) and not event.text.startswith("/")
+
+
 class ThreadReply:
     def __init__(self, llm, reader, clock):
         self.llm = llm
@@ -114,9 +126,7 @@ class ThreadReply:
 
     async def handle(self, event, gateway, **_):
         source = event.source
-        if source.platform.value != "matrix" or source.chat_type != "group" or not source.thread_id:
-            return None
-        if event.text.startswith("/") or gateway._is_user_authorized_for_source(source):
+        if not in_group_thread(event) or gateway._is_user_authorized_for_source(source):
             return None
         adapter = gateway._delivery_adapter_for(source)
         own = adapter._user_id
