@@ -51,6 +51,7 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 3. Post a Pixelfed gallery: a teaser card and the strongest statements (`cards.py`), with the PeerTube link in the text.
 4. Boost the Pixelfed post on Mastodon, then boost the PeerTube video as well. See `walle-mastodon-reshare`.
    - The spam filter of Pixelfed may lower the post to unlisted. Boost it by hand all the same, tell the operator, and do not post it a second time. Mastodon shows only the first four pictures, so put the best ones first.
+   - Link the Fediverse account of everybody who is named, when one exists: the profile address on PeerTube, the full handle `@name@server` on Pixelfed and Mastodon. Confirm the account first, for example through a link on the person's own homepage; never guess from the name. Without the person's consent to be named, link nothing.
 5. Prepare the cards early, but post them only when the film is online.
 
 ## 5. The queue
