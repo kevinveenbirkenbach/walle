@@ -44,8 +44,9 @@ give_back() {
 }
 
 change() {
-  local fresh
-  fresh="$(draft "{\"state\": \"$1\", \"since\": \"$SINCE\", \"by\": \"$BY\"}")" || return 1
+  local fresh why="nobody has looked whether guests are here"
+  [ -z "$(field "$SHOWN" state)" ] || why="$(field "$SHOWN" why)"
+  fresh="$(draft "{\"state\": \"$1\", \"since\": \"$SINCE\", \"by\": \"$BY\"${why:+, \"why\": \"$why\"}}")" || return 1
   [ ! -e "$SHOWN" ] || mv -f "$SHOWN" "$ASIDE"
   if may_change "$ASIDE"; then
     mv -n "$fresh" "$SHOWN" 2>/dev/null

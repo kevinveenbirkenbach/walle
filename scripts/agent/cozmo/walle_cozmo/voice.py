@@ -18,6 +18,8 @@ MAX_SECONDS = 40
 MAX_BYTES = 16 * 1024 * 1024
 TIMEOUT = 60
 TAPS = 63
+CHIRP = ((520.0, 780.0, 0.12), (780.0, 640.0, 0.08), (660.0, 1180.0, 0.2))
+LOUDNESS = 9000.0
 
 
 def fetch(settings: Settings, key: str, text: str) -> bytes:
@@ -89,6 +91,19 @@ def to_robot(sound: bytes) -> bytes:
     if samples.size > MAX_SECONDS * rate:
         raise Refused(f"The message is longer than {MAX_SECONDS} seconds.")
     return _wav(_resample(samples, rate))
+
+
+def chirp() -> bytes:
+    """Returns:
+        Three short rising notes, computed here, as a WAV file.
+    """
+    notes = [_glide(*note) for note in CHIRP]
+    return _wav(np.concatenate(notes))
+
+
+def _glide(first: float, last: float, seconds: float) -> np.ndarray:
+    pitch = np.linspace(first, last, round(RATE * seconds))
+    return LOUDNESS * np.sin(2 * np.pi * np.cumsum(pitch) / RATE) * np.hanning(pitch.size)
 
 
 def _resample(samples: np.ndarray, rate: int) -> np.ndarray:

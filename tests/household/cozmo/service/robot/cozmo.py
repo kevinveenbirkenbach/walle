@@ -15,15 +15,20 @@ from pycozmo.robot import RobotStatusFlag as Flag
 
 from . import lens
 from .cable import Cable
-from .world import Step, World, wrap
+from .world import Bend, Joint, Step, World, wrap
 
 GRAVITY = 9810.0
 LEAN = math.radians(6.0)
+ARM, PIVOT, LOWEST = 66.0, 45.0, 32.0
 TICK = 0.005
 REPORTS = 1 / 30
 PICTURES = 1 / 15
 CHUNK = 1000
 FIRMWARE = {"version": 2381, "git-rev": "simulated", "build": "SIMULATED"}
+
+
+def _arm_angle(height: float) -> float:
+    return math.asin((height - PIVOT) / ARM)
 
 
 def _without_connection(handler: Callable[[wire.Packet], None], _: Connection, packet: wire.Packet) -> None:
@@ -34,7 +39,8 @@ class SimulatedCozmo:
     def __init__(self, world: World) -> None:
         self.world = world
         self.voltage = 4.0
-        self.head = 0.0
+        self.head = Joint(0.0, 0.0)
+        self.arm = Joint(_arm_angle(LOWEST), _arm_angle(LOWEST))
         self.slow_origin = 0.0
         self.encoding = wire.ImageEncoding.JPEGMinimizedGray
         self.streaming = self.light = False
@@ -77,6 +83,16 @@ class SimulatedCozmo:
             self.world.place(x, y, degrees)
             self.world.lifted = False
 
+    def carry(self, x: float, y: float) -> None:
+        """Args:
+            x: where it stands down again, in mm; its wheels never turned, so it still reports the old place.
+            y: where it stands down again, in mm.
+        """
+        with self.world.lock:
+            self._base = (self._base[0] + x - self.world.x, self._base[1] + y - self.world.y, self._base[2])
+            self.world.place(x, y, math.degrees(self.world.heading))
+            self.world.lifted = False
+
     def push(self, x: float, y: float, noticed: bool) -> None:
         with self.world.lock:
             self.world.x, self.world.y = self.world.x + x, self.world.y + y
@@ -86,26 +102,32 @@ class SimulatedCozmo:
         if noticed:
             self._conn.send(wire.RobotDelocalized())
 
+    @property
+    def lift_height(self) -> float:
+        return PIVOT + ARM * math.sin(self.arm.value)
+
     def _listen(self) -> None:
+        self._waiting: list[wire.Packet] = []
         handlers = {
             wire.Connect: self._on_connect,
             wire.Disconnect: self._on_disconnect,
             wire.Enable: self._on_enable,
             wire.SetOrigin: self._on_origin,
             wire.SyncTime: self._on_sync,
-            wire.StopAllMotors: lambda _: self.world.stop(),
+            wire.StopAllMotors: self._on_stop,
             wire.EnableStopOnCliff: self._on_cliff_stop,
-            wire.AppendPathSegLine: self._on_line,
-            wire.AppendPathSegPointTurn: self._on_turn,
+            wire.AppendPathSegLine: self._waiting.append,
+            wire.AppendPathSegArc: self._waiting.append,
+            wire.AppendPathSegPointTurn: self._waiting.append,
             wire.ExecutePath: self._on_execute,
             wire.EnableCamera: self._on_camera,
             wire.LightStateCenter: self._on_light,
             wire.SetHeadAngle: self._on_head,
+            wire.SetLiftHeight: self._on_lift,
             wire.NvStorageOp: self._on_storage,
             wire.OutputAudio: lambda packet: self.sound.extend(packet.samples),
             wire.DisplayImage: self._on_screen,
         }
-        self._waiting: list[wire.Packet] = []
         self._conn.add_handler(EvtPacketReceived, lambda packet: self.received.update([type(packet).__name__]))
         for kind, handler in handlers.items():
             self._conn.add_handler(kind, partial(_without_connection, handler))
@@ -145,27 +167,34 @@ class SimulatedCozmo:
         c, s = math.cos(self._base[2]), math.sin(self._base[2])
         return self._base[0] + c * x - s * y, self._base[1] + s * x + c * y
 
-    def _on_line(self, packet: wire.AppendPathSegLine) -> None:
-        self._waiting.append(packet)
-
-    def _on_turn(self, packet: wire.AppendPathSegPointTurn) -> None:
-        self._waiting.append(packet)
+    def _on_stop(self, _: wire.Packet) -> None:
+        self.world.stop()
+        self.head.stop()
+        self.arm.stop()
 
     def _on_execute(self, packet: wire.ExecutePath) -> None:
         for part in self._waiting:
-            if isinstance(part, wire.AppendPathSegLine):
-                x, y = self._to_world(part.to_x, part.to_y)
-                self.world.follow(Step(packet.event_id, x, y, None, part.speed_mmps))
-            else:
-                heading = wrap(self._base[2] + part.angle_rad)
-                self.world.follow(Step(packet.event_id, 0.0, 0.0, heading, part.speed_mmps))
+            self.world.follow(self._step(packet.event_id, part))
         self._waiting.clear()
+
+    def _step(self, event_id: int, part: wire.Packet) -> Step | Bend:
+        if isinstance(part, wire.AppendPathSegLine):
+            x, y = self._to_world(part.to_x, part.to_y)
+            return Step(event_id, x, y, None, part.speed_mmps)
+        if isinstance(part, wire.AppendPathSegArc):
+            x, y = self._to_world(part.center_x, part.center_y)
+            angle = self._base[2] + part.start_angle_rad
+            return Bend(event_id, x, y, part.radius_mm, angle, part.sweep_rad, part.speed_mmps)
+        return Step(event_id, 0.0, 0.0, wrap(self._base[2] + part.angle_rad), part.speed_mmps)
 
     def _on_camera(self, packet: wire.EnableCamera) -> None:
         self.streaming = packet.image_send_mode == wire.ImageSendMode.Stream
 
     def _on_head(self, packet: wire.SetHeadAngle) -> None:
-        self.head = packet.angle_rad
+        self.head.go(packet.angle_rad, packet.max_speed_rad_per_sec)
+
+    def _on_lift(self, packet: wire.SetLiftHeight) -> None:
+        self.arm.go(_arm_angle(packet.height_mm), packet.max_speed_rad_per_sec)
 
     def _on_storage(self, packet: wire.NvStorageOp) -> None:
         data = lens.calibration()
@@ -182,6 +211,8 @@ class SimulatedCozmo:
         while not self._quit.wait(TICK):
             now = time.perf_counter()
             self.world.tick(now - last)
+            self.head.tick(now - last)
+            self.arm.tick(now - last)
             last = now
             self._report_paths()
             if self._reporting and now >= next_report:
@@ -223,7 +254,8 @@ class SimulatedCozmo:
                 pose_angle_rad=wrap(world.heading - self._base[2]),
                 lwheel_speed_mmps=world.speed + side,
                 rwheel_speed_mmps=world.speed - side,
-                head_angle_rad=self.head,
+                head_angle_rad=self.head.value,
+                lift_angle_rad=self.arm.value,
                 accel_x=GRAVITY * math.sin(lean),
                 accel_y=GRAVITY if world.tipped else 0.0,
                 accel_z=0.0 if world.tipped else GRAVITY * math.cos(lean),
@@ -237,7 +269,7 @@ class SimulatedCozmo:
         self.last_picture = time.perf_counter()
         self._image_id += 1
         with self.world.lock:
-            picture = lens.photograph(self.world, self.head)
+            picture = lens.photograph(self.world, self.head.value)
         data = lens.pack(picture)
         chunks = [data[start : start + CHUNK] for start in range(0, len(data), CHUNK)]
         for number, chunk in enumerate(chunks):

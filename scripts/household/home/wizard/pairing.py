@@ -147,7 +147,7 @@ class Pairing:
         what = ", ".join(sorted(unit["readings"]))
         self._terminal.tell(f"It is {words} {what}".rstrip() + ".")
         line = self._rule(unit)
-        self._keep(line, known)
+        self._keep(line, self._saved(unit))
         units = self._hub.ask("walle_home/units")
         gone = self._gone(unit, units)
         while True:
@@ -163,6 +163,18 @@ class Pairing:
             halves = sum(one["device_id"] == unit["device_id"] for one in units)
             self._show(unit, place, halves > 1)
         self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
+
+    def _saved(self, unit: dict[str, Any]) -> list[rulebook.Entry]:
+        """
+        Args:
+            unit: the device that gets a name now.
+
+        Returns:
+            Its line, or as long as it has none those under its older keys.
+        """
+        devices = self._book.open().devices
+        keys = [unit["key"]] if unit["key"] in devices else unit["aliases"]
+        return [devices[key] for key in keys if key in devices]
 
     def _gone(self, unit: dict[str, Any], units: list[dict[str, Any]]) -> list[str]:
         """
@@ -257,18 +269,24 @@ class Pairing:
             return line | {"rule": rulebook.ASK}
         return line | {"rule": self._choose()}
 
-    def _keep(self, line: dict[str, Any], known: rulebook.Entry | None) -> None:
+    def _keep(self, line: dict[str, Any], saved: list[rulebook.Entry]) -> None:
         plugged = line["plugged_in"] if "plugged_in" in line else ""
-        kept = known is not None and known.guard == rulebook.MUST_BE_ON
+        kept = any(one.guard == rulebook.MUST_BE_ON for one in saved)
         if (kept or rulebook.spoils(plugged)) and self._terminal.yes(
             "Must it always be on? Then I tell everybody when it is off."
         ):
             line["guard"] = rulebook.MUST_BE_ON
-        if known is None or known.standby is None:
-            return
-        if plugged.casefold() == known.plugged_in.casefold():
-            line["standby"] = known.standby
-        else:
+        self._standby(line, plugged, saved)
+
+    def _standby(
+        self, line: dict[str, Any], plugged: str, saved: list[rulebook.Entry]
+    ) -> None:
+        drew = [one for one in saved if one.standby is not None]
+        inside = plugged.casefold()
+        same = [one.standby for one in drew if one.plugged_in.casefold() == inside]
+        if same:
+            line["standby"] = min(same)
+        elif drew:
             self._terminal.tell(
                 "I drop its standby power: something else is in it now."
             )

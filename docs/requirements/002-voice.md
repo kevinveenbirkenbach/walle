@@ -40,6 +40,7 @@ Facts behind the table, read in the source of Hermes v1.0.8 and tried in its ima
 12. **Proposal: a mute holds for every program.** A second service, `walle-mute`, closes the device files of microphones and cameras while the mute file or `guest` is there, and ends every program that still records after one second.
 13. **Decided on 23 December: the text of a spoken question is deleted after one day.** Every night a timer deletes all sessions of the profile `room` whose last activity is older than a day, then the old requests and the old lines of the log. The command `prune` of Hermes does not help: it takes only sessions that have ended, and a question over the API never ends. So every session is deleted by its id, and Hermes packs the file afterwards, because deleted words stay in it until then. The same holds for the file `state.db-wal` next to it, which is emptied after that. A session that Hermes still works on goes the next night. When a text older than two days is still there, the run fails, and the next deploy stops too. This reaches neither the provider of the model nor a backup from before.
 14. **Decided on 23 December: two fixed sentences do one thing each, without the AI model.** "Privatmodus" (English "privacy mode") switches guest mode on, and "Milch auf die Einkaufsliste" puts a thing on the shopping list. The profile `room` gets no new tool for it. The words are settings. Everybody in the room may say both, guests too, so the thing is only text, and there are at most five in ten minutes. Before the order for guest mode his microphone closes. Does guest mode come, then it alone keeps him deaf, so he hears again when it ends. Does it not come, then he stays muted until somebody unmutes him. He says that it worked only when the other side said so. When a thing went out and nobody confirmed it, he says that he is not sure, because it may still reach the list. Ending guest mode, reading the list and taking things off stay in the chat.
+15. **Proposal of an agent, 24 December: a home without a room microphone has an honest state file too.** No service is added. `walle-mute` keeps `/run/walle/state.json` as long as the voice is not installed. It enforces the mute itself, so `idle` can only stand there while the mute really holds. The seven points under [Without a microphone](#without-a-microphone) belong to it.
 
 Left out: the German streaming model of Kroko heard German best, but its licence is unclear and some sources call it non-commercial. Also left out: follow-up questions without the wake phrase, and recognising who speaks.
 
@@ -141,6 +142,18 @@ One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds
 - [x] `/run/walle/state.json` holds the agreed states and is replaced by rename.
 - [x] In quiet hours he speaks softly or only shows the answer.
 - [ ] On the Pi: all steps of [tests/on-pi/voice.md](../../tests/on-pi/voice.md) come out as written.
+
+### Without a microphone
+
+Proposal of an agent, 24 December. No decision of the owner stands behind it.
+
+- [x] The guard `walle-mute` writes the state with the code the voice uses. `python3 -m unittest tests.household.cozmo.privacy.test_idle` proves this and the next three points.
+- [x] `idle` stands in the file only while nobody muted walle, guest mode answers and no guest is here. Else the file says `closed`, `muted` or `guest`. With `closed` it gives the reason, and Cozmo repeats it.
+- [x] The guard shows every second that it lives. When it dies or hangs, the camera closes within three seconds, whoever wrote the state. After a start of the box it is closed until the guard has looked.
+- [x] While the voice is installed, the guard writes nothing. It takes its own `idle` back before the voice starts.
+- [x] `make deploy-privacy` installs it without models, packages of the voice or a sound card. `python3 -m unittest tests.household.cozmo.privacy.test_install` proves it.
+- [x] When the file is missing, Cozmo names this command.
+- [ ] In a Debian 13 box with systemd: start, guest, mute, a killed guard, a hanging guard, a restart, and the voice installed and removed again come out as written.
 
 ## Tests
 

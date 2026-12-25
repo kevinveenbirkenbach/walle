@@ -10,7 +10,7 @@ from types import FrameType
 from . import post
 from .answers import Answer
 
-USAGE = 'walle-cozmo status | look | say "<text>" | face <name> | drive <mm> | turn <degrees> | go-home | stop'
+USAGE = 'walle-cozmo status | look | say "<text>" | sound | face <name> | drive <mm> | turn <degrees> | go-home | stop'
 SOCKET = "/run/walle-cozmo/orders.sock"
 MEMORY = "/dev/shm"  # nocheck: security.temp-path -- a picture may only go into memory
 SECONDS = 600.0

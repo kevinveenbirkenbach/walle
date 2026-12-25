@@ -1,0 +1,53 @@
+name: cozmo
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/cozmo.yml
+      - scripts/agent/cozmo/**
+      - tests/household/cozmo/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cozmo.yml
+      - scripts/agent/cozmo/**
+      - tests/household/cozmo/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cozmo-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  robot:
+    name: simulated robot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the Python of the box
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the packages the tests need
+        run: python -m pip install --require-hashes --requirement tests/requirements.txt --requirement scripts/agent/cozmo/requirements/test.txt
+
+      - name: Install the build tool of the service
+        run: 'python -m pip install --require-hashes --only-binary :all: --requirement scripts/agent/cozmo/requirements/build.txt'
+
+      - name: Install the libraries of the service
+        run: python -m pip install --require-hashes --no-deps --no-build-isolation --requirement scripts/agent/cozmo/requirements/run.txt
+
+      - name: Install the browser
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run every Cozmo test, four files at a time
+        shell: bash
+        run: find tests/household/cozmo -name 'test_*.py' -print0 | xargs -0 -P 4 -n 1 python -m unittest

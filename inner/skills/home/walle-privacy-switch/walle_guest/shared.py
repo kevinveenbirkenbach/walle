@@ -8,6 +8,7 @@ import tempfile
 from datetime import UTC, datetime
 
 NAME = "walle-guest"
+STATE_KEEPER = "walle-mute.service.d/alone.conf"
 GUEST = "guest"
 READABLE = 0o644
 SHARED = 0o664
@@ -93,6 +94,17 @@ def writer(settings):
 def announce(settings):
     if not says_guest(settings):
         put(settings.state, state_text(GUEST, now()), READABLE)
+
+
+def release(settings):
+    """
+    Args:
+        settings: the Settings; no guest is here any more and nobody is muted.
+    """
+    if (settings.unit_dir / STATE_KEEPER).exists():
+        settings.state.unlink(missing_ok=True)
+    else:
+        put(settings.state, state_text("idle", now()), READABLE)
 
 
 def close_ears(settings):

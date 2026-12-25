@@ -47,11 +47,21 @@ One Python program runs as `walle-voice.service` directly in the box, not in Doc
 
 | File | Written by | Rule |
 | --- | --- | --- |
-| `/run/walle/state.json` | this service: `idle`, `listening`, `thinking`, `speaking`, `muted` | replaced by rename. `guest` of another service stays and closes the microphone. `hot` stays while he is only idle; a question replaces it |
+| `/run/walle/state.json` | this service: `idle`, `listening`, `thinking`, `speaking`, `muted`. Without the voice `walle-mute`: `idle`, `muted`, `closed` | replaced by rename. `guest` of another service stays and closes the microphone. `hot` stays while he is only idle; a question replaces it |
 | `/run/walle/mute` | this service and every service that runs as root | while it exists nobody records. It holds the name of the service that made it, or nothing when a person did. The button and `unmute` remove only an empty one. A file that stays empty for a second counts as a person's |
 | `/var/lib/walle-voice/keep/mute` | this service | brings the mute of a person back after a restart, before any service starts. A service that mutes him brings its own file back |
 
-`muted` means that he cannot hear, also when the microphone is unplugged. Every other state than `muted` and `guest` means that he hears. While the microphone is closed, an answer that has begun may still end; the state stays `muted` then.
+In a home with a voice `muted` means that he cannot hear, also when the microphone is unplugged. Every other state than `muted` and `guest` means there that he hears. While the microphone is closed, an answer that has begun may still end; the state stays `muted` then.
+
+## Without a voice
+
+`make deploy-privacy` installs only the guard, the command `walle-voice` and the shared folder. The drop-in `walle-mute.service.d/alone.conf` starts the guard as `walle-voice alone`. Then the guard also keeps `state.json`, see [alone.py](../../scripts/household/voice/sound/alone.py).
+
+- **One writer.** It writes only while `/etc/systemd/system/walle-voice.service` is not there. When that file appears, it replaces its own `idle` by `closed`. `make deploy-voice` takes the drop-in away. To go back, run `systemctl disable --now walle-voice` in the box, then `make deploy-privacy`; it refuses while the voice is switched on.
+- **`idle` is earned.** Every five seconds it runs `walle-guest absent`, which ends with 0 only when guest mode is usable and no guest is here. An answer older than ten seconds counts as none.
+- **`closed` has a reason.** The field `why` holds it, and Cozmo repeats it.
+- **The file does not outlive the guard.** The guard touches `/run/walle/mute-guard` every second. When that file is there and three seconds old, Cozmo keeps the camera off, whoever wrote the state, for example `hot`. A home with a voice does not have that file. When the guard ends, `walle-voice left` writes `closed`, also over `hot`. systemd ends a guard that hangs for five seconds.
+- **Guest mode ends without a word of its own.** With the drop-in there, `walle-guest off` removes the state file, and the guard writes the next one.
 
 ## Settings
 

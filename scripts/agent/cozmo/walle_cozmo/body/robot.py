@@ -43,6 +43,9 @@ class Robot(pycozmo.Client):
         self._face = faces.NEUTRAL
         self._tipped = 0
         self._held_origin: int | None = None
+        self._watched = self.sees = False
+        self._lift_was = self._lift_next = 0.0
+        self._lift_tries = 0
         self._paths: dict[int, PathEnd] = {}
         guard.attach(self.conn.send)
         self.conn.send = guard.send
@@ -69,16 +72,55 @@ class Robot(pycozmo.Client):
             face: the name of the face that stays on the screen.
         """
         self._face = face
-        self.display_image(faces.draw(face))
+        if self.sees:
+            self.display_image(faces.draw(faces.CAMERA))
+        else:
+            self.display_image(faces.draw_watched(face) if self._watched else faces.draw(face))
+
+    def cancel_anim(self) -> None:
+        super().cancel_anim()
+        self.show(self._face)
 
     @contextmanager
     def seeing(self) -> Iterator[None]:
-        self.display_image(faces.draw(faces.CAMERA))
         try:
             with self.guard.camera():
+                self.sees = True
+                self.show(self._face)
                 yield
         finally:
+            self.sees = False
             self.show(self._face)
+
+    @contextmanager
+    def watched(self) -> Iterator[None]:
+        try:
+            with self.guard.camera():
+                self._watched = True
+                self.show(self._face)
+                yield
+        finally:
+            self._watched = False
+            self.show(self._face)
+
+    @property
+    def lift_is_down(self) -> bool:
+        return self.lift_position.height.mm <= pycozmo.MIN_LIFT_HEIGHT.mm + limits.LIFT_DOWN_MM
+
+    def lower_lift(self) -> None:
+        if not self.lift_is_down:
+            self.set_lift_height(pycozmo.MIN_LIFT_HEIGHT.mm, max_speed=limits.LIFT_SPEED)
+
+    def settle_lift(self) -> None:
+        now, height = time.monotonic(), self.lift_position.height.mm
+        if self.guard.seated or abs(height - self._lift_was) > limits.LIFT_STEP_MM:
+            self._lift_tries = 0
+        waits = self.guard.seated or self.guard.lift_rests or now < self._lift_next
+        if self.lift_is_down or waits or self._lift_tries >= limits.LIFT_TRIES:
+            return
+        self._lift_was, self._lift_next = height, now + limits.LIFT_REST
+        self._lift_tries += 1
+        self.lower_lift()
 
     @contextmanager
     def docking(self) -> Iterator[None]:
@@ -137,6 +179,8 @@ class Robot(pycozmo.Client):
         strength = math.sqrt(self.accel.x**2 + self.accel.y**2 + self.accel.z**2)
         upright = strength == 0.0 or self.accel.z / strength >= limits.TIPPED_COSINE
         self._tipped = 0 if upright else self._tipped + 1
+        self.guard.parked = self.on_charger or self.on_ramp
+        self.guard.lift_height = self.lift_position.height.mm
         danger = self._danger()
         if danger and self.guard.wheels:
             self.guard.halt(danger)
@@ -177,7 +221,7 @@ class Robot(pycozmo.Client):
         """
         self._path_event_id = self._path_event_id % 0xFFFF + 1
         end = PathEnd()
-        self._paths = {self._path_event_id: end}
+        self._paths = {**dict(list(self._paths.items())[-1:]), self._path_event_id: end}
         return self._path_event_id, end
 
     def wait_for_path(self, end: PathEnd, seconds: float, poll: float) -> bool:

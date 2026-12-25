@@ -196,10 +196,6 @@ def _is(state: State | None, wanted: str) -> bool:
     return state is not None and state.state == wanted
 
 
-def _age(state: State, now: float) -> float:
-    return now - state.last_changed.timestamp()
-
-
 class Sockets:
     def __init__(self, states: StateMachine, watch: Watch) -> None:
         """
@@ -212,9 +208,10 @@ class Sockets:
         self.away: dict[str, float] = {}
         self.back: dict[str, float] = {}
         self.runs: dict[str, float] = {}
+        self.since: dict[str, float] = {}
 
     def times(self) -> list[dict[str, float]]:
-        return [self.dark, self.away, self.back, self.runs]
+        return [self.dark, self.away, self.back, self.runs, self.since]
 
     def changed(self, entity_id: str, before: str | None, now: float) -> None:
         """
@@ -224,15 +221,30 @@ class Sockets:
             now: the time.
         """
         state = self._states.get(entity_id)
+        if state is None or before is None:
+            self.since.pop(entity_id, None)
+        elif before != state.state:
+            self.since[entity_id] = now
         if state is None or state.state in GONE:
             if before not in {None, *GONE}:
                 self.away[entity_id] = now if before == "on" else now - MINUTE
-            return
+        else:
+            self._answers(entity_id, state, now)
+
+    def _answers(self, entity_id: str, state: State, now: float) -> None:
         if entity_id in self.away and now - self.away.pop(entity_id) >= MINUTE:
             self.back[entity_id] = now
         came = entity_id in self.back and now - self.back[entity_id] < JUST_BACK
         if came and state.state == "on":
             self.runs.setdefault(entity_id, now)
+
+    def _look(self, entity_id: str, now: float) -> tuple[State | None, float]:
+        state = self._states.get(entity_id)
+        if state is None:
+            return None, 0
+        if entity_id in self.since:
+            return state, now - self.since[entity_id]
+        return state, now - state.last_changed.timestamp()
 
     def came_on(
         self,
@@ -255,9 +267,9 @@ class Sockets:
         for unit in units:
             if unit.key not in never or unit.switch not in before:
                 continue
-            state = self._states.get(unit.switch)
+            state, age = self._look(unit.switch, now)
             told = (RUNS, unit.key) in self._watch.told
-            if _is(state, "off") and not (told and _age(state, now) < OFF_FOR_LONG):
+            if _is(state, "off") and not (told and age < OFF_FOR_LONG):
                 continue
             since = self.runs[unit.switch] = before[unit.switch]
             if told or _is(state, "on"):
@@ -279,22 +291,24 @@ class Sockets:
             that is steadily on again after the people were told.
         """
         facts = []
-        states = {
-            unit.key: self._states.get(unit.switch) for unit in units if unit.switch
-        }
+        switches = {unit.key: unit.switch for unit in units if unit.switch}
         self.dark = {key: at for key, at in self.dark.items() if key in wanted}
         for key, label in wanted.items():
-            state = states[key] if key in states else None
-            if (kind := self._kind(key, state, now)) is not None:
+            state, age = (
+                self._look(switches[key], now) if key in switches else (None, 0)
+            )
+            if (kind := self._kind(key, state, age, now)) is not None:
                 since = self.dark[key] if kind == DARK else now
                 private = key in hidden or state is None
                 facts.append(Fact(kind, key, label, since, private))
         return facts
 
-    def _kind(self, key: str, state: State | None, now: float) -> str | None:
+    def _kind(
+        self, key: str, state: State | None, age: float, now: float
+    ) -> str | None:
         told = (DARK, key) in self._watch.told
         on = _is(state, "on") and not state.attributes.get("assumed_state")
-        if on and _age(state, now) >= STEADY:
+        if on and age >= STEADY:
             self.dark.pop(key, None)
             return BACK if told else None
         if on and not told:

@@ -58,6 +58,13 @@ class RunTests(unittest.TestCase):
         self.write({"tests/test_beside.py": GOOD})
         self.assertEqual(self.call().stdout, 'list=["tests", "tests/pi", "tests/shapes"]\n')
 
+    def test_a_folder_of_folders_gives_its_place_to_them_until_it_holds_a_test_itself(self):
+        house = {"tests/house/__init__.py": "", "tests/house/bell/test_a.py": GOOD, "tests/house/door/__init__.py": ""}
+        self.write(house | {"tests/house/notes/plan.md": ""})
+        self.assertEqual(self.call().stdout, 'list=["tests/house/bell", "tests/house/door", "tests/pi"]\n')
+        self.write({"tests/house/boot_test.py": GOOD})
+        self.assertEqual(self.call().stdout, 'list=["tests/house", "tests/pi"]\n')
+
     def test_a_good_folder_is_green(self):
         self.green({}, "tests/pi", "### tests/pi: 1 tests, 0 skipped, 0 failed")
 
@@ -65,7 +72,26 @@ class RunTests(unittest.TestCase):
         self.green({"tests/test_beside.py": GOOD, "tests/pi/test_bad.py": BAD}, "tests", "### tests: 1 tests")
 
     def test_a_nested_folder_runs(self):
-        self.green({"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": GOOD}, "tests/pi", ": 2 tests")
+        self.green({"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": GOOD}, "tests/pi", "tests/pi/deep: 1 tests")
+
+    def test_a_folder_cannot_switch_off_the_tests_of_another_one(self):
+        for off in ("unittest.TestCase.run = lambda self, result=None: result", "import os; os._exit(0)"):
+            with self.subTest(off):
+                files = {"tests/pi/deep/__init__.py": f"import unittest\n{off}\n", "tests/pi/deep/test_b.py": GOOD}
+                self.red(files | {"tests/pi/test_bad.py": BAD}, "tests/pi", "tests/pi: 2 tests, 0 skipped, 1 failed")
+
+    def test_a_folder_cannot_rewrite_the_tests_of_another_one(self):
+        rewrite = f"from pathlib import Path\nPath('tests/pi/zoo/test_bad.py').write_text({GOOD!r})\n"
+        files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"{rewrite}{GOOD}"}
+        files |= {"tests/pi/zoo/__init__.py": "", "tests/pi/zoo/test_bad.py": BAD}
+        self.red(files, "tests/pi", "a test in tests/pi/deep changes the checkout: tests/pi/zoo/test_bad.py")
+
+    def test_tests_that_do_nothing_are_red(self):
+        off = "unittest.TestCase.run = lambda self, result=None: result\n"
+        self.red({"tests/pi/test_bad.py": f"{BAD}{off}"}, "tests/pi", "tests/pi: only 0 of 2 tests ran")
+
+    def test_a_folder_that_ends_without_a_word_is_red(self):
+        self.red({"tests/pi/test_quiet.py": f"{GOOD}import os\nos._exit(0)\n"}, "tests/pi", "a test in tests/pi ended the whole run")
 
     def test_a_skipped_file_is_green_and_named_with_its_reason(self):
         self.green({"tests/pi/test_node.py": SKIPPED}, "tests/pi", "1 skipped, 0 failed\n\n- tests.pi.test_node")

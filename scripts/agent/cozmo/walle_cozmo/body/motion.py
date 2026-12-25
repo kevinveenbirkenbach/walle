@@ -8,7 +8,9 @@ from typing import Any
 
 from ..answers import Reason
 from . import limits
+from .curve import Place, wrap
 from .guard import Guard
+from .trail import Trail
 
 CLOSE_MM = 4.0
 CLOSE_RADIANS = math.radians(1.0)
@@ -20,39 +22,44 @@ SPARE_SECONDS = 3.0
 REPORT_SECONDS = 0.15
 
 
-def wrap(angle: float) -> float:
-    return math.atan2(math.sin(angle), math.cos(angle))
-
-
 class Motion:
     def __init__(self, robot: Any, guard: Guard) -> None:
         self._robot = robot
         self._guard = guard
         self._trail: list[tuple[int, float, float, float]] = []
-        self._backs_up = False
+        self.backs_up = False
+        self.trail = Trail()
 
     @property
     def known_behind(self) -> float:
         x, y = self._place()
         ahead_x, ahead_y = math.cos(self._heading()), math.sin(self._heading())
         oldest = time.monotonic() - limits.GROUND_SECONDS
-        known = 0.0
+        known = self.trail.straight_behind(self.here)
         for origin, was_x, was_y, at in tuple(self._trail):
             aside = abs((y - was_y) * ahead_x - (x - was_x) * ahead_y)
             if origin == self._robot.pose.origin_id and at >= oldest and aside <= ASIDE_MM:
                 known = max(known, (x - was_x) * ahead_x + (y - was_y) * ahead_y)
         return min(known, limits.MAX_BACK_MM)
 
+    def forget_lines(self) -> None:
+        self._trail.clear()
+
     def forget_ground(self) -> None:
         self._trail.clear()
+        self.trail.clear()
 
     def pushed(self) -> None:
         self.forget_ground()
-        if self._backs_up:
+        if self.backs_up:
             self._guard.halt(Reason.PUSHED)
 
     def _remember(self, x: float, y: float) -> None:
         self._trail.append((self._robot.pose.origin_id, x, y, time.monotonic()))
+
+    @property
+    def here(self) -> Place:
+        return Place(*self._place(), self._heading())
 
     def _place(self) -> tuple[float, float]:
         position = self._robot.pose.position
@@ -113,12 +120,12 @@ class Motion:
         x, y = self._place()
         self.forget_ground()
         self._remember(x - known * ahead_x, y - known * ahead_y)
-        self._backs_up = True
+        self.backs_up = True
         try:
             with self._guard.without_cliff_stop():
                 self._line((x - distance * ahead_x, y - distance * ahead_y), -limits.MAX_SPEED)
         finally:
-            self._backs_up = False
+            self.backs_up = False
 
     def leave_charger(self) -> float:
         """Returns:

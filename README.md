@@ -83,6 +83,7 @@ The guide walks you through every step, one command at a time.
 | 1️⃣ Shopping list and the big picture | [Build your own walle](docs/guide/setup.md) |
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
+| 🌱 Let him learn new skills by himself | [How walle grows](docs/guide/growing.md) |
 | 🌡️ Let him look after his own computer | [Selfcare](docs/household/selfcare.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 💾 A copy of walle every night | [Copies of walle](docs/household/backup.md) |
@@ -103,11 +104,17 @@ The guide walks you through every step, one command at a time.
 | How he hears and speaks | [Voice](docs/developer/voice.md) |
 | Checks every change passes | [Quality](docs/developer/quality.md) |
 | How he feels heat and who notices when he is silent | [Selfcare](docs/developer/selfcare.md) |
+| How his own changes go live, and who checks them | [Growing](scripts/pi/grow/README.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | How the copies are made, tested and brought back | [Backup](docs/developer/backup.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
-| Toy robot Cozmo: service, limits, tests | [Cozmo](scripts/agent/cozmo/README.md) |
+| Toy robot Cozmo: service, limits, drive page, tests | [Cozmo](scripts/agent/cozmo/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |
+
+## 🙏 Thanks
+
+- [cozmonaute](https://github.com/ssavrim/cozmonaute) (MIT) steers a Cozmo in a browser too. We read it for ideas before we wrote our own drive page; no code of it is in here.
+- [pycozmo](https://github.com/Kurtisone/pycozmo) (MIT) speaks the language of the robot.
 
 ## 📄 License
 

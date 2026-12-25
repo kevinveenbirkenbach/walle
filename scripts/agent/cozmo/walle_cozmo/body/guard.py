@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -13,6 +14,7 @@ from pycozmo import robot as body
 from ..answers import Halted, Reason
 from ..house import House
 from . import limits
+from .curve import Curve
 
 LOG = logging.getLogger("walle_cozmo.guard")
 
@@ -26,7 +28,6 @@ HARMLESS = frozenset(
         wire.EnableAnimationState,
         wire.SetRobotVolume,
         wire.StopAllMotors,
-        wire.SetHeadAngle,
         wire.OutputSilence,
         wire.DisplayImage,
         wire.EndAnimation,
@@ -38,12 +39,14 @@ RECOVERABLE = frozenset({Reason.EDGE, Reason.BLOCKED, Reason.NO_CHARGER, Reason.
 SLACK_MM = 10.0
 SLACK_RADIANS = 0.2
 SLACK = 1.1
+ROUNDING = 1e-3
 
 
 class Guard:
     def __init__(self, house: House) -> None:
         self._house = house
         self._lock = threading.RLock()
+        self._lens = threading.Lock()
         self._out: Callable[[wire.Packet], None] | None = None
         self._reason: Reason | None = None
         self._left_mm = 0.0
@@ -51,6 +54,12 @@ class Guard:
         self._docking = False
         self._blind_allowed = False
         self._camera_wanted = False
+        self._ordered = False
+        self.told = 0
+        self.told_at = 0.0
+        self.seated = self.fast = False
+        self.parked = False
+        self.lift_height = body.MIN_LIFT_HEIGHT.mm
         self.halted = threading.Event()
         self.wheels = False
         self.blind = False
@@ -61,6 +70,7 @@ class Guard:
             wire.EnableStopOnCliff: self._cliff_stop,
             wire.NvStorageOp: self._storage,
             wire.SetLiftHeight: self._lift,
+            wire.SetHeadAngle: self._head,
         }
 
     def attach(self, out: Callable[[wire.Packet], None]) -> None:
@@ -119,14 +129,50 @@ class Guard:
         calibration = packet.tag == wire.NvEntryTag.NVEntry_CameraCalib
         return packet if calibration and packet.op == wire.NvOperation.NVOP_READ else None
 
+    @property
+    def lift_rests(self) -> bool:
+        """Returns:
+            True after an order to stop: until the driver goes on, or for a few seconds while nobody sits in the seat.
+        """
+        if self.seated:
+            return self.reason is Reason.ORDER
+        return time.monotonic() < self.told_at + limits.LIFT_REST
+
+    def _lift(self, packet: wire.SetLiftHeight) -> wire.Packet | None:
+        if self.lift_rests:
+            return None
+        lowest, highest = body.MIN_LIFT_HEIGHT.mm, body.MAX_LIFT_HEIGHT.mm
+        if not packet.height_mm <= lowest:
+            step = abs(packet.height_mm - self.lift_height) <= limits.LIFT_STEP_MM + SLACK
+            if self._arm_stays_down() or not (packet.height_mm <= highest and step):
+                return None
+        wanted = packet.max_speed_rad_per_sec
+        return wire.SetLiftHeight(
+            height_mm=packet.height_mm,
+            max_speed_rad_per_sec=wanted if 0.0 < wanted <= limits.LIFT_SPEED else limits.LIFT_SPEED,
+            accel_rad_per_sec2=packet.accel_rad_per_sec2,
+        )
+
+    def _arm_stays_down(self) -> bool:
+        return not self.seated or self.parked or self._ordered or self._docking
+
     @staticmethod
-    def _lift(packet: wire.SetLiftHeight) -> wire.Packet | None:
-        return packet if packet.height_mm <= body.MIN_LIFT_HEIGHT.mm else None
+    def _head(packet: wire.SetHeadAngle) -> wire.Packet | None:
+        within = body.MIN_HEAD_ANGLE.radians <= packet.angle_rad <= body.MAX_HEAD_ANGLE.radians
+        return packet if within else None
 
     def begin(self) -> None:
         with self._lock:
             self._reason = None
             self.halted.clear()
+
+    def go_on(self, told: int) -> None:
+        """Args:
+            told: how often the guard had been told to stop until now; one more order to stop holds the wheels.
+        """
+        with self._lock:
+            if self.told == told:
+                self.begin()
 
     def halt(self, reason: Reason) -> None:
         """Args:
@@ -135,6 +181,9 @@ class Guard:
         with self._lock:
             if self._reason is None or reason is Reason.ORDER:
                 self._reason = reason
+            if reason is Reason.ORDER:
+                self.told_at = time.monotonic()
+                self.told += 1
             self.wheels = False
             self.halted.set()
             self._put(wire.StopAllMotors())
@@ -157,6 +206,27 @@ class Guard:
             self.begin()
             self.wheels = True
 
+    @property
+    def reason(self) -> Reason | None:
+        """Returns:
+            Why the wheels were stopped, or None while nothing speaks against driving.
+        """
+        with self._lock:
+            return self._reason if self.halted.is_set() else None
+
+    def roll(self) -> None:
+        """Raises:
+            Halted: the wheels were stopped since the last begin.
+        """
+        with self._lock:
+            self.check()
+            self.wheels = True
+
+    def rest(self) -> None:
+        with self._lock:
+            self.wheels = False
+            self._put(wire.StopAllMotors())
+
     @contextmanager
     def driving(self, most_mm: float, most_radians: float) -> Iterator[None]:
         """Args:
@@ -170,13 +240,13 @@ class Guard:
             self.check()
             self._left_mm = most_mm * SLACK + SLACK_MM
             self._left_radians = most_radians * SLACK + SLACK_RADIANS
-            self.wheels = True
+            self.wheels = self._ordered = True
         try:
             yield
         finally:
             with self._lock:
-                self.wheels = False
-                self._put(wire.StopAllMotors())
+                self._ordered = False
+                self.rest()
 
     @contextmanager
     def without_cliff_stop(self) -> Iterator[None]:
@@ -212,14 +282,15 @@ class Guard:
 
     @contextmanager
     def camera(self) -> Iterator[None]:
-        with self._lock:
-            self._camera_wanted = True
-        try:
-            yield
-        finally:
+        with self._lens:
             with self._lock:
-                self._camera_wanted = False
-                self.close_camera()
+                self._camera_wanted = True
+            try:
+                yield
+            finally:
+                with self._lock:
+                    self._camera_wanted = False
+                    self.close_camera()
 
     def close_camera(self) -> None:
         self.send(wire.EnableCamera(image_send_mode=wire.ImageSendMode.Off))
@@ -276,6 +347,21 @@ class Guard:
                 ),
                 event_id,
             )
+
+    def curve(self, curve: Curve, event_id: int) -> None:
+        """Args:
+            curve: the next short curve of the driver in the seat.
+            event_id: the number the robot reports the end of the path with.
+
+        Raises:
+            Halted: the wheels were stopped, or the curve is over a limit.
+        """
+        with self._lock:
+            fastest = limits.SEAT_FAST_SPEED if self.fast else limits.SEAT_SPEED
+            short = 0.0 < curve.seconds <= limits.CURVE_SECONDS
+            slow = curve.wheel_speed <= fastest + ROUNDING and abs(curve.turn) <= limits.SEAT_TURN + ROUNDING
+            self._allow(self.seated and short and slow)
+            self._path(curve.segment(), event_id)
 
     def _allow(self, within: bool) -> None:
         if not within:

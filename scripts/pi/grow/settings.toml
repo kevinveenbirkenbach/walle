@@ -1,0 +1,22 @@
+# Param: site - address in front of every repository
+site = "https://github.com"
+# Param: api - address of the GitHub API, read without a key
+api = "https://api.github.com"
+# Param: owner - your repository; only its main says what the rules are
+owner = "kevinveenbirkenbach/walle"
+# Param: fork - walle's repository
+fork = "wallededomo/walle"
+# Param: container - container of Hermes in the box
+container = "hermes"
+# Param: data - folder of Hermes in that container
+data = "/opt/data"
+# Param: well_seconds - so long he may take to get well after a switch
+well_seconds = 900
+# Param: rest_seconds - so long nothing switches again after a switch
+rest_seconds = 21600
+# Param: quiet_seconds - time between the two looks that must both find nobody waiting for an answer
+quiet_seconds = 60
+# Param: patience_seconds - so long he may be busy without a pause; after that he takes something new anyway
+patience_seconds = 10800
+# Param: look_seconds - time between two looks at whether he is well
+look_seconds = 10

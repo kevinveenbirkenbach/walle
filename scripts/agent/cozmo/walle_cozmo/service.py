@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import pwd
@@ -14,16 +15,23 @@ from . import faces, post
 from .answers import Answer, Reason
 from .body.guard import Guard
 from .body.robot import Robot
+from .body.stick import joined
 from .house import House
 from .orders import Orders
+from .seat.door import Door
+from .seat.seat import Seat
+from .seat.shared import Guests
 from .settings import Settings, SettingsError, load
 
 LOG = logging.getLogger("walle_cozmo")
 WAKE_SECONDS = 5.0
-SLEEP_SECONDS = 5.0
+SLEEP_SECONDS = 60
+LOOK_SECONDS = 1.0
 TICK = 0.05
 CALLER_SECONDS = 5.0
 DOOR_SECONDS = 0.5
+MAX_CALLERS = 40
+MAX_AT_THE_DOOR = 1024
 CREDENTIAL = "speech-key"
 
 
@@ -36,6 +44,9 @@ class Service:
         self._quit = threading.Event()
         self._callers = {0, os.getuid()} | {pwd.getpwnam(name).pw_uid for name in settings.callers}
         self.orders = Orders(settings, key, self._house, self._guard)
+        self.seat = Seat(settings, self.orders, self._guard, self._house)
+        self._door = Door(self.seat)
+        self._guests = Guests(MAX_CALLERS)
 
     def run(self) -> None:
         door = threading.Thread(target=self._listen, daemon=True, name="listen")
@@ -66,7 +77,12 @@ class Service:
             self.orders.robot = None
             library.setLevel(logging.CRITICAL)
             robot.close()
-        self._quit.wait(SLEEP_SECONDS)
+        self._rest()
+
+    def _rest(self) -> None:
+        for _ in range(SLEEP_SECONDS):
+            if joined() or self._quit.wait(LOOK_SECONDS):
+                return
 
     def _wakes(self, robot: Robot) -> bool:
         return robot.ready.wait(WAKE_SECONDS) and not self._quit.is_set()
@@ -82,6 +98,7 @@ class Service:
         LOG.info("Cozmo is gone")
 
     def _watch(self, robot: Robot) -> None:
+        robot.settle_lift()
         if self._guard.wheels and robot.silent:
             self._guard.halt(Reason.LOST)
         if self._guard.wheels:
@@ -109,20 +126,39 @@ class Service:
                     return
                 LOG.warning("a caller could not come in: %s", error.strerror)
                 continue
-            threading.Thread(target=self._serve, args=(connection,), daemon=True, name="caller").start()
+            if not self._may_order(connection):
+                self._send_away(connection, "This user may give Cozmo no orders.")
+            elif not self._guests.let_in(connection):
+                self._send_away(connection, "Too many call Cozmo at once. Try again in a moment.")
+            else:
+                threading.Thread(target=self._serve, args=(connection,), daemon=True, name="caller").start()
+
+    @staticmethod
+    def _send_away(connection: socket.socket, sentence: str) -> None:
+        with connection, contextlib.suppress(OSError):
+            connection.setblocking(False)
+            post.send_answer(connection, Answer(False, sentence))
 
     def _serve(self, connection: socket.socket) -> None:
+        try:
+            self._talk(connection)
+        finally:
+            self._guests.goes(connection)
+
+    def _talk(self, connection: socket.socket) -> None:
         with connection:
             connection.settimeout(CALLER_SECONDS)
             try:
-                if not self._may_order(connection):
-                    post.send_answer(connection, Answer(False, "This user may give Cozmo no orders."))
-                    return
                 command, argument = post.read_order(connection)
+                if not self._guests.works(connection):
+                    return
+                if command in self._door.talks:
+                    self._door.talks[command](connection)
+                    return
                 answer = self.orders.handle(command, argument)
                 LOG.info("%s: %s", command[:20], "done" if answer.ok else "refused or failed")
                 post.send_answer(connection, answer)
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
                 LOG.info("a caller went away or sent no order")
 
     def _may_order(self, connection: socket.socket) -> bool:
@@ -142,7 +178,7 @@ def open_socket(path: Path) -> socket.socket:
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(str(path))
     path.chmod(0o666)
-    listener.listen(8)
+    listener.listen(MAX_AT_THE_DOOR)
     return listener
 
 
@@ -155,7 +191,7 @@ def read_key() -> str:
     """
     folder = os.environ.get("CREDENTIALS_DIRECTORY")
     if not folder:
-        raise SettingsError("CREDENTIALS_DIRECTORY is not set; start the service with its systemd unit")
+        raise SettingsError(f"CREDENTIALS_DIRECTORY is not set; name the folder that holds the file {CREDENTIAL}")
     path = Path(folder) / CREDENTIAL
     try:
         key = path.read_text(encoding="ascii").strip()

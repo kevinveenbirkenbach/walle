@@ -88,6 +88,17 @@ class SharedState(Rig):
         self.minute(75)
         self.assertEqual(self.shown()["state"], "hot")
 
+    def test_heat_says_so_when_nobody_has_looked_for_guests(self):
+        for before, looked in ((None, False), ("{", False), ('{"state": "idle"}', True)):
+            with self.subTest(before=before):
+                (self.root / "run/walle/state.json").unlink(missing_ok=True)
+                if before is not None:
+                    self.write("run/walle/state.json", before)
+                for hot, state in ((True, "hot"), (False, "idle")):
+                    Box("walle", "default").tell(hot, "2026-01-01T00:00:00Z", {})
+                    self.assertEqual(self.shown()["state"], state)
+                    self.assertEqual("why" not in self.shown(), looked)
+
     def test_what_he_does_with_people_stays_visible_while_he_is_hot(self):
         for state in ("listening", "thinking", "speaking"):
             self.write("run/walle/state.json", json.dumps({"state": state}))

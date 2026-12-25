@@ -156,6 +156,17 @@ class WhatMustStayOn(unittest.TestCase):
         self.assertEqual(self.told(605), ([], False))
         self.assertEqual(self.told(606)[0], [rules.DARK])
 
+    def test_a_clock_that_was_set_ends_no_warning_early(self) -> None:
+        self.show("off", 0)
+        self.told(0)
+        self.assertEqual(self.told(5)[0], [rules.DARK])
+        self.show("on", 6)
+        self.sockets.changed("switch.freezer", "off", NOW + 6 * MINUTE)
+        for times in self.sockets.times():
+            times.update({key: at + 600 * MINUTE for key, at in times.items()})
+        self.assertEqual(self.told(607)[0], [])
+        self.assertEqual(self.told(611)[0], [rules.BACK])
+
 
 class HowThingsAreRead(unittest.TestCase):
     def test_quiet_hours_reach_over_midnight(self) -> None:

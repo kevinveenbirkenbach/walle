@@ -9,9 +9,9 @@ from unittest import mock
 import numpy as np
 from PIL import Image, ImageChops
 from pycozmo import protocol_encoder as wire
-from walle_cozmo import faces, service, stick, voice
+from walle_cozmo import faces, service, voice
 from walle_cozmo.answers import Refused
-from walle_cozmo.body import guard
+from walle_cozmo.body import guard, stick
 
 from . import sheet
 from .household import KEY, Household, tone
@@ -39,7 +39,7 @@ class TestSleeping(Household):
             stick.STATE.write_text(f"{word}\n", encoding="utf-8")
             said.add(self.order("status")[1])
         self.assertEqual(len(said), 6)
-        self.assertEqual(len([sentence for sentence in said if "Cozmo sleeps. " in sentence]), 1)
+        self.assertEqual(len([sentence for sentence in said if sentence.startswith("Cozmo sleeps. ")]), 1)
         stick.STATE.unlink()
         self.assertIn("walle-cozmo-wifi", self.order("drive", "100")[1])
 

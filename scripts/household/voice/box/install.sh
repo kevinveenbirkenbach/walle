@@ -1,23 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-fail() {
-  printf 'FAIL: %s\n' "$*" >&2
-  exit 1
-}
-
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)" || fail "cannot find the checkout above ${BASH_SOURCE[0]}"
-box="$root/scripts/household/voice/box"
-target=/usr/local/lib/walle-voice
+# shellcheck source-path=SCRIPTDIR source=base.sh
+. "$(dirname "${BASH_SOURCE[0]}")/base.sh" || exit 1
 python=/opt/walle-voice
 settings=/etc/walle-voice
-home=/var/lib/walle-voice
-account=walle-voice
-group=walle
+service=walle-voice.service
 orders=walle-orders
 screen=/usr/local/bin/walle-screen
-service=walle-voice.service
-guard=walle-mute.service
 forget=walle-forget
 
 [ "$(id -u)" -eq 0 ] || fail "run this as root in walle's box, or run make deploy-voice on your computer"
@@ -49,36 +39,27 @@ fi
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends alsa-utils gpiod python3-venv curl bzip2 ca-certificates tzdata \
   || fail "apt-get could not install the packages; read its output above"
 
-for name in "$group" "$account"; do
-  getent group "$name" >/dev/null || groupadd --system "$name" || fail "cannot create the group $name"
-done
-id "$account" >/dev/null 2>&1 \
-  || useradd --system --gid "$account" --groups "$group" --home-dir "$home" --shell /usr/sbin/nologin "$account" \
-  || fail "cannot create the user $account"
+make_accounts
 usermod -aG "$group" "$account" || fail "cannot add $account to the group $group"
 groupadd --system --force "$orders" || fail "cannot create the group $orders, which may switch guest mode on and fill the shopping list"
 if getent group walle-screen >/dev/null; then
   usermod -aG walle-screen "$account" || fail "cannot let $account show cards"
 fi
 
-install -d -m 0755 "$target/scripts/household" "$home" || fail "cannot create $target"
+make_folders
 install -d -m 0750 -o root -g "$account" "$settings" || fail "cannot create $settings"
-install -d -m 0750 -o "$account" -g "$account" "$home/keep" || fail "cannot create $home/keep"
 bash "$box/models.sh" "$home/models" || exit 1
 [ -x "$python/bin/pip" ] || python3 -m venv --clear "$python" || fail "cannot create $python"
 "$python/bin/pip" install --quiet --require-hashes --only-binary :all: --requirement "$box/requirements.txt" \
   || fail "the Python packages could not be installed"
-install -m 0644 "$box/listen.service" "/etc/systemd/system/$service" || fail "cannot install $service"
-install -m 0644 "$box/guard.service" "/etc/systemd/system/$guard" || fail "cannot install $guard"
-install -m 0644 "$box/room/forget.service" "/etc/systemd/system/$forget.service" || fail "cannot install $forget.service"
-install -m 0644 "$box/room/forget.timer" "/etc/systemd/system/$forget.timer" || fail "cannot install $forget.timer"
+install -m 0644 "$box/listen.service" "$units/$service" || fail "cannot install $service"
+install_guard
+rm -f "$units/$guard.d/alone.conf" /run/walle/mute-guard || fail "cannot remove $units/$guard.d/alone.conf, which keeps the state file in a home without a voice"
+install -m 0644 "$box/room/forget.service" "$units/$forget.service" || fail "cannot install $forget.service"
+install -m 0644 "$box/room/forget.timer" "$units/$forget.timer" || fail "cannot install $forget.timer"
 systemctl daemon-reload || fail "systemctl daemon-reload failed"
 systemctl disable --now "$service" || fail "cannot stop $service"
-rm -rf "$target/scripts/household/voice"
-cp -r "$root/scripts/household/voice" "$target/scripts/household/voice" || fail "cannot copy the program to $target"
-chmod -R u=rwX,go=rX "$target" || fail "cannot open $target for reading"
-install -m 0755 "$box/command.sh" /usr/local/bin/walle-voice || fail "cannot install the walle-voice command"
-install -m 0644 "$box/tmpfiles.conf" /etc/tmpfiles.d/walle.conf || fail "cannot install /etc/tmpfiles.d/walle.conf"
+copy_program
 if [ ! -e "$settings/voice.toml" ]; then
   install -m 0644 "$box/voice.toml.example" "$settings/voice.toml" || fail "cannot write $settings/voice.toml"
   if [ -x "$screen" ]; then
@@ -87,10 +68,7 @@ if [ ! -e "$settings/voice.toml" ]; then
     printf 'the screen shows when he hears, because %s is there\n' "$screen"
   fi
 fi
-systemd-tmpfiles --create /etc/tmpfiles.d/walle.conf || fail "cannot create /run/walle"
-
-systemctl enable "$guard" || fail "cannot enable $guard"
-systemctl restart "$guard" || fail "$guard did not start; read journalctl -u $guard"
+start_guard
 
 header speech.header OLLAMA_API_KEY || exit 1
 rm -f "$settings/agent.header" || fail "cannot remove $settings/agent.header, which opens more than the room may ask for"

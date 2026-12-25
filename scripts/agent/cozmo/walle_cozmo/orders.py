@@ -9,9 +9,9 @@ from collections.abc import Callable
 
 from pycozmo import audio
 
-from . import faces, stick, voice
-from .answers import Answer, OrderFailed, Reason, Refused
-from .body import eye, limits
+from . import faces, voice
+from .answers import Answer, Halted, OrderFailed, Reason, Refused
+from .body import eye, limits, stick
 from .body.battery import Battery
 from .body.guard import Guard
 from .body.home import Home
@@ -27,6 +27,7 @@ STOPPING_SECONDS = 0.15
 SOUND_SPARE = 5.0
 REPLY_SECONDS = 2.0
 UNHEARD = "Cozmo did not finish the message."
+DRIVER = "a driver"
 
 
 class Orders:
@@ -37,16 +38,25 @@ class Orders:
         self._guard = guard
         self._desk = threading.RLock()
         self._running = ""
+        self._begun = threading.local()
         self.battery = Battery()
         self.robot: Robot | None = None
         self._long: dict[str, Callable[[Robot, str], Answer]] = {
             "look": self._look,
             "say": self._say,
+            "sound": self._sound,
             "face": self._show,
             "drive": self._drive,
             "turn": self._turn,
             "go-home": self._go_home,
         }
+
+    @property
+    def looks(self) -> bool:
+        """Returns:
+            True while somebody gets one picture from look.
+        """
+        return self._running == "look"
 
     def handle(self, command: str, argument: str) -> Answer:
         """Args:
@@ -74,8 +84,20 @@ class Orders:
             if robot.silent:
                 return Answer(False, SILENT)
             self._running = command
+            self._begun.told = self._guard.told
             self._guard.begin()
         return None
+
+    def take_seat(self) -> Answer | None:
+        """Returns:
+            Why nobody can drive now, or None when the seat is taken and every other order gets busy.
+        """
+        return self._claim(DRIVER)
+
+    def free_seat(self) -> None:
+        with self._desk:
+            if self._running == DRIVER:
+                self._running = ""
 
     def claim_way_home(self) -> bool:
         """Returns:
@@ -95,14 +117,30 @@ class Orders:
         Returns:
             Whether it worked, one sentence, and the picture of look.
         """
+        try:
+            return self._do(command, argument)
+        finally:
+            with self._desk:
+                self._running = ""
+
+    def errand(self, command: str, argument: str, told: int) -> Answer:
+        """Args:
+            command: what the driver in the seat wants besides driving.
+            argument: what belongs to it, or an empty text.
+            told: how often the guard had been told to stop when the driver asked for it.
+
+        Returns:
+            Whether it worked, and one sentence.
+        """
+        self._begun.told = told
+        return self._do(command, argument)
+
+    def _do(self, command: str, argument: str) -> Answer:
         robot = self.robot
         try:
             return self._long[command](robot, argument) if robot else Answer(False, stick.absence())
         except OrderFailed as failure:
             return Answer(False, str(failure))
-        finally:
-            with self._desk:
-                self._running = ""
 
     def _status(self) -> Answer:
         robot = self.robot
@@ -134,7 +172,7 @@ class Orders:
         begin = time.monotonic()
         while time.monotonic() < begin + STILL_SECONDS:
             reported = robot.last_report > begin + STOPPING_SECONDS
-            if reported and not robot.rolling and not self._running:
+            if reported and not robot.rolling and self._running in ("", DRIVER):
                 return Answer(True, "Cozmo stands still.")
             time.sleep(0.02)
         if robot.silent:
@@ -153,20 +191,33 @@ class Orders:
         if len(argument) > voice.MAX_TEXT:
             raise Refused(f"Cozmo says at most {voice.MAX_TEXT} characters at once.")
         self._not_quiet("stays silent")
-        packets = audio.load_wav(io.BytesIO(voice.to_robot(voice.fetch(self._settings, self._key, argument))))
-        self._guard.check()
+        self._play(robot, voice.fetch(self._settings, self._key, argument))
+        return Answer(True, "Cozmo said it.")
+
+    def _sound(self, robot: Robot, argument: str) -> Answer:
+        _nothing("sound", argument)
+        self._not_quiet("stays silent")
+        self._play(robot, voice.chirp())
+        return Answer(True, "Cozmo made its sound.")
+
+    def _go_on(self) -> None:
+        if self._guard.told != self._begun.told:
+            raise Halted(Reason.ORDER)
+
+    def _play(self, robot: Robot, sound: bytes) -> None:
+        packets = audio.load_wav(io.BytesIO(voice.to_robot(sound)))
+        self._go_on()
         self._not_quiet("stays silent")
         robot.audio_done.clear()
         robot.anim_controller.play_audio(packets)
         deadline = time.monotonic() + len(packets) * voice.FRAME_SAMPLES / voice.RATE + SOUND_SPARE
         while not robot.audio_done.wait(0.05):
-            self._guard.check()
+            self._go_on()
             if time.monotonic() > deadline or robot.lost.is_set():
                 robot.cancel_anim()
                 raise Refused(UNHEARD)
-        self._guard.check()
+        self._go_on()
         self._still_there(robot)
-        return Answer(True, "Cozmo said it.")
 
     @staticmethod
     def _still_there(robot: Robot) -> None:

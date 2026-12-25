@@ -25,7 +25,7 @@ conversation="${2:?usage: ask.sh <message file> <conversation name>}"
 mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_DIR/ask.log") 2>&1
 say "message to walle (conversation $conversation)"
-jq -Rrs 'rtrimstr("\n") | sub("(?s)-----BEGIN WALLE ORDER-----(.*-----END SSH SIGNATURE-----|.*)"; "[a signed order]")' "$message_file"
+jq -Rrs 'rtrimstr("\n") | sub("(?s)-----BEGIN WALLE ORDER-----.*-----END SSH SIGNATURE-----"; "[a signed order]") | sub("(?s)-----BEGIN WALLE ORDER-----.*"; "[a signed order]")' "$message_file"
 say "walle's answer"
 body="$(jq -n --rawfile text "$message_file" --arg conv "$conversation" '{model: "hermes-agent", input: $text, conversation: $conv}')"
 answer="$(mktemp)"

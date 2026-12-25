@@ -18,7 +18,7 @@ from scripts.household.voice import state
 from scripts.household.voice.listener import Listener, Senses
 from scripts.household.voice.panel import Button, Display, Light, Unwatched
 from scripts.household.voice.services import Brain, Gateway, Household, ServiceError
-from scripts.household.voice.sound import cards
+from scripts.household.voice.sound import alone, cards
 from scripts.household.voice.sound.guard import Guard, Kernel
 from scripts.household.voice.sound.microphone import Microphone
 from scripts.household.voice.sound.mouth import Mouth
@@ -29,6 +29,8 @@ from scripts.household.voice.wake.spotter import Ear, ModelError, Spotter
 ALIVE_SECONDS = 1.0
 GUARD_SECONDS = 0.1
 SCREEN_SETTINGS = Path("/etc/walle/screen.env")
+VOICE_UNIT = Path("/etc/systemd/system/walle-voice.service")
+ASK_FOR_GUESTS = ("/usr/local/bin/walle-guest", "absent")
 SCREEN_IDLE = "SCREEN_IDLE_SECONDS"
 GUEST_STAYS = "guest mode or another service keeps walle deaf; it has to end that itself"
 STAYS_AFTER = "he also stays deaf after that, until somebody unmutes him"
@@ -144,13 +146,37 @@ def _listen(places: Places) -> int:
     return 0
 
 
-def _guard(places: Places) -> int:
+def _guard_and(places: Places, more: Callable[[], None]) -> int:
     guard = Guard(places.mute(), Kernel(Path("/dev"), Path("/proc"), Path("/sys")), time.monotonic, _log)
     stop = _stopped()
     _tell_systemd("READY=1")
     while not stop.wait(GUARD_SECONDS):
         guard.step()
+        more()
         _tell_systemd("WATCHDOG=1")
+    return 0
+
+
+def _guard(places: Places) -> int:
+    return _guard_and(places, lambda: None)
+
+
+def _keeper(places: Places) -> alone.Keeper:
+    sheet = alone.Sheet(places.run_dir, state.now, VOICE_UNIT)
+    return alone.Keeper(sheet, state.Mute(sheet, places.keep_dir), alone.Guests(ASK_FOR_GUESTS, time.monotonic), _log)
+
+
+def _guard_alone(places: Places) -> int:
+    keeper = _keeper(places)
+    keeper.begin()
+    try:
+        return _guard_and(places, keeper.step)
+    finally:
+        keeper.end()
+
+
+def _left(places: Places) -> int:
+    _keeper(places).end()
     return 0
 
 
@@ -242,6 +268,8 @@ def _ended(places: Places) -> int:
 COMMANDS = {
     "listen": (_listen, "wait for the wake word and answer; the service runs this"),
     "guard": (_guard, "let no program record while the mute file is there; walle-mute.service runs this as root"),
+    "alone": (_guard_alone, "the same, and keep the state file as long as no voice is installed; walle-mute.service runs this in a home without a microphone"),
+    "left": (_left, "say that nobody keeps the state file; systemd runs this after alone ended"),
     "mute": (_set_mute, "close the microphone until unmute, also after a restart"),
     "unmute": (_set_unmute, "open the microphone again"),
     "status": (_status, "print the shared state"),
