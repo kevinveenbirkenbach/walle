@@ -3,8 +3,8 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-import free_picture
 import daily_topic
+import free_picture
 import pixelfed_api
 import post_day
 
