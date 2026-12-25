@@ -190,7 +190,10 @@ def connect():
     return mastodon_login.connect()
 
 
-def run(given: argparse.Namespace, state: dict, day: str) -> str:
+def change(given: argparse.Namespace, state: dict, day: str) -> bool:
+    """Returns:
+        Whether the command changes the queue; the others only read it.
+    """
     match given.command:
         case "add":
             add(state, given.name, {key: getattr(given, key) for key in ("title", "recorded", "guest", "topical")})
@@ -202,6 +205,13 @@ def run(given: argparse.Namespace, state: dict, day: str) -> str:
             reserve(state, given.name, given.address, day)
         case "ask":
             ask(connect(), state, given.name, given.address, given.question)
+        case _:
+            return False
+    return True
+
+
+def show(given: argparse.Namespace, state: dict, day: str) -> str:
+    match given.command:
         case "answers":
             return json.dumps(answers(connect(), state, given.name), ensure_ascii=False)
         case "describe":
@@ -210,8 +220,13 @@ def run(given: argparse.Namespace, state: dict, day: str) -> str:
             return json.dumps(due(state, day))
         case _:
             return report(state, day)
-    save(state)
-    return "ok"
+
+
+def run(given: argparse.Namespace, state: dict, day: str) -> str:
+    if change(given, state, day):
+        save(state)
+        return "ok"
+    return show(given, state, day)
 
 
 def main() -> int:
