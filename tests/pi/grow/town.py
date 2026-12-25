@@ -7,11 +7,10 @@ import unittest
 from pathlib import Path
 
 from walle_grow.git import COMMIT, Git
-from walle_grow.github import Github
+from walle_grow.github import Github, Places
 from walle_grow.rules import PLACE, rules_of
-from walle_grow.state import Places, build
+from walle_grow.state import build
 
-from tests.pi.grow import REPO
 from tests.pi.grow.hub import FORK, OWNER, Hub, Request, serve
 
 MODEL = "Model: Claude Opus 5.6"
@@ -73,7 +72,7 @@ START = {
     "tests/skills/light/test_light.py": TWO_TESTS,
     "docs/guide/start.md": "Welcome.\n",
     "Makefile": "help:\n",
-    PLACE: (REPO / PLACE).read_text(encoding="utf-8"),
+    PLACE: Path(__file__).with_name("rules.toml").read_text(encoding="utf-8"),
 }
 
 
@@ -135,7 +134,7 @@ class Town:
             home.mkdir(parents=True)
             subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(home)], check=True)
         (self.fork / "objects/info/alternates").write_text(f"{self.owner}/objects\n")
-        self.hub = Hub(taken=self.open)
+        self.hub = Hub(taken=self.open, fits=self.fits)
         self.first = self.merge(START, "Start")
         git(self.fork, "update-ref", "refs/heads/main", self.first)
         self.places = Places(str(self.site), OWNER, FORK, "main", "inner-live")
@@ -194,6 +193,16 @@ class Town:
         self.show(request)
         return request.number
 
+    def fits(self, request):
+        """Args:
+            request: a pull request.
+
+        Returns:
+            Whether it can be merged into its base, or into main when that branch is not here.
+        """
+        words = ("merge-tree", "--write-tree", "refs/heads/main", f"refs/pull/{request.number}/head")
+        return subprocess.run(["git", f"--git-dir={self.owner}", *words], capture_output=True, check=False).returncode == 0
+
     def green(self, head):
         """Args:
             head: a commit whose checks all pass.
@@ -231,7 +240,7 @@ class TownTest(unittest.TestCase):
         """Returns:
             The live state as the box and the Pi build it.
         """
-        return build(self.git, Github(self.api, OWNER, ""), self.town.places)
+        return build(self.git, Github(self.api, self.town.places, ""), self.town.places)
 
     def numbers(self):
         """Returns:
@@ -253,9 +262,7 @@ class TownTest(unittest.TestCase):
         Returns:
             Its text there, or None when it is not there.
         """
-        if not self.git.holds("cat-file", "-e", f"{commit}:{path}"):
-            return None
-        return self.git.text("show", f"{commit}:{path}")
+        return self.git.text("show", f"{commit}:{path}") if self.git.named(f"{commit}:{path}") else None
 
     def rules(self):
         """Returns:

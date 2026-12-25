@@ -12,6 +12,7 @@ from walle_guard.control import turn_on
 from walle_guard.guard import Guard, World
 from walle_guard.program import HOMES, Program
 from walle_guard.store import Store
+from walle_guard.trial import Trial
 
 from tests.pi.grow import REPO
 from tests.pi.grow.hub import OWNER
@@ -75,12 +76,12 @@ class HouseTest(TownTest):
         """
         world = World(
             git=self.git,
-            github=Github(self.api, OWNER, ""),
+            github=Github(self.api, self.town.places, ""),
             places=self.town.places,
             box=Box("walle-robot", "home-walle-robot", self.settings),
             program=Program(self.git, self.program),
         )
-        return Guard(world, Store(self.var), self.settings)
+        return Guard(Trial(world, Store(self.var), self.settings))
 
     def on(self):
         """Returns:
@@ -118,6 +119,12 @@ class HouseTest(TownTest):
             script: what happens in the box at the end of each start of Hermes.
         """
         (self.box / "after-start").write_text(f"{script}\n")
+
+    def numbers(self):
+        """Returns:
+            Numbers of the pull requests he works with.
+        """
+        return [number for number, _, _ in Store(self.var)["live"]]
 
     def loaded(self):
         """Returns:

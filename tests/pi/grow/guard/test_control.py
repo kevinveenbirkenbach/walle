@@ -9,9 +9,10 @@ from walle_grow.git import Unanswered
 from walle_guard import __main__ as program
 from walle_guard.box import Box, BoxError
 from walle_guard.control import ControlError, show, turn_off, turn_on
-from walle_guard.guard import Guard
 from walle_guard.program import HOMES
 from walle_guard.store import Store
+from walle_guard.trial import Trial
+from walle_guard.words import in_him, in_reach
 
 from tests.pi.grow.guard.house import BROKEN, FISH, GOOD, JOB, HouseTest
 from tests.pi.grow.town import git
@@ -93,7 +94,7 @@ class Off(HouseTest):
 
     def test_the_status_names_what_a_switch_that_was_cut_off_may_have_left(self):
         self.town.offer(FISH)
-        with mock.patch.object(Guard, "finish_trial", side_effect=BoxError("cut off")):
+        with mock.patch.object(Trial, "finish", side_effect=BoxError("cut off")):
             self.look()
         (self.box / "away").touch()
         self.assertRaises(ControlError, turn_off, self.guard())
@@ -101,9 +102,9 @@ class Off(HouseTest):
 
     def test_a_newer_commit_that_was_cut_off_is_named_once(self):
         self.town.green(self.town.push("feature/change-1", GOOD | FISH))
-        with mock.patch.object(Guard, "finish_trial", side_effect=BoxError("cut off")):
+        with mock.patch.object(Trial, "finish", side_effect=BoxError("cut off")):
             self.look()
-        self.assertEqual(1, show(self.guard()).count("/pull/1"))
+        self.assertEqual([1], [number for number, _, _ in in_reach(Store(self.var))])
 
     def test_the_status_says_so_until_nothing_is_left_to_do(self):
         for step in ("release", "job"):
@@ -197,6 +198,14 @@ class On(HouseTest):
         self.look()
         self.assertEqual(self.build().commit, self.loaded())
 
+    def test_a_torn_memory_does_not_stop_the_way_off(self):
+        self.on()
+        for torn in ("", "\0\0", "null", '{"good": '):
+            with self.subTest(torn):
+                (self.var / "state.json").write_text(torn)
+                turn_off(self.guard())
+                self.assertEqual((self.build().main, ""), (self.loaded(), self.guard().world.box.holds()))
+
     def test_a_job_that_is_gone_does_not_stop_the_way_off(self):
         self.on()
         (self.box / "job").unlink()
@@ -230,10 +239,10 @@ class On(HouseTest):
 
     def test_a_main_that_made_him_ill_only_for_a_while_gets_another_chance(self):
         self.on()
-        self.after_start(f'echo BROKEN >"{self.box}/data/skills/charter/BROKEN"')
+        self.after_start(f'! grep -q kinder "{self.data}/SOUL.md" || echo BROKEN >"{self.data}/skills/charter/BROKEN"')
         kinder = self.town.merge({"inner/SOUL.md": "Be kinder.\n"}, "Kinder")
         self.look()
-        self.assertEqual([[kinder, []]], [[one["main"], one["fresh"]] for one in Store(self.var)["failed"]])
+        self.assertEqual((kinder, True), (Store(self.var)["suspect"]["main"], Store(self.var)["suspect"]["at"] > 0))
         (self.box / "after-start").unlink()
         turn_off(self.guard())
         turn_on(self.guard(), "")
@@ -324,6 +333,14 @@ class Status(HouseTest):
         self.look()
         self.assertGreater(len(silent.splitlines()), len(show(self.guard()).splitlines()))
 
+    def test_a_second_grow_on_says_nothing_else_about_what_is_live(self):
+        self.on()
+        self.town.offer(GOOD)
+        self.look()
+        before = in_him(Store(self.var), self.town.places)
+        turn_on(self.guard(), "")
+        self.assertEqual(before, in_him(Store(self.var), self.town.places))
+
     def test_it_remembers_since_when_the_box_shows_something_else(self):
         self.on()
         self.town.offer(GOOD)
@@ -344,11 +361,12 @@ class Program(HouseTest):
         Returns:
             Exit code and what it says.
         """
-        page = self.folder / "settings.toml"
-        values = self.settings | {"site": self.town.site, "api": self.api, "owner": "owner/walle", "fork": "robot/walle"}
-        lines = [f'{key} = "{value}"' if not isinstance(value, (int, float)) else f"{key} = {value}" for key, value in values.items()]
-        page.write_text("\n".join(lines))
-        words = [wish, "--instance", "walle-robot", "--project", "home-walle-robot", "--settings", str(page), "--var", str(self.var)]
+        places = {"site": self.town.site, "api": self.api, "owner": "owner/walle", "fork": "robot/walle"}
+        for name, values in (("settings", self.settings), ("places", places | {"main": "main", "live": "inner-live"})):
+            lines = [f"{key} = {json.dumps(str(value) if key == 'site' else value)}" for key, value in values.items()]
+            (self.folder / f"{name}.toml").write_text("\n".join(lines))
+        words = [wish, "--instance", "walle-robot", "--project", "home-walle-robot", "--settings", str(self.folder)]
+        words += ["--var", str(self.var)]
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             return program.main([*words, *more]), said.getvalue()
@@ -366,6 +384,13 @@ class Program(HouseTest):
         code, said = self.start("on")
         self.assertEqual(1, code)
         self.assertTrue(said.strip())
+
+    def test_a_full_disk_ends_with_a_word_and_a_code(self):
+        self.start("on", "--news", "matrix")
+        with mock.patch("walle_guard.store.os.replace", side_effect=OSError(28, "No space left on device")):
+            code, said = self.start("off")
+        self.assertEqual((1, True), (code, "No space left on device" in said))
+        self.assertEqual(0, self.start("off")[0])
 
     def test_two_at_once_do_not_work_on_the_same_box(self):
         with (self.var / "lock").open("w") as lock:

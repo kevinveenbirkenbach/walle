@@ -7,10 +7,10 @@ from pathlib import Path
 
 from walle_grow.box import Fork, make_room, work
 from walle_grow.git import Git, GitError, Unanswered
-from walle_grow.github import Github
+from walle_grow.github import Github, places_of
 from walle_grow.judge import GITHUB, OWNER, WALLE
 from walle_grow.rules import RulesError
-from walle_grow.state import Places, build
+from walle_grow.state import build
 
 TURNS = {OWNER: "waits for the owner", WALLE: "waits for you", GITHUB: "waits for GitHub"}
 
@@ -38,13 +38,13 @@ def do(wish, settings):
     Returns:
         What to say, and what went wrong.
     """
-    places = Places(settings["site"], settings["owner"], settings["fork"], "main", "inner-live")
+    places = places_of(settings)
     token = os.environ["GITHUB_TOKEN"] if wish == "work" else ""
     try:
         git = Git(Path(settings["store"]))
         if wish == "work":
             make_room(git, places)
-        github = Github(settings["api"], places.owner, token)
+        github = Github(settings["api"], places, token)
         state = build(git, github, places)
         if wish == "tell":
             return listed(state), []

@@ -15,7 +15,7 @@ fail() {
 
 [ -d "$LIB" ] || [ ! -d "$LIB.old" ] || mv -T "$LIB.old" "$LIB" || fail "could not bring the program back"
 [ -d "$LIB" ] || fail "growing was never on"
-systemctl disable --now walle-grow.timer || fail "the timer does not stop"
-systemctl stop walle-grow.service || fail "the running look does not stop"
+systemctl disable --now walle-grow.timer
+systemctl stop walle-grow.service
 (cd "$LIB" && INCUS_CONF="$VAR/incus" python3 -m walle_guard off --instance "$INSTANCE" --project "$PROJECT" \
-  --settings /etc/walle-grow/settings.toml --var "$VAR") || fail "the line above says what to do"
+  --settings "$LIB" --var "$VAR") || fail "the line above says what to do"

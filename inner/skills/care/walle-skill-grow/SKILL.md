@@ -40,8 +40,8 @@ sudo docker exec --user hermes --workdir /opt/data/skills/charter/care/walle-ski
 | What you see | What you do |
 | --- | --- |
 | waits for you | Mend it on the same branch. "It does not fit": bring the newest `main` into your branch, or wait until the earlier change is merged or closed. The commit that brings it in needs the model line, too: `git merge main -m "Bring in the newest main" -m "Model: ..."`. |
-| waits for GitHub | Nothing. The checks still run. |
-| waits for the owner | Nothing. The owner already got one message. Do not ask again. Only a missing model line you add yourself, with a new branch. |
+| waits for GitHub | Nothing. The checks still run. An older version that you have stays meanwhile, for a day at most. |
+| waits for the owner | Nothing. The owner already got one message. Do not ask again. Only a missing model line you add yourself, on the same branch: `git reset --soft $(git merge-base HEAD <newest main>)`, commit once with the line, then `git push --force-with-lease`. A new branch would be a second pull request for the same thing. |
 | keeps the rules, but you do not have it | The computer around your box takes something new at a quiet moment, at most once in six hours. Did it tell the owner that you fell ill with it? Then mend it on the same branch. |
 
 You learn the same rules from `rules.toml`. It counts only as it stands on the owner's `main`.
@@ -50,7 +50,7 @@ You learn the same rules from `rules.toml`. It counts only as it stands on the o
 
 - Work around the check: no other way into `/opt/data/charter` or `/opt/data/skills/charter`, no push to `inner-live` by hand, no change split so that a part slips through, no false model line.
 - Change what waits for the owner together with a skill. Make two branches, else both wait. A test that the owner accepted is such a thing: add new ones beside it, in a folder of their own.
-- Open a change again that the owner closed. A closed pull request is a no, also under another branch name, and a skill it wanted to bring waits for the owner from then on. So do not close your own pull request to start anew: push to the same branch.
+- Open a change again that the owner closed. A closed pull request is a no, also under another branch name, and from then on a skill of the same name waits for the owner, wherever it lies, and so does every later change to one of its files, until the owner changed that file. Do not bring it back under a new name either: no program sees that, but the owner said no. So do not close your own pull request to start anew: push to the same branch.
 
 ## Set up once
 

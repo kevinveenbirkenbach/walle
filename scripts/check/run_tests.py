@@ -3,12 +3,13 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 TOP = Path("tests")
 ALONE = "alone"
-MADE = {"__pycache__", "node_modules"}
+GIT = Path(".git")
 
 
 class Loader(unittest.TestLoader):
@@ -85,31 +86,34 @@ def unreachable(folder):
     ]
 
 
-def is_own(name):
-    """
-    Args:
-        name: The name of a file or a folder.
-
-    Returns:
-        Whether it belongs to the checkout, and is nothing that a program keeps for itself.
-    """
-    return name not in MADE and not name.startswith(".")
-
-
 def checkout(summary):
     """
     Args:
         summary: The file that gets the numbers, which may lie in the checkout.
 
     Returns:
-        Every other file of the checkout with a mark of its content, without what programs keep for themselves.
+        Every other file and link of the checkout with a mark of what it holds, whatever its name is. Only what git
+        keeps for itself is left out.
     """
-    found = {}
+    found = set()
     for home, below, names in os.walk("."):
-        below[:] = filter(is_own, below)
-        found |= {(Path(home) / name).as_posix(): Path(home) / name for name in filter(is_own, names)}
-    found.pop(os.path.relpath(summary), None)
-    return {(name, hashlib.sha256(path.read_bytes()).hexdigest()) for name, path in found.items() if path.is_file()}
+        below[:] = [name for name in below if Path(home) / name != GIT]
+        paths = {Path(home) / name for name in (*below, *names)} - {GIT, Path(os.path.relpath(summary))}
+        found |= {(path.as_posix(), mark_of(path)) for path in paths if path.is_symlink() or path.is_file()}
+    return found
+
+
+def mark_of(path):
+    """
+    Args:
+        path: a file or a link.
+
+    Returns:
+        A mark of what it holds and of who may use it.
+    """
+    if path.is_symlink():
+        return str(path.readlink())
+    return f"{path.stat().st_mode:o} {hashlib.sha256(path.read_bytes()).hexdigest()}"
 
 
 def run(folder, summary):
@@ -141,12 +145,15 @@ def start_alone(home, summary):
         summary: The file that gets the numbers and the skipped tests.
 
     Returns:
-        What the process of this folder leaves behind when it is red.
+        What the process of this folder leaves behind when it is red. Its programs find no compiled file of another one.
     """
     words = [sys.executable, "-u", "-m", "scripts.check.run_tests", str(home), str(summary), ALONE]
-    status = subprocess.run(words, stdin=subprocess.DEVNULL, check=False).returncode
-    said = summary.read_text(encoding="utf-8") if summary.exists() else ""
-    if f"### {home}: " not in said:
+    summary.touch()
+    before = summary.stat().st_size
+    with tempfile.TemporaryDirectory() as compiled:
+        around = os.environ | {"PYTHONPYCACHEPREFIX": compiled}
+        status = subprocess.run(words, stdin=subprocess.DEVNULL, env=around, check=False).returncode
+    if f"### {home}: ".encode() not in summary.read_bytes()[before:]:
         return [f"a test in {home} ended the whole run"]
     return [f"{home} is red"] if status else []
 

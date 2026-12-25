@@ -38,15 +38,15 @@ def turn_on(guard, news):
     bring(wanted[0], {f"refs/heads/{world.places.main}": OWNERS})
     rules_of(world.git, OWNERS)
     if store["off"] or not store["good"] or not guard.has_same(HOMES["walle_grow"], OWNERS):
-        store.keep(off=store["off"] or time.time(), undone=True)
+        store.keep(off=store["off"] or time.time(), why="make grow-on did not get to its end")
         with released_unless_on(guard):
-            if not guard.go_home():
+            if not guard.trial.go_home():
                 raise ControlError("walle is not well with your main, so growing stays off. Run make diagnose-hermes")
             world.box.job("start")
-            store.keep(off=0, undone=False)
+            store.keep(off=0, why="")
     else:
         world.box.job("start")
-    store.keep(news=target)
+    store.keep(news=target, report=None)
     return "Growing is on. What keeps your rules comes by itself, the rest waits for you."
 
 
@@ -76,24 +76,49 @@ def turn_off(guard):
     Raises:
         ControlError: growing is off, but walle is not back at the owner's main yet, or not well with it.
     """
-    guard.store.keep(off=guard.store["off"] or time.time(), undone=True)
+    store = guard.store
+    store.keep(off=store["off"] or time.time(), why="make grow-off did not get to its end")
     try:
-        try:
-            well = come_home(guard)
-        finally:
-            guard.world.box.release()
-        if well:
-            rest(guard)
+        well = bring_home(guard)
     except (BoxError, GitError, Unanswered) as error:
-        raise ControlError(f"Growing is off, but walle is not back yet: {error}. Run make grow-off again") from error
+        store.keep(why=reason_of(guard, error))
+        raise ControlError(f"Growing is off, but walle is not back yet: {store['why']}. Run make grow-off again") from error
+    store.keep(why="")
+    try:
+        guard.world.box.job("pause")
+    except BoxError as error:
+        store.keep(why="the job that opens his pull requests did not rest")
+        raise ControlError(f"Growing is off and walle has only what you accepted, but {store['why']}. Run make grow-off again") from error
     if not well:
-        with contextlib.suppress(BoxError):
-            rest(guard)
-        raise ControlError(
-            "Growing is off and walle has your main, but he is not well with it. If you merged something just now, undo "
-            "that on GitHub and run make grow-off again. Else run make diagnose-hermes, and make grow-off when he is well"
-        )
-    return "Growing is off, and it stays off. walle has only what you accepted."
+        raise ControlError(words.UNWELL_AT_HOME)
+    said = "Growing is off, and it stays off. walle has only what you accepted."
+    if not guard.trial.is_newest:
+        said += words.OLD_MAIN
+    return said
+
+
+def bring_home(guard):
+    """Args:
+        guard: the watcher.
+
+    Returns:
+        Whether he is well with the owner's main.
+
+    Raises:
+        BoxError: the box does not do its part.
+        GitError: the Pi cannot hand the owner's main over. His loader fetches it itself then.
+        Unanswered: the same, because the Pi has to begin anew and does not reach GitHub.
+    """
+    box = guard.world.box
+    try:
+        well = come_home(guard)
+    except (BoxError, GitError, Unanswered):
+        box.release()
+        with guard.trial.announced():
+            box.restart()
+        raise
+    box.release()
+    return well
 
 
 def come_home(guard):
@@ -104,22 +129,27 @@ def come_home(guard):
         Whether he is well with the owner's main. A repository of the Pi that is torn begins anew for that.
     """
     try:
-        return guard.go_home()
+        return guard.trial.go_home()
     except GitError:
         places = guard.world.places
         guard.world.git.renew(places.address(places.owner), {f"refs/heads/{places.main}": OWNERS})
-        return guard.go_home()
+        return guard.trial.go_home()
 
 
-def rest(guard):
+def reason_of(guard, error):
     """Args:
         guard: the watcher.
+        error: what kept walle from going back.
 
     Returns:
-        Nothing. The job that opens the pull requests rests, and with that nothing is left to do.
+        The reason in plain words.
     """
-    guard.world.box.job("pause")
-    guard.store.keep(undone=False)
+    with contextlib.suppress(BoxError):
+        if guard.world.box.is_deployed():
+            return f"a deploy of his box runs, or one that was cut off left its sign, which ends by itself after six hours ({error})"
+    if isinstance(error, BoxError):
+        return f"his box did not do its part ({error}); look whether he is switched on"
+    return f"the Pi could not hand your main over ({error}), so walle started again and fetches it himself"
 
 
 def show(guard):

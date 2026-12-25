@@ -1,11 +1,3 @@
-# Param: site - address in front of every repository
-site = "https://github.com"
-# Param: api - address of the GitHub API, read without a key
-api = "https://api.github.com"
-# Param: owner - your repository; only its main says what the rules are
-owner = "kevinveenbirkenbach/walle"
-# Param: fork - walle's repository
-fork = "wallededomo/walle"
 # Param: container - container of Hermes in the box
 container = "hermes"
 # Param: data - folder of Hermes in that container

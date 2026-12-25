@@ -1,7 +1,5 @@
 from dataclasses import dataclass
 
-from walle_grow.git import FOREIGN
-
 NOTHING = "000000"
 FILES = {"100644", "100755"}
 
@@ -41,20 +39,21 @@ def entry(mode, blob):
     return None if mode == NOTHING else Entry(mode, blob)
 
 
-def changes(git, start, end):
+def changes(git, start, end, limit):
     """Args:
         git: repository that holds both.
         start: commit before.
         end: commit after.
+        limit: how long git may take, and how long the list may be.
 
     Returns:
         Every file that differs. A renamed file is one that goes and one that comes.
 
     Raises:
-        GitError: the list is longer than any change that could go live.
+        TooMuch: the list is longer than that.
     """
     words = ["diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-abbrev", start, end]
-    parts = git.raw(*words, limit=FOREIGN).split(b"\0")[:-1]
+    parts = git.raw(*words, limit=limit).split(b"\0")[:-1]
     found = []
     for head, path in zip(parts[::2], parts[1::2], strict=True):
         old_mode, new_mode, old_blob, new_blob, _ = head.decode("ascii").removeprefix(":").split(" ")

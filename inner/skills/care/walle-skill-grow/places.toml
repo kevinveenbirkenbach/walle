@@ -6,5 +6,9 @@ api = "https://api.github.com"
 owner = "kevinveenbirkenbach/walle"
 # Param: fork - repository of walle
 fork = "wallededomo/walle"
-# Param: store - folder for the repository of this job
+# Param: main - branch that holds what the owner merged
+main = "main"
+# Param: live - branch of the fork that holds the live state
+live = "inner-live"
+# Param: store - folder for the repository of the job in the box
 store = "/opt/data/skill-grow/walle.git"

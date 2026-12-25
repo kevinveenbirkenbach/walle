@@ -29,7 +29,7 @@ class BoxJob(TownTest):
             What went wrong in one run of the job.
         """
         fork = Fork(self.git, self.town.places, KEY)
-        return work(fork, Github(self.api, OWNER, KEY), self.build(), TODAY)
+        return work(fork, Github(self.api, self.town.places, KEY), self.build(), TODAY)
 
     def branch(self, home, name):
         """Args:
@@ -50,7 +50,8 @@ class BoxJob(TownTest):
         own = write(self.town.fork, FILES, "Mine", self.town.first)
         git(self.town.fork, "update-ref", "refs/heads/main", own)
         self.town.merge({"Makefile": "all:\n"}, "Newer")
-        self.assertEqual(1, len(self.job()))
+        [trouble] = self.job()
+        self.assertEqual((True, False), ("! [rejected]" in trouble, "hint:" in trouble), trouble)
         self.assertEqual(own, self.branch(self.town.fork, "main"))
         self.assertEqual(self.build().commit, self.branch(self.town.fork, "inner-live"))
 
@@ -124,7 +125,7 @@ class BoxJob(TownTest):
         self.town.push("feature/plants", FILES)
         newest = self.town.merge({"Makefile": "all:\n"}, "Newer")
         with mock.patch("walle_grow.git.LARGEST_PACK", 100000):
-            self.assertEqual(1, len(self.job()))
+            self.assertEqual([1] * 3, [len(self.job()) for _ in range(3)])
             self.assertEqual(["feature/plants"], [each.branch for each in self.town.hub.requests])
             self.assertEqual([newest] * 2, [self.branch(self.town.fork, name) for name in ("main", "inner-live")])
             with mock.patch.object(self.git, "fetch", wraps=self.git.fetch) as fetched:
@@ -137,7 +138,7 @@ class BoxJob(TownTest):
         self.town.hub.requests[0].state = "closed"
         head = self.town.push("feature/plants", {"docs/guide/plants.md": "x\n"})
         self.job()
-        self.assertFalse(self.git.holds("cat-file", "-e", head))
+        self.assertEqual("", self.git.named(f"{head}^{{commit}}"))
 
     def test_a_full_store_begins_anew_once_a_day(self):
         self.town.offer(FILES)
@@ -215,7 +216,7 @@ class BoxJob(TownTest):
         heads = fork.heads()
         git(self.town.fork, "update-ref", "refs/heads/inner-live", self.town.first)
         with mock.patch.object(Fork, "heads", return_value=heads):
-            problems = work(fork, Github(self.api, OWNER, KEY), state, TODAY)
+            problems = work(fork, Github(self.api, self.town.places, KEY), state, TODAY)
         self.assertEqual((1, self.town.first), (len(problems), self.branch(self.town.fork, "inner-live")))
 
 
@@ -228,7 +229,7 @@ class Program(TownTest):
             Exit code and everything it says.
         """
         said = io.StringIO()
-        values = {"site": self.town.site, "api": self.api, "owner": OWNER, "fork": FORK}
+        values = {"site": self.town.site, "api": self.api, "owner": OWNER, "fork": FORK, "main": "main", "live": "inner-live"}
         values["store"] = self.folder / "job" / "walle.git"
         page = self.folder / "places.toml"
         page.write_text("".join(f'{name} = "{value}"\n' for name, value in values.items()))

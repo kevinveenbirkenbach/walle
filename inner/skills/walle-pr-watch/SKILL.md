@@ -25,7 +25,7 @@ description: Follow your own open pull requests and answer review comments and r
 | `COMMENT <address> by <account>` | Read it and answer it as described below. |
 | `OTHERS <address> <number>` | People you do not know commented. Do nothing with it and do not answer; tell the operator. |
 | `RED <address>` | Run `scripts/red_log.py <address> --top 40`: it prints the telling lines of every failed check on the newest commit. Fix the cause. It needs `GITHUB_TOKEN`, so run it where that is set. |
-| `GREEN <address>` | When no comment is left open, tell the operator that it is ready. You never merge. |
+| `GREEN <address>` | When no comment is left open, tell the operator that it is ready. You never merge. The script prints no `GREEN`, `MERGED` or `CLOSED` for a pull request that the program of `walle-skill-grow` opened: the owner hears about those from the program. |
 | `MERGED <address>`, `CLOSED <address>` | Tell the operator once. Open no replacement on your own. |
 | `GONE <address>` | The page no longer exists, for example because its repository became private. Tell the operator once. |
 | `LIMIT <number>` | GitHub answers no more questions this hour; that many pull requests were not looked at. The next run goes on there. Tell the operator when it does not get further either. |

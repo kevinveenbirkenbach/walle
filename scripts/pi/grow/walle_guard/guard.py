@@ -1,19 +1,30 @@
 import contextlib
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from walle_grow.changes import files
 from walle_grow.git import GitError, Unanswered
-from walle_grow.judge import GITHUB, OWNER, Reason
-from walle_grow.pages import SKILL
+from walle_grow.github import own_of
+from walle_grow.judge import OWNER, numbers
+from walle_grow.look import name_of, undone
 from walle_grow.rules import RulesError
-from walle_grow.state import OWNERS, assemble, gather
+from walle_grow.state import OWNERS, Facts, Past, assemble, gather
 
 from walle_guard import words
-from walle_guard.box import INNER, OWN, BoxError, Deployed, expected
-from walle_guard.pulls import brings, has_failed, ill, pulls_of, with_new
-
-GOOD, TRIAL = "refs/walle/good", "refs/walle/trial"
+from walle_guard.box import INNER, BoxError, Busy, Deployed
+from walle_guard.plan import (
+    Plan,
+    brings,
+    in_line,
+    is_bad,
+    kept_out,
+    lasts,
+    passing,
+    pulls_of,
+    smaller,
+    with_older,
+)
 
 
 @dataclass(frozen=True)
@@ -34,38 +45,109 @@ class World:
 
 
 class Guard:
-    def __init__(self, world, store, settings):
+    def __init__(self, trial):
         """Args:
-            world: everything this program talks to.
-            store: its memory.
-            settings: its settings.
+            trial: what brings a state into the box, with all it knows and talks to.
         """
-        self.world = world
-        self.store = store
-        self.settings = settings
+        self.trial = trial
+        self.world = trial.world
+        self.store = trial.store
+        self.settings = trial.settings
 
     def look(self):
         """Returns:
-            Nothing. One look: finish what was cut off, build the live state, tell what waits, switch when it is time.
+            Nothing. One look: build the live state, tell what waits, switch when it is time.
         """
         if self.store["off"] or not self.store["good"]:
             return
-        notes = []
+        self.store.keep(begun=time.time())
         try:
-            if self.store["trial"]:
-                self.go_on()
-            if not self.store["well"]:
-                self.store.keep(well=self.is_well(self.store["good"]))
-            facts = gather(self.world.git, self.world.github, self.world.places)
-            public = assemble(self.world.git, facts, {})
-            state = assemble(self.world.git, facts, ill(self.store["failed"], public))
-            self.tell_waiting(state)
-            notes = [self.next_step(facts, public, state), self.world.program.aged(state.main)]
+            notes = self.steps()
         except (BoxError, GitError, RulesError, Unanswered) as error:
             print(f"{type(error).__name__}: {error} {error.__cause__!r}", file=sys.stderr)
             notes = [words.trouble(error, time.time())]
         self.keep_notes([note for note in notes if note])
         self.send()
+        self.store.keep(begun=0)
+
+    def steps(self):
+        """Returns:
+            What the owner may want to know, one sentence each.
+        """
+        store, world = self.store, self.world
+        if store["trial"] and store["trial"]["back"]:
+            self.trial.finish()
+        if not store["well"]:
+            store.keep(well=self.trial.is_well(store["good"]))
+        past, every = Past(dict(store["green"]), self.live(), tuple(store["grown"])), None
+        try:
+            every = world.github.pulls()
+            facts = gather(world.git, world.github, world.places, past, every)
+        except (GitError, RulesError, Unanswered):
+            self.drop("")
+            if every is not None:
+                self.let_go(every)
+            raise
+        finally:
+            store.keep(green=past.green)
+        plan = self.plan(facts)
+        self.tell_waiting(plan)
+        self.drop(plan.next.commit)
+        return [plan.note, self.next_step(facts, plan), words.unread(facts.unread), world.program.aged(facts.main)]
+
+    def let_go(self, every):
+        """Args:
+            every: every pull request the owner's repository ever had.
+
+        Returns:
+            Nothing. Nobody can tell what may come, but the list of GitHub still tells what the owner closed, and their
+            main what they undid. That leaves him, the closed ones first.
+        """
+        world, places, live = self.world, self.world.places, self.live()
+        own = own_of(every, places)
+        with contextlib.suppress(GitError, Unanswered):
+            world.git.fetch(places.address(places.owner), {f"refs/heads/{places.main}": OWNERS})
+        main = world.git.text("rev-parse", OWNERS)
+        gone = frozenset(pull.number for pull, _ in undone(world.git, files(world.git, main), own))
+        there = {pull.number for pull in own if pull.state != "closed"} - gone
+        stays = tuple((replace(pull, head=live[pull.number]), (), []) for pull in own if pull.number in live.keys() & there)
+        facts = Facts(main, own, (), stays, (), gone, {})
+        leaves = not live.keys() <= there
+        is_known = main == self.store["suspect"]["main"]
+        small = smaller(world.git, self.store["main"] if leaves or is_known else main, facts, there)
+        self.next_step(facts, Plan(small, small, small, (), leaves, ""))
+
+    def live(self):
+        """Returns:
+            The commit he has of each pull request, by its number.
+        """
+        return {number: commit for number, commit, _ in self.store["live"]}
+
+    def drop(self, wanted):
+        """Args:
+            wanted: the live state the box should take now, or "" when nobody knows it.
+
+        Returns:
+            Nothing. A switch to another one that was cut off no longer counts, and he goes back. One that only took away
+            is no way ahead, so it goes on when nobody knows better, and a better one takes its place.
+
+        Raises:
+            Busy: he may still work with it, but somebody waits for an answer. Whoever starts him meanwhile, he comes up
+                with the last good one.
+        """
+        trial, world = self.store["trial"], self.world
+        if not trial or trial["commit"] == wanted:
+            return
+        if trial["smaller"] and wanted:
+            self.store.keep(trial=None, switched=trial["rested"])
+            return
+        if not trial["smaller"]:
+            world.box.take(world.git, trial["home"], world.places.address(world.places.owner))
+            trial = trial | {"back": True}
+        if self.is_busy():
+            raise Busy("a switch that was cut off waits until he is not busy")
+        self.store.keep(trial=trial)
+        self.trial.finish()
 
     def keep_notes(self, notes):
         """Args:
@@ -76,39 +158,62 @@ class Guard:
         elif notes:
             self.store.keep(report={"at": time.time(), "joined": self.store["live"], "waiting": [], "notes": notes})
 
-    def tell_waiting(self, state):
+    def tell_waiting(self, plan):
         """Args:
-            state: the live state as built just now.
+            plan: what this look found.
         """
-        rows = [words.row_of(pull, reasons) for pull, reasons in state.waiting]
-        there = {pull.number for pull in state.joined} | {row["number"] for row in rows}
-        known = there.intersection(self.store["told"])
+        rows = [words.row_of(pull, reasons) for pull, reasons in plan.waiting]
+        known = {row["number"] for row in rows if row["who"] == OWNER}.intersection(self.store["told"])
         fresh = [row for row in rows if row["who"] == OWNER and row["number"] not in known]
         news = [words.waiting_message(self.world.places, fresh)] if fresh else []
         self.store.keep(
             told=sorted(known | {row["number"] for row in fresh}),
             outbox=[*self.store["outbox"], *news],
-            report={"at": time.time(), "joined": pulls_of(state), "waiting": rows, "notes": []},
+            report={"at": time.time(), "joined": pulls_of(plan.whole), "waiting": rows, "notes": []},
         )
 
-    def next_step(self, facts, public, state):
+    def plan(self, facts):
         """Args:
             facts: everything the live state depends on.
-            public: the live state everybody can work out, which the branch of the fork has to hold.
-            state: the same without what made him ill.
+
+        Returns:
+            What he should have. What has to leave him leaves alone and first, so that nothing new and no new main can
+            hold it back; the same small state is right while the newest main makes him ill.
+        """
+        git = self.world.git
+        public = assemble(git, facts, {})
+        note = self.compare(public.commit)
+        apart = kept_out(self.store, facts.looked, note or ("" if self.store["well"] else words.LATER), facts.back)
+        looked, newer = with_older(self.store, facts, apart)
+        whole = assemble(git, replace(facts, looked=looked), apart)
+        makes_ill = is_bad(self.store, facts.main)
+        waits = {} if makes_ill else in_line(self.store, whole, facts.looked)
+        if waits:
+            looked, newer = with_older(self.store, facts, waits | apart)
+            whole = assemble(git, replace(facts, looked=looked), waits | apart)
+        fine, kept = passing(self.store["waits"], facts, looked)
+        leaves = not self.live().keys() <= (kept if makes_ill else fine) and not self.has_same(INNER, whole.commit)
+        small = smaller(git, self.store["main"], facts, kept) if leaves or makes_ill else whole
+        return Plan(public, whole, small, (*whole.waiting, *newer), leaves, words.BAD_MAIN if makes_ill else note)
+
+    def next_step(self, facts, plan):
+        """Args:
+            facts: everything the live state depends on.
+            plan: what he should have.
 
         Returns:
             Why the box does not take it now, or "".
         """
-        note = self.compare(public.commit)
-        if note:
-            new = {tuple(pull[:2]): [Reason(GITHUB, note)] for pull in brings(state, self.store["live"])}
-            state = assemble(self.world.git, facts, ill(self.store["failed"], public) | new)
-        if has_failed(self.store["failed"], state):
-            return "He fell ill with what you merged or closed last, so he stays with the version before it."
-        if self.has_same(INNER, state.commit):
-            return self.confirm(state) or note
-        return self.obstacle(public.commit, state) or self.switch(state) or note
+        has_begun = self.store["trial"] is not None
+        if not has_begun and self.has_same(INNER, plan.next.commit):
+            return self.confirm(plan.next)
+        hurdle = self.hurdle(facts, plan)
+        if hurdle:
+            return hurdle
+        if not has_begun:
+            self.trial.begin(plan.next, plan.leaves)
+        self.trial.finish()
+        return ""
 
     def compare(self, public):
         """Args:
@@ -121,7 +226,8 @@ class Guard:
             self.store.keep(differs=0)
             return ""
         if self.store["differs"]:
-            self.world.box.job("start")
+            with contextlib.suppress(BoxError):
+                self.world.box.job("start")
         self.store.keep(differs=self.store["differs"] or time.time())
         return words.differs(self.store["differs"])
 
@@ -135,73 +241,138 @@ class Guard:
         world = self.world
         if world.box.holds() != state.commit:
             world.box.take(world.git, state.commit, world.places.address(world.places.owner))
-        if state.commit != self.store["good"] and not self.is_well(state.commit):
+        if state.commit != self.store["good"] and not self.trial.is_well(state.commit):
             return "He is not well right now. The next look decides."
-        self.settle(state.commit, state.main, pulls_of(state))
+        self.trial.settle(state.commit, state.main, pulls_of(state))
         return ""
 
     def shown(self):
         """Returns:
-            The commit the fork shows as its live state, or None.
+            The commit the fork shows as its live state, or None, also when the fork does not answer.
         """
         places = self.world.places
         name = f"refs/heads/{places.live}"
-        return self.world.git.heads(places.address(places.fork), name).get(name)
+        try:
+            return self.world.git.heads(places.address(places.fork), name).get(name)
+        except Unanswered:
+            return None
 
-    def obstacle(self, public, state):
+    def hurdle(self, facts, plan):
         """Args:
-            public: the live state everybody can work out.
-            state: a live state that is new for the box.
+            facts: everything the live state depends on.
+            plan: what he should have; its next step is new for the box.
 
         Returns:
-            What stands in the way right now, or "".
+            What stands in the way right now, or "". GitHub is asked again at the very end.
         """
-        world = self.world
-        ready = self.store["switched"] + self.settings["rest_seconds"]
-        if time.time() < ready:
-            return f"Something new is ready. He takes it after {words.clock(ready)}, so that he does not restart all day."
-        if world.box.source() != [world.places.address(world.places.owner), world.places.main]:
+        switched, rest = self.store["switched"], self.settings["rest_seconds"]
+        if not self.store["trial"] and lasts(switched, rest):
+            return f"Something new is ready. He takes it after {words.clock(switched + rest)}, so that he does not restart all day."
+        if self.is_elsewhere():
             return f"{words.SOURCE}."
         if self.is_busy():
             return "Something new is ready. He takes it as soon as he is not busy."
-        if (brings(state, self.store["live"]) and self.shown() != public) or self.has_moved(state):
+        if self.has_moved(facts, plan):
             return "Something changed on GitHub a moment ago. The next look decides."
         return ""
+
+    def is_elsewhere(self):
+        """Returns:
+            Whether the loader of Hermes says that it reads something else than the owner's main.
+        """
+        world = self.world
+        try:
+            return world.box.source() != [world.places.address(world.places.owner), world.places.main]
+        except BoxError:
+            return False
 
     def is_busy(self):
         """Returns:
             Whether a restart would disturb him now. Hermes can keep the mark of an answer that is over, so after a while
-            without a pause only a deploy still counts.
+            without a pause it does not count any more.
+
+        Raises:
+            Deployed: a deploy runs.
         """
-        if self.world.box.is_deployed():
-            return True
+        if self.is_deployed():
+            raise Deployed("a deploy of the box runs")
         self.store.keep(ready=self.store["ready"] or time.time())
-        waits = time.time() < self.store["ready"] + self.settings["patience_seconds"]
+        waits = lasts(self.store["ready"], self.settings["patience_seconds"])
         return not self.is_quiet() and waits
+
+    def is_deployed(self):
+        """Returns:
+            Whether the box says that a deploy runs. When it does not say it, he only counts as busy.
+        """
+        try:
+            return self.world.box.is_deployed()
+        except BoxError:
+            return False
 
     def is_quiet(self):
         """Returns:
             Whether two looks with a pause between find neither a question he answers nor a deploy.
         """
-        box = self.world.box
         for pause in (self.settings["quiet_seconds"], 0):
-            if box.is_deployed() or not box.is_quiet():
+            if not self.is_free():
                 return False
             time.sleep(pause)
         return True
 
-    def has_moved(self, state):
+    def is_free(self):
+        """Returns:
+            Whether no deploy runs and nobody waits for his answer. Nobody does while he is ill. When he does not say it,
+            he counts as busy.
+        """
+        box = self.world.box
+        try:
+            return not box.is_deployed() and (not box.is_healthy() or box.is_quiet())
+        except BoxError:
+            return False
+
+    def has_moved(self, facts, plan):
         """Args:
-            state: the live state as built before.
+            facts: everything the live state depends on, as gathered before.
+            plan: what he should have.
 
         Returns:
-            Whether one of its facts is another one by now.
+            Whether GitHub says something else by now. What brings nothing new waits only for the owner, never for walle
+            or for an answer, so that nobody can hold back a no.
+
+        Raises:
+            Unanswered: GitHub does not say it, and something new would come.
         """
-        world, places = self.world, self.world.places
-        main = f"refs/heads/{places.main}"
-        return world.git.heads(places.address(places.owner), main).get(main) != state.main or not (
-            set(state.joined) <= set(world.github.pulls(places.fork, "open"))
-        )
+        world, places, live = self.world, self.world.places, self.live()
+        name, is_new = f"refs/heads/{places.main}", brings(plan.next, self.store["live"])
+        try:
+            main = world.git.heads(places.address(places.owner), name).get(name)
+            own = own_of(world.github.pulls(), places)
+        except Unanswered:
+            if is_new:
+                raise
+            return False
+        if is_new:
+            is_same = (main, own, self.shown()) == (facts.main, facts.own, plan.public.commit)
+            return not is_same or self.has_turned(plan.next)
+        states = [[(pull.number, pull.state) for pull in each if pull.number in live] for each in (own, facts.own)]
+        return main != facts.main or states[0] != states[1]
+
+    def has_turned(self, state):
+        """Args:
+            state: a live state with something new.
+
+        Returns:
+            Whether the checks of something new in it ran again or are no longer green. That is asked anew at the next
+            look.
+
+        Raises:
+            Unanswered: GitHub does not say it.
+        """
+        there, green = [pull[:2] for pull in self.store["live"]], self.store["green"]
+        new = {name_of(pull.number, pull.head): pull for pull in state.joined if [pull.number, pull.head] not in there}
+        turned = [name for name, pull in new.items() if numbers(self.world.github.runs(pull)) != green[name]["runs"]]
+        self.store.keep(green={name: found for name, found in green.items() if name not in turned})
+        return bool(turned)
 
     def has_same(self, place, commit):
         """Args:
@@ -209,179 +380,14 @@ class Guard:
             commit: a commit the Pi holds.
 
         Returns:
-            Whether Hermes already works with exactly what the commit holds there.
+            Whether Hermes says that he already works with exactly what the commit holds there.
         """
-        git, loaded = self.world.git, self.world.box.loaded()
-        if not git.holds("cat-file", "-e", f"{loaded}:{place}"):
-            return False
-        return git.text("rev-parse", f"{loaded}:{place}") == git.text("rev-parse", f"{commit}:{place}")
-
-    def settle(self, commit, main, pulls):
-        """Args:
-            commit: a live state he is well with.
-            main: newest commit of the owner's main in it.
-            pulls: the pull requests in it.
-        """
-        self.world.git.raw("update-ref", GOOD, commit)
-        self.store.keep(good=commit, main=main, live=pulls, ready=0)
-
-    def switch(self, state):
-        """Args:
-            state: the live state the box takes now.
-
-        Returns:
-            "", because he either lives with it or is back.
-        """
-        pulls = pulls_of(state)
-        trial = {
-            "commit": state.commit,
-            "main": state.main,
-            "main_is_new": state.main != self.store["main"],
-            "pulls": pulls,
-            "fresh": brings(state, self.store["live"]),
-            "back": False,
-        }
-        self.world.git.raw("update-ref", TRIAL, state.commit)
-        self.store.keep(trial=trial, ready=0)
-        self.finish_trial()
-        return ""
-
-    def go_on(self):
-        """Raises:
-            BoxError: he is well and busy, so the trial that was cut off waits; nobody's answer is cut off for it.
-        """
-        box = self.world.box
-        if not self.store["trial"]["back"] and box.is_healthy() and self.is_busy():
-            raise BoxError("the trial waits until he is not busy")
-        self.store.keep(ready=0)
-        self.finish_trial()
-
-    def finish_trial(self):
-        """Raises:
-            BoxError: the box is out of reach or a deploy came between; the next look goes on from here.
-        """
-        self.refuse_deploy(("", OWN))
-        with self.announced():
-            trial = self.store["trial"]
-            if not trial["back"]:
-                if self.starts_well(trial["commit"]):
-                    self.pass_trial(trial)
-                    return
-                self.refuse_deploy((OWN,))
-                self.store.keep(trial=trial | {"back": True})
-            self.fail_trial(trial, self.starts_well(self.store["good"]))
-
-    def refuse_deploy(self, allowed):
-        """Args:
-            allowed: signs that may stand in the box now.
-
-        Raises:
-            Deployed: a deploy runs, or came between, so nobody can say what makes him ill.
-        """
-        if self.world.box.sign() not in allowed:
-            raise Deployed("a deploy of the box runs or came between")
-
-    @contextlib.contextmanager
-    def announced(self):
-        """Yields:
-            Nothing; meanwhile the watcher of the containers sees the sign and lets the restart pass.
-        """
-        self.world.box.raise_sign()
+        git = self.world.git
         try:
-            yield
-        finally:
-            with contextlib.suppress(BoxError):
-                self.world.box.lower_sign()
-
-    def pass_trial(self, trial):
-        """Args:
-            trial: what he is well with.
-        """
-        grown = self.store["grown"]
-        fresh = [(number, title) for number, head, title in trial["fresh"] if [number, head] not in grown]
-        news = [words.live_message(self.world.places, fresh)] if fresh else []
-        self.settle(trial["commit"], trial["main"], trial["pulls"])
-        there = [pull[:2] for pull in trial["pulls"]]
-        self.store.keep(
-            trial=None,
-            well=True,
-            grown=[*grown, *(pull for pull in there if pull not in grown)],
-            outbox=[*self.store["outbox"], *news],
-        )
-
-    def fail_trial(self, trial, well):
-        """Args:
-            trial: what he was not well with.
-            well: whether he is well again with the last good commit.
-        """
-        fresh = [(number, title) for number, _, title in trial["fresh"]]
-        entry = {
-            "commit": trial["commit"],
-            "fresh": trial["fresh"],
-            "main": trial["main"] if trial["main_is_new"] else "",
-        }
-        self.store.keep(
-            trial=None,
-            well=well,
-            failed=with_new(self.store["failed"], entry),
-            outbox=[*self.store["outbox"], words.back_message(self.world.places, fresh, trial["main_is_new"], well)],
-        )
-
-    def starts_well(self, commit):
-        """Args:
-            commit: what Hermes loads at the start that happens now.
-
-        Returns:
-            Whether he gets well with it in time.
-
-        Raises:
-            BoxError: the box did not take the commit, so nothing was started.
-        """
-        box = self.world.box
-        box.take(self.world.git, commit, self.world.places.address(self.world.places.owner))
-        self.store.keep(switched=time.time())
-        with contextlib.suppress(BoxError):
-            box.restart()
-        end = time.monotonic() + self.settings["well_seconds"]
-        while time.monotonic() < end:
-            if self.is_well(commit):
-                time.sleep(self.settings["look_seconds"])
-                if self.is_well(commit):
-                    return True
-            time.sleep(self.settings["look_seconds"])
-        return False
-
-    def is_well(self, commit):
-        """Args:
-            commit: what Hermes should have loaded.
-
-        Returns:
-            Whether he is healthy and every rule and skill he has is the checked one, with no skill beside them.
-        """
-        box = self.world.box
-        try:
-            if not box.is_healthy():
-                return False
-            there, wanted = box.rules(), expected(self.world.git, commit)
+            loaded = git.named(f"{self.world.box.loaded()}:{place}")
         except BoxError:
             return False
-        extra = [path for path in there if path.rpartition("/")[2] == SKILL and path not in wanted]
-        return not extra and all(there.get(path) == blob for path, blob in wanted.items())
-
-    def go_home(self):
-        """Returns:
-            Whether he is well with the owner's main alone, the newest one the Pi can get. No rest follows.
-        """
-        world, places = self.world, self.world.places
-        with contextlib.suppress(Unanswered):
-            world.git.fetch(places.address(places.owner), {f"refs/heads/{places.main}": OWNERS})
-        main = world.git.text("rev-parse", "--verify", OWNERS)
-        with self.announced():
-            well = self.starts_well(main)
-        self.settle(main, main, [])
-        failed = [entry for entry in self.store["failed"] if entry["fresh"]]
-        self.store.keep(trial=None, failed=failed, well=well, switched=0)
-        return well
+        return loaded != "" and loaded == git.named(f"{commit}:{place}")
 
     def send(self):
         """Returns:

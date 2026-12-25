@@ -5,11 +5,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from walle_grow.git import Git, Limit, Unanswered, brief, modest, run
+from walle_grow.git import Git, GitError, Limit, Unanswered, brief, modest, run
 from walle_grow.github import Github
-from walle_grow.state import build, gather
+from walle_grow.state import Past, build, gather
 
-from tests.pi.grow.hub import FORK, OWNER
 from tests.pi.grow.town import (
     MODEL,
     TownTest,
@@ -23,8 +22,6 @@ from tests.pi.grow.town import (
 NEW = "inner/skills/care/walle-plant-water/SKILL.md"
 LIGHT = "inner/skills/home/walle-light-switch/SKILL.md"
 CALM = Limit(60, 1000000)
-
-
 class LiveState(TownTest):
     def test_without_a_change_it_is_the_main_of_the_owner(self):
         state = self.build()
@@ -44,7 +41,7 @@ class LiveState(TownTest):
         settings.write_text("[user]\n\tname = other\n[i18n]\n\tcommitEncoding = latin1\n[core]\n\tautocrlf = true\n")
         strange = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_AUTHOR_NAME": "other", "TZ": "Asia/Tokyo", "LANG": "de_DE"}
         with mock.patch.dict(os.environ, strange):
-            there = build(Git(self.folder / "other.git"), Github(self.api, OWNER, ""), self.town.places)
+            there = build(Git(self.folder / "other.git"), Github(self.api, self.town.places, ""), self.town.places)
         self.assertEqual(here, there.commit)
 
     def test_changes_join_in_the_order_of_their_numbers(self):
@@ -142,7 +139,7 @@ class LiveState(TownTest):
     def test_one_that_nobody_can_read_waits_and_the_rest_goes_live(self):
         self.town.offer({f"docs/guide/{number}.md": "x\n" for number in range(300)})
         self.town.offer({NEW: skill("walle-plant-water")})
-        with mock.patch("walle_grow.changes.FOREIGN", Limit(60, 20000)):
+        with mock.patch("walle_grow.look.FOREIGN", Limit(60, 20000)):
             self.assertEqual(({1: {"walle"}}, [2]), (self.turns(), self.numbers()))
 
     def test_one_whose_commit_tells_a_novel_waits_and_the_rest_goes_live(self):
@@ -154,14 +151,15 @@ class LiveState(TownTest):
     def test_the_files_of_one_that_waits_are_not_kept_in_the_memory(self):
         self.town.offer({f"docs/guide/{number}.md": "x\n" for number in range(300)})
         self.town.offer({NEW: skill("walle-plant-water")})
-        facts = gather(self.git, Github(self.api, OWNER, ""), self.town.places)
+        github = Github(self.api, self.town.places, "")
+        facts = gather(self.git, github, self.town.places, Past({}, {}, ()), github.pulls())
         self.assertEqual([0, 1], [len(found) for _, found, _ in facts.looked])
 
     def test_one_that_does_not_fit_on_the_disk_holds_back_only_itself(self):
         self.town.offer({f"docs/guide/noise-{number}.md": noise(number, 60000) for number in range(3)})
         self.town.offer({NEW: skill("walle-plant-water")})
         with mock.patch("walle_grow.git.LARGEST_PACK", 100000):
-            self.assertEqual(({1: {"walle"}}, [2]), (self.turns(), self.numbers()))
+            self.assertEqual([{1: {"github"}}] * 3 + [{1: {"walle"}}], [self.turns() for _ in range(4)])
             with mock.patch.object(self.git, "fetch", wraps=self.git.fetch) as fetched:
                 self.build()
         self.assertEqual(1, fetched.call_count)
@@ -179,27 +177,27 @@ class LiveState(TownTest):
             blob = subprocess.run(words, stdin=page, capture_output=True, check=True).stdout.decode().strip()
         self.town.offer({"docs/guide/zeros.md": ("100644", blob)})
         self.town.offer({NEW: skill("walle-plant-water")})
-        self.assertEqual(({1: {"walle"}}, [2]), (self.turns(), self.numbers()))
-        self.assertEqual(1, len(self.git.text("for-each-ref", "refs/large").splitlines()))
+        self.assertEqual([{1: {"github"}}] * 3 + [{1: {"walle"}}], [self.turns() for _ in range(4)])
+        self.assertEqual([2], self.numbers())
 
-    def test_when_the_space_is_used_up_nothing_more_comes_and_the_owner_hears_why(self):
+    def full(self):
+        """Returns:
+            A context in which the store has room for the first of two pull requests only.
+        """
         self.town.offer({"docs/guide/noise.md": noise(1, 60000)})
         self.assertEqual([1], self.numbers())
-        with mock.patch("walle_grow.state.LARGEST_STORE", 50000):
-            self.town.offer({NEW: skill("walle-plant-water")})
+        self.town.offer({NEW: skill("walle-plant-water")})
+        return mock.patch("walle_grow.state.LARGEST_STORE", self.git.weight() // 2)
+
+    def test_when_the_space_is_used_up_nothing_more_comes_and_the_owner_hears_why(self):
+        with self.full():
             self.assertEqual(({2: {"owner"}}, [1]), (self.turns(), self.numbers()))
         self.assertEqual([1, 2], self.numbers())
 
-    def test_closed_ones_leave_half_of_the_space_to_the_open_ones(self):
-        self.town.offer({"docs/guide/noise.md": noise(1, 60000)}).state = "closed"
-        self.town.offer({"docs/guide/more.md": noise(2, 60000)}).state = "closed"
-        self.build()
-        with mock.patch("walle_grow.state.LARGEST_STORE", 2 * self.git.weight() - 60000):
-            self.town.offer({"docs/guide/last.md": "x\n"}).state = "closed"
-            self.town.offer({NEW: skill("walle-plant-water")})
-            self.assertEqual([4], self.numbers())
-        names = self.git.text("for-each-ref", "--format=%(refname)", "refs/pull").splitlines()
-        self.assertEqual([f"refs/pull/{number}" for number in (1, 2, 4)], names)
+    def test_a_closed_one_that_finds_no_room_ends_the_look(self):
+        with self.full():
+            self.town.hub.requests[1].state = "closed"
+            self.assertRaises(GitError, self.build)
 
     def test_many_small_packs_become_a_few_and_what_was_cut_off_goes(self):
         for number in range(4):
@@ -244,6 +242,20 @@ class LiveState(TownTest):
         self.town.hub.status = 429
         self.assertRaises(Unanswered, self.build)
 
+    def test_a_senseless_answer_of_github_is_no_answer(self):
+        self.town.offer({NEW: skill("walle-plant-water")})
+        right = self.town.hub.requests[0].row()
+        for name, wrong in {
+            "a number as commit": {"head": right["head"] | {"sha": 5}},
+            "a number as name": {"head": right["head"] | {"repo": {"full_name": 7}}},
+            "a text as number": {"number": "1"},
+            "no time": {"closed_at": "soon"},
+        }.items():
+            with self.subTest(name), mock.patch.object(self.town.hub, "listed", return_value=([right | wrong], False)):
+                self.assertRaises(Unanswered, self.build)
+        with mock.patch("walle_grow.github.json.loads", side_effect=RecursionError):
+            self.assertRaises(Unanswered, self.build)
+
     def test_without_the_repository_of_the_owner_there_is_no_state_at_all(self):
         self.town.owner.rename(Path(f"{self.town.owner}.away"))
         self.assertRaises(Unanswered, self.build)
@@ -251,5 +263,5 @@ class LiveState(TownTest):
     def test_more_pull_requests_than_one_page_are_all_seen(self):
         change = self.town.offer({NEW: skill("walle-plant-water")})
         self.town.hub.requests += [replace(change, number=number) for number in range(2, 102)]
-        pulls = Github(self.api, OWNER, "").pulls(FORK, "all")
+        pulls = Github(self.api, self.town.places, "").pulls()
         self.assertEqual(list(range(1, 102)), [pull.number for pull in pulls])

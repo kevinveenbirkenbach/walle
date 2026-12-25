@@ -1,0 +1,31 @@
+# Param: workflows - checks of the owner that must be green on the newest commit of a pull request
+workflows = [".github/workflows/quality.yml", ".github/workflows/tests.yml"]
+
+# Param: folders - the only places a change may touch and still go live by itself
+folders = ["inner/skills", "tests/skills", "docs"]
+
+# Param: tests - folder of the tests; only new tests in a new folder of their own go live by themselves
+tests = "tests/skills"
+
+# Param: models - what the line "Model: ..." of a commit may say
+models = ["Claude Opus 5.6", "GPT Astra 6.3"]
+
+# Param: largest_file - bytes one file may have
+largest_file = 262144
+
+# Param: most_files - files one pull request may change
+most_files = 200
+
+# Param: skill_name - what the name of a skill looks like, so that it hides none of Hermes' own
+skill_name = "walle(-[a-z0-9]+){2,}"
+
+# Param: orders - names of pages that programs read as orders, wherever they lie
+orders = ["AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "HERMES.md"]
+
+# Param: protected - skills that only the owner changes, each with the other places that belong to it
+[protected]
+walle-order-check = ["tests/skills/protected"]
+walle-privacy-switch = ["inner/skills/home/daily-life"]
+walle-consent-ask = ["docs/guide/privacy.md"]
+walle-account-manage = []
+walle-skill-grow = ["docs/guide/growing.md"]
