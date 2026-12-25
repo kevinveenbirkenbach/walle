@@ -33,6 +33,8 @@ def vault_access() -> login.VaultAccess:
 
 
 class Client:
+    server = SERVER
+
     def __init__(self, token: str, opener) -> None:
         """Args:
             token: the access token.
@@ -42,7 +44,7 @@ class Client:
         self._opener = opener
 
     def _send(self, path: str, body: bytes | None, headers: dict):
-        url = f"{SERVER}/api/{path}"
+        url = f"{self.server}/api/{path}"
         sent = {"Authorization": f"Bearer {self._token}", "User-Agent": "walle", **headers}
         request = urllib.request.Request(url, data=body, headers=sent)
         try:

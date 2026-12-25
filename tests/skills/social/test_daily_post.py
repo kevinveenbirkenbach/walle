@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-import daily_picture
+import free_picture
 import daily_topic
 import pixelfed_api
 import post_day
@@ -13,15 +13,16 @@ LINK = "https://en.wikipedia.org/wiki/WorldWideWeb"
 TOPICS = [{"text": "1990: the first web browser", "link": LINK}]
 
 
-def commons(licence="CC BY 4.0", mime="image/jpeg", text="Ein Fenster."):
-    meta = {"Artist": {"value": "<a>Nheyob</a>"}, "LicenseShortName": {"value": licence}}
-    info = {"mime": mime, "extmetadata": meta, "thumburl": "file", "descriptionshorturl": "https://commons/1"}
-    answers = [{"image": {"title": "File:A.jpg", "description": {"text": text}}},
+def commons(**changes):
+    facts = {"licence": "CC BY 4.0", "mime": "image/jpeg", "text": "Ein Fenster.", **changes}
+    meta = {"Artist": {"value": "<a>Nheyob</a>"}, "LicenseShortName": {"value": facts["licence"]}}
+    info = {"mime": facts["mime"], "extmetadata": meta, "thumburl": "file", "descriptionshorturl": "https://commons/1"}
+    answers = [{"image": {"title": "File:A.jpg", "description": {"text": facts["text"]}}},
                {"query": {"pages": [{"imageinfo": [info]}]}}]
-    return patch.object(daily_picture, "fetch", side_effect=[json.dumps(answer).encode() for answer in answers])
+    return patch.object(free_picture, "fetch", side_effect=[json.dumps(answer).encode() for answer in answers])
 
 
-def answer(length=350, number=1):
+def answer(length, number):
     end = " " + post_day.thought.SIGNATURE
     return f"TOPIC {number}\n" + ("word " * 100)[: length - len(end)].strip().ljust(length - len(end), ".") + end
 
@@ -29,28 +30,28 @@ def answer(length=350, number=1):
 class PictureTest(unittest.TestCase):
     def test_a_long_description_never_pushes_out_the_credit(self):
         with commons(text="Wort " * 300):
-            text = daily_picture.picture_of_the_day(FRIDAY)["text"]
-        self.assertLessEqual(len(text), daily_picture.LIMIT)
+            text = free_picture.picture_of_the_day(FRIDAY)["text"]
+        self.assertLessEqual(len(text), free_picture.LIMIT)
         for part in ("Nheyob, CC BY 4.0", "https://commons/1", "KI-Agent"):
             self.assertIn(part, text)
 
     def test_no_free_licence_or_no_photo_means_no_post(self):
         for wrong in ({"licence": "Fair use"}, {"mime": "video/webm"}):
-            with self.subTest(wrong), commons(**wrong), self.assertRaises(daily_picture.NoPicture):
-                daily_picture.picture_of_the_day(FRIDAY)
+            with self.subTest(wrong), commons(**wrong), self.assertRaises(free_picture.NoPicture):
+                free_picture.picture_of_the_day(FRIDAY)
 
     def test_space_only_on_sunday_and_nothing_twice(self):
         client = Mock()
-        self.assertTrue(daily_picture.run("space", FRIDAY, client).startswith("skip"))
+        self.assertTrue(free_picture.run("space", FRIDAY, client).startswith("skip"))
         client.recent.return_value = [{"content": "<p>https://commons/1</p>"}]
         with commons():
-            self.assertTrue(daily_picture.run("day", SUNDAY, client).startswith("skip"))
+            self.assertTrue(free_picture.run("day", SUNDAY, client).startswith("skip"))
         client.publish.assert_not_called()
 
     def test_other_hosts_are_refused(self):
         for url in ("http://esahubble.org/a", "https://example.org/a.jpg"):
-            with self.subTest(url), self.assertRaises(daily_picture.NoPicture):
-                daily_picture.fetch(url)
+            with self.subTest(url), self.assertRaises(free_picture.NoPicture):
+                free_picture.fetch(url)
 
     def test_the_code_is_read_from_our_return_address_only(self):
         self.assertEqual(pixelfed_api.code_in(pixelfed_api.RETURN + "?code=abc"), "abc")
@@ -66,17 +67,18 @@ class DayTest(unittest.TestCase):
         self.assertEqual(found["candidates"], [{"text": "UN day: Day of X", "link": "https://www.un.org/x"}])
 
     def test_the_link_comes_from_the_source(self):
-        self.assertTrue(post_day.compose(answer(), TOPICS).endswith("\n\n" + LINK))
+        self.assertTrue(post_day.compose(answer(350, 1), TOPICS).endswith("\n\n" + LINK))
 
     def test_wrong_answers_are_refused(self):
-        for wrong in (answer(401), answer(200), answer(number=2), answer()[8:], answer().replace("word", "@a", 1)):
+        for wrong in (answer(401, 1), answer(200, 1), answer(350, 2), answer(350, 1)[8:],
+                      answer(350, 1).replace("word", "@a", 1)):
             with self.subTest(wrong[:20]), self.assertRaises(ValueError):
                 post_day.compose(wrong, TOPICS)
 
     def test_a_topic_is_posted_once(self):
         client = Mock()
         client.get.return_value = [{"content": f'<a href="{LINK}">'}]
-        text = post_day.compose(answer(), TOPICS)
+        text = post_day.compose(answer(350, 1), TOPICS)
         self.assertTrue(post_day.publish(client, text, {"day": "2026-12-25", "kind": "history"}).startswith("skip"))
         client.post.assert_not_called()
 

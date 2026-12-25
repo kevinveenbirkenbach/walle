@@ -3,12 +3,12 @@ import json
 import sys
 import time
 import urllib.parse
-import urllib.request
 import uuid
 
 sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
 
-account_api = importlib.import_module("account_api")
+mastodon_login = importlib.import_module("mastodon_login")
+account_api = mastodon_login.api
 sso_core, signin = account_api.sso_core, account_api.login.signin
 LoginError = sso_core.LoginError
 SERVER = "https://picture.veen.world"
@@ -16,13 +16,8 @@ USERNAME = "walle"
 KEY_ENTRY = "Pixelfed/api"
 SCOPES = "read write"
 RETURN = SERVER + "/walle-scripts"
-CONSENT = "/oauth/authorize"
+CONSENT = mastodon_login.CONSENT_PATH
 SSO_START = "/auth/oidc/start"
-MAX_STEPS = 10
-
-
-class PixelfedError(Exception):
-    pass
 
 
 def form_data(fields: dict, picture: bytes) -> tuple[bytes, str]:
@@ -39,32 +34,17 @@ def form_data(fields: dict, picture: bytes) -> tuple[bytes, str]:
     return b"".join(parts), f"multipart/form-data; boundary={mark}"
 
 
-class Client:
-    def __init__(self, token: str, opener) -> None:
-        """Args:
-            token: the access token.
-            opener: follows no redirect, so the token never reaches another server.
-        """
-        self._token = token
-        self._opener = opener
-
-    def _send(self, path: str, body: bytes | None = None, headers: dict | None = None):
-        url = f"{SERVER}/api/v1/{path}"
-        sent = {"Authorization": f"Bearer {self._token}", "User-Agent": "walle", "Accept": "application/json"}
-        request = urllib.request.Request(url, data=body, headers={**sent, **(headers or {})})
-        status, _, raw = sso_core.fetch(lambda: self._opener.open(request, timeout=sso_core.REQUEST_TIMEOUT), url)
-        if status != 200:
-            raise PixelfedError(f"{path.split('?')[0]} HTTP {status}")
-        return json.loads(raw)
+class Client(account_api.Client):
+    server = SERVER
 
     def account(self) -> dict:
-        account = self._send("accounts/verify_credentials")
+        account = self.get("v1/accounts/verify_credentials")
         if account["username"] != USERNAME:
-            raise PixelfedError("the key belongs to another account")
+            raise account_api.ApiError("the key belongs to another account")
         return account
 
     def recent(self) -> list[dict]:
-        return self._send(f"accounts/{self.account()['id']}/statuses?limit=20")
+        return self.get(f"v1/accounts/{self.account()['id']}/statuses", limit=20)
 
     def publish(self, picture: bytes, alt: str, text: str, key: str) -> dict:
         """Args:
@@ -77,9 +57,8 @@ class Client:
             The new post.
         """
         body, kind = form_data({"description": alt}, picture)
-        media = self._send("media", body, {"Content-Type": kind})["id"]
-        status = json.dumps({"status": text, "media_ids": [media], "visibility": "public"}).encode()
-        return self._send("statuses", status, {"Content-Type": "application/json", "Idempotency-Key": key})
+        media = self._send("v1/media", body, {"Content-Type": kind})["id"]
+        return self.post("v1/statuses", key, {"status": text, "media_ids": [media], "visibility": "public"})
 
 
 def code_in(url: str) -> str | None:
@@ -88,41 +67,12 @@ def code_in(url: str) -> str | None:
     return None
 
 
-def consent_fields(page, client_id: str) -> dict | None:
-    for form in signin.parse_page(page.body).forms:
-        fields = {field["name"]: field["value"] for field in form["inputs"] if field["name"]}
-        ours = "client_id" in fields and fields["client_id"] == client_id
-        if ours and "_method" not in fields and form["action"].endswith(CONSENT):
-            return fields
-    return None
-
-
-def authorization_code(browser, credentials, clock, client_id: str) -> str:
-    """Args:
-        browser: the signin.Browser, pinned to Pixelfed and the single sign-on.
-        credentials: the account; signin sends them to the single sign-on only.
-        clock: the sso_core.Clock.
-        client_id: our registered app.
-
-    Returns:
-        The one-time code that is exchanged for the key.
-    """
-    query = {"response_type": "code", "client_id": client_id, "redirect_uri": RETURN, "scope": SCOPES}
-    start = f"{SERVER}{CONSENT}?{urllib.parse.urlencode(query)}"
-    steps = signin.SignIn(browser, credentials, clock)
-    page = browser.navigate(start)
-    for _ in range(MAX_STEPS):
-        if code := code_in(page.url):
-            return code
-        if sso_core.https_origin(page.url) == browser.sso:
-            page = steps.advance(page, signin.parse_page(page.body))
-        elif fields := consent_fields(page, client_id):
-            page = browser.navigate(SERVER + CONSENT, fields)
-        elif urllib.parse.urlsplit(page.url).path == "/login":
-            page = browser.navigate(SERVER + SSO_START)
-        else:
-            page = browser.navigate(start)
-    raise LoginError("the sign-in did not end after the expected steps")
+def pixelfed_step(browser, page, client_id: str, start: str):
+    fields = mastodon_login.consent_fields(page, client_id)
+    if fields:
+        return browser.navigate(SERVER + CONSENT, fields)
+    at_login = urllib.parse.urlsplit(page.url).path == "/login"
+    return browser.navigate(SERVER + SSO_START if at_login else start)
 
 
 def ask(path: str, body: dict) -> dict:
@@ -140,7 +90,11 @@ def sign_in(access, clock) -> None:
     app = ask("/api/v1/apps", {"client_name": "Walle scripts", "redirect_uris": RETURN, "scopes": SCOPES})
     credentials = access.account(account_api.SSO_ENTRY)
     browser = signin.Browser(sso_core.make_opener(), SERVER, credentials.sso)
-    code = authorization_code(browser, credentials, clock, app["client_id"])
+    client = app["client_id"]
+    query = {"response_type": "code", "client_id": client, "redirect_uri": RETURN, "scope": SCOPES}
+    start = f"{SERVER}{CONSENT}?{urllib.parse.urlencode(query)}"
+    steps = signin.SignIn(browser, credentials, clock)
+    code = mastodon_login.follow(steps, start, code_in, lambda page: pixelfed_step(browser, page, client, start))
     secret = {"client_id": app["client_id"], "client_secret": app["client_secret"]}
     grant = {"grant_type": "authorization_code", "code": code, "redirect_uri": RETURN}
     token = ask("/oauth/token", {**secret, **grant})["access_token"]
@@ -151,7 +105,7 @@ def sign_in(access, clock) -> None:
 def connect() -> Client:
     value = account_api.vault_access().token(KEY_ENTRY)
     if not value:
-        raise PixelfedError("no Pixelfed key is stored; run pixelfed_api.py once")
+        raise account_api.ApiError("no Pixelfed key is stored; run pixelfed_api.py once")
     return Client(json.loads(value)["access_token"], sso_core.make_opener())
 
 
@@ -159,7 +113,7 @@ def main() -> int:
     try:
         sign_in(account_api.vault_access(), sso_core.Clock(time.time, time.sleep))
         connect().account()
-    except (LoginError, PixelfedError) as error:
+    except (LoginError, account_api.ApiError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
     except Exception as error:

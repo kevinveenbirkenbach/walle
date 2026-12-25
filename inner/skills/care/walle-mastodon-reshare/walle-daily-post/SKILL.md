@@ -9,7 +9,7 @@ The operator ordered these posts without a single approval each.
 
 ## Pixelfed, no model
 
-`scripts/daily_picture.py` runs once a day with `--no-agent`. It posts the picture of the day of Wikimedia Commons, and on Sundays the newest space picture of ESA/Hubble or ESA/Webb that was not shown yet. It names author, licence and link, and posts nothing when one of them is missing. `--show` prints both posts without publishing.
+`scripts/free_picture.py` runs once a day with `--no-agent`. It posts the picture of the day of Wikimedia Commons, and on Sundays the newest space picture of ESA/Hubble or ESA/Webb that was not shown yet. It names author, licence and link, and posts nothing when one of them is missing. `--show` prints both posts without publishing.
 
 `scripts/pixelfed_api.py` creates the key once and stores it in the vault entry `Pixelfed/api`. The operator allowed scripts to read this entry for posts on your own account only. Never print it.
 

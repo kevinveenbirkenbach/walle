@@ -56,6 +56,28 @@ def mastodon_step(browser, page, client_id: str, start: str):
     return browser.navigate(start)
 
 
+def follow(steps, start: str, find_code, step) -> str:
+    """Args:
+        steps: the signin.SignIn; it alone fills in the pages of the single sign-on.
+        start: the address that asks for the approval.
+        find_code: gives the code when an address holds it, else None.
+        step: answers a page of the server itself and gives the next one.
+
+    Returns:
+        The one-time code.
+    """
+    page = steps.browser.navigate(start)
+    for _ in range(MAX_STEPS):
+        code = find_code(page.url)
+        if code:
+            return code
+        if sso_core.https_origin(page.url) == steps.browser.sso:
+            page = steps.advance(page, signin.parse_page(page.body))
+        else:
+            page = step(page)
+    raise LoginError("the sign-in did not end after the expected steps")
+
+
 def authorization_code(browser, credentials, clock, client_id: str) -> str:
     """Args:
         browser: the signin.Browser, pinned to Mastodon and the single sign-on.
@@ -69,16 +91,7 @@ def authorization_code(browser, credentials, clock, client_id: str) -> str:
     query = {"response_type": "code", "client_id": client_id, "redirect_uri": OUT_OF_BAND, "scope": SCOPES}
     start = f"{api.SERVER}{CONSENT_PATH}?{urllib.parse.urlencode(query)}"
     steps = signin.SignIn(browser, credentials, clock)
-    page = browser.navigate(start)
-    for _ in range(MAX_STEPS):
-        code = code_in(page.url)
-        if code:
-            return code
-        if sso_core.https_origin(page.url) == browser.sso:
-            page = steps.advance(page, signin.parse_page(page.body))
-        else:
-            page = mastodon_step(browser, page, client_id, start)
-    raise LoginError("the sign-in did not end after the expected steps")
+    return follow(steps, start, code_in, lambda page: mastodon_step(browser, page, client_id, start))
 
 
 def stored_key(access) -> dict | None:
