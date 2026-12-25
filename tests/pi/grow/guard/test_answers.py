@@ -1,4 +1,3 @@
-import io
 import tarfile
 from unittest import mock
 
@@ -49,8 +48,9 @@ class Silence(HouseTest):
         self.assertTrue(self.nothing_happened())
 
     def test_when_the_rules_are_newer_than_the_program(self):
-        self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}"}, "Newer rules")
-        self.assertTrue(self.nothing_happened())
+        newest = self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}"}, "Newer rules")
+        self.guard().look()
+        self.assertEqual((newest, []), (self.loaded(), Store(self.var)["live"]))
         self.assertIn("make grow-on", self.notes()[0])
 
     def test_a_box_that_shows_nothing_new_gets_its_job_back(self):
@@ -109,11 +109,10 @@ class Silence(HouseTest):
         holes.pax_headers = {"GNU.sparse.map": "x"}
         wide = tarfile.TarInfo("SOUL.md")
         wide.pax_headers = {"GNU.sparse.map": "0,0", "GNU.sparse.size": "9999999", "GNU.sparse.realsize": "9999999"}
-        for one in (holes, wide):
-            packed = io.BytesIO()
-            with tarfile.open(fileobj=packed, mode="w", format=tarfile.PAX_FORMAT) as tar:
-                tar.addfile(one)
-            with mock.patch.object(box, "hermes", return_value=packed.getvalue()):
+        minus = tarfile.TarInfo("SOUL.md")
+        minus.size = -512
+        for header in (holes.tobuf(tarfile.PAX_FORMAT), wide.tobuf(tarfile.PAX_FORMAT), minus.tobuf(tarfile.GNU_FORMAT)):
+            with mock.patch.object(box, "hermes", return_value=header + bytes(10240)):
                 self.assertRaises(BoxError, box.rules)
         with mock.patch.object(box, "hermes", return_value=b"[" * 200000):
             self.assertRaises(BoxError, box.is_quiet)
@@ -240,6 +239,16 @@ class Messages(HouseTest):
         self.town.hub.runs.pop()
         self.look()
         self.assertEqual([], self.messages())
+
+    def test_what_waits_a_second_time_is_told_again(self):
+        change = self.town.offer(SOUL)
+        self.look()
+        self.town.push(change.branch, GOOD)
+        self.look()
+        self.assertEqual(1, len(self.messages()))
+        self.town.push(change.branch, {"Makefile": "all:\n"})
+        self.look()
+        self.assertEqual(2, len(self.messages()))
 
     def test_a_message_that_did_not_get_through_comes_later_and_once(self):
         self.town.offer(GOOD)

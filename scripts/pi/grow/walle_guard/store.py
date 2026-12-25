@@ -1,9 +1,11 @@
 import json
 import os
 
+NOBODY = {"main": "", "at": 0, "alone": False, "again": False}
 EMPTY = {
     "off": 0,
-    "undone": False,
+    "why": "",
+    "begun": 0,
     "good": "",
     "well": True,
     "differs": 0,
@@ -11,6 +13,10 @@ EMPTY = {
     "live": [],
     "trial": None,
     "failed": [],
+    "single": [],
+    "suspect": NOBODY,
+    "green": {},
+    "waits": {},
     "grown": [],
     "ready": 0,
     "switched": 0,
@@ -24,10 +30,14 @@ EMPTY = {
 class Store:
     def __init__(self, folder):
         """Args:
-            folder: where the memory of this program lies.
+            folder: where the memory of this program lies. When a broken disk made it unreadable, everything begins anew,
+                so that make grow-off works all the same.
         """
         self.path = folder / "state.json"
-        self.values = EMPTY | (json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {})
+        try:
+            self.values = EMPTY | json.loads(self.path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, TypeError, ValueError):
+            self.values = dict(EMPTY)
 
     def __getitem__(self, key):
         return self.values[key]

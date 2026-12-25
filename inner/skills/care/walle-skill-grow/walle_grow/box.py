@@ -12,6 +12,7 @@ A_DAY = 5
 DAY_SECONDS = 86400
 BETWEEN = 1
 QUIET_AT = "@\u200b"
+MADE = "A program opened this pull request."
 LONGEST_TITLE = 200
 LONGEST_TEXT = 60000
 
@@ -62,9 +63,9 @@ class Fork:
         Raises:
             GitError: the commit does not come.
         """
-        if self.git.holds("cat-file", "-e", head):
+        if self.git.named(f"{head}^{{commit}}"):
             return
-        reason = bring(self.git, self.address, Wish(f"{BRANCHES}{branch}", f"{FORKS}/{head}", head, LARGEST_STORE))
+        reason = bring(self.git, self.address, Wish(f"{BRANCHES}{branch}", f"{FORKS}/{head}", head))
         if reason:
             raise GitError(reason.text)
 
@@ -123,7 +124,7 @@ def message_of(git, main, branch, head):
     models = sorted({model.strip() for message in messages for model in MODEL.findall(message)})
     maker = ", ".join(models) if models else "its commits do not say which one"
     text = "\n\n".join([rest.strip(), *messages[1:]]).strip()
-    made = f"An AI made this change: {quiet(maker, LONGEST_TITLE)}. A program opened this pull request."
+    made = f"An AI made this change: {quiet(maker, LONGEST_TITLE)}. {MADE}"
     return quiet(title, LONGEST_TITLE), f"{quiet(text, LONGEST_TEXT)}\n\n{made}".strip()
 
 
@@ -154,7 +155,7 @@ def open_pulls(fork, github, main, heads, day):
             other one got its own.
         Unanswered: GitHub wants no more questions, so the job asks nothing more until its next run.
     """
-    pulls = github.pulls(fork.places.fork, "all")
+    pulls = github.pulls()
     left = A_DAY - sum(pull.own and pull.created.startswith(day) for pull in pulls)
     problems = []
     for branch in missing(fork.places, pulls, heads):

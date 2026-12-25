@@ -1,4 +1,3 @@
-from walle_guard import words
 from walle_guard.control import show
 from walle_guard.store import Store
 
@@ -66,15 +65,18 @@ class WayBack(HouseTest):
         fish.state = "closed"
         self.town.merge(CATS, "Cats")
         self.look()
+        self.assertEqual([], self.skills())
+        self.look()
         self.assertEqual(["walle-cat-greet"], self.skills())
 
-    def test_all_that_was_new_stays_out_until_one_of_it_changes(self):
+    def test_of_all_that_was_new_only_the_broken_one_stays_out_until_it_changes(self):
         broken = self.town.offer(BROKEN)
         self.town.offer(FISH)
         self.look()
         self.town.offer(CATS)
-        self.look()
-        self.assertEqual(["walle-cat-greet"], self.skills())
+        for _ in range(4):
+            self.look()
+        self.assertEqual(["walle-fish-feed", "walle-cat-greet"], self.skills())
         self.town.green(self.town.push(broken.branch, GOOD, start=broken.head))
         self.look()
         self.assertEqual(["walle-plant-water", "walle-fish-feed", "walle-cat-greet"], self.skills())
@@ -119,6 +121,7 @@ class WayBack(HouseTest):
         self.assertEqual([], self.skills())
         self.town.merge(GOOD, "Mended")
         self.look()
+        self.look()
         self.assertEqual(["walle-plant-water", "walle-fish-feed"], self.skills())
 
     def test_one_who_gets_well_and_then_falls_ill_again_goes_back(self):
@@ -129,7 +132,8 @@ class WayBack(HouseTest):
 
         def once():
             said.append(healthy())
-            if len(said) == 1:
+            if self.lines("restarts") and not (self.box / "fell").exists():
+                (self.box / "fell").touch()
                 (self.box / "health").write_text("unhealthy\n")
             return said[-1]
 
@@ -163,16 +167,16 @@ class WayBack(HouseTest):
         plants = self.town.offer(GOOD)
         self.town.offer(FISH)
         self.look()
-        both = self.loaded()
         plants.state = "closed"
         self.look()
         self.look()
-        self.assertEqual((both, 3), self.after_restarts())
-        self.assertNotEqual(words.back_message(self.town.places, [], True, True), self.messages()[-1])
+        self.assertEqual((self.town.first, 5), self.after_restarts())
+        self.assertIn("/pull/2", self.messages()[-1])
+        self.assertNotIn("/pull/1", self.messages()[-1])
         self.town.offer(CATS)
         (self.box / "after-start").unlink()
         self.look()
-        self.assertEqual(self.build().commit, self.loaded())
+        self.assertEqual(["walle-cat-greet"], self.skills())
 
     def test_the_owner_hears_about_a_change_that_was_broken_and_now_waits_for_them(self):
         change = self.town.offer(BROKEN)

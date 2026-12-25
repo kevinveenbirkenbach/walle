@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Param: $1 - loader of Hermes the box starts with: tests/pi/grow/guard/loader_stub.sh, or charter-sync.sh of core
 set -euo pipefail
-IMAGE=python:3.14-trixie
+IMAGE=python:3.14-trixie@sha256:1a2244eb9c1f40330594e20bc12c862ec8c3aba4ad6f8d027305f24e5330f561
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
 GUARD="$REPO/tests/pi/grow/guard"

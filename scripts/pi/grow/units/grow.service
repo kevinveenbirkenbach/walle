@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 -m walle_guard look --instance ${INSTANCE} --project ${PROJECT} --settings /etc/walle-grow/settings.toml --var /var/lib/walle-grow
+ExecStart=/usr/bin/python3 -m walle_guard look --instance ${INSTANCE} --project ${PROJECT} --settings /usr/local/lib/walle-grow --var /var/lib/walle-grow
 TimeoutStartSec=3600
 EnvironmentFile=/etc/walle-grow/box.env
 Environment=INCUS_CONF=/var/lib/walle-grow/incus

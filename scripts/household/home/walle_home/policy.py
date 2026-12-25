@@ -353,12 +353,12 @@ def locks(names: str, entry: Entry) -> bool:
     return means(f"{names} {entry.name} {entry.room} {entry.plugged_in}") == LOCK
 
 
-def _barred(kind: str, entry: Entry) -> bool:
+def _barred(kind: str, label: str, entry: Entry) -> bool:
     return bool(
         entry.hot
         or means(entry.plugged_in)
         or sounds(kind, entry.name)
-        or sounds(kind, f"{entry.name} {entry.room}") == LOCK
+        or LOCK in (sounds(kind, label), sounds(kind, f"{entry.name} {entry.room}"))
     )
 
 
@@ -369,7 +369,7 @@ def rule_for(
     Args:
         kind: lamp, socket or sensor, as Home Assistant sees the device.
         forbidden: the device locks, heats or guards something.
-        label: what Home Assistant calls it; it counts only without a line.
+        label: what Home Assistant calls it. With a line it counts only when it names a door, a gate, a lock or an alarm.
         maker: what its maker calls it.
         entry: its line in the policy, None for a new device.
 
@@ -380,7 +380,7 @@ def rule_for(
         return NEVER
     if entry is None:
         return NEVER if sounds(kind, label) else ASK
-    if _barred(kind, entry):
+    if _barred(kind, label, entry):
         return NEVER
     known = bool(entry.plugged_in) and entry.hot is not None
     if entry.rule == ALONE and kind == SOCKET and not known:

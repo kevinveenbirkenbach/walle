@@ -11,7 +11,8 @@ case "$1 $2" in
     ;;
   "cron list")
     [ ! -e "$BOX/no-list" ] || exit 1
-    [ ! -e "$job" ] || echo "Name: skill-grow"
+    [ ! -e "$BOX/other-job" ] || cat "$BOX/other-job"
+    [ ! -e "$job" ] || [ "$3 $(cat "$job")" = " off" ] || echo "    Name:      skill-grow"
     ;;
   "cron resume") [ -e "$job" ] && echo on >"$job" ;;
   "cron create") printf '%s\n' "$@" >"$BOX/job-words" && echo on >"$job" ;;

@@ -176,8 +176,8 @@ class Journey:
         wait("a fresh box starts from the main of the owner", lambda: self.is_healthy() and loaded() == self.town.first)
         for part in (f"{SKILL}/walle_grow", "scripts/pi/grow/walle_guard", "scripts/pi/grow/units"):
             shutil.copytree(REPO / part, NEW / Path(part).name, ignore=shutil.ignore_patterns("__pycache__"))
-        values = self.places | QUICK | {"container": BOX}
-        (NEW / "settings.toml").write_text(settings(REPO / "scripts/pi/grow/settings.toml", values), encoding="utf-8")
+        for page, values in ((f"{SKILL}/places.toml", self.places), ("scripts/pi/grow/settings.toml", QUICK | {"container": BOX})):
+            (NEW / Path(page).name).write_text(settings(REPO / page, values), encoding="utf-8")
         Path("/etc/systemd/system").mkdir(parents=True, exist_ok=True)
         remote("on", "matrix")
         holds("make grow-on leaves him at the main of the owner", loaded() == self.town.first)

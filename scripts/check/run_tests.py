@@ -3,12 +3,13 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 TOP = Path("tests")
 ALONE = "alone"
-MADE = {"__pycache__", "node_modules"}
+GIT = Path(".git")
 
 
 class Loader(unittest.TestLoader):
@@ -41,18 +42,53 @@ def with_code(folder):
     return [each for each in sorted(folder.iterdir()) if each.is_dir() and any(each.rglob("*.py"))]
 
 
+def is_only_folders(folder):
+    """
+    Args:
+        folder: The path of a folder.
+
+    Returns:
+        Whether it holds folders with programs and no test file beside them.
+    """
+    return bool(with_code(folder)) and not any(folder.glob("test*.py")) and not any(folder.glob("*_test.py"))
+
+
+def parts(folder):
+    """
+    Args:
+        folder: The path of a folder.
+
+    Returns:
+        The folders in it that get a job of their own. One that holds only folders gives its place to them, however
+        deep it lies. Below a folder with a job, only those with test files get one.
+    """
+    inner = with_code(folder)
+    if is_only_folders(folder):
+        return [part for each in inner for part in parts(each)]
+    deeper = [part for each in inner if is_only_folders(each) for part in parts(each)]
+    return [folder, *(part for part in deeper if any(part.rglob("test*.py")) or any(part.rglob("*_test.py")))]
+
+
 def folders():
     """
     Returns:
-        The folders directly below tests, and tests itself for the test files beside them. A folder that holds only
-        folders gives its place to them, so that each gets a job of its own.
+        The parts of each folder directly below tests, and tests itself for the test files beside them.
     """
-    parts = [TOP] if any(TOP.glob("test*.py")) else []
-    for each in with_code(TOP):
-        inner = with_code(each)
-        alone = not inner or any(each.glob("test*.py")) or any(each.glob("*_test.py"))
-        parts += [each] if alone else inner
-    return [each.as_posix() for each in parts]
+    beside = [TOP] if any(TOP.glob("test*.py")) else []
+    return [each.as_posix() for each in beside + [part for each in with_code(TOP) for part in parts(each)]]
+
+
+def homes_of(folder):
+    """
+    Args:
+        folder: One of folders(), as a path.
+
+    Returns:
+        The folders with test files that run in its job, without those that another job runs.
+    """
+    others = {Path(each) for each in folders()} - {folder, *folder.parents}
+    homes = sorted({file.parent for file in folder.rglob("test*.py")})
+    return [home for home in homes if others.isdisjoint({home, *home.parents})]
 
 
 def is_found(file):
@@ -85,31 +121,34 @@ def unreachable(folder):
     ]
 
 
-def is_own(name):
-    """
-    Args:
-        name: The name of a file or a folder.
-
-    Returns:
-        Whether it belongs to the checkout, and is nothing that a program keeps for itself.
-    """
-    return name not in MADE and not name.startswith(".")
-
-
 def checkout(summary):
     """
     Args:
         summary: The file that gets the numbers, which may lie in the checkout.
 
     Returns:
-        Every other file of the checkout with a mark of its content, without what programs keep for themselves.
+        Every other file and link of the checkout with a mark of what it holds, whatever its name is. Only what git
+        keeps for itself is left out.
     """
-    found = {}
+    found = set()
     for home, below, names in os.walk("."):
-        below[:] = filter(is_own, below)
-        found |= {(Path(home) / name).as_posix(): Path(home) / name for name in filter(is_own, names)}
-    found.pop(os.path.relpath(summary), None)
-    return {(name, hashlib.sha256(path.read_bytes()).hexdigest()) for name, path in found.items() if path.is_file()}
+        below[:] = [name for name in below if Path(home) / name != GIT]
+        paths = {Path(home) / name for name in (*below, *names)} - {GIT, Path(os.path.relpath(summary))}
+        found |= {(path.as_posix(), mark_of(path)) for path in paths if path.is_symlink() or path.is_file()}
+    return found
+
+
+def mark_of(path):
+    """
+    Args:
+        path: a file or a link.
+
+    Returns:
+        A mark of what it holds and of who may use it.
+    """
+    if path.is_symlink():
+        return str(path.readlink())
+    return f"{path.stat().st_mode:o} {hashlib.sha256(path.read_bytes()).hexdigest()}"
 
 
 def run(folder, summary):
@@ -124,9 +163,8 @@ def run(folder, summary):
     left_out = unreachable(folder)
     if left_out:
         return left_out
-    homes = [folder] if folder == TOP else sorted({file.parent for file in folder.rglob("test*.py")})
     reasons, before = [], checkout(summary)
-    for home in homes:
+    for home in homes_of(folder):
         reasons += start_alone(home, summary)
         changed = sorted(path for path, _ in before ^ checkout(summary))
         if changed:
@@ -141,12 +179,15 @@ def start_alone(home, summary):
         summary: The file that gets the numbers and the skipped tests.
 
     Returns:
-        What the process of this folder leaves behind when it is red.
+        What the process of this folder leaves behind when it is red. Its programs find no compiled file of another one.
     """
     words = [sys.executable, "-u", "-m", "scripts.check.run_tests", str(home), str(summary), ALONE]
-    status = subprocess.run(words, stdin=subprocess.DEVNULL, check=False).returncode
-    said = summary.read_text(encoding="utf-8") if summary.exists() else ""
-    if f"### {home}: " not in said:
+    summary.touch()
+    before = summary.stat().st_size
+    with tempfile.TemporaryDirectory() as compiled:
+        around = os.environ | {"PYTHONPYCACHEPREFIX": compiled}
+        status = subprocess.run(words, stdin=subprocess.DEVNULL, env=around, check=False).returncode
+    if f"### {home}: ".encode() not in summary.read_bytes()[before:]:
         return [f"a test in {home} ended the whole run"]
     return [f"{home} is red"] if status else []
 

@@ -157,11 +157,12 @@ class Pairing:
                 break
             except rulebook.PolicyError as err:
                 self._terminal.tell(f"That does not work: {err}. Try another name.")
-        rule = self._real_rule(unit)
+        halves = [one for one in units if one["device_id"] == unit["device_id"]]
+        gets_name = unit["device_id"] is not None and len(halves) <= 1
+        rule = self._real_rule(unit | {"label": place["name"]} if gets_name else unit)
         self._hub.save("policy.yml", self._book.text)
         if unit["device_id"] is not None:
-            halves = sum(one["device_id"] == unit["device_id"] for one in units)
-            self._show(unit, place, halves > 1)
+            self._show(unit, place, len(halves) > 1)
         self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
 
     def _saved(self, unit: dict[str, Any]) -> list[rulebook.Entry]:
@@ -199,7 +200,8 @@ class Pairing:
             self._terminal.tell(
                 "This name or room means something hot, a door, a lock or an alarm,",
                 "so walle never sees it.",
-                "If that is wrong, change the name of the device below.",
+                "If that is wrong, change the name of the device below, and in",
+                "Home Assistant, too, when it has another name there.",
             )
         return rule
 

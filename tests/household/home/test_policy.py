@@ -191,6 +191,12 @@ class WhichRuleHolds(unittest.TestCase):
         self.assertEqual(rule_for(SOCKET, False, "toaster", "plug", entry()), ALONE)
         self.assertEqual(rule_for(SOCKET, False, "plug", "Heater Plug", entry()), NEVER)
 
+    def test_a_device_that_somebody_names_after_a_door_is_a_lock_whatever_its_line_says(self) -> None:
+        for name in ("Front Door", "Garagentor", "Haustürschloss", "Alarm"):
+            with self.subTest(name):
+                self.assertEqual(rule_for(SOCKET, False, name, "plug", entry()), NEVER)
+        self.assertEqual(rule_for(LAMP, False, "door light", "bulb", entry()), ALONE)
+
     def test_each_kind_waits_for_its_own_stage(self) -> None:
         policy = parse(yaml.safe_dump(GOOD))
         self.assertTrue(switched_on(policy, LAMP))

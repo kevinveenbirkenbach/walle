@@ -88,6 +88,7 @@ class GameTest(unittest.TestCase):
         self.environment = {
             "PATH": f"{self.root / 'bin'}:/usr/bin:/bin",
             "PYTHONPATH": str(BOX),
+            "PYTHONDONTWRITEBYTECODE": "1",
             "XDG_RUNTIME_DIR": str(self.root / "run"),
             "HOME": str(self.root / "home"),
             "MESA_GL_VERSION_OVERRIDE": "3.3",

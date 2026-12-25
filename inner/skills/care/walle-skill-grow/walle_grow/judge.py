@@ -15,6 +15,7 @@ LONGEST = 200
 ORDINARY = re.compile(f"{PART}(/{PART})*")
 MODEL = re.compile(r"^Model:[ \t]*(.*)$", re.MULTILINE)
 UNREADABLE = "Nobody can read it: it is too large or broken."
+BUILT = {".pyc", ".pyo", ".so"}
 KNOWN = {"inner/SOUL.md": "his charter", "access.yml": "the list of what his box may reach"}
 
 
@@ -89,6 +90,17 @@ def is_protected(path, rules):
     return any(below(path, places) for places in rules.protected.values())
 
 
+def is_built(path):
+    """Args:
+        path: a file.
+
+    Returns:
+        Whether a program is built into it that nobody can read, and that can run in place of the one beside it.
+    """
+    place = PurePosixPath(path.lower())
+    return "__pycache__" in place.parts or place.suffix in BUILT
+
+
 def place_reasons(found, rules):
     """Args:
         found: every file the pull request changes.
@@ -103,6 +115,7 @@ def place_reasons(found, rules):
     kinds = (
         ("{}. Only you decide about that.", lambda path: not below(path, rules.folders)),
         ("{}, which belongs to a protected skill.", lambda path: is_protected(path, rules)),
+        ("{}, a built program that nobody can read.", is_built),
         ("{}, which programs read as orders.", lambda path: PurePosixPath(path).name.lower() in rules.orders),
     )
     held = [(text, [path for path in paths if belongs(path)]) for text, belongs in kinds]
@@ -172,6 +185,28 @@ def judge(git, base, head, found):
     return [*(Reason(OWNER, text) for text in texts), *model_reasons(git, base.main, head, rules)]
 
 
+def newest(runs):
+    """Args:
+        runs: runs of the owner's workflows.
+
+    Returns:
+        The newest one of each workflow, by its file.
+    """
+    return {run.path: run for run in sorted(runs, key=lambda run: run.number)}
+
+
+def numbers(runs):
+    """Args:
+        runs: runs of the owner's workflows on exactly the newest commit.
+
+    Returns:
+        The number of the newest one of each workflow, or of none when one of them is not green.
+    """
+    found = newest(runs)
+    is_green = all(run.status == "completed" and run.conclusion == "success" for run in found.values())
+    return {path: run.number for path, run in found.items()} if is_green else {}
+
+
 def check_reasons(runs, rules):
     """Args:
         runs: runs of the owner's workflows on exactly the newest commit.
@@ -180,12 +215,12 @@ def check_reasons(runs, rules):
     Returns:
         Why the checks keep it waiting. The newest run of a workflow counts.
     """
-    newest = {run.path: run for run in sorted(runs, key=lambda run: run.number)}
-    ended = {path: run.conclusion for path, run in newest.items() if run.status == "completed"}
+    latest = newest(runs)
+    ended = {path: run.conclusion for path, run in latest.items() if run.status == "completed"}
     if HELD in ended.values():
         return [Reason(OWNER, "GitHub asks for your yes before it runs the checks.")]
     if set(ended.values()) - {"success"}:
         return [Reason(WALLE, "A check on GitHub is red.")]
-    if ended.keys() >= set(rules.workflows) and ended.keys() == newest.keys():
+    if ended.keys() >= set(rules.workflows) and ended.keys() == latest.keys():
         return []
     return [Reason(GITHUB, "The checks on GitHub are not finished yet.")]

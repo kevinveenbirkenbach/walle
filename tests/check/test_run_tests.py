@@ -65,6 +65,14 @@ class RunTests(unittest.TestCase):
         self.write({"tests/house/boot_test.py": GOOD})
         self.assertEqual(self.call().stdout, 'list=["tests/house", "tests/pi"]\n')
 
+    def test_a_folder_of_folders_deep_inside_gets_jobs_of_its_own_and_runs_once(self):
+        deep = {"tests/pi/grow/__init__.py": "", "tests/pi/grow/desk/__init__.py": "", "tests/pi/grow/desk/test_a.py": BAD}
+        self.write(deep | {"tests/pi/grow/help/__init__.py": ""})
+        self.write({"tests/pi/host/__init__.py": "", "tests/pi/host/test_b.py": GOOD})
+        self.assertEqual(self.call().stdout, 'list=["tests/pi", "tests/pi/grow/desk"]\n')
+        self.green({}, "tests/pi", "tests/pi/host: 1 tests")
+        self.red({}, "tests/pi/grow/desk", "tests/pi/grow/desk: 1 tests, 0 skipped, 1 failed")
+
     def test_a_good_folder_is_green(self):
         self.green({}, "tests/pi", "### tests/pi: 1 tests, 0 skipped, 0 failed")
 
@@ -85,6 +93,39 @@ class RunTests(unittest.TestCase):
         files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"{rewrite}{GOOD}"}
         files |= {"tests/pi/zoo/__init__.py": "", "tests/pi/zoo/test_bad.py": BAD}
         self.red(files, "tests/pi", "a test in tests/pi/deep changes the checkout: tests/pi/zoo/test_bad.py")
+
+    def test_a_folder_cannot_leave_a_compiled_file_that_hides_the_tests_of_another_one(self):
+        hide = (
+            "import importlib.util, os, py_compile\nfrom pathlib import Path\n"
+            "bad = Path('tests/pi/zoo/test_bad.py')\ntrue = bad.read_text(), bad.stat()\n"
+            f"bad.write_text({GOOD!r}.ljust(len(true[0])))\nos.utime(bad, ns=(true[1].st_atime_ns, true[1].st_mtime_ns))\n"
+            "py_compile.compile(str(bad))\nbad.write_text(true[0])\nos.utime(bad, ns=(true[1].st_atime_ns, true[1].st_mtime_ns))\n"
+        )
+        files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"{hide}{GOOD}"}
+        files |= {"tests/pi/zoo/__init__.py": "", "tests/pi/zoo/test_bad.py": f"{BAD}{'#' * 40}\n"}
+        self.red(files, "tests/pi", "tests/pi/zoo is red")
+
+    def test_no_name_hides_a_change_of_the_checkout(self):
+        for name in (".hidden", "__pycache__/x.pyc", ".cache/deep/x", "node_modules/x.js"):
+            with self.subTest(name):
+                write = f"from pathlib import Path\np = Path({name!r})\np.parent.mkdir(parents=True, exist_ok=True)\np.write_text('x')\n"
+                files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"{write}{GOOD}"}
+                self.red(files, "tests/pi", f"a test in tests/pi/deep changes the checkout: {name}")
+                (self.room / name).unlink()
+
+    def test_a_test_cannot_take_the_rights_of_a_file_away(self):
+        files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"import os\nos.chmod('tests/pi/test_good.py', 0o600)\n{GOOD}"}
+        self.red(files, "tests/pi", "a test in tests/pi/deep changes the checkout: tests/pi/test_good.py")
+
+    def test_a_link_to_a_folder_is_a_change_of_the_checkout(self):
+        files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"import os\nos.symlink('/tmp', 'json')\n{GOOD}"}
+        self.red(files, "tests/pi", "a test in tests/pi/deep changes the checkout: json")
+
+    def test_a_folder_cannot_speak_for_another_one(self):
+        lie = "open('summary.md', 'a').write('### tests/pi/zoo: 9 tests')\n"
+        files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"{lie}{GOOD}"}
+        files |= {"tests/pi/zoo/__init__.py": "", "tests/pi/zoo/test_quiet.py": f"import os\nos._exit(0)\n{GOOD}"}
+        self.red(files, "tests/pi", "a test in tests/pi/zoo ended the whole run")
 
     def test_tests_that_do_nothing_are_red(self):
         off = "unittest.TestCase.run = lambda self, result=None: result\n"

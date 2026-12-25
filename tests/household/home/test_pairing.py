@@ -111,6 +111,21 @@ class PairingTest(unittest.TestCase):
         self.assertEqual(len(self.book.open().devices), 1)
         self.assertEqual(self.rule(LAMP), "never")
 
+    def test_the_rule_is_named_with_the_name_the_device_gets(self):
+        whole = [RECORDED["lamp"]["units"][0] | {"label": "alarm clock"}]
+        other = whole[0] | {"key": f"{LAMP}-2", "label": "lamp"}
+        for units, answers, rule in (
+            (whole, (), "alone"),
+            ([*whole, other], ("yes", "1", "hall", "lamp"), "never"),
+        ):
+            recorded = RECORDED | {"lamp": RECORDED["lamp"] | {"units": units}}
+            with self.subTest(rule), mock.patch.dict(RECORDED, recorded):
+                self.book.begin(QUIET)
+                owner = self.pair(
+                    Playback("lamp"), "yes", "yes", "1", "hall", "clock", *answers, "no"
+                )
+                self.assertIn(f"rule {rule}.", " ".join(owner.lines))
+
     def test_a_lamp_that_does_not_answer_stays_on_ask(self):
         hub = Playback("lamp")
         hub.dead = True

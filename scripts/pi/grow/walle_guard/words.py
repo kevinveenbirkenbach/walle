@@ -3,14 +3,32 @@ import time
 from walle_grow.git import Unanswered
 from walle_grow.judge import GITHUB, OWNER, WALLE
 from walle_grow.rules import RulesError
+from walle_grow.state import Full
 
-from walle_guard.box import BoxError, Deployed
+from walle_guard.box import BoxError, Busy, Deployed
 
 LONGEST = 3500
 HEADS = ((OWNER, "Waits for you:"), (GITHUB, "Still being checked:"), (WALLE, "Waits for walle:"))
 SOURCE = (
     'His program does not read your main. Follow "Choose the inner source" in docs/developer/configuration.md '
     "and choose upstream"
+)
+UNWELL_AT_HOME = (
+    "Growing is off and walle has your main, but he is not well with it. If you merged something just now, undo that on "
+    "GitHub and run make grow-off again. Else run make diagnose-hermes"
+)
+LATER = "He is not well right now. He takes it when he is."
+BAD_MAIN = (
+    "He fell ill with what you merged or changed last on GitHub, so he stays with the version before it, and nothing new "
+    "comes until your main changes. He tries it again once a day. What you close still leaves him."
+)
+OLD_MAIN = (
+    " The Pi did not reach GitHub, so this is your main as it was when it last did. If you merged or undid something since "
+    "then, run make grow-off again when the internet is back."
+)
+UNWELL = (
+    "I am not well, and going back to what I had before did not help. So nothing that was new is to blame, and it gets "
+    "another try when I am well again. Please run: make diagnose-hermes"
 )
 
 
@@ -91,31 +109,35 @@ def waiting_message(places, rows):
     return "\n".join(["This waits for you:", *lines, end])
 
 
-def back_message(places, pulls, main_is_new, well):
+def back_message(places, trial):
     """Args:
         places: where everything lies.
-        pulls: number and title of what was new.
-        main_is_new: whether something the owner merged was new, too.
-        well: whether he is well again.
+        trial: what he fell ill with; he is well again without it.
 
     Returns:
-        The one message that says that he fell ill and went back.
+        The one message that says so.
     """
-    lines = [f"- {title}: {link(places, number)}" for number, title in pulls]
-    if pulls and main_is_new:
-        head = "I fell ill, so I went back to what I had before. New were your last merge on GitHub and this:"
-        do = "Do not merge it yet. Next I try your merge without it."
-    elif pulls:
-        head = "I tried this and fell ill, so I went back to what I had before:"
-        do = "Do not merge it. Close it, or let me mend it first."
-    elif main_is_new:
+    pulls = trial["fresh"] or trial["pulls"]
+    lines = [f"- {title}: {link(places, number)}" for number, _, title in pulls]
+    if not pulls:
         head = "I fell ill with what you merged last on GitHub, so I went back to what I had before."
         do = "Please undo that merge, or let me mend it."
+    elif trial["smaller"]:
+        head = "Something had to leave me, and I fell ill without it. Now I have only what you accepted. I left this out:"
+        do = "You need to do nothing. It comes back with the next switch, and if I fall ill again, one by one."
+    elif trial["main_is_new"] and not trial["fresh"]:
+        head = "I fell ill with what you merged or changed last on GitHub, so I went back to what I had before. Maybe one of these needs what you took away:"
+        do = "You need to do nothing. Next I try your version without them, and if I am well with it, they come back."
+    elif trial["main_is_new"]:
+        head = "I fell ill, so I went back to what I had before. New were your last merge on GitHub and this:"
+        do = "Do not merge it yet. Next I try your merge without it."
+    elif len(pulls) > 1:
+        head = "I tried this and fell ill, so I went back to what I had before:"
+        do = "Do not merge it yet. Next I try it one by one, one every six hours."
     else:
-        head = "I fell ill when something left me, so I went back to what I had before."
-        do = "make grow-status shows what is still in me."
-    end = "I am well again." if well else "I am still not well. Please run: make diagnose-hermes"
-    return "\n".join([head, *lines, do, end])
+        head = "I tried this and fell ill, so I went back to what I had before:"
+        do = "Do not merge it. Close it, or let me mend it first."
+    return "\n".join([head, *lines, do, "I am well again."])
 
 
 def trouble(error, moment):
@@ -128,11 +150,15 @@ def trouble(error, moment):
     """
     when = clock(moment)
     if isinstance(error, Unanswered):
-        return f"GitHub gave no answer on {when}. Everything stays as it is, and the next look asks again."
+        return f"GitHub gave no answer on {when}. Nothing new comes, and the next look asks again."
     if isinstance(error, Deployed):
-        return f"A deploy of his box ran on {when}. The next look goes on."
+        return f"A deploy of his box ran on {when}, or one that was cut off left its sign, which ends by itself after six hours. The next look goes on."
+    if isinstance(error, Busy):
+        return f"On {when} he was busy, and a switch that was cut off waits for that. The next look goes on."
     if isinstance(error, BoxError):
         return f"His box did not do its part on {when}. Is he switched on? The next look goes on."
+    if isinstance(error, Full):
+        return f"Nothing new comes since {when}: {error} What you closed still leaves."
     if isinstance(error, RulesError):
         return f"This program cannot read your rules on {when}: {error}. If they are new, run make grow-on."
     return f"Something went wrong on {when}: {error}. The next look tries again."
@@ -161,6 +187,19 @@ def differs(since):
     )
 
 
+def unread(numbers):
+    """Args:
+        numbers: pull requests the owner closed that nobody can read.
+
+    Returns:
+        What the owner should know about them, "" when there is none.
+    """
+    if not numbers:
+        return ""
+    named = ", ".join(map(str, numbers))
+    return f"Nobody can read pull request {named}, which you closed: too large or broken. If something of it comes back, this program does not notice it."
+
+
 def section(report, places, who, head):
     """Args:
         report: what the last look found.
@@ -179,7 +218,21 @@ def section(report, places, who, head):
     return ["", head, *lines] if lines else []
 
 
-def held(store):
+def comes_next(store, places):
+    """Args:
+        store: the memory of this program.
+        places: where everything lies.
+
+    Returns:
+        The lines about what keeps the rules and is not in him yet, none when nothing is.
+    """
+    there = [pull[:2] for pull in store["live"]]
+    fresh = [pull for pull in store["report"]["joined"] if pull[:2] not in there]
+    lines = [line for number, _, title in fresh for line in (f"  {number}  {title}", f"      {link(places, number)}")]
+    return ["", "Comes next:", *lines] if lines else []
+
+
+def in_reach(store):
     """Args:
         store: the memory of this program.
 
@@ -200,11 +253,11 @@ def in_him(store, places):
         The lines about what he has now.
     """
     lines = ["", "In him now:", f"  what you accepted, your main at commit {store['main'][:7]}"]
-    wanted = [pull[:2] for pull in store["report"]["joined"]] if store["report"] else []
-    for number, commit, title in held(store):
+    wanted = [pull[:2] for pull in (store["report"]["joined"] if store["report"] else store["live"])]
+    for number, commit, title in in_reach(store):
         lines += [f"  {number}  {title}", f"      {link(places, number)}"]
         if [number, commit] not in wanted:
-            lines.append("      Changed, merged or closed since. He follows with the next switch.")
+            lines.append("      With the next switch it changes or leaves him.")
     return lines
 
 
@@ -215,7 +268,9 @@ def good_to_know(store):
     Returns:
         The lines below everything else, none when there is nothing to say.
     """
-    notes = list(store["report"]["notes"])
+    notes = list(store["report"]["notes"]) if store["report"] else []
+    if store["begun"]:
+        notes.append(f"The look of {clock(store['begun'])} has not ended. Either it still runs, or it was cut off and the next one goes on.")
     if store["outbox"]:
         notes.append(f"{len(store['outbox'])} messages did not reach you yet.")
     return ["", "Good to know:", *(f"  {note}" for note in notes)] if notes else []
@@ -232,15 +287,25 @@ def page(store, places):
     if not store["good"]:
         return "Growing was never on. To start it: make grow-on NEWS=matrix or NEWS=telegram"
     ill = [] if store["well"] else ["walle is not well. Run: make diagnose-hermes", ""]
-    if store["undone"]:
-        off = f"Growing is off since {clock(store['off'])}, but something is left to do for that. Run make grow-off."
-        return "\n".join([*ill, off, *in_him(store, places)])
     if store["off"]:
-        off = f"Growing is off since {clock(store['off'])}. walle has only what you accepted. To start it: make grow-on"
-        return "\n".join([*ill, off])
-    report = store["report"]
-    if not report:
-        return "\n".join([*ill, "Growing is on. The first look comes within 20 minutes.", *in_him(store, places)])
-    waiting = [line for who, head in HEADS for line in section(report, places, who, head)]
-    head = f"Growing is on. Last look: {clock(report['at'])}"
-    return "\n".join([*ill, head, *in_him(store, places), *waiting, *good_to_know(store)])
+        return "\n".join([*ill, *off(store, places)])
+    report, look, waiting = store["report"], "The first look comes within 20 minutes.", []
+    if report:
+        look = f"Last look: {clock(report['at'])}"
+        waiting = comes_next(store, places)
+        waiting += [line for who, head in HEADS for line in section(report, places, who, head)]
+    return "\n".join([*ill, f"Growing is on. {look}", *in_him(store, places), *waiting, *good_to_know(store)])
+
+
+def off(store, places):
+    """Args:
+        store: the memory of this program, after make grow-off.
+        places: where everything lies.
+
+    Returns:
+        The lines about it.
+    """
+    head = f"Growing is off since {clock(store['off'])}"
+    if store["why"]:
+        return [f"{head}, but something is left to do: {store['why']}. Run make grow-off again.", *in_him(store, places)]
+    return [f"{head}. walle has only what you accepted. To start it: make grow-on"]

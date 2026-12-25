@@ -7,12 +7,15 @@ import signal
 import subprocess
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
 MOST_BYTES = 32 * 1024 * 1024
 LAST_WORDS = 4096
+NO = 1
 TOO_MUCH = 1000
+REASONS = ("fatal:", "error:", " ! ")
 MOST_MEMORY = 384 * 1024 * 1024
 LARGEST_PACK = 256 * 1024 * 1024
 MANY_PACKS = 50
@@ -37,6 +40,14 @@ CALM = {
 
 
 class GitError(Exception):
+    pass
+
+
+class SaidNo(GitError):
+    pass
+
+
+class TooMuch(GitError):
     pass
 
 
@@ -122,6 +133,17 @@ def stop(process):
         os.killpg(process.pid, signal.SIGKILL)
 
 
+def reason_of(complaint):
+    """Args:
+        complaint: what git complained about.
+
+    Returns:
+        The first line that names a reason, because the last ones are most often advice.
+    """
+    lines = [line for line in complaint.splitlines() if line.strip()]
+    return next((line.strip() for line in lines if line.startswith(REASONS)), "".join(lines[:1]))
+
+
 def surroundings(extra):
     """Args:
         extra: variables for this one call.
@@ -143,8 +165,16 @@ class Git:
 
     def begin(self):
         """Returns:
-            Nothing; the repository is there.
+            Nothing; the repository is there, also when it was cut off while a new one took its place, and no lock in it
+            that a killed git left behind.
         """
+        old = self.folder.with_name(f"{self.folder.name}.old")
+        if old.exists() and not self.folder.exists():
+            old.rename(self.folder)
+        for lock in [*self.folder.rglob("*.lock")]:
+            with contextlib.suppress(FileNotFoundError):
+                if not 0 <= time.time() - lock.stat().st_mtime <= NETWORK.seconds:
+                    lock.unlink()
         if not (self.folder / "HEAD").is_file():
             self.folder.mkdir(parents=True, exist_ok=True)
             self.call(["init", "--quiet", "--bare", "--initial-branch=main", str(self.folder)], b"", {}, WORK)
@@ -176,7 +206,9 @@ class Git:
             The bytes it wrote.
 
         Raises:
-            GitError: it failed, ran too long or wrote too much.
+            SaidNo: it said no.
+            TooMuch: it wrote too much.
+            GitError: it failed, was killed or ran too long, so nobody knows the answer.
         """
         command = ["git", f"--git-dir={self.folder}", *words]
         if words[0] == "init":
@@ -186,8 +218,8 @@ class Git:
         except OSError as error:
             raise GitError(f"git {words[0]}: {error}") from error
         if status != 0:
-            last = complaint.rpartition("\n")[2]
-            raise GitError(f"git {words[0]} ended with status {status}: {last}") from GitError(complaint)
+            clear = {NO: SaidNo, TOO_MUCH: TooMuch}
+            raise (clear[status] if status in clear else GitError)(f"git {words[0]} ended with status {status}: {reason_of(complaint)}") from GitError(complaint)
         return said
 
     def raw(self, *words, **more):
@@ -210,21 +242,38 @@ class Git:
         """
         return self.raw(*words, **more).decode("utf-8", errors="replace").rstrip("\n")
 
-    def holds(self, *words):
+    def named(self, name):
         """Args:
-            words: a question of git that ends with an error when the answer is no.
+            name: a place in a commit, or a commit with ^{commit} behind it.
 
         Returns:
-            Whether the answer is yes.
+            The name git gives what lies there, or "" when nothing does.
         """
         try:
-            self.raw(*words)
-        except GitError:
-            return False
-        return True
+            return self.text("rev-parse", "--verify", "--quiet", name)
+        except SaidNo:
+            return ""
+
+    def refs(self, below):
+        """Args:
+            below: where the names begin.
+
+        Returns:
+            The commit it holds for each name.
+        """
+        rows = self.text("for-each-ref", "--format=%(refname) %(objectname)", below).splitlines()
+        return dict(row.split(" ") for row in rows)
 
     def fetch(self, address, wanted):
         """Args:
+            address: repository to read from.
+            wanted: name there to name here.
+        """
+        self.fetch_within(NETWORK, address, wanted)
+
+    def fetch_within(self, limit, address, wanted):
+        """Args:
+            limit: how long it may take and how much git may say.
             address: repository to read from.
             wanted: name there to name here.
 
@@ -234,7 +283,7 @@ class Git:
         """
         pairs = [f"+{there}:{here}" for there, here in wanted.items()]
         try:
-            self.call(["fetch", "--quiet", "--no-tags", "--prune", address, *pairs], b"", PACKED, NETWORK)
+            self.call(["fetch", "--quiet", "--no-tags", "--prune", address, *pairs], b"", PACKED, limit)
         except GitError as error:
             is_large = self.clean() >= LARGEST_PACK // 8 or "ut of memory" in str(error.__cause__)
             raise (TooLarge if is_large else Unanswered)(str(error)) from error

@@ -9,8 +9,8 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "walle-pr-watch" / "scripts"
-sys.path.insert(0, str(SCRIPTS))
+SKILLS = Path(__file__).resolve().parents[2] / "inner" / "skills"
+sys.path.insert(0, str(SKILLS / "walle-pr-watch" / "scripts"))
 
 pr_watch = importlib.import_module("pr_watch")
 
@@ -27,8 +27,8 @@ class GitHub:
     def __init__(self):
         self.listed = True
         self.updated = "1"
-        self.pull = {"state": "open", "merged": False, "head": {"sha": "a"}}
-        self.later_pull = {"state": "closed", "merged": True}
+        self.pull = {"state": "open", "merged": False, "head": {"sha": "a"}, "body": None}
+        self.later_pull = {"state": "closed", "merged": True, "body": "Mine."}
         self.rows = {"issues/7/comments": [], "pulls/7/comments": [], "pulls/7/reviews": []}
         self.runs = {"a": []}
         self.refused = {}
@@ -52,7 +52,7 @@ class GitHub:
         if name in self.refused:
             raise urllib.error.HTTPError(path, self.refused[name], "refused", {}, None)
         if name == SEARCH:
-            found = [{"html_url": PULL, "updated_at": self.updated}]
+            found = [{"html_url": PULL, "updated_at": self.updated, "body": self.pull["body"]}]
             return {"items": found if self.listed else []}
         if name == "pulls/7":
             return self.pull

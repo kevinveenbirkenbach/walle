@@ -1,8 +1,10 @@
+import contextlib
 import hashlib
 import io
 import json
 import os
 import re
+import signal
 import tarfile
 from pathlib import Path
 
@@ -10,7 +12,6 @@ from walle_grow.changes import files
 from walle_grow.git import (
     COMMIT,
     MOST_BYTES,
-    NETWORK,
     GitError,
     Limit,
     brief,
@@ -22,9 +23,16 @@ SIGN = "walle-deploy.service"
 SIGN_SECONDS = 3600
 OWN = "walle grows"
 STANDING = {"active", "activating"}
-SHORT = 60
-LONG = 120
-RESTART = 300
+LINE = 4096
+PAGE = 65536
+SHORT = Limit(60, LINE)
+STATE = Limit(60, PAGE)
+SCRIPT = Limit(120, LINE)
+RULES = Limit(120, MOST_BYTES)
+PUSH = Limit(120, LINE)
+MOST_ENTRIES = 2300
+READING_SECONDS = 30
+RESTART = Limit(300, LINE)
 INNER = "inner"
 SOUL = "SOUL.md"
 SKILLS = "skills/charter"
@@ -38,6 +46,34 @@ class BoxError(Exception):
 
 class Deployed(BoxError):
     pass
+
+
+class Busy(BoxError):
+    pass
+
+
+@contextlib.contextmanager
+def within(seconds):
+    """Args:
+        seconds: time for what happens meanwhile.
+
+    Yields:
+        Nothing.
+
+    Raises:
+        BoxError: it took longer.
+    """
+
+    def stop(*_):
+        raise BoxError("the box sends nonsense that takes too long to read")
+
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 def expected(git, commit):
@@ -70,10 +106,10 @@ class Box:
         self.clone = f"{self.data}/charter"
         self.held = f"{self.clone}/.git/held.git"
 
-    def run(self, words, seconds):
+    def run(self, words, limit):
         """Args:
             words: a command inside the box.
-            seconds: time after which it is given up.
+            limit: time after which it is given up, and how much its answer may hold.
 
         Returns:
             The bytes it wrote. walle is root there, so nobody may believe them without a check.
@@ -82,22 +118,22 @@ class Box:
             BoxError: it failed, ran too long or wrote too much.
         """
         try:
-            status, said, complaint = run([*self.start, *words], b"", os.environ, Limit(seconds, MOST_BYTES), brief)
+            status, said, complaint = run([*self.start, *words], b"", os.environ, limit, brief)
         except OSError as error:
             raise BoxError(f"{words[0]} in the box: {error}") from error
         if status != 0:
             raise BoxError(f"{words[0]} {words[1]} in the box ended with status {status}") from BoxError(complaint)
         return said
 
-    def hermes(self, seconds, *words):
+    def hermes(self, limit, *words):
         """Args:
-            seconds: time after which it is given up.
+            limit: time after which it is given up, and how much its answer may hold.
             words: a command inside the container of Hermes.
 
         Returns:
             The bytes it wrote.
         """
-        return self.run(["docker", "exec", self.container, *words], seconds)
+        return self.run(["docker", "exec", self.container, *words], limit)
 
     def beside(self, program):
         """Args:
@@ -128,7 +164,7 @@ class Box:
             name: one of the scripts of this program that run beside Hermes.
             given: its arguments.
         """
-        self.run([*self.beside("sh"), "-c", self.inside(f"{name}.sh"), name, *given], LONG)
+        self.run([*self.beside("sh"), "-c", self.inside(f"{name}.sh"), name, *given], SCRIPT)
 
     def holds(self):
         """Returns:
@@ -161,17 +197,17 @@ class Box:
         """Returns:
             Every rule and skill Hermes works with, as path to the name git gives its content.
         """
-        packed = self.hermes(LONG, "tar", "-C", self.data, "-cf", "-", SOUL, SKILLS)
+        packed = self.hermes(RULES, "tar", "-C", self.data, "-cf", "-", SOUL, SKILLS)
         found = {}
         try:
-            with tarfile.open(fileobj=io.BytesIO(packed), mode="r:") as box:
-                for one in box:
-                    if one.size > MOST_BYTES or one.issparse():
-                        raise BoxError("the box sends a file that is too large")
+            with within(READING_SECONDS), tarfile.open(fileobj=io.BytesIO(packed), mode="r:") as box:
+                for count, one in enumerate(box):
+                    if count >= MOST_ENTRIES or not 0 <= one.size <= MOST_BYTES or one.issparse():
+                        raise BoxError("the box sends nonsense instead of his rules")
                     if one.isfile():
                         body = box.extractfile(one).read()
                         found[one.name] = hashlib.sha1(b"blob %d\0" % len(body) + body, usedforsecurity=False).hexdigest()
-        except (tarfile.TarError, OSError, OverflowError, RecursionError, ValueError) as error:
+        except (tarfile.TarError, LookupError, OSError, OverflowError, RecursionError, ValueError) as error:
             raise BoxError(f"the box sends no readable rules: {error}") from error
         return found
 
@@ -189,7 +225,7 @@ class Box:
         count, question = (self.inside(name) for name in ("jobs.py", "jobs.sql"))
         jobs = self.hermes(SHORT, "python3", "-c", count, f"{self.data}/cron/executions.db", question)
         try:
-            said = json.loads(self.hermes(SHORT, "cat", f"{self.data}/gateway_state.json"))
+            said = json.loads(self.hermes(STATE, "cat", f"{self.data}/gateway_state.json"))
             return said["gateway_state"] in SERVING and said["active_agents"] == 0 and int(jobs) == 0
         except (KeyError, RecursionError, TypeError, ValueError) as error:
             raise BoxError(f"Hermes does not say whether he is busy: {error}") from error
@@ -211,9 +247,9 @@ class Box:
 
     def raise_sign(self):
         """Raises:
-            BoxError: a deploy put the same sign up a moment ago.
+            BoxError: a deploy put the same sign up a moment ago. One that stands already serves as well.
         """
-        if self.sign() == OWN:
+        if self.sign():
             return
         words = ["systemd-run", "--quiet", "--collect", f"--unit={SIGN}", f"--description={OWN}"]
         self.run([*words, f"--property=RuntimeMaxSec={SIGN_SECONDS}", "sleep", "infinity"], SHORT)
@@ -238,7 +274,7 @@ class Box:
         way = " ".join([*self.start, *self.beside("git-receive-pack"), self.held])
         try:
             words = ["push", "--quiet", "--force", f"ext::{way}", f"{commit}:refs/heads/main"]
-            git.call(words, b"", {"GIT_ALLOW_PROTOCOL": "ext"}, NETWORK)
+            git.call(words, b"", {"GIT_ALLOW_PROTOCOL": "ext"}, PUSH)
         except GitError as error:
             raise BoxError("the box did not take the commit") from error
         self.script("point", self.clone, self.held, address)
@@ -253,7 +289,7 @@ class Box:
         """Args:
             name: start or pause, for the job in the timetable of Hermes that opens the pull requests.
         """
-        self.hermes(LONG, "sh", "-c", self.inside(f"{name}.sh"), name, self.data)
+        self.hermes(SCRIPT, "sh", "-c", self.inside(f"{name}.sh"), name, self.data)
 
     def restart(self):
         """Raises:

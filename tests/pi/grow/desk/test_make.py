@@ -53,7 +53,7 @@ class Desk(unittest.TestCase):
     def test_on_brings_the_whole_program_and_starts_it(self):
         well, _ = self.make("grow-on", "NEWS=telegram")
         self.assertEqual((True, [["household/grow/on.sh", "walle-robot", "home", "telegram"]]), (well, self.calls()))
-        for part in ("walle_guard/guard.py", "walle_grow/state.py", "units/grow.timer", "settings.toml"):
+        for part in ("walle_guard/guard.py", "walle_grow/state.py", "units/grow.timer", "settings.toml", "places.toml"):
             self.assertTrue((self.desk / "new" / part).is_file(), part)
         self.assertEqual([], list((self.desk / "new").rglob("__pycache__")))
 

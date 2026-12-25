@@ -50,7 +50,7 @@ def every_row(get, path, rows_in):
 def open_pulls(get, author):
     query = urllib.parse.quote(f"is:pr is:open author:{author}")
     found = get(f"/search/issues?q={query}&per_page={PAGE_SIZE}")["items"]
-    return {pull["html_url"]: pull["updated_at"] for pull in found}
+    return {pull["html_url"]: pull for pull in found}
 
 
 def api_paths(url):
@@ -79,22 +79,25 @@ def checks_of(get, url, head):
     return "GREEN" if runs and len(finished) == len(runs) else "PENDING"
 
 
-def visit(get, url, updated, old, accounts):
+def result_of(url, old, new):
+    is_news = any(old[key] != new[key] for key in ("head", "checks"))
+    return [f"{new['checks']} {url}"] if is_news and new["checks"] in ("RED", "GREEN") else []
+
+
+def visit(get, url, found, old, accounts):
     author, known = accounts
+    updated = found["updated_at"]
     head, fresh = old["head"], {}
     if updated != old["updated"]:
         head = get(api_paths(url)[1])["head"]["sha"]
         written = comments_by_others(get, url, author)
         fresh = {address: login for address, login in written.items() if address not in old["seen"]}
-    checks = checks_of(get, url, head)
+    entry = {"updated": updated, "head": head, "checks": checks_of(get, url, head), "seen": old["seen"] + list(fresh)}
     lines = [f"COMMENT {address} by {login}" for address, login in fresh.items() if login in known]
     strangers = sum(login not in known for login in fresh.values())
     if strangers:
         lines.append(f"OTHERS {url} {strangers}")
-    if checks != "PENDING" and (head, checks) != (old["head"], old["checks"]):
-        lines.append(f"{checks} {url}")
-    entry = {"updated": updated, "head": head, "checks": checks, "seen": old["seen"] + list(fresh)}
-    return lines, entry
+    return lines + result_of(url, old, entry), entry
 
 
 def look(get, url, found, state, accounts):

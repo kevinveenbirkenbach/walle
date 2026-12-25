@@ -1,10 +1,13 @@
 from unittest import TestCase, mock
 
-from walle_grow.git import Limit, Unanswered
+from walle_grow.git import LARGEST_PACK, GitError, Limit, Unanswered
+from walle_grow.github import Github
 from walle_grow.rules import PLACE, RulesError, read
+from walle_grow.state import Past, gather
 
 from tests.pi.grow.town import MODEL, START, TownTest, git, skill, skill_that, write
 
+LIGHT = "inner/skills/home/walle-light-switch/SKILL.md"
 NEW = "inner/skills/care/walle-plant-water/SKILL.md"
 FILES = {NEW: skill("walle-plant-water")}
 TESTS, QUALITY = ".github/workflows/tests.yml", ".github/workflows/quality.yml"
@@ -140,12 +143,80 @@ class Origins(TownTest):
         self.assertEqual({2: {"owner"}}, self.turns())
 
     def test_other_changes_beside_a_closed_or_merged_one_go_live(self):
-        light = "inner/skills/home/walle-light-switch/SKILL.md"
-        self.town.offer({light: skill_that("walle-light-switch", "blinks")}).state = "closed"
-        self.town.offer({light: skill_that("walle-light-switch", "shines")})
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "blinks")}).state = "closed"
+        self.town.offer({"docs/guide/lamps.md": "x\n"})
         self.town.offer(FILES).state = "merged"
         self.town.offer(FILES)
         self.assertEqual(({}, [2, 4]), (self.turns(), self.numbers()))
+
+    def test_a_file_of_a_closed_one_waits_until_the_owner_changed_it_themselves(self):
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "blinks")}).state = "closed"
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")})
+        self.assertEqual({2: {"owner"}}, self.turns())
+        newer = self.town.merge({LIGHT: skill_that("walle-light-switch", "glows")}, "Mine")
+        git(self.town.fork, "fetch", "--quiet", str(self.town.owner), "main")
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")}, start=newer)
+        self.assertEqual([3], self.numbers())
+
+    def test_a_skill_that_was_closed_waits_in_every_other_folder(self):
+        self.town.offer(FILES).state = "closed"
+        other = "inner/skills/home/walle-plant-water/SKILL.md"
+        self.town.offer({other: skill_that("walle-plant-water", "gives the plants something to drink")})
+        self.town.offer({"inner/skills/home/walle-fish-feed/SKILL.md": skill("walle-fish-feed")})
+        self.assertEqual(({2: {"owner"}}, [3]), (self.turns(), self.numbers()))
+
+    def test_an_earlier_one_waits_only_when_it_holds_all_of_the_closed_one(self):
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "blinks")})
+        self.town.offer({**FILES, "docs/guide/plants.md": "x\n"})
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")}).state = "closed"
+        self.town.offer(FILES).state = "closed"
+        self.assertEqual(({2: {"owner"}}, [1]), (self.turns(), self.numbers()))
+
+    def test_a_closed_one_counts_also_when_it_went_to_another_branch(self):
+        self.town.offer(FILES).state = "closed"
+        self.town.hub.requests[0].base = "next"
+        self.town.offer({**FILES, "docs/guide/plants.md": "x\n"})
+        self.assertEqual({2: {"owner"}}, self.turns())
+
+    def test_a_closed_one_whose_fork_is_gone_stays_closed(self):
+        self.town.offer(FILES).state = "closed"
+        self.town.hub.requests[0].is_gone = True
+        self.town.offer({**FILES, "docs/guide/plants.md": "x\n"})
+        self.assertEqual({2: {"owner"}}, self.turns())
+
+    def test_a_closed_one_that_github_shows_but_does_not_send_ends_the_look(self):
+        self.town.offer(FILES).state = "closed"
+        self.town.offer({"docs/guide/plants.md": "x\n"})
+        fetch = self.git.fetch
+
+        def without(address, wanted):
+            if not any("pull/1/" in there for there in wanted):
+                fetch(address, wanted)
+
+        with mock.patch.object(self.git, "fetch", without):
+            self.assertRaises(GitError, self.build)
+        self.assertEqual([2], self.numbers())
+
+    def test_a_git_that_was_stopped_is_no_answer_and_three_times_blame_the_commit(self):
+        self.town.offer(FILES)
+        self.town.offer({"docs/guide/plants.md": "x\n"})
+        head, call = self.town.hub.requests[0].head, self.git.call
+
+        def torn(words, given, extra, limit):
+            if words[0] == "merge-base" and words[-1] == head:
+                raise GitError("git merge-base ended with status -9")
+            return call(words, given, extra, limit)
+
+        for state, brought in (("open", [2]), ("closed", [2])):
+            self.town.hub.requests[0].state = state
+            with self.subTest(state), mock.patch.object(self.git, "call", torn):
+                for _ in range(3):
+                    self.assertRaises(GitError, self.build)
+                self.assertEqual(brought, self.numbers())
+                self.assertEqual([1] if state == "closed" else [], self.unread())
+            self.assertEqual([], self.unread())
+        self.town.offer(FILES)
+        self.assertEqual({3: {"owner"}}, self.turns())
 
     def test_a_closed_one_whose_commit_is_gone_changes_nothing(self):
         self.town.offer(FILES).state = "closed"
@@ -155,11 +226,75 @@ class Origins(TownTest):
         self.assertEqual([2], self.numbers())
         self.assertEqual("refs/pull/2", self.git.text("for-each-ref", "--format=%(refname)", "refs/pull"))
 
-    def test_a_closed_one_that_nobody_can_read_changes_nothing(self):
+    def unread(self):
+        """Returns:
+            The numbers of the closed ones nobody can read.
+        """
+        github = Github(self.api, self.town.places, "")
+        return [*gather(self.git, github, self.town.places, Past({}, {}, ()), github.pulls()).unread]
+
+    def test_a_closed_one_with_very_many_files_stays_closed(self):
+        self.town.offer(FILES | {f"docs/guide/{number}.md": "x\n" for number in range(300)}).state = "closed"
+        self.town.offer(FILES)
+        with mock.patch("walle_grow.look.FOREIGN", Limit(60, 20000)):
+            self.assertEqual({2: {"owner"}}, self.turns())
+
+    def test_a_closed_one_that_nobody_can_read_is_named_and_holds_back_nothing(self):
         self.town.offer({f"docs/guide/{number}.md": "x\n" for number in range(300)}).state = "closed"
         self.town.offer(FILES)
-        with mock.patch("walle_grow.changes.FOREIGN", Limit(60, 20000)):
-            self.assertEqual([2], self.numbers())
+        with mock.patch("walle_grow.look.CLOSED", Limit(60, 20000)):
+            self.assertEqual(([2], [1]), (self.numbers(), self.unread()))
+
+    def test_a_closed_one_that_starts_from_nothing_of_the_owner_stays_closed(self):
+        alone = write(self.town.fork, {**START, **FILES, "docs/guide/start.md": "Mine.\n"}, f"Mine\n\n{MODEL}\n")
+        git(self.town.fork, "update-ref", "refs/heads/feature/alone", alone)
+        self.town.hub.requests[self.town.open("feature/alone", "Alone") - 1].state = "closed"
+        self.town.offer(FILES)
+        self.town.offer({"docs/guide/start.md": "Start here, please.\n"})
+        self.assertEqual(({2: {"owner"}}, [3]), (self.turns(), self.numbers()))
+
+    def test_one_large_answer_that_breaks_off_does_not_make_the_no_forgotten(self):
+        self.town.offer(FILES).state = "closed"
+        self.town.offer(FILES)
+        with mock.patch.object(self.git, "clean", return_value=LARGEST_PACK), mock.patch.object(
+            self.git, "call", side_effect=self.cut_off(self.git.call)
+        ):
+            self.assertRaises(GitError, self.build)
+        self.assertEqual({2: {"owner"}}, self.turns())
+
+    def cut_off(self, call):
+        """Args:
+            call: what starts git.
+
+        Returns:
+            The same, but nothing of a pull request arrives.
+        """
+
+        def torn(words, given, extra, limit):
+            if words[0] == "fetch" and "refs/pull" in words[-1]:
+                raise GitError("git fetch ended with status 128: early EOF")
+            return call(words, given, extra, limit)
+
+        return torn
+
+    def test_a_run_for_the_same_commit_from_another_fork_says_nothing(self):
+        change = self.town.offer(FILES)
+        for path in (TESTS, QUALITY):
+            self.town.hub.run(change.head, path, conclusion="action_required", head_repository={"full_name": "other/walle"})
+        self.town.hub.run(change.head, TESTS, conclusion="failure", head_repository=None)
+        self.assertEqual([1], self.numbers())
+
+    def test_somebody_whose_account_is_gone_is_not_walle(self):
+        self.town.offer({"docs/guide/plants.md": "x\n"})
+        self.town.offer(FILES).home = ""
+        self.town.hub.requests[1].is_gone = True
+        self.assertEqual([1], self.numbers())
+
+    def test_a_built_program_waits_for_the_owner(self):
+        for path in ("scripts/__pycache__/water.cpython-314.pyc", "scripts/water.pyc", "scripts/water.so"):
+            with self.subTest(path):
+                self.town.offer({**FILES, f"inner/skills/care/walle-plant-water/{path}": "x\n"})
+        self.assertEqual({"owner"}, set.union(*self.turns().values()))
 
     def test_nobody_else_can_close_a_change_of_walle(self):
         change = self.town.offer(FILES)
@@ -172,6 +307,8 @@ class Origins(TownTest):
         self.town.open(change.branch, "To another branch")
         self.town.hub.requests[1].base = "next"
         self.assertEqual({1: {"walle"}}, self.turns())
+        self.town.hub.requests[1].home = "other/walle"
+        self.assertEqual([1], self.numbers())
 
     def test_no_key_is_shown_without_need(self):
         self.build()

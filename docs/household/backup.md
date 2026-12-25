@@ -92,6 +92,8 @@ make backup-restore DATE=<day>
 4. It saves how walle is now, as one more copy. `make backup-list` shows it as `before-restore` for two weeks. To bring that one back, give its time too: `DATE=2026-12-21T09:15`.
 5. It replaces walle and starts him. If a step fails, he is back as he was before.
 
+Have you switched off that he [grows](../guide/growing.md)? Then run `make grow-off` once more: an older copy can still hold a skill you did not want.
+
 People who took back their consent do not come back with an old copy. They are deleted from it before walle starts. Read the lines about it at the end:
 
 | Line | What to do |

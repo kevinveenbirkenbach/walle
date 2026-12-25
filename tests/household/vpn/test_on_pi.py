@@ -45,7 +45,7 @@ class OnPiTest(unittest.TestCase):
     def start(self, phase, program):
         code = base64.b64encode(program).decode()
         return subprocess.Popen(
-            [sys.executable, "-m", "tests.household.vpn.fake_pi", phase]
+            [sys.executable, "-B", "-m", "tests.household.vpn.fake_pi", phase]
             + ["walle-robot", "home-walle-robot", "instbr0", "192.168.244.10", code],
             cwd=ROOT,
             env={
