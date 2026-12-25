@@ -132,6 +132,7 @@ Do not trust anything he says or saves now.
 | The data disk is nearly full | Delete other files on it, or use a bigger disk. Never delete files in the folder of the copies by hand. |
 | A restore was cut off | walle is as he was before. Run the restore again. |
 | walle is not back yet | A restore was cut off and the Pi could not undo it. It tries again every hour. `make status` names the reason. |
+| The copy is from a time when walle [grew by himself](../guide/growing.md), and you have switched that off since | The copy brings it back. Run `make grow-off` once more. On a new disk run `make grow-on` first. |
 | The list of deletions could not be read | Tell walle to look at `people/withdrawn.csv`: every line is two dates and nothing else. Does the message name a whole path, such as `/var/lib/walle-backup/withdrawn.csv`? Then one of the two lists on the Pi is damaged. Delete that one file with `sudo rm`; the other list brings it back within the hour. |
 | Very many people took back their consent at once | Is that right? If not, somebody else may be giving walle orders: see above. If yes, run `make backup-install` to clear the message. |
 | The notes of the backup were lost or damaged and start over | The copies are safe and go on. Run `make backup-now` and `make status`. Does the message come again? Then the system disk of the Pi may be failing. |

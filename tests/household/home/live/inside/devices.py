@@ -259,7 +259,7 @@ class Devices(Inside):
             ("plug", door, policy.NEVER),
             ("Garage Door Opener", plain, policy.NEVER),
         ):
-            registry.async_update_device(self.device, name=makers)
+            registry.async_update_device(self.device, name=makers, name_by_user="bertha")
             whole = policy.Policy({}, None, ("", ""), {"flat:box": line})
             with self.subTest(makers=makers, name=line.name):
                 found = [one.rule for one in things.things(self.hass, whole)]

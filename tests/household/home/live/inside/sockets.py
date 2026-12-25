@@ -246,7 +246,7 @@ class Kettle(Sockets):
                 self.add(name)
                 registry = device_registry.async_get(self.hass)
                 [device] = [d for d in registry.devices.values() if d.name == name]
-                registry.async_update_device(device.id, name=makers or name)
+                registry.async_update_device(device.id, name=makers or name, name_by_user=name)
                 self.rules(**{name: (policy.NEVER, policy.MUST_BE_ON)})
                 await self.shows(f"switch.flat_{name}", "off")
                 await self.restarted()

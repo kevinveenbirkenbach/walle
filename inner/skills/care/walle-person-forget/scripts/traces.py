@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import gzip
+import hashlib
 import os
 import re
 import shutil
@@ -83,15 +84,22 @@ def unpacked(path: Path) -> Iterator[str]:
         Its lines.
 
     Raises:
-        TooLong: when it holds more than MOST bytes. No byte behind them is kept.
+        TooLong: when it holds more than MOST bytes. No byte behind them is kept, and of a line that was cut only
+            whole words count.
     """
     left = MOST
     with gzip.open(path) as packed:
         while raw := packed.readline(left + 1):
             left -= len(raw)
             if left < 0:
+                yield raw.rpartition(b" ")[0].decode(errors="replace")
                 raise TooLong
             yield from raw.decode(errors="replace").splitlines()
+
+
+def version(path: Path) -> str:
+    with path.open("rb") as packed:
+        return hashlib.file_digest(packed, "sha256").hexdigest()
 
 
 def clean_packed(path: Path, search: Search) -> None:
@@ -110,7 +118,7 @@ def clean_packed(path: Path, search: Search) -> None:
     except TooLong:
         if search.careful:
             search.long.add(search.file)
-        elif search.decided(TOO_LONG, " | ".join([TOO_LONG, *map(search.near, found)]), False):
+        elif search.decided(version(path), " | ".join([TOO_LONG, *map(search.near, found)]), False):
             path.unlink()
         return
     if search.about("\n".join(found), search.excerpts(found)):

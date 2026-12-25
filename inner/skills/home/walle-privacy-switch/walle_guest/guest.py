@@ -216,7 +216,10 @@ def reopen(settings):
     attempt(problems, lambda: settings.boot_file.unlink(missing_ok=True))
     attempt(problems, shared.open_ears, settings)
     silence(settings, units)
-    attempt(problems, shared.put, settings.state, shared.state_text("muted" if settings.mute.exists() else "idle", shared.now()), shared.READABLE)
+    if settings.mute.exists():
+        attempt(problems, shared.put, settings.state, shared.state_text("muted", shared.now()), shared.READABLE)
+    else:
+        attempt(problems, shared.release, settings)
     closed = still_closed(settings)
     if closed and not settings.mute.exists():
         problems.append(f"{', '.join(closed)} stays closed until the box restarts")
@@ -243,6 +246,22 @@ def ended(settings, closed):
     if settings.mute.exists():
         return f"Guest mode is off; the mute button is still pressed{names}."
     return "Guest mode is off: microphone, camera, recognition of people and new memories may work again."
+
+
+def absent(settings):
+    """
+    Args:
+        settings: the Settings.
+
+    Returns:
+        One sentence.
+
+    Raises:
+        GuestError: guest mode is on.
+    """
+    if is_on(settings):
+        raise GuestError("Guest mode is on.")
+    return "No guest is here."
 
 
 def status(settings):

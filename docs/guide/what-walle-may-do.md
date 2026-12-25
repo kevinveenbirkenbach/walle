@@ -41,7 +41,7 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 | **Camera and microphone:** he can see and hear the room while the camera is plugged in. | He asks before he gets another camera or device. | He cannot see or hear through the camera while it is unplugged. (**wall**) |
 | **Guests:** he may measure your face and voice, a bit like a fingerprint, and ask you once for a yes. | He asks the guest, not the owner; a child needs a parent's yes too. | He never asks again after a no during the same visit. (**rule**) |
 | **Other people's data:** after a yes he keeps a recording of that yes, what he measured and what you add about yourself. | He asks before he tells others something sensitive: the owner about the home, you about yourself. | He never sends a company what he measured of you or the recording of your yes; pictures are an open point. (**rule**) |
-| **His own code:** he suggests changes to his own rules and instructions. | A human must accept each of them before it counts. | He never accepts his own suggestion. (**rule**) |
+| **His own code:** he suggests changes to his own rules and skills. When the owner switched [growing](growing.md) on, he may use a new skill as soon as a program outside his box finds that it keeps the owner's rules. | The owner must accept every change of his charter, his rights and the skills that protect people. While growing is off, that is true for every change. | He never says yes in the owner's name. (**rule**) |
 
 ## Who may tell him what
 
@@ -53,7 +53,7 @@ The owner is the person who set walle up and looks after him. **Rule** means tha
 
 ### If you are a guest
 
-- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: for this camera the plug is the only sure sign. A toy robot in the home may have a small camera of its own, and that plug does not switch it off. A red light on the robot's back shows when it is on, and walle must ask you before he takes a picture with it. You may ask him whether he sees or hears, and tell him to stop.
+- **Does he film me?** He can see and hear you while the camera is plugged in, also before he asks you anything. Do not wait for a light or a sign on a screen: for this camera the plug is the only sure sign. A toy robot in the home may have a small camera of its own, and that plug does not switch it off. A red light on the robot's back shows when it is on, and walle must ask you before he takes a picture with it. When somebody in the home drives the robot on its web page, everybody who has that page open sees the picture live and can save a photo, and nobody asks you first. The camera also stays on while the robot looks for its charger. In guest mode this camera stays off, so ask a resident for it. You may ask him whether he sees or hears, and tell him to stop.
 - **Does it leave the home?** What you say aloud becomes text inside his box. The text may go to the company whose AI answers, the sound never does. A picture of you goes there only when you said yes to sending it.
 - **What does he keep?** Before your yes he keeps no picture and no sound of you. He may measure your face and voice, a bit like a fingerprint, to know you again during the visit. He deletes the measurements when you leave, after one day at the latest. If he learns your name, he writes it on a private list, even without your yes. The list tells him which names he must not publish. He has to tell you about it, and you can have your name taken off.
 - **What does he ask?** Once per visit, whether he may recognise you by face and voice from now on and remember what was said. It is a yes only when you look into the camera and say so.
@@ -71,7 +71,7 @@ A list says what his box may reach, each with a reason. It says what is allowed;
 | He may | Reason in the list, and what to know |
 | --- | --- |
 | **See** through one camera that looks all around | It reaches him only when it is plugged in. The guest rules say whose face he may recognise. |
-| **See** through the small camera of a toy robot, when the home has one | For one picture after a yes, and to find its charger. Unplugging the big camera does not switch it off. |
+| **See** through the small camera of a toy robot, when the home has one | For one picture after a yes, live while somebody at home drives it on its web page, and all the way while it looks for its charger, also when nobody drives any more. In guest mode it stays off. Unplugging the big camera does not switch it off. |
 | **Hear** through the microphones in the big camera | They come with the camera. The guest rules say whose voice he may recognise. |
 | **Make sound** through the camera and a connected screen | So that he can play sound. |
 | **Show** pictures on a connected screen | So that he can show pictures and play video. |
@@ -105,6 +105,7 @@ The simplest way comes first.
 | **Pull the plug** of the small computer. Anybody in the room can; ask a resident which plug it is. | He is off. | Nothing of him. He starts again only after the owner has typed the password of walle's disk. |
 | **Unplug the camera.** Ask a resident; they decide when it is plugged in. | He sees and hears nothing through it. When it is plugged in again, the owner may have to restart him. | He stays on and can still chat. |
 | **Tell him to stop.** Anybody can stop him looking or listening; the owner and the residents can stop anything else he does. | He is told to obey at once. (**rule**) | He stays on, and the camera stays plugged in. |
+| **Stop his growing:** `make grow-off`. Only the owner can. | He goes back to the skills the owner accepted, and no new skill of his comes by itself. When that does not work at once, the command says so and has to run again. (**rule**: it does not hold against somebody who already rules his box; then pull the plug) | Everything else. |
 | **Switch off his paid AI service.** Only the owner can. | He can no longer ask that AI. | His box runs on. Another AI may still answer, such as a small one inside the box. |
 | **Lock his accounts.** Only the owner can. | He can no longer sign in to the chat of the home or to his online folder. | His box and everything in it, and his chat page at home. Other accounts, such as Telegram, are locked one by one. |
 
@@ -115,6 +116,7 @@ The steps for the owner are on [a separate page](revoking.md), the one for his a
 - This page is written by hand, so it can be out of date. His charter, the text with his rules, and the list decide, not this page.
 - Some things his rules speak of are not built yet: the light that shows when he sees or hears, the mute button, and the program that deletes on time. Until then he deletes by hand and says whether he sees or hears when somebody asks.
 - The list says how his box is meant to be built. Each time the box is set up or updated the way the guide describes, a program first compares its devices, network and size with the list, and stops when they are more than allowed. It reads the settings, not the box itself, and it leaves out the accounts. Ask the owner whether the box in this home matches the list.
+- While he [grows by himself](growing.md), he may have a skill that no human has read yet. Programs looked at it, but they do not understand what it says. The owner can list what is new with `make grow-status`; ask them.
 - An AI makes mistakes. A rule helps only while he follows it. A wall holds also when he does not, as long as it is built right.
 
 Read more: [what walle keeps about you](privacy.md), [his charter](../../inner/SOUL.md), [the list of what his box may reach](../../access.yml), [the rules for guests](../../inner/skills/walle-consent-ask/SKILL.md), [words explained](glossary.md)

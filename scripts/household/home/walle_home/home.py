@@ -150,10 +150,10 @@ class Home:
             Its room alone, or None when nobody told it or when it locks something.
         """
         entry = self.entry(key)
-        units = [unit for unit in devices.units(self.hass) if unit.key == key]
-        if entry is None or not units or units[0].forbidden:
+        unit = next((one for one in devices.units(self.hass) if one.key == key), None)
+        if entry is None or unit is None or unit.forbidden:
             return None
-        if rulebook.locks(units[0].maker, entry):
+        if rulebook.locks(f"{unit.maker} {unit.label}", entry):
             return None
         return f"{devices.SOMETHING} ({entry.room})"
 

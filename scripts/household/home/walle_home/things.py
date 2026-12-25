@@ -148,7 +148,7 @@ def _units_of(
     whole = Unit(
         key=key or _own(entities[0]),
         label=names[0],
-        maker=names[0],
+        maker=names[1],
         kind=rulebook.SENSOR,
         forbidden=False,
         switch=None,

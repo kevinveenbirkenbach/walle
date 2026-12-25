@@ -9,18 +9,22 @@ SCALE, COLUMNS, GAP, LABEL = 3, 4, 20, 50
 WIDE, HIGH = faces.WIDTH * SCALE, faces.HEIGHT * SCALE
 
 
+def shown() -> dict[str, Image.Image]:
+    return {name: faces.draw(name) for name in faces.SCREENS} | {"happy, camera on": faces.draw_watched("happy")}
+
+
 def tiles() -> Iterator[tuple[str, tuple[int, int, int, int]]]:
     """Returns:
         The name of each screen and its place on the contact sheet.
     """
-    for index, name in enumerate(faces.SCREENS):
+    for index, name in enumerate(shown()):
         x = GAP + index % COLUMNS * (WIDE + GAP)
         y = GAP + index // COLUMNS * (HIGH + LABEL)
         yield name, (x, y, x + WIDE, y + HIGH)
 
 
 def screen(name: str) -> Image.Image:
-    rows = faces.draw(name).convert("L").resize((faces.WIDTH, faces.HEIGHT), Image.Resampling.NEAREST)
+    rows = shown()[name].convert("L").resize((faces.WIDTH, faces.HEIGHT), Image.Resampling.NEAREST)
     return rows.resize((WIDE, HIGH), Image.Resampling.NEAREST)
 
 

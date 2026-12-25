@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, fields
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -64,7 +65,7 @@ def _path(value: object) -> Path:
     return path
 
 
-def _port(value: object) -> int:
+def port(value: object) -> int:
     if type(value) is not int or not 0 < value < 65536:
         raise SettingsError(f"{value!r} is no port number")
     return value
@@ -78,7 +79,7 @@ def _names(value: object) -> tuple[str, ...]:
 
 READERS = {
     "robot_host": _text,
-    "robot_port": _port,
+    "robot_port": port,
     "state_file": _path,
     "mute_file": _path,
     "quiet_from": clock,
@@ -89,6 +90,33 @@ READERS = {
     "speech_voice": _text,
     "callers": _names,
 }
+
+
+def check(data: object, source: str, readers: dict[str, Callable[[object], object]]) -> dict[str, object]:
+    """Args:
+        data: the loaded settings.
+        source: where they come from, for the error text.
+        readers: what reads each value; the settings hold these names and no other.
+
+    Returns:
+        The checked values.
+
+    Raises:
+        SettingsError: a key is missing, unknown or has a wrong value; the text names it.
+    """
+    if not isinstance(data, dict):
+        raise SettingsError(f"{source} holds no settings")
+    for name in sorted(readers.keys() - data.keys()):
+        raise SettingsError(f"{source}: {name} is missing")
+    for name in sorted(data.keys() - readers.keys()):
+        raise SettingsError(f"{source}: {name} is unknown")
+    values = {}
+    for name, read in readers.items():
+        try:
+            values[name] = read(data[name])
+        except SettingsError as error:
+            raise SettingsError(f"{source}: {name}: {error}") from error
+    return values
 
 
 def parse(data: object, source: str) -> Settings:
@@ -102,22 +130,28 @@ def parse(data: object, source: str) -> Settings:
     Raises:
         SettingsError: a key is missing, unknown or has a wrong value; the text names it.
     """
-    if not isinstance(data, dict):
-        raise SettingsError(f"{source} holds no settings")
-    names = {field.name for field in fields(Settings)}
-    for name in sorted(names - data.keys()):
-        raise SettingsError(f"{source}: {name} is missing")
-    for name in sorted(data.keys() - names):
-        raise SettingsError(f"{source}: {name} is unknown")
-    values = {}
-    for name, read in READERS.items():
-        try:
-            values[name] = read(data[name])
-        except SettingsError as error:
-            raise SettingsError(f"{source}: {name}: {error}") from error
+    values = check(data, source, READERS)
     if values["quiet_from"] == values["quiet_to"]:
         raise SettingsError(f"{source}: quiet_from and quiet_to must differ")
     return Settings(**values)
+
+
+def read_file(path: Path) -> object:
+    """Args:
+        path: a file of settings.
+
+    Returns:
+        What it holds.
+
+    Raises:
+        SettingsError: the file is missing or no JSON; the text names it.
+    """
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise SettingsError(f"{path} cannot be read: {error.strerror}") from error
+    except ValueError as error:
+        raise SettingsError(f"{path} is no JSON: {error}") from error
 
 
 def load(path: Path) -> Settings:
@@ -130,10 +164,4 @@ def load(path: Path) -> Settings:
     Raises:
         SettingsError: the file is missing or wrong; the text names it.
     """
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as error:
-        raise SettingsError(f"{path} cannot be read: {error.strerror}") from error
-    except ValueError as error:
-        raise SettingsError(f"{path} is no JSON: {error}") from error
-    return parse(data, str(path))
+    return parse(read_file(path), str(path))

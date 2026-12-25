@@ -1,9 +1,14 @@
+import hashlib
 import json
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 TOP = Path("tests")
+ALONE = "alone"
+MADE = {"__pycache__", "node_modules"}
 
 
 class Loader(unittest.TestLoader):
@@ -12,9 +17,11 @@ class Loader(unittest.TestLoader):
         self.folder = folder
         self.empty = []
 
-    def _match_path(self, path, full_path, pattern):
-        wanted = self.folder != TOP or Path(full_path).parent.samefile(TOP)
-        return wanted and super()._match_path(path, full_path, pattern)
+    def _find_test_path(self, full_path, pattern, *more):
+        path = Path(full_path)
+        if path.is_dir() and not path.samefile(self.folder):
+            return None, False
+        return super()._find_test_path(full_path, pattern, *more)
 
     def loadTestsFromModule(self, module, *, pattern=None):
         suite = super().loadTestsFromModule(module, pattern=pattern)
@@ -23,13 +30,29 @@ class Loader(unittest.TestLoader):
         return suite
 
 
+def with_code(folder):
+    """
+    Args:
+        folder: The path of a folder.
+
+    Returns:
+        The folders in it that hold programs.
+    """
+    return [each for each in sorted(folder.iterdir()) if each.is_dir() and any(each.rglob("*.py"))]
+
+
 def folders():
     """
     Returns:
-        The folders directly below tests, and tests itself for the test files beside them.
+        The folders directly below tests, and tests itself for the test files beside them. A folder that holds only
+        folders gives its place to them, so that each gets a job of its own.
     """
-    below = [each for each in sorted(TOP.iterdir()) if each.is_dir() and any(each.rglob("*.py"))]
-    return [each.as_posix() for each in ([TOP] if any(TOP.glob("test*.py")) else []) + below]
+    parts = [TOP] if any(TOP.glob("test*.py")) else []
+    for each in with_code(TOP):
+        inner = with_code(each)
+        alone = not inner or any(each.glob("test*.py")) or any(each.glob("*_test.py"))
+        parts += [each] if alone else inner
+    return [each.as_posix() for each in parts]
 
 
 def is_found(file):
@@ -62,6 +85,33 @@ def unreachable(folder):
     ]
 
 
+def is_own(name):
+    """
+    Args:
+        name: The name of a file or a folder.
+
+    Returns:
+        Whether it belongs to the checkout, and is nothing that a program keeps for itself.
+    """
+    return name not in MADE and not name.startswith(".")
+
+
+def checkout(summary):
+    """
+    Args:
+        summary: The file that gets the numbers, which may lie in the checkout.
+
+    Returns:
+        Every other file of the checkout with a mark of its content, without what programs keep for themselves.
+    """
+    found = {}
+    for home, below, names in os.walk("."):
+        below[:] = filter(is_own, below)
+        found |= {(Path(home) / name).as_posix(): Path(home) / name for name in filter(is_own, names)}
+    found.pop(os.path.relpath(summary), None)
+    return {(name, hashlib.sha256(path.read_bytes()).hexdigest()) for name, path in found.items() if path.is_file()}
+
+
 def run(folder, summary):
     """
     Args:
@@ -69,29 +119,66 @@ def run(folder, summary):
         summary: The file that gets the numbers and the skipped tests.
 
     Returns:
-        What makes the run red, besides the tests that unittest itself reports.
+        What makes the run red, besides what the processes of its test folders say themselves.
     """
     left_out = unreachable(folder)
     if left_out:
         return left_out
+    homes = [folder] if folder == TOP else sorted({file.parent for file in folder.rglob("test*.py")})
+    reasons, before = [], checkout(summary)
+    for home in homes:
+        reasons += start_alone(home, summary)
+        changed = sorted(path for path, _ in before ^ checkout(summary))
+        if changed:
+            return [*reasons, f"a test in {home} changes the checkout: {changed[0]}"]
+    return reasons
+
+
+def start_alone(home, summary):
+    """
+    Args:
+        home: A folder that holds test files.
+        summary: The file that gets the numbers and the skipped tests.
+
+    Returns:
+        What the process of this folder leaves behind when it is red.
+    """
+    words = [sys.executable, "-u", "-m", "scripts.check.run_tests", str(home), str(summary), ALONE]
+    status = subprocess.run(words, stdin=subprocess.DEVNULL, check=False).returncode
+    said = summary.read_text(encoding="utf-8") if summary.exists() else ""
+    if f"### {home}: " not in said:
+        return [f"a test in {home} ended the whole run"]
+    return [f"{home} is red"] if status else []
+
+
+def run_alone(folder, summary):
+    """
+    Args:
+        folder: A folder that holds test files, which have this process for themselves.
+        summary: The file that gets the numbers and the skipped tests.
+
+    Returns:
+        What makes the run red, besides the tests that unittest itself reports.
+    """
     loader = Loader(folder)
     suite = loader.discover(str(folder), top_level_dir=".")
-    try:
-        result = unittest.TextTestRunner(verbosity=2, durations=5).run(suite)
-    except SystemExit:
-        return [f"a test in {folder} ended the whole run"]
+    found = suite.countTestCases()
+    result = unittest.TextTestRunner(verbosity=2, durations=5).run(suite)
     failed = len(result.failures) + len(result.errors) + len(result.unexpectedSuccesses)
     numbers = f"{result.testsRun} tests, {len(result.skipped)} skipped, {failed} failed"
     skipped = [f"- {test}: {reason}" for test, reason in result.skipped]
     with summary.open("a", encoding="utf-8") as page:
         page.write("\n".join([f"### {folder}: {numbers}", "", *skipped, ""]))
+    if result.testsRun < found and not (result.skipped or failed):
+        return [*loader.empty, f"{folder}: only {result.testsRun} of {found} tests ran"]
     return loader.empty + ([] if result.wasSuccessful() else [f"{folder}: {numbers}"])
 
 
 def main(arguments):
     """
     Args:
-        arguments: Nothing to print the list of folders, else a folder and the summary file.
+        arguments: Nothing to print the list of folders, else a folder and the summary file, and "alone" for the
+            process of one test folder.
 
     Returns:
         The exit code.
@@ -99,8 +186,8 @@ def main(arguments):
     if not arguments:
         print(f"list={json.dumps(folders())}")
         return 0
-    folder, summary = arguments
-    reasons = run(Path(folder), Path(summary))
+    folder, summary, *alone = arguments
+    reasons = (run_alone if alone == [ALONE] else run)(Path(folder), Path(summary))
     for reason in reasons:
         print(f"::error::{reason}")
     return 1 if reasons else 0

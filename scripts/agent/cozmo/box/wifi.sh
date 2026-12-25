@@ -8,13 +8,15 @@ set -uo pipefail
 FENCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fence.nft"
 OWN_ADDRESS=172.31.1.172
 ROBOT_ADDRESS=172.31.1.1
-SCAN_SECONDS=10
+SCAN_SECONDS=60
 LOOK_AGAIN=1
 STICK_ROUNDS=5
-DEAF_LOOKS=6
+DEAF_LOOKS=20
+WAKES=5
 client=""
 round=0
 deaf=0
+woken=0
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -89,7 +91,7 @@ hearing() {
 }
 
 wake_stick() {
-  printf '%s hears no network at all; switching it off and on\n' "$WIFI_INTERFACE"
+  printf '%s hears no network at all; switching it off and on, %s of %s\n' "$WIFI_INTERFACE" "$woken" "$WAKES"
   ip link set "$WIFI_INTERFACE" down
   rest
   keep_ready
@@ -102,6 +104,7 @@ look_after_stick() {
   heard="$(hearing)"
   if [ "$heard" != deaf ]; then
     deaf=0
+    woken=0
     note "$heard"
     return
   fi
@@ -109,6 +112,8 @@ look_after_stick() {
   [ "$deaf" -ge "$DEAF_LOOKS" ] || return 0
   deaf=0
   note deaf
+  [ "$woken" -lt "$WAKES" ] || return 0
+  woken=$((woken + 1))
   wake_stick
 }
 

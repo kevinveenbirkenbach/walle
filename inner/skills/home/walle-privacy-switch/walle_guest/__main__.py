@@ -15,6 +15,7 @@ def parser():
     off.add_argument("--sender", required=True)
     off.add_argument("--code")
     steps.add_parser("status")
+    steps.add_parser("absent")
     keep = steps.add_parser("keep")
     keep.add_argument("--once", action="store_true")
     keep.add_argument("--last", type=Path)
@@ -46,7 +47,7 @@ def run(options):
     settings = load(options.config)
     if options.step == "off":
         return guest.off(settings, options.sender, options.code)
-    return guest.on(settings) if options.step == "on" else guest.status(settings)
+    return {"on": guest.on, "status": guest.status, "absent": guest.absent}[options.step](settings)
 
 
 def main(arguments=None):

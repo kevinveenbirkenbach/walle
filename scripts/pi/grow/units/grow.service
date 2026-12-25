@@ -1,0 +1,35 @@
+[Unit]
+Description=Let walle grow by what keeps the rules
+After=incus.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m walle_guard look --instance ${INSTANCE} --project ${PROJECT} --settings /etc/walle-grow/settings.toml --var /var/lib/walle-grow
+TimeoutStartSec=3600
+EnvironmentFile=/etc/walle-grow/box.env
+Environment=INCUS_CONF=/var/lib/walle-grow/incus
+WorkingDirectory=/usr/local/lib/walle-grow
+StateDirectory=walle-grow
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryMax=512M
+OOMPolicy=continue
+MemorySwapMax=0
+TasksMax=64
+LimitCORE=0
