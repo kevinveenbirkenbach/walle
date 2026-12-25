@@ -42,6 +42,7 @@ class Hand:
 
     def let_go(self) -> None:
         self.hold()
+        time.sleep(PERIOD)
         self.say("wish", STILL)
         time.sleep(PERIOD)
 

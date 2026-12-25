@@ -222,13 +222,14 @@ class Board:
         """
         self.recover()
         shown = self.read()
-        if shown.state in (GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE) or (shown == Sign(state, self.by) and not again):
+        stays = (GUEST, UNREADABLE, HOT) if state == IDLE else (GUEST, UNREADABLE)
+        if shown.state in stays or (shown == Sign(state, self.by) and not again):
             return False
         fresh = self._line(state)
         try:
             os.link(fresh, self.path)
         except FileExistsError:
-            self._exchange(fresh, (GUEST, UNREADABLE))
+            self._exchange(fresh, stays)
         finally:
             fresh.unlink(missing_ok=True)
         return True

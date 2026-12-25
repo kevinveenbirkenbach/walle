@@ -179,6 +179,7 @@ class TestCaps(Household):
         self.assert_forgets_the_ground(lambda: self.world.place(self.world.x, self.world.y, 20.0))
         for _ in range(3):
             self.assertEqual(self.order("turn", "2")[0], 0)
+            self.hear_where_it_stands()
             self.assertEqual(self.order("drive", "2")[0], 0)
         self.assertEqual(self.order("drive", "-50")[0], 1)
 

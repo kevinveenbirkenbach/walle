@@ -162,6 +162,7 @@ class TestTogether(DrivenHousehold):
         self.assertFalse(self.world.rolling)
         driver.say("place", self.place)
         driver.let_go()
+        self.wait_for(lambda: self.robot.guard.reason is None)
         driver.hold(ahead=1.0)
         self.until_it_rolls()
 

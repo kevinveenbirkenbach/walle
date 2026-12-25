@@ -4,6 +4,7 @@ import subprocess
 import sys
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from unittest import main, mock
 
@@ -85,6 +86,22 @@ class Guests(Shelf):
         self.board.recover()
         self.assertEqual((self.path / "run/state.json").read_text(), text)
         self.assertEqual([file.name for file in (self.path / "run").iterdir()], ["state.json"])
+
+    def test_heat_that_comes_in_the_middle_of_a_write_stays_only_while_he_is_idle(self):
+        move = state._move
+
+        def late(heat, *names):
+            next(heat, str)()
+            move(*names)
+
+        for word, stays in (("idle", "hot"), ("listening", "listening")):
+            with self.subTest(word):
+                self.sign("idle")
+                heat = iter([lambda: self.sign("hot")])
+                with mock.patch("scripts.household.voice.state._move", partial(late, heat)):
+                    self.board.put(word, again=True)
+                self.assertEqual(self.shown(), stays)
+                self.assertEqual([file.name for file in (self.path / "run").iterdir()], ["state.json"])
 
     def test_the_same_word_of_another_service_is_replaced_once(self):
         self.sign("idle")

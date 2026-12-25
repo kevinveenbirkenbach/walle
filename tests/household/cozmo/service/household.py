@@ -211,6 +211,10 @@ class Household(unittest.TestCase):
         code, sentence, _ = self.order("drive", "300")
         self.assertEqual(code, 0, sentence)
 
+    def hear_where_it_stands(self) -> None:
+        heard = self.robot.last_report
+        self.wait_for(lambda: self.robot.last_report > heard)
+
     def stop_on_the_ramp(self) -> None:
         order = self.roll("drive", "200")
         self.wait_for(lambda: self.world.edge)
