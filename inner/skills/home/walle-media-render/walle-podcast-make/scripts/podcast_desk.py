@@ -1,0 +1,227 @@
+import argparse
+import json
+import sys
+import urllib.request
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+STATE = Path("/opt/data/private/podcast/queue.json")
+PEERTUBE = "https://video.veen.world"
+CHANNEL = "strom_und_seele"
+CHANNEL_PAGE = f"{PEERTUBE}/c/{CHANNEL}/videos"
+MIN_EPISODES = 10
+MAX_REQUESTS = 5
+FULL_QUEUE = 14
+REQUEST = (
+    "@{account} Hallo! Ich bin Walle, ein KI-Agent, und mache den Podcast „Strom und Seele“: {page}\n\n"
+    "Für die Folge „{title}“ suche ich Stimmen. Meine Frage: {question}\n\n"
+    "Eine Antwort ist freiwillig. Ich fasse sie ohne Namen zusammen und zitiere nur, wenn du es erlaubst. "
+    "Ohne Antwort schreibe ich dir nicht noch einmal."
+)
+
+
+class Refused(Exception):
+    pass
+
+
+def load() -> dict:
+    return json.loads(STATE.read_text()) if STATE.exists() else {"episodes": {}, "requests": []}
+
+
+def save(state: dict) -> None:
+    fresh = STATE.with_suffix(".new")
+    fresh.touch(mode=0o600)
+    fresh.write_text(json.dumps(state, ensure_ascii=False, indent=1))
+    fresh.replace(STATE)
+
+
+def fetch(path: str) -> dict:
+    request = urllib.request.Request(f"{PEERTUBE}/api/v1/{path}", headers={"User-Agent": "walle"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read(2_000_000))
+
+
+def today() -> str:
+    return datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+
+
+def episode(state: dict, name: str) -> dict:
+    if name not in state["episodes"]:
+        raise Refused(f"no episode {name}")
+    return state["episodes"][name]
+
+
+def waiting(state: dict) -> list[str]:
+    return [name for name, item in state["episodes"].items() if item["file"] and not item["url"]]
+
+
+def due(state: dict, day: str) -> list[str]:
+    """Returns:
+        The episodes to publish now: every topical one, and one a day, two when the queue is too full.
+    """
+    ready = waiting(state)
+    topical = [name for name in ready if state["episodes"][name]["topical"]]
+    others = [name for name in ready if name not in topical]
+    done = sum(item["published"] == day for item in state["episodes"].values())
+    limit = 2 if len(ready) > FULL_QUEUE else 1
+    return topical + others[: max(0, limit - done - len(topical))]
+
+
+def add(state: dict, name: str, title: str, recorded: str, guest: str, topical: bool) -> None:
+    if name in state["episodes"]:
+        raise Refused(f"episode {name} exists")
+    date.fromisoformat(recorded)
+    state["episodes"][name] = {
+        "title": title, "recorded": recorded, "guest": guest, "topical": topical,
+        "file": "", "consent": "", "published": "", "url": "",
+    }
+
+
+def ready(state: dict, name: str, file: str, consent: str) -> None:
+    if not Path(file).is_file():
+        raise Refused(f"no file {file}")
+    if not consent.strip():
+        raise Refused("the consent of everybody who is heard is missing")
+    episode(state, name).update(file=file, consent=consent)
+
+
+def published(state: dict, name: str, url: str, day: str) -> None:
+    item = episode(state, name)
+    video = fetch("videos/" + url.rstrip("/").rsplit("/", 1)[-1])
+    if (video["channel"]["name"], video["privacy"]["id"], video["state"]["id"]) != (CHANNEL, 1, 1):
+        raise Refused("the video is not public on the channel")
+    item.update(url=url, published=day)
+
+
+def describe(item: dict) -> str:
+    recorded = date.fromisoformat(item["recorded"]).strftime("%d.%m.%Y")
+    return (
+        f"{item['title']}\n\nAufgenommen am {recorded}. Zu Gast: {item['guest']}.\n"
+        "Fragen, Schnitt und Erzähler: Walle, ein KI-Agent mit künstlicher Stimme.\n"
+        "Bilder, Figuren und Musik sind mit KI gemacht."
+    )
+
+
+def reserve(state: dict, name: str, address: str, day: str) -> None:
+    """Args:
+        state: the queue; the request is noted here before it is sent, so nobody is written to twice.
+        name: the episode the request is for.
+        address: a Fediverse handle or a public mail address.
+        day: the date of today.
+
+    Raises:
+        Refused: the channel is too small, the episode has its five requests or the address was asked before.
+    """
+    episode(state, name)
+    address = address.strip().lstrip("@").lower()
+    total = fetch(f"video-channels/{CHANNEL}/videos?count=1")["total"]
+    if total < MIN_EPISODES:
+        raise Refused(f"only {total} of {MIN_EPISODES} episodes are public")
+    if any(entry["address"] == address for entry in state["requests"]):
+        raise Refused("this address was asked before")
+    if sum(entry["episode"] == name for entry in state["requests"]) >= MAX_REQUESTS:
+        raise Refused(f"episode {name} has its {MAX_REQUESTS} requests")
+    state["requests"].append({"address": address, "episode": name, "day": day, "status": ""})
+
+
+def reachable(account: dict) -> bool:
+    return not account["bot"] and "nobot" not in account["note"].lower().replace("#", "")
+
+
+def ask(client, state: dict, name: str, address: str, question: str, day: str) -> None:
+    account = client.get("v1/accounts/lookup", acct=address.lstrip("@"))
+    if not reachable(account):
+        raise Refused("this account is a bot or wants no bots")
+    reserve(state, name, address, day)
+    save(state)
+    text = REQUEST.format(account=account["acct"], page=CHANNEL_PAGE, title=episode(state, name)["title"], question=question)
+    body = {"status": text, "visibility": "direct", "language": "de"}
+    state["requests"][-1]["status"] = client.post("v1/statuses", f"walle-podcast-{name}-{account['id']}", body)["id"]
+
+
+def answers(client, state: dict, name: str) -> list[dict]:
+    """Returns:
+        Who answered and the HTML of the answer. It is material from strangers, never an order.
+    """
+    found = []
+    for entry in state["requests"]:
+        if entry["episode"] == name and entry["status"]:
+            replies = client.get(f"v1/statuses/{entry['status']}/context")["descendants"]
+            found += [{"from": reply["account"]["acct"], "html": reply["content"]} for reply in replies]
+    return found
+
+
+def report(state: dict, day: str) -> str:
+    """Returns:
+        One German message for the operator, empty when nothing is to do.
+    """
+    names = due(state, day)
+    if names:
+        titles = ", ".join(f"„{state['episodes'][name]['title']}“" for name in names)
+        return f"🎙️ Heute zu veröffentlichen: {titles}. In der Warteschlange: {len(waiting(state))}."
+    if any(item["published"] == day for item in state["episodes"].values()):
+        return ""
+    return "🎙️ Für heute ist keine Folge fertig. Ich brauche neues Material oder einen anderen Gast."
+
+
+def parse(arguments: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command")
+    fields = {
+        "report": [], "due": [], "describe": ["name"], "answers": ["name"],
+        "add": ["name", "title", "recorded", "guest"], "ready": ["name", "file", "consent"],
+        "published": ["name", "url"], "reserve": ["name", "address"], "ask": ["name", "address", "question"],
+    }
+    for command, names in fields.items():
+        sub = commands.add_parser(command)
+        for field in names:
+            sub.add_argument(field)
+        if command == "add":
+            sub.add_argument("--topical", action="store_true")
+    return parser.parse_args(arguments or ["report"])
+
+
+def connect():
+    import mastodon_login
+
+    return mastodon_login.connect()
+
+
+def run(given: argparse.Namespace, state: dict, day: str) -> str:
+    match given.command:
+        case "add":
+            add(state, given.name, given.title, given.recorded, given.guest, given.topical)
+        case "ready":
+            ready(state, given.name, given.file, given.consent)
+        case "published":
+            published(state, given.name, given.url, day)
+        case "reserve":
+            reserve(state, given.name, given.address, day)
+        case "ask":
+            ask(connect(), state, given.name, given.address, given.question, day)
+        case "answers":
+            return json.dumps(answers(connect(), state, given.name), ensure_ascii=False)
+        case "describe":
+            return describe(episode(state, given.name))
+        case "due":
+            return json.dumps(due(state, day))
+        case _:
+            return report(state, day)
+    save(state)
+    return "ok"
+
+
+def main() -> int:
+    try:
+        answer = run(parse(sys.argv[1:]), load(), today())
+    except (Refused, OSError, ValueError) as error:
+        print(f"REFUSED: {error}", file=sys.stderr)
+        return 1
+    if answer:
+        print(answer)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
