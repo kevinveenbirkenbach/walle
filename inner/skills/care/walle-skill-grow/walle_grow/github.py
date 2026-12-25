@@ -213,6 +213,8 @@ class Github:
         """
         row = self.ask(f"/pulls/{pull.number}")[0]
         try:
+            if not isinstance(row["mergeable"], bool | None):
+                raise TypeError("mergeable is neither yes nor no")
             is_known = row["mergeable"] is not None and (row["head"]["sha"], row["base"]["ref"]) == (pull.head, pull.base)
             return row["mergeable"] is True if is_known else None
         except (KeyError, TypeError) as error:
@@ -264,9 +266,11 @@ def pull_of(row, fork):
     Returns:
         What this program needs of it. While it is open GitHub names a commit for a trial merge, which nobody asked for.
     """
-    merge = (row["merged_at"] and row["merge_commit_sha"]) or ""
-    if merge and not COMMIT.fullmatch(merge):
+    merge = row["merge_commit_sha"] if row["merged_at"] else ""
+    if row["merged_at"] and not COMMIT.fullmatch(merge):
         raise ValueError("a merge without a commit")
+    if row["state"] == "closed" and row["closed_at"] is None:
+        raise ValueError("closed, but at no time")
     return Pull(
         number=row["number"],
         head=row["head"]["sha"],

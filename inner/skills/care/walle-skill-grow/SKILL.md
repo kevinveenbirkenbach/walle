@@ -25,7 +25,7 @@ This holds only while the owner has switched it on: `sudo docker exec hermes her
    ```
 
 5. Push when it is finished, not before: a pushed branch gets its pull request within 20 minutes, at most five a day; the rest come on the next days.
-6. A comment or a red check: go on with the skill `walle-pr-watch`, on the same branch. Do not report `GREEN`, `MERGED` or `CLOSED` of these pull requests: the owner gets one message from the program already.
+6. A comment or a red check: go on with the skill `walle-pr-watch`, on the same branch. While growing is on, do not pass on `GREEN` of these pull requests: the owner gets one message from the program when one waits for them. Pass on `MERGED` and `CLOSED` as always.
 
 The line names the model that really wrote the change. When another one wrote it, name that one; the change then waits for the owner, and that is right.
 

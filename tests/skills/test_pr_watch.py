@@ -10,10 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 SKILLS = Path(__file__).resolve().parents[2] / "inner" / "skills"
-sys.path[:0] = [str(SKILLS / "walle-pr-watch" / "scripts"), str(SKILLS / "care" / "walle-skill-grow")]
+sys.path.insert(0, str(SKILLS / "walle-pr-watch" / "scripts"))
 
 pr_watch = importlib.import_module("pr_watch")
-MADE = importlib.import_module("walle_grow.box").MADE
 
 PULL = "https://github.com/o/r/pull/7"
 LATER_PULL = "https://github.com/o/r/pull/8"
@@ -147,17 +146,6 @@ class PrWatchTest(unittest.TestCase):
         self.assertEqual(self.news(), [f"RED {PULL}"])
         self.github.push("d", GREEN)
         self.assertEqual(self.news(), [f"GREEN {PULL}"])
-
-    def test_of_one_the_grow_program_opened_only_what_needs_work_is_news(self):
-        self.github.pull["body"] = f"Why\n\nAn AI made this change: x. {MADE}"
-        self.github.push("b", GREEN)
-        self.assertEqual([], self.news())
-        address = self.github.comment("operator")
-        self.github.push("c", RED)
-        self.assertEqual([f"COMMENT {address} by operator", f"RED {PULL}"], self.news())
-        self.github.listed = False
-        self.github.pull |= {"state": "closed"}
-        self.assertEqual(([], {}), (self.news(), self.state))
 
     def test_a_finished_pull_request_is_reported_once_and_forgotten(self):
         for merged, word in ((True, "MERGED"), (False, "CLOSED")):

@@ -83,10 +83,10 @@ class Guard:
         try:
             every = world.github.pulls()
             facts = gather(world.git, world.github, world.places, past, every)
-        except (GitError, RulesError, Unanswered):
+        except (GitError, RulesError, Unanswered) as error:
             self.drop("")
             if every is not None:
-                self.let_go(every)
+                self.let_go(every, not isinstance(error, RulesError))
             raise
         finally:
             store.keep(green=past.green)
@@ -95,27 +95,39 @@ class Guard:
         self.drop(plan.next.commit)
         return [plan.note, self.next_step(facts, plan), words.unread(facts.unread), world.program.aged(facts.main)]
 
-    def let_go(self, every):
+    def let_go(self, every, is_missing):
         """Args:
             every: every pull request the owner's repository ever had.
+            is_missing: whether a fact is missing, so that a new main of the owner may come only when it undoes something.
 
         Returns:
             Nothing. Nobody can tell what may come, but the list of GitHub still tells what the owner closed, and their
-            main what they undid. That leaves him, the closed ones first.
+            main what they undid. That leaves him, the closed ones first, the undone ones at the next look.
         """
         world, places, live = self.world, self.world.places, self.live()
         own = own_of(every, places)
         with contextlib.suppress(GitError, Unanswered):
             world.git.fetch(places.address(places.owner), {f"refs/heads/{places.main}": OWNERS})
         main = world.git.text("rev-parse", OWNERS)
-        gone = frozenset(pull.number for pull, _ in undone(world.git, files(world.git, main), own))
+        gone = self.undone_in(main, own)
         there = {pull.number for pull in own if pull.state != "closed"} - gone
         stays = tuple((replace(pull, head=live[pull.number]), (), []) for pull in own if pull.number in live.keys() & there)
         facts = Facts(main, own, (), stays, (), gone, {})
         leaves = not live.keys() <= there
-        is_known = main == self.store["suspect"]["main"]
-        small = smaller(world.git, self.store["main"] if leaves or is_known else main, facts, there)
+        stays_put = leaves or main == self.store["suspect"]["main"] or (is_missing and gone <= self.undone_in(self.store["main"], own))
+        small = smaller(world.git, self.store["main"] if stays_put else main, facts, there)
         self.next_step(facts, Plan(small, small, small, (), leaves, ""))
+
+    def undone_in(self, main, own):
+        """Args:
+            main: a commit of the owner's main.
+            own: pull requests of walle.
+
+        Returns:
+            Numbers of those that the owner merged and took back by then.
+        """
+        git = self.world.git
+        return frozenset(pull.number for pull, _ in undone(git, files(git, main), own))
 
     def live(self):
         """Returns:
@@ -348,7 +360,7 @@ class Guard:
             main = world.git.heads(places.address(places.owner), name).get(name)
             own = own_of(world.github.pulls(), places)
         except Unanswered:
-            if is_new:
+            if is_new or plan.next.main != self.store["main"]:
                 raise
             return False
         if is_new:

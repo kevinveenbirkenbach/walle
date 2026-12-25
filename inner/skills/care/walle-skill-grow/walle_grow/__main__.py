@@ -39,7 +39,7 @@ def do(wish, settings):
         What to say, and what went wrong.
     """
     places = places_of(settings)
-    token = os.environ["GITHUB_TOKEN"] if wish == "work" else ""
+    token = "".join(os.environ["GITHUB_TOKEN"].split()) if wish == "work" else ""
     try:
         git = Git(Path(settings["store"]))
         if wish == "work":

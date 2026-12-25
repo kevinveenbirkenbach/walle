@@ -14,7 +14,6 @@ RETRY_PAUSES = (5, 20)
 LIMITED = {403, 429}
 GONE = 404
 GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
-GROWN = "A program opened this pull request."
 UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
 
 
@@ -54,10 +53,6 @@ def open_pulls(get, author):
     return {pull["html_url"]: pull for pull in found}
 
 
-def is_grown(pull):
-    return GROWN in (pull["body"] or "")
-
-
 def api_paths(url):
     owner, repository, _, number = url.removeprefix(SITE).split("/")
     base = f"/repos/{owner}/{repository}"
@@ -84,10 +79,9 @@ def checks_of(get, url, head):
     return "GREEN" if runs and len(finished) == len(runs) else "PENDING"
 
 
-def result_of(url, found, old, new):
-    told = ("RED",) if is_grown(found) else ("RED", "GREEN")
+def result_of(url, old, new):
     is_news = any(old[key] != new[key] for key in ("head", "checks"))
-    return [f"{new['checks']} {url}"] if is_news and new["checks"] in told else []
+    return [f"{new['checks']} {url}"] if is_news and new["checks"] in ("RED", "GREEN") else []
 
 
 def visit(get, url, found, old, accounts):
@@ -103,7 +97,7 @@ def visit(get, url, found, old, accounts):
     strangers = sum(login not in known for login in fresh.values())
     if strangers:
         lines.append(f"OTHERS {url} {strangers}")
-    return lines + result_of(url, found, old, entry), entry
+    return lines + result_of(url, old, entry), entry
 
 
 def look(get, url, found, state, accounts):
@@ -117,7 +111,7 @@ def look(get, url, found, state, accounts):
         return [f"GONE {url}"], None
     if pull["state"] == "open":
         return [], state[url]
-    return [] if is_grown(pull) else [f"{'MERGED' if pull['merged'] else 'CLOSED'} {url}"], None
+    return [f"{'MERGED' if pull['merged'] else 'CLOSED'} {url}"], None
 
 
 def check(get, state, accounts):

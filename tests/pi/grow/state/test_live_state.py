@@ -245,14 +245,20 @@ class LiveState(TownTest):
     def test_a_senseless_answer_of_github_is_no_answer(self):
         self.town.offer({NEW: skill("walle-plant-water")})
         right = self.town.hub.requests[0].row()
+        over = {"state": "closed", "closed_at": right["created_at"], "merged_at": right["created_at"]}
         for name, wrong in {
             "a number as commit": {"head": right["head"] | {"sha": 5}},
             "a number as name": {"head": right["head"] | {"repo": {"full_name": 7}}},
             "a text as number": {"number": "1"},
             "no time": {"closed_at": "soon"},
+            "closed at no time": {"state": "closed", "closed_at": None},
+            "merged without a commit": over | {"merge_commit_sha": None},
+            "merged with an empty commit": over | {"merge_commit_sha": ""},
         }.items():
             with self.subTest(name), mock.patch.object(self.town.hub, "listed", return_value=([right | wrong], False)):
                 self.assertRaises(Unanswered, self.build)
+        with mock.patch.object(self.town.hub, "fits", return_value="true"):
+            self.assertRaises(Unanswered, self.build)
         with mock.patch("walle_grow.github.json.loads", side_effect=RecursionError):
             self.assertRaises(Unanswered, self.build)
 

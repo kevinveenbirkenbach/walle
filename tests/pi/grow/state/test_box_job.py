@@ -221,6 +221,8 @@ class BoxJob(TownTest):
 
 
 class Program(TownTest):
+    key = KEY
+
     def start(self, wish):
         """Args:
             wish: what the program does.
@@ -233,7 +235,7 @@ class Program(TownTest):
         values["store"] = self.folder / "job" / "walle.git"
         page = self.folder / "places.toml"
         page.write_text("".join(f'{name} = "{value}"\n' for name, value in values.items()))
-        key = {"GITHUB_TOKEN": KEY} if wish == "work" else {}
+        key = {"GITHUB_TOKEN": self.key} if wish == "work" else {}
         with mock.patch.dict(os.environ, key), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             return main([wish, str(page)]), said.getvalue()
 
@@ -250,6 +252,12 @@ class Program(TownTest):
         self.assertEqual((1, []), (code, self.town.hub.requests))
         self.assertTrue(said)
         self.assertNotIn(KEY, said)
+
+    def test_a_key_with_a_line_break_works_and_nobody_reads_it(self):
+        self.town.push("feature/plants", FILES)
+        self.key = f"{KEY[:4]}\r\n{KEY[4:]}\n"
+        self.assertEqual((0, ""), self.start("work"))
+        self.assertIn(f"Bearer {KEY}", self.town.hub.keys)
 
     def test_without_the_repository_of_the_fork_the_run_says_so(self):
         self.town.fork.rename(self.folder / "away")

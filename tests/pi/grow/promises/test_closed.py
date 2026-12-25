@@ -1,6 +1,8 @@
 import shutil
 from unittest import mock
 
+from walle_grow.git import Unanswered
+from walle_grow.github import Github
 from walle_grow.rules import PLACE
 from walle_guard.box import BoxError
 from walle_guard.store import Store
@@ -84,6 +86,38 @@ class Closed(HouseTest):
         self.fish.state = "closed"
         self.guard().look()
         self.assertEqual([2], self.live())
+
+    def test_a_new_main_waits_while_github_does_not_tell_the_checks(self):
+        self.town.merge(GOOD, "Something new of the owner")
+        self.town.offer({"docs/guide/tea.md": "x\n"})
+        with mock.patch.object(Github, "runs", side_effect=Unanswered("silent")):
+            self.guard().look()
+        self.assertEqual([1, 2], self.live())
+        self.look()
+        self.assertEqual([1, 2, 3], self.live())
+
+    def test_what_was_closed_and_what_was_undone_both_leave_while_github_does_not_tell_the_checks(self):
+        self.fish.merge, self.fish.state = self.town.merge(FISH, "Yes"), "merged"
+        self.look()
+        self.assertEqual([1, 2], self.live())
+        self.town.merge(dict.fromkeys(FISH), "No")
+        self.town.hub.requests[1].state = "closed"
+        self.town.offer({"docs/guide/tea.md": "x\n"})
+        with mock.patch.object(Github, "runs", side_effect=Unanswered("silent")):
+            self.guard().look()
+            self.assertEqual([1], self.live())
+            self.guard().look()
+        self.assertEqual([], self.live())
+
+    def test_a_new_main_waits_while_github_is_silent_right_before_the_switch(self):
+        self.town.merge(GOOD, "Something new of the owner")
+        self.show()
+        every = Github(self.api, self.town.places, "").pulls()
+        with mock.patch.object(Github, "pulls", side_effect=[every, Unanswered("silent")]):
+            self.guard().look()
+        self.assertEqual([1, 2], self.live())
+        self.look()
+        self.assertEqual([1, 2, 3], self.live())
 
     def test_it_leaves_while_nobody_can_read_the_rules(self):
         self.town.merge({PLACE: "broken ["}, "Oh")
