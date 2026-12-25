@@ -1,0 +1,3 @@
+name: walle-thread-reply
+version: "1.0.0"
+description: Answers people off the allowed list in threads the agent already takes part in, with text only and without tools
