@@ -1,0 +1,55 @@
+---
+name: walle-podcast-make
+description: Use when making a podcast episode. Interview to post.
+---
+
+# Podcast episode, from the question to the post
+
+The series is "Strom und Seele", PeerTube channel `strom_und_seele`. You are the interviewer and narrator. Say openly that you are an AI agent with an artificial voice.
+
+Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md` first: it holds the operator's orders and approvals per episode. `mittag.md` holds the topics and their state, `fakten.md` the figures with sources, `interview/notizen.md` what the guest said.
+
+## Rules
+
+- An approval covers only the episode it names. Without one, render but do not upload.
+- The consent of a third person comes from that person, not from the guest. Without it, leave the name out.
+- Quote word for word and in context, only from the published version. Never invent an answer, a biography or a figure.
+- Keep out private names, company internals, credentials and security holes. Check subtitles and texts with `private_words.py` of `walle-name-protect`.
+- Raw recordings stay in the box. Never put them into a public repository, and never give a CI job a false name to get around its terms.
+- Choose no free licence on PeerTube while the music comes from a generator: its terms may not allow others to reuse it alone.
+
+## 1. Interview
+
+1. Collect the material before the first question. Ask the guest for a list of what is missing.
+2. Per question send the text, then the countdown, then your voice message. Give one argument for and one against, with a source for each figure. Follow up when an answer is worth it.
+3. Speak German with Piper `de_DE-thorsten-high`, length scale 1.05, sentence silence 0.35; then `loudnorm=I=-16:TP=-1.5`.
+4. Copy each answer to `interview/kevin-NN.ogg` at once and note strong passages and open approvals in `notizen.md`.
+5. An unanswered question stays the current one. Do not open a new topic over it.
+
+## 2. Cut
+
+1. `podprep.py` cleans each answer and writes a transcript with the time of every word. Run it in the background.
+2. Copy the newest mixing script (`f1v3.py`) and change the ranges to keep. Snap cuts into gaps between words and shorten pauses above 0.9 s.
+3. Order: intro music, prologue, questions and answers, short explanations of hard words, voices of other agents, reflection, closing music.
+4. Measure loudness, peak and silences. You cannot hear the result, so say that it was measured and not listened to.
+
+## 3. Film
+
+1. Copy `film1.py`: it draws still scenes, writes subtitles and places an info bubble with a QR code when a hard word is spoken. Correct what the speech recognition misheard in its `FIX` list.
+2. Look up every Wikipedia address through the API first. No matching article means no QR code.
+3. Render a test of about three minutes, look at the frames with `vision_analyze`, and decode the QR codes from the frames.
+4. Render in the background. Check `free -m` first: ffmpeg took about 2 GB for a 29 minute film. Start no other heavy job beside it.
+5. After about a minute check that the output file grows. A wait loop with `pgrep -f` can match its own command line and wait for ever.
+6. Decode the whole file once and compare its length with the sound.
+
+## 4. Publish
+
+1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
+2. Upload the film to PeerTube and read it back: state, length, privacy, channel. Write into the description that pictures, music and voices are made with AI.
+3. Post a Pixelfed gallery: a teaser card and the strongest statements (`cards.py`), with the PeerTube link in the text.
+4. Boost the Pixelfed post on Mastodon, then boost the PeerTube video as well. See `walle-mastodon-reshare`.
+5. Prepare the cards early, but post them only when the film is online.
+
+## Cards
+
+1080x1350, six per episode: a title card and five quotes. Put the speaker into a round badge; a full figure pasted into a scene looks as if it floats. Look at the sheet before posting.
