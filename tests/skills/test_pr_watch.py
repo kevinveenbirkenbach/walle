@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "walle-pr-watch" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -62,6 +63,34 @@ class GitHub:
         if name in self.rows:
             return self.rows[name][part]
         return {"check_runs": self.runs[name.split("/")[1]][part]}
+
+
+class ApiGetTest(unittest.TestCase):
+    def ask(self, *results):
+        with (
+            mock.patch.object(pr_watch.urllib.request, "urlopen", side_effect=results) as self.urlopen,
+            mock.patch.object(pr_watch.time, "sleep") as self.sleep,
+        ):
+            return pr_watch.api_get("/x")
+
+    def test_a_lost_connection_is_tried_again(self):
+        lost = (urllib.error.URLError("handshake timed out"), TimeoutError("read timed out"))
+        self.assertEqual(self.ask(*lost, io.BytesIO(b'{"a": 1}')), {"a": 1})
+        self.assertEqual([call.args[0] for call in self.sleep.call_args_list], list(pr_watch.RETRY_PAUSES))
+
+    def test_a_connection_that_stays_lost_stops_the_run(self):
+        tries = len(pr_watch.RETRY_PAUSES) + 1
+        with self.assertRaises(urllib.error.URLError):
+            self.ask(*[urllib.error.URLError("handshake timed out")] * tries)
+        self.assertEqual(self.urlopen.call_count, tries)
+
+    def test_an_answer_with_an_error_code_is_not_asked_again(self):
+        for code in (403, 404, 500):
+            with self.subTest(code):
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.ask(urllib.error.HTTPError("/x", code, "refused", {}, None))
+                self.assertEqual(self.urlopen.call_count, 1)
+                self.sleep.assert_not_called()
 
 
 class PrWatchTest(unittest.TestCase):

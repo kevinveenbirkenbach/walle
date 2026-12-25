@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -9,10 +10,16 @@ from pathlib import Path
 API = "https://api.github.com"
 SITE = "https://github.com/"
 PAGE_SIZE = 100
+RETRY_PAUSES = (5, 20)
 LIMITED = {403, 429}
 GONE = 404
 GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
 UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
+
+
+def fetch(request):
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return json.load(answer)
 
 
 def api_get(path):
@@ -20,8 +27,14 @@ def api_get(path):
         API + path,
         headers={"Accept": "application/vnd.github+json", "User-Agent": "walle-pr-watch"},
     )
-    with urllib.request.urlopen(request, timeout=30) as answer:
-        return json.load(answer)
+    for pause in RETRY_PAUSES:
+        try:
+            return fetch(request)
+        except urllib.error.HTTPError:
+            raise
+        except OSError:
+            time.sleep(pause)
+    return fetch(request)
 
 
 def every_row(get, path, rows_in):
