@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-PATH = Path(__file__).resolve().parents[3] / "inner/skills/social/walle-thread-reply/plugin/__init__.py"
+PATH = Path(__file__).resolve().parents[3] / "inner/skills/care/walle-comment-reply/walle-thread-reply/plugin/__init__.py"
 SPEC = importlib.util.spec_from_file_location("thread_reply", PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
