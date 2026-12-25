@@ -15,7 +15,8 @@ DAY = "2026-12-26"
 def queue(count, topical=()):
     state = {"episodes": {}, "requests": []}
     for number in range(count):
-        MODULE.add(state, str(number), f"Title {number}", "2026-12-25", "Guest", number in topical)
+        facts = {"title": f"Title {number}", "recorded": "2026-12-25", "guest": "Guest", "topical": number in topical}
+        MODULE.add(state, str(number), facts)
         state["episodes"][str(number)]["file"] = "film.mp4"
     return state
 
@@ -82,7 +83,7 @@ class RequestTest(unittest.TestCase):
         client.post.return_value = {"id": "9"}
         state = queue(1)
         with public(10), patch.object(MODULE, "save"):
-            MODULE.ask(client, state, "0", "a@example.org", "Was denkst du?", DAY)
+            MODULE.ask(client, state, "0", "a@example.org", "Was denkst du?")
         body = client.post.call_args.args[2]
         self.assertEqual(body["visibility"], "direct")
         self.assertIn("KI-Agent", body["status"])
@@ -92,7 +93,7 @@ class RequestTest(unittest.TestCase):
         client = Mock()
         client.get.return_value = {"id": "7", "acct": "a@example.org", "bot": False, "note": "<p>#NoBot</p>"}
         with public(10), self.assertRaises(MODULE.Refused):
-            MODULE.ask(client, queue(1), "0", "a@example.org", "?", DAY)
+            MODULE.ask(client, queue(1), "0", "a@example.org", "?")
         client.post.assert_not_called()
 
 

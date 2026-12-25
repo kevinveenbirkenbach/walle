@@ -68,14 +68,16 @@ def due(state: dict, day: str) -> list[str]:
     return topical + others[: max(0, limit - done - len(topical))]
 
 
-def add(state: dict, name: str, title: str, recorded: str, guest: str, topical: bool) -> None:
+def add(state: dict, name: str, facts: dict) -> None:
+    """Args:
+        state: the queue.
+        name: the short name of the new episode.
+        facts: title, recorded as YYYY-MM-DD, guest and topical.
+    """
     if name in state["episodes"]:
         raise Refused(f"episode {name} exists")
-    date.fromisoformat(recorded)
-    state["episodes"][name] = {
-        "title": title, "recorded": recorded, "guest": guest, "topical": topical,
-        "file": "", "consent": "", "published": "", "url": "",
-    }
+    date.fromisoformat(facts["recorded"])
+    state["episodes"][name] = {**facts, "file": "", "consent": "", "published": "", "url": ""}
 
 
 def ready(state: dict, name: str, file: str, consent: str) -> None:
@@ -129,11 +131,11 @@ def reachable(account: dict) -> bool:
     return not account["bot"] and "nobot" not in account["note"].lower().replace("#", "")
 
 
-def ask(client, state: dict, name: str, address: str, question: str, day: str) -> None:
+def ask(client, state: dict, name: str, address: str, question: str) -> None:
     account = client.get("v1/accounts/lookup", acct=address.lstrip("@"))
     if not reachable(account):
         raise Refused("this account is a bot or wants no bots")
-    reserve(state, name, address, day)
+    reserve(state, name, address, today())
     save(state)
     text = REQUEST.format(account=account["acct"], page=CHANNEL_PAGE, title=episode(state, name)["title"], question=question)
     body = {"status": text, "visibility": "direct", "language": "de"}
@@ -179,7 +181,7 @@ def parse(arguments: list[str]) -> argparse.Namespace:
             sub.add_argument(field)
         if command == "add":
             sub.add_argument("--topical", action="store_true")
-    return parser.parse_args(arguments or ["report"])
+    return parser.parse_args(arguments)
 
 
 def connect():
@@ -191,7 +193,7 @@ def connect():
 def run(given: argparse.Namespace, state: dict, day: str) -> str:
     match given.command:
         case "add":
-            add(state, given.name, given.title, given.recorded, given.guest, given.topical)
+            add(state, given.name, {key: getattr(given, key) for key in ("title", "recorded", "guest", "topical")})
         case "ready":
             ready(state, given.name, given.file, given.consent)
         case "published":
@@ -199,7 +201,7 @@ def run(given: argparse.Namespace, state: dict, day: str) -> str:
         case "reserve":
             reserve(state, given.name, given.address, day)
         case "ask":
-            ask(connect(), state, given.name, given.address, given.question, day)
+            ask(connect(), state, given.name, given.address, given.question)
         case "answers":
             return json.dumps(answers(connect(), state, given.name), ensure_ascii=False)
         case "describe":
