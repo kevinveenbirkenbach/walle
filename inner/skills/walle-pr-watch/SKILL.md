@@ -5,7 +5,7 @@ description: Follow your own open pull requests and answer review comments and r
 
 # Pull request watch
 
-`scripts/pr_watch.py` finds every open pull request of your GitHub account by itself and prints one line per news. Without news it prints nothing, Hermes does not wake you, and waiting costs no tokens. It reads public pages only and needs no token.
+`scripts/pr_watch.py` finds every open pull request of your GitHub account by itself and prints one line per news. Without news it prints nothing, Hermes does not wake you, and waiting costs no tokens. It reads public pages only and needs no token. A lost connection is tried twice more; only when it stays lost does the script fail and wake you.
 
 ## Set up once
 
