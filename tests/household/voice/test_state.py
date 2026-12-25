@@ -86,6 +86,11 @@ class Guests(Shelf):
         self.assertEqual((self.path / "run/state.json").read_text(), text)
         self.assertEqual([file.name for file in (self.path / "run").iterdir()], ["state.json"])
 
+    def test_the_same_word_of_another_service_is_replaced_once(self):
+        self.sign("idle")
+        self.assertTrue(self.board.put("idle", again=False))
+        self.assertEqual(self.board.read(), state.Sign("idle", "voice"))
+        self.assertFalse(self.board.put("idle", again=False))
 
     def test_unmute_makes_a_state_file_readable_for_the_service(self):
         for name in ("idle", "guest"):

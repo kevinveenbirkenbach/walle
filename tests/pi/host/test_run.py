@@ -4,7 +4,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from tests.pi.control_host import ROOT, ControlHost
+from tests.pi.host.control_host import ROOT, ControlHost
 
 HOSTS = "all: {hosts: {walle: {ansible_host: 192.0.2.10}}}\n"
 ARGUMENTS = (

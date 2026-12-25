@@ -9,6 +9,8 @@ from .household import Household
 from .robot.world import Charger
 
 SOON = 0.2
+FALLEN = 0.5
+JOLT = 0.15
 
 
 class TestStopping(Household):
@@ -65,9 +67,17 @@ class TestStopping(Household):
     def test_tipping_over_ends_the_motion(self) -> None:
         order = self.roll("turn", "180")
         self.world.tipped = True
-        self.assertLess(self.seconds_until_still(), SOON)
+        self.assertLess(self.seconds_until_still(), FALLEN)
         self.assertFalse(order.result().ok)
         self.assertEqual(self.order("turn", "90")[0], 1)
+
+    def test_a_jolt_is_no_fall(self) -> None:
+        order = self.roll("drive", "200")
+        self.world.tipped = True
+        time.sleep(JOLT)
+        self.world.tipped = False
+        self.assertTrue(order.result().ok)
+        self.assertAlmostEqual(self.world.travelled, 200.0, delta=3.0)
 
     def test_stop_ends_the_motion_and_the_order(self) -> None:
         for command, argument in (("drive", "300"), ("turn", "-180"), ("go-home", "")):

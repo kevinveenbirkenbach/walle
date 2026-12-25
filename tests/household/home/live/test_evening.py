@@ -1,5 +1,7 @@
 import json
 import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from scripts.household.home.wizard.hub import ENTRIES, Hub, entries_of
 
@@ -33,7 +35,10 @@ EVENING = {key: DEVICES[key] for key in ("flat:lamp", "flat:smoke", "flat:water"
 class OneEvening(Flat):
     def setUp(self) -> None:
         self.told: list[str] = []
-        self.rules(devices=EVENING, quiet={"from": "00:00", "to": "23:59"})
+        now = datetime.now(ZoneInfo(self.hub.ask("get_config")["time_zone"]))
+        end = now - timedelta(minutes=1)
+        quiet = {"from": f"{now:%H:%M}", "to": f"{end:%H:%M}"}
+        self.rules(devices=EVENING, quiet=quiet)
 
     def new(self) -> list[str]:
         whole = self.heard()

@@ -11,6 +11,8 @@ This repository follows [infinito-nexus/quality](https://github.com/infinito-nex
 
 A folder is also red when `unittest` would leave something out without a word: a folder without an `__init__.py`, a name that does not follow `test_something.py`, or a file named like that without a test of its own. Helpers and shared classes therefore get another name.
 
+The tests of the toy robot Cozmo need the libraries of its service, which that job does not install, so it skips them. `.github/workflows/cozmo.yml` runs all of them against a simulated robot and a real browser, whenever a file of Cozmo changes.
+
 The block below does the same at home from the root of the repository, with Python 3.14, Node and git installed. A package that a test needs stands in `tests/requirements.txt` with its exact version and hashes: add the line `name==version`, then run `uv pip compile --universal --python-version 3.14 --only-binary :all: --emit-build-options --generate-hashes --no-annotate --no-header tests/requirements.txt -o tests/requirements.txt`.
 
 ```sh

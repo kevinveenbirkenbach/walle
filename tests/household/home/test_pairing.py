@@ -143,6 +143,22 @@ class PairingTest(unittest.TestCase):
                 line = self.book.open().devices[key]
                 self.assertEqual([line.guard, line.standby], after)
 
+    def test_a_new_key_loses_no_protection_silently(self):
+        unit = RECORDED["plug"]["units"][-1]
+        for before, answers, *after in (one[1:] for one in KEPT if one[0] == "plug"):
+            with self.subTest(before=before, answers=answers):
+                self.book.begin(QUIET)
+                self.book.put("old", BEFORE | before, [])
+                hub = Playback()
+                hub._units = [unit | {"aliases": ["old"]}]
+                owner = Owner(*answers, "cellar", "socket")
+                pairing.Pairing(owner.terminal(), hub, self.book).introduce(hub._units[0])
+                self.assertEqual(owner.left, [])
+                devices = self.book.open().devices
+                self.assertEqual(list(devices), [unit["key"]])
+                line = devices[unit["key"]]
+                self.assertEqual([line.guard, line.standby], after)
+
     def test_a_name_that_is_taken_is_asked_again(self):
         self.pair(Playback("lamp"), "yes", "yes", "1", "kitchen", "lamp", "no")
         again = ("kitchen", "lamp", "kitchen", "smoke")

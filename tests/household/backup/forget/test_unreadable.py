@@ -66,6 +66,25 @@ class UnreadableTest(ForgetTest):
                 self.assert_gone(forget.answer(self.data, QUILLON, answer))
                 self.assertEqual(log.exists(), left)
 
+    def test_an_answer_counts_only_for_the_long_packed_file_it_was_given_for(self):
+        self.enterContext(unittest.mock.patch.object(sys.modules["traces"], "MOST", 100))
+        for answer in ("all", "none"):
+            with self.subTest(answer):
+                self.record(QUILLON, {"names": ["Quillon Testmann", "Quillon"], "contacts": []})
+                log = self.write("logs/old.log.gz", gzip.compress(b"bins\n" * 40))
+                self.assert_open(self.withdraw())
+                self.write("logs/old.log.gz", gzip.compress(b"tea\n" * 60))
+                self.assert_open(forget.answer(self.data, QUILLON, answer))
+                self.assertTrue(log.exists())
+
+    def test_a_line_that_is_cut_counts_up_to_its_last_whole_word(self):
+        self.enterContext(unittest.mock.patch.object(sys.modules["traces"], "MOST", 100))
+        whole = self.write("logs/whole.log.gz", gzip.compress(b"Quillon Testmann wrote " + b"x" * 120))
+        cut = self.write("logs/cut.log.gz", gzip.compress(b"x" * 83 + b" Quillon Testmannsen wrote"))
+        self.assert_open(self.withdraw())
+        self.assertFalse(whole.exists())
+        self.assertTrue(cut.exists())
+
     def test_a_long_packed_file_is_no_fault_in_a_rehearsal(self):
         self.enterContext(unittest.mock.patch.object(sys.modules["traces"], "MOST", 100))
         log = self.write("logs/old.log.gz", gzip.compress(b"bins\n" * 40))

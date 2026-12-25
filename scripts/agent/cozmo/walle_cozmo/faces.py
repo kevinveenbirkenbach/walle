@@ -140,6 +140,13 @@ FACES: dict[str, Callable[[Pen], None]] = {
 SCREENS = {**FACES, CAMERA: _camera}
 
 
+def _sign(pen: Pen) -> None:
+    _shape(pen, [(0, 0), (28, 0), (28, 19), (0, 19)], DARK)
+    _shape(pen, [(7, 0), (16, 0), (16, 4), (7, 4)], LIT)
+    _shape(pen, [(0, 4), (24, 4), (24, 16), (0, 16)], LIT)
+    _disc(pen, 12, 10, (5, 5), DARK)
+
+
 def draw(name: str) -> Image.Image:
     """Args:
         name: one of FACES, or CAMERA for the sign that says the camera is on.
@@ -147,7 +154,22 @@ def draw(name: str) -> Image.Image:
     Returns:
         The face in black and white, 128 wide and 32 high: the screen has 64 rows and shows every other one.
     """
+    return _screen(SCREENS[name])
+
+
+def draw_watched(name: str) -> Image.Image:
+    """Args:
+        name: one of FACES.
+
+    Returns:
+        The same face with a small camera above its eyes, for the time the camera is on.
+    """
+    return _screen(SCREENS[name], _sign)
+
+
+def _screen(*painters: Callable[[Pen], None]) -> Image.Image:
     fine = Image.new("L", (WIDTH * FINE, HEIGHT * FINE), 0)
-    SCREENS[name](ImageDraw.Draw(fine))
+    for paint in painters:
+        paint(ImageDraw.Draw(fine))
     small = fine.resize((WIDTH, ROWS), Image.Resampling.BOX)
     return small.point(lambda value: LIT if value >= 128 else DARK).convert("1")

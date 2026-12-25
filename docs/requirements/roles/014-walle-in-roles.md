@@ -112,6 +112,24 @@ These are switched on, not built again. When something is missing, walle opens a
 | VPN | `svc-net-wireguard` |
 | AI models | `svc-ai-litellm`, `svc-ai-ollama` |
 
+## Ports and networks
+
+Every role needs a port of its own on the machine and a network of its own, and two roles must never share one. Core does not use these two blocks, so they are kept for walle's roles: ports 8400 to 8419 and networks 192.168.150.0/24 to 192.168.169.0/24. A new role takes the next free line and writes itself down here first.
+
+| Role | Port | Network |
+| --- | --- | --- |
+| `svc-ai-task-log` | 8400 | 192.168.150.0/24 |
+| `svc-ai-model-fixture` | 8401 | 192.168.151.0/24 |
+| `web-app-noticeboard` | none, only its login: 16519 and 16559 | 192.168.152.0/24 |
+| `web-app-home-fixture` | 8402 | 192.168.153.0/24 |
+| `web-app-pulse` | 8403 | 192.168.154.0/24 |
+| `svc-bkp-box-2-device` | 8404 | 192.168.155.0/24 |
+| `svc-ai-home-guard` | 8405 | 192.168.156.0/24 |
+| `dsk-screen` | 8406 | 192.168.157.0/24 |
+| `svc-ai-voice` | 8407 | 192.168.158.0/24 |
+| `dsk-games` | 8408 | 192.168.159.0/24 |
+| `web-app-cozmo` | 8409 | 192.168.160.0/24 |
+
 ## The new roles
 
 "Taken from" names the code of today. Most of it exists and has tests; it is packed, not written again.

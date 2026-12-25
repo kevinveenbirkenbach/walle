@@ -17,9 +17,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 BY = "voice"
+GUARD = "mute-guard"
 IDLE, LISTENING, THINKING, SPEAKING, MUTED = "idle", "listening", "thinking", "speaking", "muted"
-GUEST, HOT, UNREADABLE = "guest", "hot", "unreadable"
-STATES = (IDLE, LISTENING, THINKING, SPEAKING, MUTED, GUEST, HOT, UNREADABLE)
+GUEST, HOT, UNREADABLE, CLOSED = "guest", "hot", "unreadable", "closed"
+STATES = (IDLE, LISTENING, THINKING, SPEAKING, MUTED, GUEST, HOT, UNREADABLE, CLOSED)
 READABLE = 0o644
 MOST_BYTES = 4096
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
@@ -148,6 +149,8 @@ def _settle(path: Path) -> None:
 
 
 class Board:
+    by = BY
+
     def __init__(self, run_dir: Path, clock: Callable[[], str]) -> None:
         """Args:
             run_dir: folder of the state file every topic reads.
@@ -190,7 +193,7 @@ class Board:
         """
         if not _there(self.aside):
             return
-        if _sign(self.aside).state not in (GUEST, UNREADABLE) or self.read().by not in (BY, ""):
+        if _sign(self.aside).state not in (GUEST, UNREADABLE) or self.read().by not in (BY, GUARD, ""):
             self.aside.unlink()
         elif _there(self.path):
             self._give_back(self.path.lstat().st_ino)
@@ -219,7 +222,7 @@ class Board:
         """
         self.recover()
         shown = self.read()
-        if shown.state in (GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE) or (shown.state == state and not again):
+        if shown.state in (GUEST, UNREADABLE) or (shown.state == HOT and state == IDLE) or (shown == Sign(state, self.by) and not again):
             return False
         fresh = self._line(state)
         try:
@@ -230,8 +233,17 @@ class Board:
             fresh.unlink(missing_ok=True)
         return True
 
+    def words(self, state: str) -> dict[str, str]:
+        """Args:
+            state: the new state.
+
+        Returns:
+            What the state file shall say.
+        """
+        return {"state": state, "since": self.clock(), "by": self.by}
+
     def _line(self, state: str) -> Path:
-        return _draft(self.path, (json.dumps({"state": state, "since": self.clock(), "by": BY}) + "\n").encode())
+        return _draft(self.path, (json.dumps(self.words(state)) + "\n").encode())
 
     def _exchange(self, fresh: Path, stays: tuple[str, ...]) -> None:
         os.rename(fresh, self.aside)

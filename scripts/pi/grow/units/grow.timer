@@ -1,0 +1,9 @@
+[Unit]
+Description=Look every twenty minutes what walle may take
+
+[Timer]
+OnCalendar=*:15/20:00
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

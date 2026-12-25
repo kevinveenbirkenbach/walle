@@ -14,7 +14,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 ### Connection
 
 1. **Proposal: pycozmo, pinned.** The service uses the fork [Kurtisone/pycozmo](https://github.com/Kurtisone/pycozmo) (MIT), pinned by commit and sha256, with every dependency pinned by hash. Nothing else of the old app is used.
-2. **Proposal: one service owns the robot.** `walle-cozmo.service` runs in the box, holds the only connection and takes orders over a local socket. It asks for the robot every few seconds and stays quiet while the robot sleeps.
+2. **Proposal: one service owns the robot.** `walle-cozmo.service` runs in the box, holds the only connection and takes orders over a local socket. It looks for a sleeping robot once a minute, asks without a pause while the WiFi of the robot is joined, and stays quiet while the robot sleeps.
 3. **Proposal: the WiFi of the robot is a dead end.** The second adapter gets one fixed address and one route, to the robot. A firewall drops everything on that adapter except the robot's own port, and only for the user of the service. The box keeps its own way to the internet.
 4. **Proposal: the password never rests in the clear.** It goes from a hidden prompt into the vault, from the vault into an encrypted systemd credential, and from there straight into the WiFi client. The network name stays in the live inventory, because it names one single robot.
 
@@ -86,7 +86,7 @@ flowchart TD
 
 ### Limits
 
-- [ ] An edge, a lifted robot, a tipped robot and `stop` end the wheel motion within 200 ms.
+- [ ] An edge, a lifted robot and `stop` end the wheel motion within 200 ms, a robot on its side within half a second. A short jolt, as on the way off the charger, does not count as a fall.
 - [ ] A cut connection ends the wheel motion too.
 - [ ] Speed, distance per order and turn per order are capped in code.
 - [ ] A low battery sends the robot home.

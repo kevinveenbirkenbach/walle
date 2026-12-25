@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Cozmo</title>
+<link rel="icon" href="data:,">
+<!-- style -->
+</head>
+<body>
+<header class="bar">
+<h1>Cozmo</h1>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="battery" class="status"></p>
+<button type="button" id="language" class="button"></button>
+<button type="button" id="seat" class="button button-main"></button>
+<button type="button" id="stop" class="button button-stop"></button>
+</header>
+<main class="stage">
+<div id="pad-drive" class="pad" role="img"><span class="knob"></span><span id="pad-drive-name" class="pad-name"></span></div>
+<section class="view" aria-labelledby="view-name">
+<h2 id="view-name" class="unseen"></h2>
+<img id="picture" class="picture" alt="" hidden>
+<p id="dark" class="dark"></p>
+<p id="notice" class="notice" role="status" aria-live="polite"></p>
+<button type="button" id="where" class="button where" hidden></button>
+<div id="place" class="place" role="group" aria-labelledby="place-question" hidden>
+<p id="place-question"></p>
+<button type="button" id="place-table" class="button button-main"></button>
+<button type="button" id="place-floor" class="button button-main"></button>
+<p id="place-hint" class="hint"></p>
+</div>
+</section>
+<div class="side">
+<div id="pad-head" class="pad" role="img"><span class="knob"></span><span id="pad-head-name" class="pad-name"></span></div>
+<div class="row">
+<button type="button" id="lift-up" class="button"></button>
+<button type="button" id="lift-down" class="button"></button>
+</div>
+</div>
+</main>
+<section class="tools" aria-labelledby="tools-name">
+<h2 id="tools-name" class="unseen"></h2>
+<div id="actions" class="row"></div>
+<div class="row">
+<button type="button" id="explore" class="button" aria-pressed="false"></button>
+<button type="button" id="camera" class="button" aria-pressed="true"></button>
+<button type="button" id="photo" class="button"></button>
+</div>
+<form id="say" class="row">
+<label for="say-text" id="say-name"></label>
+<input id="say-text" class="field" type="text" maxlength="200" autocomplete="off" required>
+<button type="submit" id="say-send" class="button"></button>
+</form>
+<div role="status" aria-live="polite"><p id="done" class="hint"></p><p id="reason" class="hint" lang="en"></p></div>
+</section>
+<section class="tools" aria-labelledby="steps-name">
+<h2 id="steps-name"></h2>
+<p id="steps-hint" class="hint"></p>
+<div id="steps" class="row"></div>
+</section>
+<section class="tools" aria-labelledby="layout-name">
+<h2 id="layout-name"></h2>
+<p id="controller" class="hint" role="status" aria-live="polite"></p>
+<table class="layout">
+<thead><tr><th id="layout-pad" scope="col"></th><th id="layout-key" scope="col"></th><th id="layout-does" scope="col"></th></tr></thead>
+<tbody id="layout"></tbody>
+</table>
+</section>
+<!-- script -->
+</body>
+</html>

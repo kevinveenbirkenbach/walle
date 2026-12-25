@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "agent" / "cozmo" / "box" / "wifi.sh"
 STUBS = Path(__file__).parent / "stubs"
 NEIGHBOUR, COZMO = "\tSSID: home\n", "\tSSID: Cozmo_AB12CD\n"
+KERNEL_FORGETS = 30
 JOINED, ALONE = "Connected to 02:00:00:00:00:01 (on radio)\n", "Not connected.\n"
 
 
@@ -100,6 +102,32 @@ class TestStick(unittest.TestCase):
         before = self.calls()
         self.assertTrue(self.soon(lambda: self.calls().count(up) > before.count(up) + 10))
         self.assertEqual(before.count(down), self.calls().count(down))
+
+    def test_a_stick_that_stays_deaf_is_left_alone_after_five_tries(self) -> None:
+        script = self.folder / "wifi.sh"
+        script.write_text(script.read_text().replace("DEAF_LOOKS=20\n", "DEAF_LOOKS=2\n"))
+        self.air(ALONE, "")
+        self.start()
+        down, up = (f"ip link set {self.adapter} {way}" for way in ("down", "up"))
+        self.assertTrue(self.soon(lambda: self.calls().count(down) == 5))
+        before = self.calls().count(up)
+        self.assertTrue(self.soon(lambda: self.calls().count(up) > before + 10))
+        self.assertEqual(self.calls().count(down), 5)
+        self.air(ALONE, NEIGHBOUR)
+        self.assertTrue(self.says("asleep"))
+        self.air(ALONE, "")
+        self.assertTrue(self.soon(lambda: self.calls().count(down) > 5))
+
+    def test_one_search_that_hears_nothing_is_not_taken_for_deafness(self) -> None:
+        found = re.findall(r"^(\w+)=(\d+)$", SCRIPT.read_text(), re.MULTILINE)
+        numbers = {name: int(value) for name, value in found}
+        silent = (2 * numbers["SCAN_SECONDS"] - KERNEL_FORGETS) // (numbers["LOOK_AGAIN"] * numbers["STICK_ROUNDS"]) + 1
+        looks = self.folder / "looks"
+        looks.write_text(3 * (NEIGHBOUR + silent * "\n"))
+        self.start()
+        self.assertTrue(self.soon(lambda: not looks.read_text()))
+        self.assertTrue(self.says("asleep"))
+        self.assertNotIn(f"ip link set {self.adapter} down", self.calls())
 
     def test_it_waits_for_a_missing_stick(self) -> None:
         (self.folder / "adapter").unlink()

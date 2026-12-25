@@ -62,7 +62,7 @@ def let_go(settings):
     guest.attempt(problems, closing.start, settings, guest.waiting(settings))
     settings.later_file.unlink()
     if shared.read_state(settings.state).get("by") == shared.NAME:
-        guest.attempt(problems, shared.put, settings.state, shared.state_text("idle", shared.now()), shared.READABLE)
+        guest.attempt(problems, shared.release, settings)
     if problems:
         log(problems)
     return False

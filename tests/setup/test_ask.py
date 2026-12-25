@@ -71,7 +71,7 @@ class AskTest(unittest.TestCase):
         whole = f"Hello\n{ORDER}Bye\n"
         cut = whole.partition("-----END")[0]
         early = whole.replace("from: laptop", "-----END SSH SIGNATURE-----\nfrom: laptop")
-        messages = (whole, "Bye"), (whole.replace("\n", "\r\n"), "Bye"), (cut, "Hello"), (early, "Bye")
+        messages = (whole, "Bye"), (whole.replace("\n", "\r\n"), "Bye"), (cut, "Hello"), (early, "Bye"), (whole + cut, "Bye")
         for message, kept in messages:
             with self.subTest(message[-9:]):
                 (self.folder / "ask.log").unlink(missing_ok=True)

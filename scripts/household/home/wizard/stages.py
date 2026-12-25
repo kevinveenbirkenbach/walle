@@ -98,7 +98,8 @@ class Stages:
         self._terminal.step("Your night")
         self._terminal.tell(
             "At night I make noise for smoke, gas, water and an open fridge only.",
-            "Everything else that cannot wait comes as a message.",
+            "Everything else that cannot wait stands in Home Assistant,",
+            "and comes as a message too when you connect a chat.",
         )
         begin = _clock(self._terminal, "When does your night begin, like 22:00?")
         end = _clock(self._terminal, "When does it end, like 07:00?")

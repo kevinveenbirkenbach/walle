@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import socket
+from collections.abc import Callable, Iterator
 
 from .answers import Answer
 
 MAX_LINE = 8192
 MAX_PICTURE = 4 * 1024 * 1024
+LISTEN_SECONDS = 0.2
 
 
 def _line(connection: socket.socket) -> tuple[bytes, bytes]:
@@ -22,6 +24,49 @@ def _line(connection: socket.socket) -> tuple[bytes, bytes]:
 
 def _send(connection: socket.socket, head: dict[str, object], body: bytes) -> None:
     connection.sendall(json.dumps(head).encode("utf-8") + b"\n" + body)
+
+
+def send_line(connection: socket.socket, head: dict[str, object], body: bytes) -> None:
+    """Args:
+        connection: the other side of a talk that goes on.
+        head: what it says.
+        body: a picture that belongs to it, or nothing.
+
+    Raises:
+        OSError: the other side is gone.
+    """
+    _send(connection, head, body)
+
+
+def lines(connection: socket.socket, is_over: Callable[[], bool]) -> Iterator[bytes]:
+    """Args:
+        connection: the other side of a talk that goes on.
+        is_over: asked again and again whether the talk has to end.
+
+    Yields:
+        Each line it sends, until it goes away.
+
+    Raises:
+        ValueError: a line is too long.
+        OSError: the other side is gone.
+    """
+    data = b""
+    connection.settimeout(LISTEN_SECONDS)
+    while not is_over():
+        line, newline, rest = data.partition(b"\n")
+        if newline:
+            data = rest
+            yield line
+            continue
+        if len(data) > MAX_LINE:
+            raise ValueError("the line is too long")
+        try:
+            part = connection.recv(4096)
+        except TimeoutError:
+            continue
+        if not part:
+            return
+        data += part
 
 
 def send_order(connection: socket.socket, command: str, argument: str) -> None:

@@ -48,6 +48,8 @@ These settings of `config.env` work with the values of the example; most of them
 
 Set `WALLE_INNER_SOURCE` in `inventory/vars.yml` on the control machine. Existing inventories must add this key before their next render. Use `upstream` for `kevinveenbirkenbach/walle:main`. Use `fork` for `wallededomo/walle:inner-live`. Other values stop rendering. This selects **both** the charter and the skills. The provisioning checkout, core roles and `access.yml` stay upstream.
 
+When walle [grows by himself](../guide/growing.md), choose `upstream` and do step 2 only: a program on the Pi checks `inner-live` and hands it over. walle must be able to push to that branch then, so do not protect it as step 1 says.
+
 1. Before opting in, create `inner-live` in the fork from a reviewed upstream commit. Protect it against direct pushes and require operator review. Keep `inner/SOUL.md` identical to reviewed upstream. Do not select an unprotected branch.
 2. Run `make render`. Inspect `applications.web-app-hermes.services.hermes.charter` in the rendered instance variables. For an existing installation copy only that block as described above, then snapshot and run `make deploy-instance` from the trusted control checkout. Check the source and loaded skills.
 3. Develop reversible local changes on topic branches in the fork. Use pull requests for review, including upstream contributions. Keep private settings in the inner inventory. Selecting a source does not grant merge rights, install a sync job or change the approval rules for local or external work.

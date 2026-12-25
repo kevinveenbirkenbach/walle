@@ -55,5 +55,6 @@ Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a 
 
 - Follow a person, or drive after somebody who walks away.
 - Watch in secret, or use `look` to find out who is in the room or what they do.
+- Take the driver's seat or open the live picture: the web page is for the people at home, and you need neither for an order above.
 - Drive while somebody holds it, or while a child or a pet plays with it. When somebody says stop, `walle-cozmo stop` comes before every answer.
 - Go around a limit: no other user, no restart, no own connection to the robot. The limits protect the robot and the people around it.

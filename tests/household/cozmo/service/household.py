@@ -19,8 +19,9 @@ from unittest import mock
 from pycozmo import charger_handling
 from pycozmo.image_encoder import ImageDecoder
 from walle_cozmo import __main__ as command_line
-from walle_cozmo import faces, house, service, settings, stick
+from walle_cozmo import faces, house, service, settings
 from walle_cozmo.answers import Answer
+from walle_cozmo.body import stick
 from walle_cozmo.body.robot import Robot
 
 from .robot.cozmo import SimulatedCozmo
@@ -112,7 +113,7 @@ class Household(unittest.TestCase):
             logger.addHandler(handler)
             self.addCleanup(logger.removeHandler, handler)
         self.change(service, "WAKE_SECONDS", 2.0)
-        self.change(service, "SLEEP_SECONDS", 0.1)
+        self.change(service, "SLEEP_SECONDS", 0)
         self.change(charger_handling, "SETTLE_TIME", 0.15)
         self.path = self.folder / "orders.sock"
         self.start_service(quiet_now() if self.quiet else loud_now())
@@ -122,7 +123,7 @@ class Household(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def set_state(self, state: str) -> None:
+    def set_state(self, state: object) -> None:
         text = json.dumps({"state": state, "since": "2026-12-22T12:00:00Z", "by": "test"})
         part = self.state_file.with_suffix(".part")
         part.write_text(text, encoding="utf-8")

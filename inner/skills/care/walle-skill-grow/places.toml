@@ -1,0 +1,10 @@
+# Param: site - address in front of every repository
+site = "https://github.com"
+# Param: api - address of the GitHub API
+api = "https://api.github.com"
+# Param: owner - repository of the owner; only its main says what the rules are
+owner = "kevinveenbirkenbach/walle"
+# Param: fork - repository of walle
+fork = "wallededomo/walle"
+# Param: store - folder for the repository of this job
+store = "/opt/data/skill-grow/walle.git"

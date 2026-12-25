@@ -13,6 +13,7 @@ AXIS = 15.5
 LIP = (65.0, 90.0)
 REAR = 45.0
 BALANCE = 20.0
+STRAY = 10.0
 
 
 def wrap(angle: float) -> float:
@@ -45,6 +46,46 @@ class Step:
 
 
 @dataclass
+class Bend:
+    event_id: int
+    x: float
+    y: float
+    radius: float
+    angle: float
+    sweep: float
+    speed: float
+    swept: float = 0.0
+
+    def place(self) -> tuple[float, float, float]:
+        angle = self.angle + self.swept
+        facing = angle + math.copysign(math.pi / 2, self.speed * self.sweep)
+        return self.x + self.radius * math.cos(angle), self.y + self.radius * math.sin(angle), wrap(facing)
+
+
+@dataclass
+class Joint:
+    value: float
+    target: float
+    speed: float = 0.0
+
+    def go(self, target: float, speed: float) -> None:
+        self.target, self.speed = target, speed
+
+    def stop(self) -> None:
+        self.target = self.value
+
+    @property
+    def moves(self) -> bool:
+        return self.value != self.target
+
+    def tick(self, seconds: float) -> None:
+        way = self.target - self.value
+        self.value = (
+            self.target if abs(way) <= self.speed * seconds else self.value + math.copysign(self.speed * seconds, way)
+        )
+
+
+@dataclass
 class World:
     size: tuple[float, float]
     charger: Charger
@@ -63,8 +104,12 @@ class World:
     turned: float = 0.0
     fell: bool = False
     fastest: float = 0.0
+    fastest_track: float = 0.0
+    strayed: int = 0
+    bends: int = 0
+    longest: float = 0.0
     lock: threading.RLock = field(default_factory=threading.RLock)
-    path: deque[Step] = field(default_factory=deque)
+    path: deque[Step | Bend] = field(default_factory=deque)
     ended: list[tuple[int, bool]] = field(default_factory=list)
 
     def sit_on_charger(self) -> None:
@@ -105,7 +150,7 @@ class World:
         lip = LIP[0] <= along <= LIP[1] and abs(left) < 30.0
         return self.lifted or lip or not self._on_table(x, y)
 
-    def follow(self, step: Step) -> None:
+    def follow(self, step: Step | Bend) -> None:
         with self.lock:
             self.path.append(step)
 
@@ -123,6 +168,7 @@ class World:
             else:
                 self._brake(seconds)
             self.fastest = max(self.fastest, abs(self.speed))
+            self.fastest_track = max(self.fastest_track, abs(self.speed) + abs(self.spin) * TRACK / 2)
             if not self.lifted and not (self._on_table(self.x, self.y) and self.balanced()):
                 self.fell = True
 
@@ -132,7 +178,28 @@ class World:
         self.spin = math.copysign(max(0.0, abs(self.spin) - slower * 2 / TRACK), self.spin) + 0.0
         self._move(self.speed * seconds, self.spin * seconds)
 
-    def _go(self, step: Step, seconds: float) -> None:
+    def _bend(self, step: Bend, seconds: float) -> None:
+        way = math.copysign(abs(step.speed) * seconds / step.radius, step.sweep)
+        self.speed, self.spin = step.speed, way / seconds
+        if not step.swept and math.dist(step.place()[:2], (self.x, self.y)) > STRAY:
+            self.strayed += 1
+            self.stop()
+            return
+        self.bends += not step.swept
+        if self.held:
+            return
+        ends = abs(step.sweep) - abs(step.swept) <= abs(way)
+        step.swept = step.sweep if ends else step.swept + way
+        self.x, self.y, self.heading = step.place()
+        self.travelled += abs(self.speed * seconds)
+        self.turned += abs(way)
+        if ends:
+            self._finish()
+
+    def _go(self, step: Step | Bend, seconds: float) -> None:
+        if isinstance(step, Bend):
+            self._bend(step, seconds)
+            return
         if step.heading is None:
             left = math.hypot(step.x - self.x, step.y - self.y)
             self.speed, self.spin = step.speed, 0.0
@@ -158,7 +225,8 @@ class World:
 
     def _finish(self) -> None:
         self.ended.append((self.path.popleft().event_id, True))
-        self.speed = self.spin = 0.0
+        if not self.path:
+            self.speed = self.spin = 0.0
 
     def _move(self, distance: float, angle: float) -> None:
         if self.held:

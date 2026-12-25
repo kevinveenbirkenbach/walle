@@ -341,16 +341,16 @@ def load(path: Path) -> Policy:
         raise PolicyError(f"{path}: {err}") from err
 
 
-def locks(maker: str, entry: Entry) -> bool:
+def locks(names: str, entry: Entry) -> bool:
     """
     Args:
-        maker: what its maker calls the device.
+        names: what its maker and Home Assistant call the device.
         entry: its line in the policy.
 
     Returns:
         Whether a word in it means a door, a gate, a lock or an alarm.
     """
-    return means(f"{maker} {entry.name} {entry.room} {entry.plugged_in}") == LOCK
+    return means(f"{names} {entry.name} {entry.room} {entry.plugged_in}") == LOCK
 
 
 def _barred(kind: str, entry: Entry) -> bool:
