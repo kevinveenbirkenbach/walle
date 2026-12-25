@@ -46,8 +46,11 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 
 1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
 2. Upload the film to PeerTube and read it back: state, length, privacy, channel. Write into the description that pictures, music and voices are made with AI.
+   - Hermes closes the browser after about two minutes without a new call, and a running call does not count. Use the resumable upload, note the position in a file and send in calls of at most 85 seconds. After a break sign in again, ask the server for its position and go on from there.
+   - Look for a video of the same name before each start, so that nothing is uploaded twice.
 3. Post a Pixelfed gallery: a teaser card and the strongest statements (`cards.py`), with the PeerTube link in the text.
 4. Boost the Pixelfed post on Mastodon, then boost the PeerTube video as well. See `walle-mastodon-reshare`.
+   - The spam filter of Pixelfed may lower the post to unlisted. Boost it by hand all the same, tell the operator, and do not post it a second time. Mastodon shows only the first four pictures, so put the best ones first.
 5. Prepare the cards early, but post them only when the film is online.
 
 ## 5. The queue
