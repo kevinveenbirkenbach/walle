@@ -87,14 +87,17 @@ class Closed(HouseTest):
         self.guard().look()
         self.assertEqual([2], self.live())
 
-    def test_a_new_main_waits_while_github_does_not_tell_the_checks(self):
-        self.town.merge(GOOD, "Something new of the owner")
-        self.town.offer({"docs/guide/tea.md": "x\n"})
-        with mock.patch.object(Github, "runs", side_effect=Unanswered("silent")):
+    def waits_for(self, question, answers):
+        with mock.patch.object(Github, question, side_effect=answers):
             self.guard().look()
         self.assertEqual([1, 2], self.live())
         self.look()
         self.assertEqual([1, 2, 3], self.live())
+
+    def test_a_new_main_waits_while_github_does_not_tell_the_checks(self):
+        self.town.merge(GOOD, "Something new of the owner")
+        self.town.offer({"docs/guide/tea.md": "x\n"})
+        self.waits_for("runs", Unanswered("silent"))
 
     def test_what_was_closed_and_what_was_undone_both_leave_while_github_does_not_tell_the_checks(self):
         self.fish.merge, self.fish.state = self.town.merge(FISH, "Yes"), "merged"
@@ -113,11 +116,7 @@ class Closed(HouseTest):
         self.town.merge(GOOD, "Something new of the owner")
         self.show()
         every = Github(self.api, self.town.places, "").pulls()
-        with mock.patch.object(Github, "pulls", side_effect=[every, Unanswered("silent")]):
-            self.guard().look()
-        self.assertEqual([1, 2], self.live())
-        self.look()
-        self.assertEqual([1, 2, 3], self.live())
+        self.waits_for("pulls", [every, Unanswered("silent")])
 
     def test_it_leaves_while_nobody_can_read_the_rules(self):
         self.town.merge({PLACE: "broken ["}, "Oh")

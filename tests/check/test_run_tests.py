@@ -65,6 +65,14 @@ class RunTests(unittest.TestCase):
         self.write({"tests/house/boot_test.py": GOOD})
         self.assertEqual(self.call().stdout, 'list=["tests/house", "tests/pi"]\n')
 
+    def test_a_folder_of_folders_deep_inside_gets_jobs_of_its_own_and_runs_once(self):
+        deep = {"tests/pi/grow/__init__.py": "", "tests/pi/grow/desk/__init__.py": "", "tests/pi/grow/desk/test_a.py": BAD}
+        self.write(deep | {"tests/pi/grow/help/__init__.py": ""})
+        self.write({"tests/pi/host/__init__.py": "", "tests/pi/host/test_b.py": GOOD})
+        self.assertEqual(self.call().stdout, 'list=["tests/pi", "tests/pi/grow/desk"]\n')
+        self.green({}, "tests/pi", "tests/pi/host: 1 tests")
+        self.red({}, "tests/pi/grow/desk", "tests/pi/grow/desk: 1 tests, 0 skipped, 1 failed")
+
     def test_a_good_folder_is_green(self):
         self.green({}, "tests/pi", "### tests/pi: 1 tests, 0 skipped, 0 failed")
 

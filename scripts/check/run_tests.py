@@ -42,18 +42,53 @@ def with_code(folder):
     return [each for each in sorted(folder.iterdir()) if each.is_dir() and any(each.rglob("*.py"))]
 
 
+def is_only_folders(folder):
+    """
+    Args:
+        folder: The path of a folder.
+
+    Returns:
+        Whether it holds folders with programs and no test file beside them.
+    """
+    return bool(with_code(folder)) and not any(folder.glob("test*.py")) and not any(folder.glob("*_test.py"))
+
+
+def parts(folder):
+    """
+    Args:
+        folder: The path of a folder.
+
+    Returns:
+        The folders in it that get a job of their own. One that holds only folders gives its place to them, however
+        deep it lies. Below a folder with a job, only those with test files get one.
+    """
+    inner = with_code(folder)
+    if is_only_folders(folder):
+        return [part for each in inner for part in parts(each)]
+    deeper = [part for each in inner if is_only_folders(each) for part in parts(each)]
+    return [folder, *(part for part in deeper if any(part.rglob("test*.py")) or any(part.rglob("*_test.py")))]
+
+
 def folders():
     """
     Returns:
-        The folders directly below tests, and tests itself for the test files beside them. A folder that holds only
-        folders gives its place to them, so that each gets a job of its own.
+        The parts of each folder directly below tests, and tests itself for the test files beside them.
     """
-    parts = [TOP] if any(TOP.glob("test*.py")) else []
-    for each in with_code(TOP):
-        inner = with_code(each)
-        alone = not inner or any(each.glob("test*.py")) or any(each.glob("*_test.py"))
-        parts += [each] if alone else inner
-    return [each.as_posix() for each in parts]
+    beside = [TOP] if any(TOP.glob("test*.py")) else []
+    return [each.as_posix() for each in beside + [part for each in with_code(TOP) for part in parts(each)]]
+
+
+def homes_of(folder):
+    """
+    Args:
+        folder: One of folders(), as a path.
+
+    Returns:
+        The folders with test files that run in its job, without those that another job runs.
+    """
+    others = {Path(each) for each in folders()} - {folder, *folder.parents}
+    homes = sorted({file.parent for file in folder.rglob("test*.py")})
+    return [home for home in homes if others.isdisjoint({home, *home.parents})]
 
 
 def is_found(file):
@@ -128,9 +163,8 @@ def run(folder, summary):
     left_out = unreachable(folder)
     if left_out:
         return left_out
-    homes = [folder] if folder == TOP else sorted({file.parent for file in folder.rglob("test*.py")})
     reasons, before = [], checkout(summary)
-    for home in homes:
+    for home in homes_of(folder):
         reasons += start_alone(home, summary)
         changed = sorted(path for path, _ in before ^ checkout(summary))
         if changed:

@@ -64,7 +64,7 @@ You need walle as in [Build your own walle](setup.md), with his own [GitHub acco
 - **He writes that he is ill and blames nothing.** Then he is ill with what he had before, too, so no change is at fault. Look after him as in [If something goes wrong](troubleshooting.md). New things wait until he is well.
 - **Nobody writes to you** when something waits for walle or for GitHub. `make grow-status` shows it. Look there too when he has been silent for long.
 
-New things come at a quiet moment, and **at most once in six hours**, so that he does not restart all day. That is also true for what you close and for what you merge. After a quiet day a change is live within about an hour. When he improves something he already has, he keeps the version that works while GitHub checks the new one, for a day at most. When a check of the new one ends red, the old one leaves, too, until he has mended it.
+New things come at a quiet moment, and **at most once in six hours**, so that he does not restart all day. That is also true for what you close and for what you merge. After a quiet day a change is live within about an hour. When he improves something he already has, he keeps the version that works while GitHub checks the new one, for a day at most, or longer while GitHub does not answer. When a check of the new one ends red, the old one leaves, too, until he has mended it.
 
 After a switch he has 15 minutes to get well. If he is not well by then, he goes back to what he had before, by himself. When several things were new, they come once more, one after the other, one every six hours, so that the one at fault shows. That one stays out until walle has mended it or you close it.
 
