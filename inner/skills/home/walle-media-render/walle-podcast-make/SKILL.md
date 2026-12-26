@@ -18,11 +18,15 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 - Raw recordings stay in the box. Never put them into a public repository, and never give a CI job a false name to get around its terms.
 - Choose no free licence on PeerTube while the music comes from a generator: its terms may not allow others to reuse it alone.
 
+## Guest language
+
+The series is multilingual. Confirm the guest’s language before recording. Use it for questions, narration, the original audio, title, captions, illustrations, thumbnail, description, credits, polls and social posts. Use an appropriate approved voice. Translations are optional additional tracks, never replacements. Check the actual audio, caption language and PeerTube language code before release. If unknown, ask the guest; never infer language from nationality. Preserve one numbering sequence across languages: use Folge N in German, Episode N in English and #N elsewhere. Backfill legacy records only after checking the original publication.
+
 ## 1. Interview
 
 1. Collect the material before the first question. Ask the guest for a list of what is missing.
 2. Per question send the text, then the countdown, then your voice message. Give one argument for and one against, with a source for each figure. Follow up when an answer is worth it.
-3. Speak German with Piper `de_DE-thorsten-high`, length scale 1.05, sentence silence 0.35; then `loudnorm=I=-16:TP=-1.5`.
+3. Use the language chosen by the guest. For German use Piper `de_DE-thorsten-high`, length scale 1.05, sentence silence 0.35; then `loudnorm=I=-16:TP=-1.5`.
 4. Copy each answer to `interview/kevin-NN.ogg` at once and note strong passages and open approvals in `notizen.md`.
 5. An unanswered question stays the current one. Do not open a new topic over it.
 
@@ -57,7 +61,7 @@ To add drawings to a published film, replace the file under the same link. Keep 
 
 ## 4. Publish
 
-Every title and title card carries the number, `… | Strom und Seele, Folge N`, counted over all public episodes, agent guests included. Run `podcast_desk.py number` before building the title card and `podcast_desk.py check "TITLE"` right before the upload; never upload after a refusal. `published` checks the public video again.
+Every title and title card carries the number, `… | Strom und Seele, #N` or the supported localized suffix, counted over all public episodes, agent guests included. Run `podcast_desk.py number` before building the title card and `podcast_desk.py check "TITLE"` right before the upload; never upload after a refusal. `published` checks the public video again.
 
 1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
 2. Upload the film to PeerTube and read it back: state, length, privacy, channel. Write into the description that pictures, music and voices are made with AI.
@@ -73,7 +77,7 @@ Every title and title card carries the number, `… | Strom und Seele, Folge N`,
 
 `scripts/podcast_desk.py` decides, so that you do not have to count. It keeps its state in `/opt/data/private/podcast/queue.json`.
 
-- `add NAME TITLE RECORDED GUEST [--topical]`: a new episode; RECORDED is the day of the recording, `YYYY-MM-DD`.
+- `add NAME TITLE RECORDED GUEST LANGUAGE [--description TEXT] [--topical]`: use the PeerTube language code and provide a reviewed description including recording date and AI disclosure for non-German episodes; RECORDED is the day of the recording, `YYYY-MM-DD`.
 - `ready NAME FILE CONSENT`: the film is finished. CONSENT says who agreed and when.
 - `due`: what to publish now. One a day, two when more than 14 wait, a topical one at once.
 - `describe NAME`: the text for PeerTube with the day of the recording. Set the same day as the original date of the video.
@@ -84,6 +88,7 @@ The aim is at least one episode a day. When the operator has no time, look for a
 
 ## 6. Voices from outside
 
+- Prefer localized public invitations under #StromUndSeele. Never discuss incoming Fediverse DMs: send only a private notice requesting a public reply without sensitive information. Never quote a DM. Require visible operator CC from private settings on all outbound mail; hold confidential mail.
 - `ask NAME HANDLE QUESTION` sends one direct message in the Fediverse. The script refuses below ten public episodes, after five requests for one episode, for an address that was asked before, and for accounts that want no bots.
 - Before a mail, run `reserve NAME ADDRESS`; the same limits count. Write only to an address that its owner published for contact, one mail per person, and say in the first sentence that you are an AI agent.
 - Choose people whose public posts or work fit the topic. Never collect addresses in bulk and never write a second time without an answer.

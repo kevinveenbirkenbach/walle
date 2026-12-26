@@ -16,6 +16,7 @@ def queue(count, topical=()):
     state = {"episodes": {}, "requests": []}
     for number in range(count):
         facts = {"title": f"Title {number}", "recorded": "2026-12-25", "guest": "Guest", "topical": number in topical}
+        facts["language"] = "de"
         MODULE.add(state, str(number), facts)
         state["episodes"][str(number)]["file"] = "film.mp4"
     return state
@@ -54,14 +55,29 @@ class QueueTest(unittest.TestCase):
             with self.assertRaises(MODULE.Refused):
                 MODULE.published(state, "0", "https://video.veen.world/w/abc", DAY)
             video["privacy"]["id"] = 1
+            video["language"] = {"id": "en"}
+            with self.assertRaises(MODULE.Refused):
+                MODULE.published(state, "0", "https://video.veen.world/w/abc", DAY)
+            video["language"] = {"id": "de"}
             MODULE.published(state, "0", "https://video.veen.world/w/abc", DAY)
         self.assertEqual(state["episodes"]["0"]["published"], DAY)
 
     def test_the_description_names_the_day_of_the_recording(self):
         self.assertIn("Aufgenommen am 25.12.2026", MODULE.describe(queue(1)["episodes"]["0"]))
 
+    def test_guest_language_never_falls_back_to_german(self):
+        item = queue(1)["episodes"]["0"]
+        item["language"] = "ar"
+        with self.assertRaises(MODULE.Refused):
+            MODULE.describe(item)
+        item["description"] = "حوار"
+        self.assertEqual(MODULE.describe(item), "حوار")
+
 
 class NumberTest(unittest.TestCase):
+    def test_multilingual_sequence(self):
+        MODULE.check_title("C | Strom und Seele, #3", ["A | Folge 1", "B | Episode 2"])
+
     def test_the_next_number_follows_the_public_episodes(self):
         self.assertEqual(MODULE.next_number([]), 1)
         self.assertEqual(MODULE.next_number(["B | Folge 2", "A | Folge 1"]), 3)

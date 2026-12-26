@@ -22,7 +22,7 @@ REQUEST = (
 )
 
 
-NUMBER = re.compile(r"\bFolge (\d+)\b")
+NUMBER = re.compile(r"(?:\bFolge |\bEpisode |#)([1-9][0-9]*)$")
 
 
 class Refused(Exception):
@@ -78,7 +78,7 @@ def next_number(titles: list[str]) -> int:
 def check_title(title: str, others: list[str]) -> None:
     number, match = next_number(others), NUMBER.search(title)
     if not match or int(match[1]) != number:
-        raise Refused(f"the title must carry \u201eFolge {number}\u201c: {title}")
+        raise Refused(f"expected episode number {number}: {title}")
 
 
 def waiting(state: dict) -> list[str]:
@@ -105,6 +105,8 @@ def add(state: dict, name: str, facts: dict) -> None:
     """
     if name in state["episodes"]:
         raise Refused(f"episode {name} exists")
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", facts["language"]):
+        raise Refused("set the guest language code")
     date.fromisoformat(facts["recorded"])
     state["episodes"][name] = {**facts, "file": "", "consent": "", "published": "", "url": ""}
 
@@ -122,11 +124,17 @@ def published(state: dict, name: str, url: str, day: str) -> None:
     video = fetch("videos/" + url.rstrip("/").rsplit("/", 1)[-1])
     if (video["channel"]["name"], video["privacy"]["id"], video["state"]["id"]) != (CHANNEL, 1, 1):
         raise Refused("the video is not public on the channel")
+    if not video.get("language") or video["language"]["id"] != item["language"]:
+        raise Refused("the video language differs from the guest language")
     check_title(video["name"], channel_titles(skip=video["uuid"]))
     item.update(url=url, published=day)
 
 
 def describe(item: dict) -> str:
+    if item.get("description"):
+        return item["description"]
+    if item["language"] != "de":
+        raise Refused("supply a reviewed description in the guest language")
     recorded = date.fromisoformat(item["recorded"]).strftime("%d.%m.%Y")
     return (
         f"{item['title']}\n\nAufgenommen am {recorded}. Zu Gast: {item['guest']}.\n"
@@ -162,6 +170,8 @@ def reachable(account: dict) -> bool:
 
 
 def ask(client, state: dict, name: str, address: str, question: str) -> None:
+    if episode(state, name)["language"] != "de":
+        raise Refused("use a localized public call instead of the German invitation")
     account = client.get("v1/accounts/lookup", acct=address.lstrip("@"))
     if not reachable(account):
         raise Refused("this account is a bot or wants no bots")
@@ -202,7 +212,7 @@ def parse(arguments: list[str]) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command")
     fields = {
         "report": [], "due": [], "number": [], "check": ["title"], "describe": ["name"], "answers": ["name"],
-        "add": ["name", "title", "recorded", "guest"], "ready": ["name", "file", "consent"],
+        "add": ["name", "title", "recorded", "guest", "language"], "ready": ["name", "file", "consent"],
         "published": ["name", "url"], "reserve": ["name", "address"], "ask": ["name", "address", "question"],
     }
     for command, names in fields.items():
@@ -210,6 +220,7 @@ def parse(arguments: list[str]) -> argparse.Namespace:
         for field in names:
             sub.add_argument(field)
         if command == "add":
+            sub.add_argument("--description")
             sub.add_argument("--topical", action="store_true")
     return parser.parse_args(arguments)
 
@@ -226,7 +237,8 @@ def change(given: argparse.Namespace, state: dict, day: str) -> bool:
     """
     match given.command:
         case "add":
-            add(state, given.name, {key: getattr(given, key) for key in ("title", "recorded", "guest", "topical")})
+            keys = ("title", "recorded", "guest", "language", "description", "topical")
+            add(state, given.name, {key: getattr(given, key) for key in keys})
         case "ready":
             ready(state, given.name, given.file, given.consent)
         case "published":
