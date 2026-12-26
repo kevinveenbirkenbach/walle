@@ -1,0 +1,162 @@
+import base64
+import hashlib
+import json
+import re
+import unittest
+from urllib.parse import unquote
+
+import cloud_page
+import page
+import peertube_page
+
+from ._support import QueueCase
+
+UUID = "00000000-0000-4000-8000-000000000001"
+
+
+def sent_by(code):
+    sent = json.loads(code[code.rindex(")(") + 2 : -1])
+    sent["data"] = b"" if sent["data"] is None else base64.b64decode(sent["data"])
+    return sent
+
+
+class Cloud:
+    def __init__(self):
+        self.files, self.shares, self.calls = {}, [], []
+
+    def answer(self, status, body=b"", **more):
+        return {"status": status, "body": base64.b64encode(body).decode(), "location": None, "range": None, **more}
+
+    def __call__(self, code):
+        sent = sent_by(code)
+        self.calls.append(sent["method"])
+        if sent["path"].startswith(cloud_page.SHARES):
+            if sent["method"] == "POST":
+                self.shares = [{"share_type": 0, "share_with": cloud_page.OPERATOR, "permissions": 1}]
+            return self.answer(200, json.dumps({"ocs": {"data": self.shares}}).encode())
+        return getattr(self, sent["method"].lower())(sent, unquote(sent["path"]).removeprefix(cloud_page.FILES))
+
+    def propfind(self, _sent, name):
+        if name not in self.files:
+            return self.answer(404)
+        return self.answer(207, f"<d:getcontentlength>{len(self.files[name])}</d:getcontentlength><oc:fileid>7</oc:fileid>".encode())
+
+    def mkcol(self, _sent, name):
+        self.files.setdefault(name, b"")
+        return self.answer(201)
+
+    def put(self, sent, name):
+        self.files[name] = sent["data"]
+        return self.answer(201)
+
+    def get(self, sent, name):
+        first, last = map(int, re.findall(r"\d+", sent["headers"]["Range"]))
+        part = self.files[name][first : last + 1]
+        if sent["digest"]:
+            return {**self.answer(206), "body": hashlib.sha256(part).hexdigest()}
+        return self.answer(206, part)
+
+
+class CloudTest(QueueCase):
+    def setUp(self):
+        super().setUp()
+        self.cloud = Cloud()
+
+    def test_the_mark_comes_last_and_an_order_is_sent_once(self):
+        order = self.home / "o"
+        (order / "quelle/sub").mkdir(parents=True)
+        (order / "quelle/sub/a b.js").write_bytes(b"x")
+        (order / "SHA256SUMS").write_bytes(b"y")
+        with self.assertRaises(page.PageError):
+            cloud_page.send_order(self.cloud, str(order))
+        self.cloud.files[cloud_page.ORDERS] = b""
+        base = cloud_page.send_order(self.cloud, str(order))
+        self.assertEqual(list(self.cloud.files)[-1], f"{base}/FERTIG")
+        self.assertIn(f"{base}/quelle/sub/a b.js", self.cloud.files)
+        before = self.cloud.calls.count("PUT")
+        cloud_page.send_order(self.cloud, str(order))
+        self.assertEqual(self.cloud.calls.count("PUT"), before)
+
+    def test_another_file_in_the_cloud_is_never_replaced(self):
+        letter = self.home / "l.md"
+        letter.write_bytes(b"new")
+        self.cloud.files[f"{cloud_page.MAILBOX}/l.md"] = b"old"
+        with self.assertRaises(page.PageError):
+            cloud_page.send_letter(self.cloud, str(letter))
+        self.assertNotIn("PUT", self.cloud.calls)
+
+    def test_a_result_is_fetched_only_when_it_is_complete(self):
+        base = f"{cloud_page.RESULTS}/o"
+        self.assertEqual(cloud_page.fetch_result(self.cloud, str(self.home / "o")), "pending")
+        self.cloud.files |= {f"{base}/{name}": b"z" for name in ("SHA256SUMS", "protokoll.json", "bilder.mp4", "FERTIG")}
+        self.assertEqual(cloud_page.fetch_result(self.cloud, str(self.home / "o")), "fetched")
+        self.assertEqual((self.home / "o/bilder.mp4").read_bytes(), b"z")
+        self.cloud.files[f"{base}/FEHLER.txt"] = b"no"
+        self.assertEqual(cloud_page.fetch_result(self.cloud, str(self.home / "o")), "failed")
+
+    def test_a_preview_is_for_the_operator_alone(self):
+        film = self.home / "f.mp4"
+        film.write_bytes(b"film")
+        self.assertTrue(cloud_page.preview(self.cloud, str(film)).endswith("/f/7"))
+        self.cloud.shares.append({"share_type": 3, "share_with": None, "permissions": 1})
+        with self.assertRaises(page.PageError):
+            cloud_page.preview(self.cloud, str(film))
+
+    def test_a_signed_out_page_stops(self):
+        with self.assertRaises(page.PageError):
+            cloud_page.there(lambda code: {"status": 0, "body": ""}, "x")
+
+
+class Tube:
+    def __init__(self, sheet):
+        self.sheet, self.videos, self.got = sheet, [], b""
+
+    def answer(self, status, body=None, **more):
+        coded = base64.b64encode(json.dumps(body).encode()).decode()
+        return {"status": status, "body": coded, "location": None, "range": None, **more}
+
+    def __call__(self, code):
+        sent = sent_by(code)
+        path = sent["path"].removeprefix(peertube_page.API)
+        if path.startswith("users/me/videos"):
+            return self.answer(200, {"data": self.videos, "total": len(self.videos)})
+        if path == "users/me":
+            return self.answer(200, {"username": "walle", "videoChannels": [{"id": 5, "name": "c"}]})
+        if sent["method"] == "POST":
+            self.form = dict(sent["form"]["fields"])
+            return self.answer(201, location=f"//video.veen.world{peertube_page.START}?upload_id=1")
+        if path.startswith("videos/upload-resumable"):
+            self.got += sent["data"]
+            if len(self.got) < 4:
+                return self.answer(308)
+            return self.answer(200, {"video": {"uuid": UUID}})
+        if path.endswith("captions/de"):
+            return self.answer(204)
+        return self.answer(200, {"privacy": {"id": 3}, "name": self.sheet["fields"]["name"]})
+
+
+class TubeTest(QueueCase):
+    def setUp(self):
+        super().setUp()
+        for name in ("output", "captions", "cover"):
+            (self.home / name).write_bytes(b"film")
+        fields = {"name": "T", "privacy": 3, "waitTranscoding": True, "tags": ["a"], "scheduleUpdate[updateAt]": "M"}
+        self.sheet = {"channel": "c", "language": "de", "fields": fields}
+        self.sheet |= {name: str(self.home / name) for name in ("output", "captions", "cover")}
+        self.kept = str(self.home / "uploads/a.json")
+        self.tube = Tube(self.sheet)
+
+    def test_an_upload_goes_on_and_ends_private(self):
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept), [UUID, "M"])
+        self.assertEqual((self.tube.form["privacy"], self.tube.form["tags[0]"], self.tube.form["channelId"]), ("3", "a", "5"))
+        self.assertEqual(self.tube.got, b"film")
+
+    def test_a_title_that_exists_is_not_uploaded_again(self):
+        self.tube.videos = [{"name": "T"}]
+        with self.assertRaises(page.PageError):
+            peertube_page.upload(self.tube, self.sheet, self.kept)
+
+
+if __name__ == "__main__":
+    unittest.main()

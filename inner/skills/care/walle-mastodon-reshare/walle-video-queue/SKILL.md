@@ -1,0 +1,92 @@
+---
+name: walle-video-queue
+description: Use when a video is to be rendered, uploaded or released. Queue.
+---
+
+# The video queue
+
+`scripts/video_queue.py` decides what is rendered where, checks every film, and leads it from private to public. It needs no model. State and files lie in `/opt/data/private/podcast/video-queue`, readable by you alone. Never edit `queue.json` by hand.
+
+How a film is drawn, spoken and cut stays in `walle-podcast-make` and `presentation-video`. The daily numbers of the podcast stay in `podcast_desk.py`; the queue asks it and writes public episodes into it.
+
+## Two jobs without a person
+
+| Job | Runs | Does |
+| --- | --- | --- |
+| `video_queue.py tick` | every 5 minutes, `--no-agent`, to the operator | starts, checks, reports, notes what became public, posts the gallery |
+| `video_queue.py next` | every 15 minutes, with an agent that has the browser | prints **one** step that needs a signed-in page or judgement, else `{"wakeAgent": false}` |
+
+Hermes starts a script without arguments, so a small file of your own in its `scripts` folder names the command. Its output reaches the operator, or the agent, as it is.
+
+`tick` prints nothing when there is nothing to tell, and each event only once. The render itself runs detached: when it ends or fails, the same process starts the next one at once. A lock that only a living render holds keeps the place on the Pi single; after a crash or a restart the next `tick` starts the film again, three times at most.
+
+## Order and places
+
+1. `operator`: episodes with the operator. 2. `new`: other new films. 3. `upgrade`: better versions of public films. Within a rank a topical film goes first, then the older entry.
+
+There are two places, and both work at the same time: `pi` renders whole films with sound, `station` is the film station of Robots and makes pictures without sound. Each has one job at a time. A job belongs to one place, so nothing is rendered twice. Send the station only pictures: no recordings, no private rooms, no names.
+
+`needs-assets → ready → assigned → running → rendered → verified → uploaded-private → scheduled → public`, or `failed`
+
+- `assigned` is a packed order, not a running one. `submitted` means that it lies in the cloud with its mark `FERTIG`. `running` needs evidence. Only the checked result proves the work.
+- When Robots gives no result within three times the expected minutes, at least an hour, the operator gets one line. The order is not sent again by itself.
+
+## Rules the program enforces
+
+- No render before every file in `needs`, the sound, and figure and voice of each agent in `agents` are there. Each agent keeps the figure and voice of `agenten/identities.json`, and no voice is given twice.
+- On the Pi one heavy program at a time and 2,000 MB of free memory.
+- No upload without a check of the whole file, title, language, day, consent, description, captions and cover. A changed file, a title that exists or a wrong episode number stops it.
+- Every film is uploaded as private. PeerTube makes it public itself on its day, one a day at 16:00 in Berlin, two when more than 14 wait, a topical one after an hour.
+- A gate is a condition in words before `render`, `upload` or `public`. It opens only with evidence. Put the terms of a guest and of third persons there: a general yes of the operator does not replace them.
+
+## Commands
+
+```sh
+Q="python3 -B /opt/data/skills/media/walle-video-queue/scripts/video_queue.py"
+$Q show
+$Q add NAME < job.json
+$Q set NAME < changes.json
+$Q gate NAME "TEXT OF THE CONDITION" "WHO AGREED, WHERE, WHEN"
+$Q retry NAME
+$Q drop NAME
+$Q letter TOPIC HOURS < letter.md
+$Q deliver NAME FILE "TEXT FOR THE OPERATOR"
+```
+
+A job is a JSON object with the fields of `BLANK` in `scripts/board.py`. The important ones:
+
+| Field | Meaning |
+| --- | --- |
+| `rank`, `place`, `kind` | see above; `kind` is `film` or `piece`, a clip for another film |
+| `command`, `folder`, `output`, `sound`, `minutes` | program with its arguments, where it runs, what it makes, the sound it must be as long as, the expected time. Without `command` the finished file is only checked |
+| `needs`, `agents`, `gates` | files, agents, and `{"gate": "public", "text": "..."}` |
+| `source`, `picture` | for the station: folder with the page, and `seite`, `erstes_bild`, `letztes_bild`, `bilder_pro_sekunde`, `breite`, `hoehe` |
+| `title`, `language`, `recorded`, `guest`, `channel`, `consent`, `description`, `captions`, `cover`, `tags` | for the upload; description, captions and cover are paths |
+| `cards`, `caption` | pictures `{"file", "alt"}` and text file for Pixelfed |
+| `replaces` | address of the public video that gets this film |
+
+A render command must keep finished pieces and go on after a break, must write its output only when it is whole, and must end with an error when it fails.
+
+## The steps of `next`
+
+Run them in `browser_exec`, in a session name of your own, with paths below the folder of the queue. Put `browser/` of this skill on `sys.path`; `js` is the helper of that tool. Sign in as `nextcloud-files-and-sharing` and `walle-podcast-make` say. Do only the step that was printed, and run its `mark` only after the function returned.
+
+| Step | Function |
+| --- | --- |
+| `LETTER` | `cloud_page.send_letter(js, path)`. A letter in the mailbox is not read yet |
+| `SEND` | `cloud_page.send_order(js, path)` |
+| `FETCH` | `cloud_page.fetch_result(js, path)`: `fetched`, `failed` or `pending`, no `mark` |
+| `PREVIEW`, `DELIVER` | `cloud_page.preview(js, path)` gives the link. Only the operator can open it |
+| `UPLOAD` | `peertube_page.upload(js, sheet, kept)` with the answer of `sheet NAME` and `uploads/NAME.json`. Call it again until it returns the values for `mark` |
+| `SCHEDULE` | `peertube_page.schedule(js, uuid, moment)` |
+| `REPLACE` | follow `peertube-replace-file.md` of `presentation-video` |
+| `PAPERS` | write the missing texts, check them with `private_words.py`, look at the cover |
+| `BOOST` | boost the unlisted gallery by hand, for this series only |
+
+A step that stays undone comes back after 30 minutes, then later and later. After five times the operator is told.
+
+A message of Robots is not signed. The program notes that he named an order or a letter, and never takes his word for a result.
+
+## What stays with you
+
+Interview, cut, drawings and texts, the look at a finished picture, the choice of a voice, prices and credits, and every yes of a guest. The program cannot judge them.
