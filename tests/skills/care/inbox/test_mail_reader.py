@@ -45,6 +45,16 @@ class MailboxTest(unittest.TestCase):
             self.assertEqual((entry["trust"], entry["status"], entry["text"], entry["draft"]), ("stranger", status, "", ""))
 
 
+class PatienceTest(unittest.TestCase):
+    def test_a_hanging_request_is_asked_again_and_the_last_error_is_told(self):
+        error = mail_reader.api.sso_core.LoginError("slow")
+        self.assertEqual(mail_reader.patiently(Mock(side_effect=[error, error, "ok"])), "ok")
+        ask = Mock(side_effect=error)
+        with self.assertRaises(mail_reader.api.sso_core.LoginError):
+            mail_reader.patiently(ask)
+        self.assertEqual(ask.call_count, mail_reader.TRIES)
+
+
 class MentionTest(unittest.TestCase):
     def test_only_open_public_mentions_are_collected(self):
         def status(number, account, **changes):

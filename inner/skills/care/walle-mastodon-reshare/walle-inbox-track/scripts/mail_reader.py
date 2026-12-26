@@ -11,6 +11,8 @@ WEBMAIL = "https://webmail.veen.world/"
 ENTRY = "Mail/read"
 WINDOW = timedelta(days=7)
 NEWEST = 100
+TIMEOUT = 10
+TRIES = 3
 NOISE = ("notifications@github.com",)
 USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"]
 MACHINE_HEADERS = ("header:Auto-Submitted:asRaw", "header:List-Id:asRaw", "header:Precedence:asRaw")
@@ -26,6 +28,21 @@ def wanted(since: str) -> dict:
     return {"operator": "AND", "conditions": [{"after": since}, noise]}
 
 
+def patiently(ask):
+    """Args:
+        ask: a request that only reads, so asking again is harmless.
+
+    Returns:
+        Its answer. The server sometimes leaves one request hanging and answers the next at once.
+    """
+    for _ in range(TRIES - 1):
+        try:
+            return ask()
+        except api.sso_core.LoginError:
+            continue
+    return ask()
+
+
 class Mailbox:
     def __init__(self, key: dict, opener) -> None:
         """Args:
@@ -39,8 +56,8 @@ class Mailbox:
 
     def _read(self, path: str, body: bytes | None) -> dict:
         request = urllib.request.Request(SERVER + path, data=body, headers=self._headers)
-        status, _, raw = api.sso_core.fetch(
-            lambda: self._opener.open(request, timeout=api.sso_core.REQUEST_TIMEOUT), SERVER + path
+        status, _, raw = patiently(
+            lambda: api.sso_core.fetch(lambda: self._opener.open(request, timeout=TIMEOUT), SERVER + path)
         )
         if status != 200:
             raise api.ApiError(f"mail HTTP {status}")
