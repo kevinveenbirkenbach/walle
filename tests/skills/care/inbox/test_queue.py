@@ -124,6 +124,18 @@ class QueueTest(unittest.TestCase):
         first = inbox_track.ordered(inbox_track.load(self.home, NOW))[0]
         self.assertEqual((first["trust"], first["topic"], first["draft"]), ("operator", "new", ""))
 
+    def test_tagged_questions_and_bugs_need_answers_and_own_channels_are_skipped(self):
+        self.run_with([
+            item(1, "Wann kommt die nächste Folge?", tagged=True),
+            item(2, "Der Link zum Video ist kaputt.", tagged=True),
+            item(3, "Danke", tagged=True, author="walle_channel@video.veen.world"),
+            item(4, "Danke", tagged=True, author="strom_und_seele@video.veen.world"),
+        ], NOW)
+        entries = self.entries()
+        self.assertEqual(set(entries), {"1", "2"})
+        for entry in entries.values():
+            self.assertEqual((entry["status"], entry["draft"]), ("answer", ""))
+
     def test_private_or_sensitive_posts_are_no_topics(self):
         self.run_with([item(1, "Danke", tagged=True, public=False), item(2, "Geld bitte", tagged=True)], NOW)
         self.assertEqual({entry["topic"] for entry in self.entries().values()}, {""})

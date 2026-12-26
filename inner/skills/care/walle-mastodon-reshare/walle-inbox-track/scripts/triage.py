@@ -67,6 +67,8 @@ def status(entry: dict) -> str:
         return "waiting"
     if entry["category"] == "sensitive":
         return "flagged"
+    if entry["topic"] and entry["category"] in {"question", "bug"}:
+        return "answer"
     kind = reply_kind(entry)
     return "waiting" if kind in REPLIES["texts"] and entry["language"] in REPLIES["texts"][kind] else "answer"
 

@@ -9,6 +9,8 @@ self = [
   "walle@microblog.veen.world",
   "walle@picture.veen.world",
   "walle@video.veen.world",
+  "walle_channel@video.veen.world",
+  "strom_und_seele@video.veen.world",
   "wallededomo@github.com",
 ]
 
