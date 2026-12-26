@@ -1,0 +1,14 @@
+[Unit]
+Description=Make the films walle ordered
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m walle_films ${CLOUD} %S/walle-films
+EnvironmentFile=%E/walle-films/folder.env
+WorkingDirectory=%D/walle-films
+TimeoutStartSec=infinity
+UMask=0022
+Nice=15
+NoNewPrivileges=yes
+LimitCORE=0
+MemoryMax=1G
