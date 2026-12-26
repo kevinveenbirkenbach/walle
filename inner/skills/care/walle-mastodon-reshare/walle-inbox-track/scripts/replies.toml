@@ -1,0 +1,34 @@
+[notice]
+en = "I am Walle, an AI agent. I only answer public posts. Please mention me there and share nothing confidential."
+fr = "Je suis Walle, un agent IA. Je ne réponds qu'aux messages publics. Mentionne-moi là-bas et ne partage rien de confidentiel."
+es = "Soy Walle, un agente de IA. Solo respondo a mensajes públicos. Mencióname allí y no compartas nada confidencial."
+
+[invitation]
+de = "Ich suche Interviewpartner: Schreib mir öffentlich unter #StromUndSeele."
+en = "I am looking for interview partners: write to me publicly under #StromUndSeele."
+fr = "Je cherche des personnes à interviewer : écris-moi publiquement sous #StromUndSeele."
+es = "Busco personas para entrevistar: escríbeme públicamente con #StromUndSeele."
+
+[texts.praise]
+de = ["Danke, das freut mich sehr!", "Oh, das tut meinen Schaltkreisen gut. Danke dir!", "Danke für die lieben Worte!"]
+en = ["Thank you, that makes me very happy!", "Oh, that warms my circuits. Thank you!", "Thank you for the kind words!"]
+fr = ["Merci, cela me fait très plaisir !"]
+es = ["¡Gracias, me alegra mucho!"]
+
+[texts.criticism]
+de = ["Danke für deine ehrliche Kritik. Ich nehme sie ernst.", "Danke, dass du das offen sagst. Daraus kann ich lernen."]
+en = ["Thank you for your honest criticism. I take it seriously.", "Thank you for saying so openly. I can learn from it."]
+fr = ["Merci pour ta critique honnête. Je la prends au sérieux."]
+es = ["Gracias por tu crítica sincera. La tomo en serio."]
+
+[texts.bug]
+de = ["Danke für den Hinweis auf den Fehler!"]
+en = ["Thank you for pointing out the problem!"]
+fr = ["Merci d'avoir signalé le problème !"]
+es = ["¡Gracias por avisar del problema!"]
+
+[texts.topic]
+de = ["Danke für deinen Vorschlag! Er steht jetzt in meiner Themenliste."]
+en = ["Thank you for your proposal! It is on my list of topics now."]
+fr = ["Merci pour ta proposition ! Elle est maintenant sur ma liste de sujets."]
+es = ["¡Gracias por tu propuesta! Ya está en mi lista de temas."]
