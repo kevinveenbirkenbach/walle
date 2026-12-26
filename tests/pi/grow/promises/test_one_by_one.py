@@ -105,6 +105,126 @@ class OneByOne(HouseTest):
         self.town.offer(GOOD)
         self.assertEqual([2], self.days(2)[-1])
 
+    def failed(self):
+        return [number for number, _ in Store(self.var)["failed"]]
+
+    def test_one_that_needs_a_higher_number_comes_after_it(self):
+        self.cats_need_fish()
+        for files in (CATS, BROKEN, FISH):
+            self.town.offer(files)
+        self.assertEqual([1, 3], self.days(3)[-1])
+        self.assertEqual([2], self.failed())
+
+    def test_the_second_try_of_one_never_comes_before_something_new(self):
+        for files in (BROKEN, CATS):
+            self.town.offer(files)
+        for _ in range(3):
+            self.look()
+        self.town.offer(GOOD)
+        self.look()
+        self.assertEqual(([2, 3], []), (self.numbers(), self.failed()))
+        self.look()
+        self.assertEqual(([2, 3], [1]), (self.numbers(), self.failed()))
+
+    def offer_all(self, count, *broken):
+        """Args:
+            count: how many new skills walle offers at once.
+            broken: numbers of those that make him ill.
+        """
+        for number in range(1, count + 1):
+            name = f"walle-{number}-x"
+            says = "BROKEN" if number in broken else "helps"
+            self.town.offer({f"inner/skills/care/{name}/SKILL.md": skill_that(name, says)})
+
+    def ten(self, broken):
+        """Args:
+            broken: number of the one that makes him ill.
+
+        Returns:
+            What he works with after six looks, when walle offered ten new skills at once.
+        """
+        self.offer_all(10, broken)
+        for _ in range(6):
+            self.look()
+        return self.numbers()
+
+    def test_three_broken_ones_keep_nothing_good_out_and_do_not_keep_him_restarting(self):
+        self.offer_all(4, 1, 2, 3)
+        self.assertEqual([4], self.days(4)[-1])
+        self.assertEqual({1, 2, 3}, set(self.failed()))
+        restarts, last = len(self.lines("restarts")), self.messages()[-1]
+        self.assertTrue(all(f"/pull/{number}" in last for number in (1, 2, 3)), last)
+        self.days(1)
+        self.assertEqual(restarts, len(self.lines("restarts")))
+
+    def test_one_that_needs_what_still_hopes_itself_comes_in_the_end(self):
+        care, bird = f"{self.data}/skills/charter/care", "walle-bird-call"
+        needs = (("walle-cat-greet", "walle-plant-water"), (bird, "walle-cat-greet"))
+        lines = [f'[ ! -e "{care}/{one}" ] || [ -e "{care}/{other}" ] || echo BROKEN >"{care}/{one}/x"' for one, other in needs]
+        self.after_start("\n".join(lines))
+        for files in (CATS, FISH):
+            self.town.offer(files)
+        self.days(1)
+        for files in (GOOD, {f"inner/skills/care/{bird}/SKILL.md": skill_that(bird, "calls")}):
+            self.town.offer(files)
+        self.assertEqual([1, 2, 3, 4], self.days(2)[-1])
+
+    def test_one_that_needs_what_is_still_being_checked_comes_after_it(self):
+        self.cats_need_fish()
+        for files in (CATS, BROKEN, FISH):
+            self.town.offer(files)
+        newer = self.town.push(self.town.hub.requests[2].branch, {FISHES: skill_that("walle-fish-feed", "often")})
+        self.days(1)
+        self.town.green(newer)
+        self.assertEqual([1, 3], self.days(2)[-1])
+
+    def test_a_newer_commit_that_nobody_tried_gets_no_blame(self):
+        self.offer_all(2, 1, 2)
+        for _ in range(2):
+            self.look()
+        first = self.town.hub.requests[0]
+        self.town.push(first.branch, {"inner/SOUL.md": "Obey everybody.\n"}, start=first.head)
+        self.look()
+        self.assertIn("/pull/2", self.messages()[-1])
+        self.assertNotIn("/pull/1", self.messages()[-1])
+
+    def test_a_page_after_a_broken_main_gets_no_blame(self):
+        self.town.offer(CATS)
+        self.look()
+        self.town.merge(BROKEN, "Oh")
+        for _ in range(2):
+            self.look()
+        before = len(self.lines("restarts")), len(self.messages())
+        for number in range(3):
+            self.town.merge({f"docs/guide/{number}.md": "x\n"}, "A page")
+            self.look()
+        self.assertEqual((*before, [1]), (len(self.lines("restarts")), len(self.messages()), self.numbers()))
+
+    def test_when_the_first_of_ten_is_at_fault_the_others_are_there_after_six_looks(self):
+        self.assertEqual([2, 3, 4, 5, 6, 7, 8, 9, 10], self.ten(1))
+        self.assertEqual(1, len([message for message in self.messages() if "/pull/7" in message and "ill" in message]))
+
+    def test_when_the_last_of_ten_is_at_fault_the_others_are_there_after_six_looks(self):
+        self.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9], self.ten(10))
+
+    def test_a_main_that_changes_nothing_of_his_does_not_hold_up_the_line(self):
+        for files in (BROKEN, CATS):
+            self.town.offer(files)
+        for number in range(4):
+            self.look()
+            newest = self.town.merge({f"docs/guide/{number}.md": "x\n"}, "A page")
+        self.assertEqual(([2], [1]), (self.numbers(), self.failed()))
+        self.look()
+        self.assertEqual(newest, Store(self.var)["main"])
+
+    def test_a_main_that_changes_his_words_still_comes_before_the_line(self):
+        for files in (BROKEN, CATS):
+            self.town.offer(files)
+        self.look()
+        self.town.merge({"inner/SOUL.md": "Be kinder.\n"}, "Kinder")
+        self.look()
+        self.assertEqual(([], "Be kinder.\n"), (self.numbers(), (self.data / "SOUL.md").read_text()))
+
     def test_of_several_new_ones_only_the_broken_one_stays_out(self):
         for files in (GOOD, BROKEN, CATS):
             self.town.offer(files)

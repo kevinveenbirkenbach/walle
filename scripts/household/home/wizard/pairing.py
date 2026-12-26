@@ -159,11 +159,26 @@ class Pairing:
                 self._terminal.tell(f"That does not work: {err}. Try another name.")
         halves = [one for one in units if one["device_id"] == unit["device_id"]]
         gets_name = unit["device_id"] is not None and len(halves) <= 1
-        rule = self._real_rule(unit | {"label": place["name"]} if gets_name else unit)
         self._hub.save("policy.yml", self._book.text)
         if unit["device_id"] is not None:
             self._show(unit, place, len(halves) > 1)
+        rule = self._real_rule(self._renamed(unit, place["name"], gets_name))
         self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
+
+    def _renamed(self, unit: dict[str, Any], name: str, whole: bool) -> dict[str, Any]:
+        """
+        Args:
+            unit: the device as it was before it got its name.
+            name: what the owner calls it now.
+            whole: Home Assistant calls the whole device by that name.
+
+        Returns:
+            The device as walle sees it from now on.
+        """
+        if whole:
+            return unit | {"label": name}
+        now = self._hub.ask("walle_home/units")
+        return next(one for one in now if one["key"] == unit["key"])
 
     def _saved(self, unit: dict[str, Any]) -> list[rulebook.Entry]:
         """

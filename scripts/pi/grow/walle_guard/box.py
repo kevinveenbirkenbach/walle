@@ -32,6 +32,8 @@ RULES = Limit(120, MOST_BYTES)
 PUSH = Limit(120, LINE)
 MOST_ENTRIES = 2300
 READING_SECONDS = 30
+REST_SECONDS = 60
+HANG_SECONDS = 600
 RESTART = Limit(300, LINE)
 INNER = "inner"
 SOUL = "SOUL.md"
@@ -49,6 +51,10 @@ class Deployed(BoxError):
 
 
 class Busy(BoxError):
+    pass
+
+
+class Held(BoxError):
     pass
 
 
@@ -163,8 +169,27 @@ class Box:
         """Args:
             name: one of the scripts of this program that run beside Hermes.
             given: its arguments.
+
+        Returns:
+            The bytes it wrote.
         """
-        self.run([*self.beside("sh"), "-c", self.inside(f"{name}.sh"), name, *given], SCRIPT)
+        return self.run([*self.beside("sh"), "-c", self.inside(f"{name}.sh"), name, *given], SCRIPT)
+
+    def left_locks(self):
+        """Returns:
+            The locks that a killed git left where the loader of Hermes reads. Each of them was there before the box was
+            asked whether a git works there.
+
+        Raises:
+            Held: one still does, so they may be its own. One that has worked for ten minutes hangs and does not count.
+        """
+        locks = self.script("locks", self.clone, self.held).decode("utf-8", errors="replace").splitlines()
+        if locks:
+            try:
+                self.run(["sh", "-c", self.inside("rest.sh"), "rest", self.clone, str(REST_SECONDS), str(HANG_SECONDS)], SCRIPT)
+            except BoxError as error:
+                raise Held("a git still works in the folder his loader reads") from error
+        return locks
 
     def holds(self):
         """Returns:
@@ -268,9 +293,10 @@ class Box:
             address: repository the loader asks for.
 
         Raises:
+            Held: a git of somebody else still works there.
             BoxError: the box did not take it.
         """
-        self.script("hold", self.clone, self.held)
+        self.script("hold", self.clone, self.held, *self.left_locks())
         way = " ".join([*self.start, *self.beside("git-receive-pack"), self.held])
         try:
             words = ["push", "--quiet", "--force", f"ext::{way}", f"{commit}:refs/heads/main"]
@@ -282,8 +308,11 @@ class Box:
     def release(self):
         """Returns:
             Nothing; from the next start on the loader asks the address itself again.
+
+        Raises:
+            Held: a git of somebody else still works there.
         """
-        self.script("release", self.clone, self.held)
+        self.script("release", self.clone, self.held, *self.left_locks())
 
     def job(self, name):
         """Args:

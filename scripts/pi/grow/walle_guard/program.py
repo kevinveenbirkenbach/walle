@@ -3,6 +3,8 @@ from pathlib import Path
 from walle_grow.changes import files
 
 HOMES = {"walle_guard": "scripts/pi/grow/walle_guard", "walle_grow": "inner/skills/care/walle-skill-grow/walle_grow"}
+PAGES = {"settings.toml": "scripts/pi/grow/settings.toml", "places.toml": "inner/skills/care/walle-skill-grow/places.toml"}
+AGED = "The program on your Pi or its settings differ from those on your main. Run: make grow-on"
 
 
 class Program:
@@ -19,14 +21,13 @@ class Program:
             commit: newest commit of the owner's main.
 
         Returns:
-            What the owner does when the Pi works with another program than the owner's main holds, or "".
+            What the owner does when the Pi works with another program or other settings than the owner's main holds, or "".
         """
-        known = files(self.git, commit)
-        for part, home in HOMES.items():
-            there = {path.removeprefix(f"{home}/"): one.blob for path, one in known.items() if path.startswith(f"{home}/")}
-            if there != self.installed(self.folder / part):
-                return "The program on your Pi differs from the one on your main. Run: make grow-on"
-        return ""
+        homes = tuple(f"{home}/" for home in HOMES.values())
+        there = {path: one.blob for path, one in files(self.git, commit).items() if path.startswith(homes) or path in PAGES.values()}
+        here = {f"{home}/{path}": blob for part, home in HOMES.items() for path, blob in self.installed(self.folder / part).items()}
+        here |= {home: self.named(self.folder / name) for name, home in PAGES.items() if (self.folder / name).is_file()}
+        return "" if here == there else AGED
 
     def installed(self, folder):
         """Args:

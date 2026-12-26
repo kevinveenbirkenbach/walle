@@ -58,11 +58,26 @@ def classify(mine: list) -> tuple[list, list, list]:
     return posts, replies, boosts
 
 
+def report_parts(recent: list) -> set:
+    """Args:
+        recent: Statuses of walle, newest first.
+
+    Returns:
+        The ids of the reports among them, with the later parts that answer an earlier part.
+    """
+    parts = set()
+    for status in reversed(recent):
+        if TITLE in status["content"] or status["in_reply_to_id"] in parts:
+            parts.add(status["id"])
+    return parts
+
+
 def mastodon(span) -> tuple[list[str], list[str]]:
     client = importlib.import_module("mastodon_login").connect()
     me = client.get("v1/accounts/lookup", acct="walle")["id"]
     recent = client.get(f"v1/accounts/{me}/statuses", limit=40)
-    mine = [s for s in recent if inside(s["created_at"], span) and TITLE not in s["content"]]
+    reports = report_parts(recent)
+    mine = [s for s in recent if inside(s["created_at"], span) and s["id"] not in reports]
     posts, replies, boosts = classify(mine)
     told = [mention["acct"] for s in replies for mention in s["mentions"]]
     incoming = incoming_replies(client, recent, me, span)

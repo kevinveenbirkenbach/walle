@@ -26,6 +26,8 @@ on() {
   need docker
   need nvidia-smi
   docker build --tag walle-films "$HERE/box"
+  docker run --rm --network=none --gpus=all --entrypoint true walle-films ||
+    fail "Docker cannot use the graphics card, so nothing is switched on; install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
   mkdir -p "$cloud/auftraege" "$cloud/ergebnisse" "$PROGRAM/walle_films" "$SETTINGS" "$UNITS"
   install -m 0644 "$HERE"/walle_films/*.py "$PROGRAM/walle_films/"
   install -m 0644 "$HERE/units/make.service" "$UNITS/walle-films.service"

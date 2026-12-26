@@ -3,8 +3,8 @@ import sys
 import time
 from dataclasses import dataclass, replace
 
-from walle_grow.changes import files
-from walle_grow.git import GitError, Unanswered
+from walle_grow.changes import changes, files
+from walle_grow.git import WORK, GitError, Unanswered
 from walle_grow.github import own_of
 from walle_grow.judge import OWNER, numbers
 from walle_grow.look import name_of, undone
@@ -12,18 +12,19 @@ from walle_grow.rules import RulesError
 from walle_grow.state import OWNERS, Facts, Past, assemble, gather
 
 from walle_guard import words
-from walle_guard.box import INNER, BoxError, Busy, Deployed
+from walle_guard.box import INNER, BoxError, Busy, Deployed, Held
 from walle_guard.plan import (
     Plan,
     brings,
-    in_line,
+    follow,
+    in_turn,
     is_bad,
-    kept_out,
     lasts,
+    merged_rows,
+    moves,
     passing,
     pulls_of,
     smaller,
-    with_older,
 )
 
 
@@ -83,10 +84,10 @@ class Guard:
         try:
             every = world.github.pulls()
             facts = gather(world.git, world.github, world.places, past, every)
-        except (GitError, RulesError, Unanswered) as error:
+        except (GitError, RulesError, Unanswered):
             self.drop("")
             if every is not None:
-                self.let_go(every, not isinstance(error, RulesError))
+                self.let_go(every)
             raise
         finally:
             store.keep(green=past.green)
@@ -95,39 +96,64 @@ class Guard:
         self.drop(plan.next.commit)
         return [plan.note, self.next_step(facts, plan), words.unread(facts.unread), world.program.aged(facts.main)]
 
-    def let_go(self, every, is_missing):
+    def let_go(self, every):
         """Args:
             every: every pull request the owner's repository ever had.
-            is_missing: whether a fact is missing, so that a new main of the owner may come only when it undoes something.
 
         Returns:
             Nothing. Nobody can tell what may come, but the list of GitHub still tells what the owner closed, and their
-            main what they undid. That leaves him, the closed ones first, the undone ones at the next look.
+            main what they took back. That leaves him, the closed ones first, the rest at the next look. Nothing else
+            moves him away from the main he is well with.
         """
         world, places, live = self.world, self.world.places, self.live()
         own = own_of(every, places)
-        with contextlib.suppress(GitError, Unanswered):
-            world.git.fetch(places.address(places.owner), {f"refs/heads/{places.main}": OWNERS})
-        main = world.git.text("rev-parse", OWNERS)
-        gone = self.undone_in(main, own)
+        main, named = self.newest_main()
+        follow(world.git, self.store, main)
+        gone = frozenset(pull.number for pull, _ in undone(world.git, files(world.git, main), own))
         there = {pull.number for pull in own if pull.state != "closed"} - gone
         stays = tuple((replace(pull, head=live[pull.number]), (), []) for pull in own if pull.number in live.keys() & there)
-        facts = Facts(main, own, (), stays, (), gone, {})
+        facts = Facts(named, own, (), stays, (), gone, {})
         leaves = not live.keys() <= there
-        stays_put = leaves or main == self.store["suspect"]["main"] or (is_missing and gone <= self.undone_in(self.store["main"], own))
+        stays_put = leaves or main == self.store["suspect"]["main"] or not self.takes_back(main)
         small = smaller(world.git, self.store["main"] if stays_put else main, facts, there)
         self.next_step(facts, Plan(small, small, small, (), leaves, ""))
 
-    def undone_in(self, main, own):
+    def newest_main(self):
+        """Returns:
+            The newest commit of the owner's main that is here, and the one GitHub names. Both differ as long as GitHub
+            names it but does not send it.
+        """
+        git, places = self.world.git, self.world.places
+        address, name = places.address(places.owner), f"refs/heads/{places.main}"
+        try:
+            git.fetch(address, {name: OWNERS})
+        except (GitError, Unanswered):
+            with contextlib.suppress(Unanswered):
+                return git.text("rev-parse", OWNERS), git.heads(address, name).get(name)
+        here = git.text("rev-parse", OWNERS)
+        return here, here
+
+    def takes_back(self, main):
         """Args:
             main: a commit of the owner's main.
-            own: pull requests of walle.
 
         Returns:
-            Numbers of those that the owner merged and took back by then.
+            Whether something he has from the last good one is gone there, or is again as it was before.
         """
-        git = self.world.git
-        return frozenset(pull.number for pull, _ in undone(git, files(git, main), own))
+        git, good = self.world.git, self.store["main"]
+        found = [each for each in changes(git, good, main, WORK) if each.path.startswith(f"{INNER}/")]
+        return any(each.new is None or self.was_there(good, each) for each in found)
+
+    def was_there(self, main, change):
+        """Args:
+            main: a commit of the owner's main.
+            change: a file that changes after it.
+
+        Returns:
+            Whether the file already held on that main, or before it, what it becomes.
+        """
+        words = ("log", "-1", "-m", "--first-parent", "--format=%H", f"--find-object={change.new.blob}", main)
+        return self.world.git.text(*words, "--", f":(literal){change.path}") != ""
 
     def live(self):
         """Returns:
@@ -141,20 +167,23 @@ class Guard:
 
         Returns:
             Nothing. A switch to another one that was cut off no longer counts, and he goes back. One that only took away
-            is no way ahead, so it goes on when nobody knows better, and a better one takes its place.
+            is no way ahead, so it goes on when nobody knows better, and a better one takes its place. One that gives him
+            the same is no better: he may be ill with it already, and only the end of the switch brings him back.
 
         Raises:
             Busy: he may still work with it, but somebody waits for an answer. Whoever starts him meanwhile, he comes up
-                with the last good one.
+                with the last good one, unless a git that hangs kept the box from taking it.
         """
         trial, world = self.store["trial"], self.world
         if not trial or trial["commit"] == wanted:
             return
         if trial["smaller"] and wanted:
-            self.store.keep(trial=None, switched=trial["rested"])
+            if moves(world.git, trial["commit"], wanted):
+                self.store.keep(trial=None, switched=trial["rested"])
             return
         if not trial["smaller"]:
-            world.box.take(world.git, trial["home"], world.places.address(world.places.owner))
+            with contextlib.suppress(Held):
+                world.box.take(world.git, trial["home"], world.places.address(world.places.owner))
             trial = trial | {"back": True}
         if self.is_busy():
             raise Busy("a switch that was cut off waits until he is not busy")
@@ -174,7 +203,7 @@ class Guard:
         """Args:
             plan: what this look found.
         """
-        rows = [words.row_of(pull, reasons) for pull, reasons in plan.waiting]
+        rows = [words.row_of([pull.number, pull.head, pull.title], reasons) for pull, reasons in plan.waiting]
         known = {row["number"] for row in rows if row["who"] == OWNER}.intersection(self.store["told"])
         fresh = [row for row in rows if row["who"] == OWNER and row["number"] not in known]
         news = [words.waiting_message(self.world.places, fresh)] if fresh else []
@@ -195,18 +224,13 @@ class Guard:
         git = self.world.git
         public = assemble(git, facts, {})
         note = self.compare(public.commit)
-        apart = kept_out(self.store, facts.looked, note or ("" if self.store["well"] else words.LATER), facts.back)
-        looked, newer = with_older(self.store, facts, apart)
-        whole = assemble(git, replace(facts, looked=looked), apart)
+        follow(git, self.store, facts.main)
+        looked, newer, whole = in_turn(git, self.store, facts, note or ("" if self.store["well"] else words.LATER))
         makes_ill = is_bad(self.store, facts.main)
-        waits = {} if makes_ill else in_line(self.store, whole, facts.looked)
-        if waits:
-            looked, newer = with_older(self.store, facts, waits | apart)
-            whole = assemble(git, replace(facts, looked=looked), waits | apart)
         fine, kept = passing(self.store["waits"], facts, looked)
         leaves = not self.live().keys() <= (kept if makes_ill else fine) and not self.has_same(INNER, whole.commit)
         small = smaller(git, self.store["main"], facts, kept) if leaves or makes_ill else whole
-        return Plan(public, whole, small, (*whole.waiting, *newer), leaves, words.BAD_MAIN if makes_ill else note)
+        return Plan(public, whole, small, merged_rows([*whole.waiting, *newer]), leaves, words.BAD_MAIN if makes_ill else note)
 
     def next_step(self, facts, plan):
         """Args:
@@ -232,7 +256,8 @@ class Guard:
             public: the live state everybody can work out.
 
         Returns:
-            What the owner may want to know when the branch of the fork holds another one, or "".
+            What the owner may want to know when the branch of the fork holds another one, or "". The box asks for every
+            check each time, so when both begin to differ, nothing counts as green here any more until it is asked again.
         """
         if self.shown() == public:
             self.store.keep(differs=0)
@@ -240,7 +265,8 @@ class Guard:
         if self.store["differs"]:
             with contextlib.suppress(BoxError):
                 self.world.box.job("start")
-        self.store.keep(differs=self.store["differs"] or time.time())
+        else:
+            self.store.keep(differs=time.time(), green={})
         return words.differs(self.store["differs"])
 
     def confirm(self, state):

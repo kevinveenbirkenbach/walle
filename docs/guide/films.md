@@ -5,6 +5,7 @@ walle lets your laptop make his films. He puts an order into a folder of your cl
 ## You need
 
 - A Linux laptop with an Intel processor, an NVIDIA graphics card and Docker.
+- The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), which lets Docker use that card.
 - A cloud folder that walle may write to and that is copied to the laptop.
 - 20 GB of free disk space.
 

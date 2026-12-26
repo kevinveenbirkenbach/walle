@@ -9,9 +9,9 @@ Four commands, all started on your computer. They work on the Pi over SSH, and y
 | `make disk-adopt SERIAL=<serial>` | makes a disk the home and keeps what is on it |
 | `make media-copy FROM=<folder> KIND=films` | copies from your computer; `KIND` is `films`, `music`, `games` or `photos` |
 
-## 1. Install two small programs once
+## 1. Install three small programs once
 
-On the Pi: `sudo apt install smartmontools rsync`. The first one asks a disk for its health, the second one copies. On your computer you need `rsync` too, version 3.2.4 or newer.
+On the Pi: `sudo apt install smartmontools rsync util-linux-extra`. The first one asks a disk for its health, the second one copies, the third one proves that a copy is read back from the disk. On your computer you need `rsync` too, version 3.2.4 or newer.
 
 ## 2. Look
 
@@ -38,7 +38,7 @@ A mirror is no backup: what you delete is gone from both disks. Run `make disk-l
 
 You want nothing from the disk: run `make disk-prepare SERIAL=<serial>` with the serial from `make disk-look`. It shows what will be lost and asks you to type the serial again. Leave the disk plugged in meanwhile: when it was changed, the command stops. Then it shows a second passphrase, once. Write it down on paper and put it into your safe: it opens the disk when the Pi is gone. After that it formats the disk. When something fails there, run the same command again: you get a new passphrase, and the old paper is worth nothing.
 
-You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Nobody on the Pi can read more of them than before, only your own login gets a way through. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
+You want to keep what is on it: run `make disk-adopt SERIAL=<serial>`. It asks for the passphrase and formats nothing. Your old folders stay where they are, outside of the box. Nobody on the Pi can read more of them than before, only your own login gets a way through. Move what the box may see into one of the four folders in `shared/`, on the Pi with `sudo mv`, and make it yours with `sudo find /srv/homedisk/shared -mindepth 2 -exec chown -h "$USER" {} +`: of a file that somebody else owns, the Pi does not tell whether it was read from the disk, so `make media-copy` would not say `OK`. When the box cannot read an old file there: `sudo chmod -R a+rX /srv/homedisk/shared`.
 
 When the disk already has a folder `shared` with other things in it, the command stops, because the box would see them. Move them on the Pi, then run the command again. `<part>` is the name in the passphrase question, for example `/dev/sda1`:
 

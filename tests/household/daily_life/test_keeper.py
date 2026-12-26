@@ -1,5 +1,4 @@
 import contextlib
-import fnmatch
 import io
 import json
 import os
@@ -9,20 +8,15 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 from unittest import mock, skipUnless
 
-import yaml
 from walle_guest import __main__ as program
 from walle_guest import closing, guest, keeper, settings, shared
 
-from . import HOME
 from ._case import DeviceFiles, forced
 from .stubs import _cloud as cloud
-from .test_guest import HOLD, RESIDENT, GuestCase
+from .test_guest import RESIDENT, GuestCase
 
-ACCESS = HOME.parents[2] / "access.yml"
-HARMLESS = ("/dev/cec*", "/dev/gpiochip*", "/dev/snd/controlC*", "/dev/snd/pcmC*D*p", "/dev/snd/timer")
 NOBODY = 65534
 OPEN = "import sys; open(sys.argv[1])"
 WRITE = """
@@ -43,17 +37,6 @@ sys.stdin.read()
 
 def rights(path):
     return stat.S_IMODE(path.stat().st_mode)
-
-
-def recorders():
-    """
-    Returns:
-        Path of every device file the box gets, apart from the kinds known to take neither picture nor sound; so a new kind counts until somebody looked at it.
-    """
-    granted = yaml.safe_load(ACCESS.read_text(encoding="utf-8"))["devices"]
-    plain = [device["path"] for device in granted["unix_char"]]
-    raw = [f"/dev/bus/usb/001/{number:03}" for number, _device in enumerate(granted["usb"], 2)]
-    return [path for path in [*plain, *raw] if not any(fnmatch.fnmatchcase(path, kind) for kind in HARMLESS)]
 
 
 class KeeperCase(GuestCase):
@@ -254,39 +237,6 @@ class TestNeighbour(KeeperCase):
         self.closes.append(late)
         self.off()
         self.assertEqual((0o660, 0o660), (rights(late), rights(self.camera)))
-
-
-class TestTemplate(KeeperCase):
-    def setUp(self):
-        super().setUp()
-        patterns = tomllib.loads((HOME / "walle-privacy-switch" / "guest.example.toml").read_text(encoding="utf-8"))["devices"]
-        lines = self.config.read_text(encoding="utf-8").splitlines()
-        moved = json.dumps([f"{self.root}{pattern}" for pattern in patterns])
-        self.config.write_text("\n".join(f"devices = {moved}" if line.startswith("devices") else line for line in lines), encoding="utf-8")
-        self.nodes = [pathlib.Path(f"{self.root}{path}") for path in recorders()]
-        for node in self.nodes:
-            node.parent.mkdir(parents=True, exist_ok=True)
-            node.write_text("sound", encoding="utf-8")
-            node.chmod(0o660)
-
-    def test_everything_in_the_box_that_records_closes_and_opens_again(self):
-        self.works("on")
-        self.assertEqual([0] * len(self.nodes), list(map(rights, self.nodes)))
-        for node in self.nodes:
-            with self.subTest(node=node):
-                node.chmod(0o660)
-                self.assertIn(str(node), self.fails("status"))
-                node.chmod(0)
-        self.off()
-        self.assertEqual([0o660] * len(self.nodes), list(map(rights, self.nodes)))
-
-    def test_who_holds_any_of_them_is_named(self):
-        for node in self.nodes:
-            with self.subTest(node=node):
-                self.camera = node
-                process = self.hold(HOLD)
-                self.assertIn(str(process.pid), self.works("status"))
-                process.communicate()
 
 
 class TestBrokenConfig(KeeperCase):

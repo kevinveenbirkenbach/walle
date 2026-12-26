@@ -206,18 +206,20 @@ class SimulatedCozmo:
         self.screen = bytes(packet.image)
 
     def _live(self) -> None:
-        last = time.perf_counter()
-        next_report = next_picture = last
+        reached = time.perf_counter()
+        next_report = next_picture = reached
         while not self._quit.wait(TICK):
             now = time.perf_counter()
-            self.world.tick(now - last)
-            self.head.tick(now - last)
-            self.arm.tick(now - last)
-            last = now
-            self._report_paths()
-            if self._reporting and now >= next_report:
-                next_report = now + REPORTS
-                self._conn.send(self._state())
+            while reached < now and not self._quit.is_set():
+                step = min(TICK, now - reached)
+                reached += step
+                self.world.tick(step)
+                self.head.tick(step)
+                self.arm.tick(step)
+                self._report_paths()
+                if self._reporting and reached >= next_report:
+                    next_report = reached + REPORTS
+                    self._conn.send(self._state())
             if self.streaming and now >= next_picture:
                 next_picture = now + PICTURES
                 self._send_picture()

@@ -8,6 +8,8 @@ from walle_cozmo.body import home, limits
 from ._household import Household
 from .robot._world import Charger
 
+STALL = 0.3
+
 
 class Homeward(Household):
     def assert_waits_in_front(self) -> None:
@@ -30,6 +32,20 @@ class TestHome(Homeward):
         self.assertFalse(self.world.fell or self.world.rolling)
         self.wait_for(lambda: not self.cozmo.streaming)
         self.assertEqual(self.order("go-home")[0], 0)
+
+    def test_a_stalled_machine_does_not_carry_it_past_its_charger(self) -> None:
+        wait = self.cozmo._quit.wait
+
+        def stalled(seconds: float) -> bool:
+            if self.docks():
+                time.sleep(STALL)
+            return wait(seconds)
+
+        self.change(self.cozmo._quit, "wait", stalled)
+        self.put(380.0, 330.0, 150.0)
+        code, sentence, _ = self.order("go-home")
+        self.assertEqual(code, 0, sentence)
+        self.assertTrue(self.world.on_charger)
 
     def test_it_gives_up_after_three_tries_and_never_falls(self) -> None:
         self.world.charger_hidden = True

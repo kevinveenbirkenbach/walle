@@ -318,6 +318,8 @@ class TestSpokenThings(ProgramCase):
     def five_things(self):
         now = time.time()
         clock = self.enterContext(unittest.mock.patch.object(orders.time, "time", return_value=now))
+        self.since_boot = time.clock_gettime(time.CLOCK_BOOTTIME)
+        self.uptime = self.enterContext(unittest.mock.patch.object(orders.time, "clock_gettime", return_value=self.since_boot))
         for _ in range(5):
             self.lands("milk")
         return clock, now
@@ -327,17 +329,40 @@ class TestSpokenThings(ProgramCase):
         self.refused(wish("milk"))
         self.assertEqual(["5 milk"], self.cloud.titles())
         self.works("list", "add", "milk")
-        clock.return_value = now + 601
+        clock.return_value, self.uptime.return_value = now + 601, self.since_boot + 601
         self.lands("milk")
         self.assertEqual(["7 milk"], self.cloud.titles())
+
+    def test_a_clock_set_back_and_forward_again_opens_nothing(self):
+        clock, now = self.five_things()
+        clock.return_value = now - 3600
+        self.refused(wish("milk"))
+        clock.return_value = now
+        self.refused(wish("milk"))
+        self.assertEqual(["5 milk"], self.cloud.titles())
+        process, here = self.start()
+        here.sendall(wish("milk"))
+        here.shutdown(socket.SHUT_WR)
+        self.assertFalse(finish(process, here)[0]["done"])
 
     def test_a_clock_that_is_set_back_opens_nothing_and_shuts_nothing_for_long(self):
         clock, now = self.five_things()
         clock.return_value = now - 3600
         self.refused(wish("milk"))
-        clock.return_value = now - 3600 + 601
+        clock.return_value, self.uptime.return_value = now - 3600 + 601, self.since_boot + 601
         self.lands("milk")
         self.assertEqual(["6 milk"], self.cloud.titles())
+
+    def test_the_limit_holds_across_a_restart_of_the_box_and_ends(self):
+        clock, now = self.five_things()
+        other_boot = Path(self.enterContext(tempfile.TemporaryDirectory())) / "boot_id"
+        other_boot.write_text("another boot")
+        self.enterContext(unittest.mock.patch.object(orders, "BOOT", other_boot))
+        self.uptime.return_value = 30.0
+        clock.return_value = now - 3600
+        self.refused(wish("milk"))
+        clock.return_value, self.uptime.return_value = now - 3600 + 601, 30.0 + 601
+        self.lands("milk")
 
     def test_things_at_the_same_moment_all_count(self):
         running = [self.start() for _ in range(4)]

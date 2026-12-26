@@ -5,14 +5,14 @@ on:
     paths:
       - .github/workflows/entry-cozmo.yml
       - scripts/agent/cozmo/**
-      - tests/check/cozmo-tests.sh
+      - scripts/check/cozmo_tests.sh
       - tests/household/cozmo/**
   push:
     branches: [main]
     paths:
       - .github/workflows/entry-cozmo.yml
       - scripts/agent/cozmo/**
-      - tests/check/cozmo-tests.sh
+      - scripts/check/cozmo_tests.sh
       - tests/household/cozmo/**
 
 permissions:
@@ -51,4 +51,4 @@ jobs:
         run: python -m playwright install --with-deps chromium
 
       - name: 🧪 Run every Cozmo test, four files at a time
-        run: bash tests/check/cozmo-tests.sh
+        run: bash scripts/check/cozmo_tests.sh

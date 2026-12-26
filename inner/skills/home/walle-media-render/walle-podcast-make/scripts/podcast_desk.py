@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 STATE = Path("/opt/data/private/podcast/queue.json")
+HOME = ZoneInfo("Europe/Berlin")
 PEERTUBE = "https://video.veen.world"
 CHANNEL = "strom_und_seele"
 CHANNEL_PAGE = f"{PEERTUBE}/c/{CHANNEL}/videos"
@@ -47,7 +48,7 @@ def fetch(path: str) -> dict:
 
 
 def today() -> str:
-    return datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+    return datetime.now(HOME).date().isoformat()
 
 
 def episode(state: dict, name: str) -> dict:
@@ -132,15 +133,28 @@ def ready(state: dict, name: str, file: str, consent: str) -> None:
     episode(state, name).update(file=file, consent=consent)
 
 
+def set_language(state: dict, name: str, code: str) -> None:
+    episode(state, name)["language"] = guest_language({"language": code})
+
+
+def video_of(url: str) -> str:
+    return url.rstrip("/").rsplit("/", 1)[-1]
+
+
 def published(state: dict, name: str, url: str, day: str) -> None:
     item = episode(state, name)
     language = guest_language(item)
-    video = fetch("videos/" + url.rstrip("/").rsplit("/", 1)[-1])
+    video = fetch("videos/" + video_of(url))
+    addresses = {video_of(url), video["uuid"], video.get("shortUUID")}
+    if any(other["url"] and video_of(other["url"]) in addresses for key, other in state["episodes"].items() if key != name):
+        raise Refused("another episode is noted with this video")
     if (video["channel"]["name"], video["privacy"]["id"], video["state"]["id"]) != (CHANNEL, 1, 1):
         raise Refused("the video is not public on the channel")
     if not video.get("language") or video["language"]["id"] != language:
         raise Refused("the video language differs from the guest language")
-    check_title(video["name"], channel_titles(skip=video["uuid"]))
+    if datetime.fromisoformat(video["publishedAt"]).astimezone(HOME).date() < date.fromisoformat(item["recorded"]):
+        raise Refused("the video was published before this episode was recorded")
+    next_number([*channel_titles(skip=video["uuid"]), video["name"]])
     item.update(url=url, published=day)
 
 
@@ -229,6 +243,7 @@ def parse(arguments: list[str]) -> argparse.Namespace:
         "report": [], "due": [], "number": [], "check": ["title"], "describe": ["name"], "answers": ["name"],
         "add": ["name", "title", "recorded", "guest", "language"], "ready": ["name", "file", "consent"],
         "published": ["name", "url"], "reserve": ["name", "address"], "ask": ["name", "address", "question"],
+        "language": ["name", "language"],
     }
     for command, names in fields.items():
         sub = commands.add_parser(command)
@@ -256,6 +271,8 @@ def change(given: argparse.Namespace, state: dict, day: str) -> bool:
             add(state, given.name, {key: getattr(given, key) for key in keys})
         case "ready":
             ready(state, given.name, given.file, given.consent)
+        case "language":
+            set_language(state, given.name, given.language)
         case "published":
             published(state, given.name, given.url, day)
         case "reserve":

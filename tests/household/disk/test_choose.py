@@ -44,6 +44,25 @@ class ChooseTest(unittest.TestCase):
         with incus(**answers), self.assertRaises(RefusedError) as caught:
             choose.choose(serial)
         self.assertIn(naming, str(caught.exception))
+        return str(caught.exception)
+
+    def test_each_refusal_says_why_in_one_sentence(self):
+        mounted = device("sda", serial="FREE", children=[device("sda1", type="part", mountpoints=["/mnt/old"])])
+        opened = device("sda", serial="FREE", children=[device("opened", type="crypt")])
+        pool = [{"name": "big", "config": {"source": "/dev/sda"}}]
+        for serial, disks, pools, why in (
+            ("SYS", [system_disk()], [], "system disk"),
+            ("FREE", [mounted], [], "mounted"),
+            ("FREE", [self.free], pool, "Incus"),
+            ("FREE", [opened], [], "is open"),
+            ("", [self.free], [], "SERIAL is missing"),
+            ("WRONG", [self.free], [], "no disk has the serial"),
+            ("FREE", [self.free, device("sdb", serial="FREE")], [], "same serial"),
+        ):
+            self.disks = disks
+            with self.subTest(why=why):
+                said = self.assert_refused(serial, why, pools=pools)
+                self.assertNotRegex(said, r"\n|[.!?] ")
 
     def test_a_free_disk_is_chosen(self):
         with incus():

@@ -1,4 +1,5 @@
 import hashlib
+import mmap
 import os
 import re
 import shutil
@@ -25,6 +26,23 @@ def checksums(folder):
     }
 
 
+def drops_pages(folder):
+    """
+    Args:
+        folder: a folder of the file system to ask.
+
+    Returns:
+        True when a file there leaves the memory once the kernel is told to drop it.
+    """
+    with tempfile.NamedTemporaryFile(dir=folder) as probe:
+        probe.write(bytes(1 << 16))
+        probe.flush()
+        os.fsync(probe.fileno())
+        os.posix_fadvise(probe.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        asked = ["fincore", "--noheadings", "--raw", "--output", "PAGES", probe.name]
+        return subprocess.run(asked, capture_output=True, text=True, check=True).stdout.strip() == "0"
+
+
 @unittest.skipUnless(shutil.which("rsync"), "rsync is not installed")
 class MediaCopyTest(unittest.TestCase):
     def setUp(self):
@@ -45,6 +63,7 @@ class MediaCopyTest(unittest.TestCase):
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))
         shutil.copy(HERE / "programs" / "ssh.sh", self.programs / "ssh")
         shutil.copy(HERE / "programs" / "rsync.sh", self.programs / "rsync")
+        shutil.copy(HERE / "programs" / "fincore.sh", self.programs / "fincore")
         shutil.copy(HERE / "programs" / "sync.sh", self.programs / "sync")
         for program in self.programs.iterdir():
             program.chmod(0o755)
@@ -56,6 +75,7 @@ class MediaCopyTest(unittest.TestCase):
             "RSYNC_STATUS": "0",
             "COMPARE_STATUS": "0",
             "SYNC_STATUS": "0",
+            "HELD": "",
             "HOME_DISK_ROOT": str(root / "disk"),
             "HOME_DISK_MOUNTS": str(root / "mounts"),
             "PATH": f"{self.programs}:{os.environ['PATH']}",
@@ -264,6 +284,41 @@ class MediaCopyTest(unittest.TestCase):
         forget = next(n for n, line in enumerate(words) if "iflag=nocache" in line)
         self.assertLess(receiver[0] + between.index("sync"), forget)
         self.assertLess(forget, receiver[1])
+
+    def test_a_film_that_stays_in_the_memory_of_the_pi_is_no_success(self):
+        for name in ("big film.mkv", "a.mkv"):
+            with self.subTest(name), unittest.mock.patch.dict(self.environment, {"HELD": name}):
+                status, output = self.copy(self.source, "films")
+                self.assertNotEqual(status, 0, output)
+                self.assertNotIn("OK:", output)
+                self.assertIn(name.replace(" ", "\\ "), output)
+                self.assertIn("chown -h", output)
+
+    @unittest.skipUnless(shutil.which("fincore"), "fincore is not installed")
+    def test_pages_another_program_holds_are_seen_by_the_real_fincore(self):
+        if not drops_pages(self.films.parent):
+            self.skipTest("the temporary folder keeps every page in memory, as tmpfs does")
+        (self.programs / "fincore").unlink()
+        self.assertEqual(self.copy(self.source, "films")[0], 0)
+        with (self.films / "big film.mkv").open("rb") as film, mmap.mmap(film.fileno(), 0, prot=mmap.PROT_READ) as held:
+            self.assertEqual(len(held[:]), FILM_SIZE)
+            status, output = self.copy(self.source, "films")
+        self.assertNotEqual(status, 0, output)
+        self.assertNotIn("OK:", output)
+
+    def test_a_film_only_on_the_disk_may_stay_in_memory(self):
+        (self.films / "only here.mkv").write_bytes(b"somebody watches this")
+        with unittest.mock.patch.dict(self.environment, {"HELD": "only here.mkv"}):
+            status, output = self.copy(self.source, "films")
+        self.assertEqual(status, 0, output)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read every file")
+    def test_an_unreadable_file_that_only_the_disk_holds_is_no_obstacle(self):
+        sealed = self.films / "sealed.mkv"
+        sealed.write_bytes(b"left by somebody else")
+        sealed.chmod(0)
+        status, output = self.copy(self.source, "films")
+        self.assertEqual(status, 0, output)
 
     def test_a_disk_that_does_not_take_the_films_is_no_success(self):
         self.environment["SYNC_STATUS"] = "1"

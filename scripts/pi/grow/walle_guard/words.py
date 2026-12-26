@@ -66,14 +66,15 @@ def turn(reasons):
 
 def row_of(pull, reasons):
     """Args:
-        pull: a pull request that waits.
+        pull: number, commit and title of a pull request that waits.
         reasons: why.
 
     Returns:
         What make grow-status and the messages need of it.
     """
+    number, commit, title = pull
     texts = [reason.text for reason in reasons]
-    return {"number": pull.number, "title": pull.title, "who": turn(reasons), "reasons": texts}
+    return {"number": number, "commit": commit, "title": title, "who": turn(reasons), "reasons": texts}
 
 
 def live_message(places, pulls):
@@ -109,10 +110,12 @@ def waiting_message(places, rows):
     return "\n".join(["This waits for you:", *lines, end])
 
 
-def back_message(places, trial):
+def back_message(places, trial, has_more, hoped):
     """Args:
         places: where everything lies.
         trial: what he fell ill with; he is well again without it.
+        has_more: whether others still wait for their turn.
+        hoped: what the status shows of the others that made him ill alone before and hoped for one that came after.
 
     Returns:
         The one message that says so.
@@ -124,7 +127,7 @@ def back_message(places, trial):
         do = "Please undo that merge, or let me mend it."
     elif trial["smaller"]:
         head = "Something had to leave me, and I fell ill without it. Now I have only what you accepted. I left this out:"
-        do = "You need to do nothing. It comes back with the next switch, and if I fall ill again, one by one."
+        do = "You need to do nothing. It comes back with the next switch, and if I fall ill again, in parts."
     elif trial["main_is_new"] and not trial["fresh"]:
         head = "I fell ill with what you merged or changed last on GitHub, so I went back to what I had before. Maybe one of these needs what you took away:"
         do = "You need to do nothing. Next I try your version without them, and if I am well with it, they come back."
@@ -133,11 +136,26 @@ def back_message(places, trial):
         do = "Do not merge it yet. Next I try your merge without it."
     elif len(pulls) > 1:
         head = "I tried this and fell ill, so I went back to what I had before:"
-        do = "Do not merge it yet. Next I try it one by one, one every six hours."
+        do = "Do not merge it yet. Next I try one half of it and then smaller parts, one every six hours, until I know which one it is."
+    elif has_more:
+        head = "I tried this and fell ill, so I went back to what I had before:"
+        do = "Do not merge it yet. Maybe it needs something else that is new, so it gets one more try after that."
     else:
         head = "I tried this and fell ill, so I went back to what I had before:"
-        do = "Do not merge it. Close it, or let me mend it first."
+        do = "\n".join(["Do not merge it. Close it, or let me mend it first.", *others(places, hoped)])
     return "\n".join([head, *lines, do, "I am well again."])
+
+
+def others(places, rows):
+    """Args:
+        places: where everything lies.
+        rows: what the status shows of those that made him ill alone before and hoped for one of the others.
+
+    Returns:
+        The lines about them, none when there are none.
+    """
+    lines = [f"- {row['title']}: {link(places, row['number'])}" for row in rows]
+    return lines and ["The same goes for this. I fell ill with it before, and nothing new helped:", *lines]
 
 
 def trouble(error, moment):
@@ -160,8 +178,18 @@ def trouble(error, moment):
     if isinstance(error, Full):
         return f"Nothing new comes since {when}: {error} What you closed still leaves."
     if isinstance(error, RulesError):
-        return f"This program cannot read your rules on {when}: {error}. If they are new, run make grow-on."
+        return f"This program cannot read your rules on {when}: {error}. If they are new, run make grow-on. Until then nothing new comes, also not from your main. What you close or take back still leaves."
     return f"Something went wrong on {when}: {error}. The next look tries again."
+
+
+def unwritten(error):
+    """Args:
+        error: what the disk of the Pi said.
+
+    Returns:
+        What the owner does when walle went home, but the Pi cannot note it.
+    """
+    return f"The Pi cannot note that growing is off ({error}), so make grow-status still shows the time before. Make room on its disk, then run make grow-off again"
 
 
 def short(message):

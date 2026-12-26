@@ -3,10 +3,12 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import subprocess
 import tempfile
 import time
 import tracemalloc
 import unittest
+import unittest.mock
 from collections.abc import Callable
 from dataclasses import replace
 from html.parser import HTMLParser
@@ -17,6 +19,7 @@ from scripts.household.screen.kiosk import photos, server
 from tests.household.screen import _bench as bench
 
 PAGE = bench.REPO / "inner" / "screen"
+NOBODY = 65534
 
 
 class Links(HTMLParser):
@@ -210,6 +213,29 @@ class Callers(Served):
                     self.assertEqual(status, 403)
                     self.assertNotIn(b"one.png", body)
                     self.assertNotIn(b"Dinner", body)
+
+    def test_the_real_lookup_tells_a_caller_from_the_user_of_the_page_server(self) -> None:
+        mine = os.getuid()
+        with unittest.mock.patch.object(server.os, "getuid", return_value=mine + 1):
+            for path in ("/photos.json", "/photo/one.png", "/events"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.get(path)[0], 403)
+        self.assertEqual(self.get("/photos.json")[0], 200)
+
+    def curl(self, path: str, user: int) -> bytes:
+        address = f"http://{server.HOST}:{self.box.port}{path}"
+        command = ["curl", "--silent", "--noproxy", "*", "--max-time", "5", "--write-out", "\n%{http_code}", address]
+        return subprocess.run(command, user=user, capture_output=True, check=False).stdout
+
+    @unittest.skipUnless(os.geteuid() == 0, "needs root to act as somebody else")
+    def test_another_user_gets_neither_frames_nor_a_photo_by_the_real_lookup(self) -> None:
+        self.assertTrue(self.curl("/photos.json", os.getuid()).endswith(b"200"))
+        for path in ("/photos.json", "/photo/one.png", "/events"):
+            with self.subTest(path=path):
+                said = self.curl(path, NOBODY)
+                self.assertTrue(said.endswith(b"403"), said)
+                for secret in (b"PNG one", b"one.png", b"Dinner"):
+                    self.assertNotIn(secret, said)
 
     def test_the_question_goes_to_the_table_with_the_callers_own_port(self) -> None:
         asked: list[tuple[tuple[str, int], str, int]] = []

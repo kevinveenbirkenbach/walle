@@ -1,4 +1,5 @@
 import unittest
+import urllib.parse
 from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
@@ -85,6 +86,30 @@ class GithubTest(unittest.TestCase):
         thread = post("ann", "An issue", comments_url="https://c.test", updated_at="2026-12-26T11:00:00Z")
         found, cursor = self.collect(thread, [post("bob", "Hello"), post("eve", "Look, @WalleDeDomo")], 2)
         self.assertEqual([item.author for item in found], ["eve@github.com"])
+        self.assertEqual(cursor, "2026-12-26T11:50:00Z")
+
+    def test_more_threads_of_one_second_than_a_page_holds_are_all_read(self):
+        second = "2026-12-26T11:00:00Z"
+        threads = [post("wallededomo", "Mine", id=number, html_url=f"https://github.com/o/r/issues/{number}", comments_url=f"https://c.test/{number}", updated_at=second) for number in range(5)]
+        read_first = threads[0]
+
+        def read(url):
+            if "/search/" not in url:
+                return []
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            since = query["q"][0].partition("updated:>=")[2]
+            found = sorted((thread for thread in threads if thread["updated_at"] >= since), key=lambda thread: thread["updated_at"])
+            return {"items": found[:int(query["per_page"][0])]}
+
+        seen, cursor = [], second
+        with patch.object(github_threads, "THREADS_PER_RUN", 2), patch.object(channels.comments, "read", side_effect=read):
+            for run in range(3):
+                found, cursor = github_threads.collect(cursor, NOW)
+                seen += [item.key for item in found]
+                if run == 0:
+                    read_first["updated_at"] = "2026-12-26T11:30:00Z"
+        self.assertEqual(set(seen), {thread["html_url"] for thread in threads})
+        self.assertEqual(seen.count(read_first["html_url"]), 2)
         self.assertEqual(cursor, "2026-12-26T11:50:00Z")
 
     def test_a_full_page_goes_on_where_it_ended(self):

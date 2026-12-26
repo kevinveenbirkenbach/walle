@@ -106,13 +106,13 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 
 ### Prepare and adopt
 
-- [ ] The system disk, a mounted disk, a disk Incus uses, an open disk, a missing, wrong or doubled serial and a run without a terminal are refused, each with one sentence.
+- [x] The system disk, a mounted disk, a disk Incus uses, an open disk, a missing, wrong or doubled serial and a run without a terminal are refused, each with one sentence.
 - [ ] What will be lost and the mode of the case are shown. Only the same serial, typed again, goes on. There is no force flag.
 - [ ] After a restart the disk opens and mounts by itself, also under another device name.
 - [ ] With the disk missing, the Pi, Incus and the box still start.
 - [ ] The second passphrase opens the disk and is stored nowhere. It is shown as soon as the disk knows it, before anything else can fail.
 - [x] Another disk that takes the place of the chosen one while the owner types is not touched.
-- [ ] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
+- [x] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
 - [ ] While the disk is missing, the box sees an empty folder and nothing of the system disk.
 - [ ] `make disk-adopt` keeps every file and formats nothing. Outside of `shared/` nobody but the owner's login gets to read more of the old files than before. It refuses a disk with a copy of itself next to it.
 - [ ] Ctrl-C at any moment, once or twice, a lost connection or a damaged file system leaves no disk open and hides no other disk.

@@ -49,6 +49,8 @@ class TerminalTest(unittest.TestCase):
                 )
                 self.assertNotEqual(done.returncode, 0)
                 self.assertFalse(self.called.exists())
+                [said] = done.stderr.decode().splitlines()
+                self.assertIn("terminal", said)
 
     def on_the_pi(self, ssh, **environment):
         """
@@ -218,7 +220,10 @@ class TerminalTest(unittest.TestCase):
 
     def test_the_tool_itself_refuses_a_run_without_a_terminal(self):
         lock, command = unittest.mock.MagicMock(), unittest.mock.Mock()
-        self.assertEqual(self.run_main(False, lock=lock, command=command)[0], 1)
+        status, errors = self.run_main(False, lock=lock, command=command)
+        self.assertEqual(status, 1)
+        [said] = errors.splitlines()
+        self.assertIn("terminal", said)
         lock.assert_not_called()
         command.assert_not_called()
         self.assertEqual(self.run_main(True, lock=lock, command=command)[0], 0)

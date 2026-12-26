@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import sys
 from collections import Counter
 from dataclasses import asdict
@@ -124,7 +125,11 @@ def track(home: Path, now: datetime) -> int:
     own = {"mail": mail_reader.collect, "github": lambda: from_github(state, now)}
     for name, read in (channels.SOURCES | own).items():
         added += take_in(state, attempt(name, read, failed), agents)
-    rules = outbound.load(outbound.RULES)
+    try:
+        rules = outbound.load(outbound.RULES)
+    except (OSError, ValueError) as error:
+        failed.append(f"rules: {type(error).__name__}")
+        rules = {}
     drafted = triage.draft_all(list(state["items"].values()), lambda spoken: outbound.notice(rules, spoken), now)
     save(home, state)
     report(added, drafted)
@@ -139,7 +144,10 @@ def change(home: Path, now: datetime, args: argparse.Namespace) -> int:
     if not matching or (args.command == "topic" and not matching[0]["topic"]):
         print("FEHLER: keine solche Nachricht", file=sys.stderr)
         return 1
+    changed = matching[0].get(args.command) != args.value
     matching[0][args.command] = args.value
+    if args.command == "language" and changed:
+        triage.judge_again(matching[0])
     save(home, state)
     return 0
 
@@ -172,17 +180,29 @@ def show(home: Path, now: datetime) -> int:
     return 0
 
 
+def language_code(value: str) -> str:
+    """Args:
+        value: what was typed after the id.
+
+    Returns:
+        The two letters of an ISO 639-1 language code.
+    """
+    if not re.fullmatch(r"[a-z]{2}", value):
+        raise argparse.ArgumentTypeError("give the two-letter code of the language")
+    return value
+
+
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="inbox_track.py")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("run")
     commands.add_parser("show")
     commands.add_parser("mail")
-    choices = {"topic": triage.TOPIC_STATES, "label": triage.CATEGORIES, "language": tuple(triage.RULES["languages"])}
-    for name, values in choices.items():
+    values = {"topic": {"choices": triage.TOPIC_STATES}, "label": {"choices": triage.CATEGORIES}, "language": {"type": language_code}}
+    for name, allowed in values.items():
         command = commands.add_parser(name)
         command.add_argument("id")
-        command.add_argument("value", choices=values)
+        command.add_argument("value", **allowed)
     return parser.parse_args(argv)
 
 

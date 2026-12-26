@@ -98,7 +98,7 @@ class Show(Command):
         self.assertEqual(code, 1)
         self.assertTrue(err)
         self.assertEqual(now.show, "face")
-        self.assertTrue(now.card)
+        self.assertRegex(now.card, "games.*not answer")
         self.assertEqual(now.alarm, "")
         self.assertGreater(now.card_until, before)
 
@@ -123,6 +123,9 @@ class Show(Command):
         self.assertEqual(code, 1)
         self.assertIn("SCREEN_FILMS_URL", err)
         self.assertNotIn("hidden-path-part", err)
+        self.assertEqual(self.on().show, "face")
+        self.assertRegex(self.on().card, "films.*not answer")
+        self.assertNotIn("hidden-path-part", self.on().card)
 
     def test_address_that_sends_the_browser_on_to_a_dead_server_puts_a_card_on_the_face(self) -> None:
         self.web.forward(f"http://127.0.0.1:{bench.free_port()}/web/")

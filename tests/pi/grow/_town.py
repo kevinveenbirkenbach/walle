@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 
 from walle_grow.git import COMMIT, Git
-from walle_grow.github import Github, Places
+from walle_grow.github import Github, Places, moment
 from walle_grow.rules import PLACE, rules_of
 from walle_grow.state import build
 
-from tests.pi.grow._hub import FORK, OWNER, Hub, Request, serve
+from tests.pi.grow._hub import FORK, OWNER, TODAY, Hub, Request, serve
 
 MODEL = "Model: Claude Opus 5.6"
 SOMEBODY = {
@@ -96,18 +96,19 @@ def git(folder, *words, given=b"", extra=None):
     return done.stdout.decode().strip()
 
 
-def write(folder, files, message, *parents):
+def write(folder, files, message, *parents, when=None):
     """Args:
         folder: a bare repository.
         files: path to text, to a pair of mode and text or something git holds, or to None when it goes away.
         message: text of the commit.
         parents: commits it follows; the files change those of the first one.
+        when: Unix time it carries, or None for now.
 
     Returns:
         The new commit.
     """
     says = message.encode()
-    lines = [b"commit refs/town/new\ncommitter somebody <somebody@localhost> %d +0000\n" % time.time()]
+    lines = [b"commit refs/town/new\ncommitter somebody <somebody@localhost> %d +0000\n" % (when or time.time())]
     lines.append(b"data %d\n%s\n" % (len(says), says))
     lines += [f"{word} {parent}\n".encode() for word, parent in zip(["from", "merge", "merge"], parents, strict=False)]
     for path, new in files.items():
@@ -135,7 +136,8 @@ class Town:
             subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(home)], check=True)
         (self.fork / "objects/info/alternates").write_text(f"{self.owner}/objects\n")
         self.hub = Hub(taken=self.open, fits=self.fits)
-        self.first = self.merge(START, "Start")
+        self.first = write(self.owner, START, "Start", when=moment(f"{TODAY}T00:00:00Z"))
+        git(self.owner, "update-ref", "refs/heads/main", self.first)
         git(self.fork, "update-ref", "refs/heads/main", self.first)
         self.places = Places(str(self.site), OWNER, FORK, "main", "inner-live")
 

@@ -5,6 +5,7 @@ import struct
 import unittest
 import unittest.mock
 
+from homedisk import __main__ as tool
 from homedisk import home
 from homedisk.host import RefusedError
 
@@ -223,6 +224,23 @@ class ReadyTest(HomeCase):
         home.refuse_unready()
         self.encrypted.clear()
         self.assert_refused()
+
+    def test_the_command_asks_for_an_encrypted_disk_before_it_changes_anything(self):
+        change = unittest.mock.Mock()
+        owner = unittest.mock.Mock(geteuid=lambda: 0, environ={"SUDO_USER": "owner"})
+        with (
+            unittest.mock.patch.object(tool, "os", owner),
+            unittest.mock.patch.dict(tool.CHANGES, {"prepare": change, "adopt": change}),
+            unittest.mock.patch.object(home, "box_root", return_value=0),
+        ):
+            for action in ("prepare", "adopt"):
+                with self.subTest(action=action):
+                    self.encrypted.clear()
+                    self.assertRaisesRegex(RefusedError, "not encrypted", tool.command, ["box", "walle", action, "BIG"])
+                    change.assert_not_called()
+            self.encrypted.update({str(home.KEYS.parent), str(home.KEYS)})
+            tool.command(["box", "walle", "prepare", "BIG"])
+        change.assert_called_once()
 
     def test_a_folder_for_keys_that_leads_elsewhere_is_refused(self):
         elsewhere = self.folder / "elsewhere"

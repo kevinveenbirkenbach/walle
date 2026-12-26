@@ -31,6 +31,7 @@ class Playback:
         self.switched: list[tuple[str, str]] = []
         self.open: list[int] = []
         self.dead = False
+        self.device_name = ""
         self._names = list(names)
         self._events: deque[dict] = deque()
         self._units: list[dict] = []
@@ -50,6 +51,9 @@ class Playback:
 
     def ask(self, kind: str, **values: str) -> object:
         self.asked.append((kind, values))
+        if kind == ENTITY and self.device_name:
+            label = f"{self.device_name} {values['name']}"
+            self._units = [one | {"label": label} if one["switch"] == values["entity_id"] else one for one in self._units]
         if kind == "walle_home/units":
             return self._units
         if kind == "config/area_registry/create":
@@ -125,6 +129,19 @@ class PairingTest(unittest.TestCase):
                     Playback("lamp"), "yes", "yes", "1", "hall", "clock", *answers, "no"
                 )
                 self.assertIn(f"rule {rule}.", " ".join(owner.lines))
+
+    def test_a_renamed_channel_is_judged_by_the_name_it_has_now(self):
+        lamp = RECORDED["lamp"]["units"][0]
+        hub = Playback()
+        hub.device_name = "Front door"
+        hub._units = [
+            lamp | {"key": one, "switch": f"light.{one}", "label": f"Front door {one}", "maker": f"relay {one}", "aliases": [one]}
+            for one in ("one", "two")
+        ]
+        owner = Owner("yes", "1", "hall", "lamp")
+        pairing.Pairing(owner.terminal(), hub, self.book).introduce(hub._units[0])
+        self.assertEqual(owner.left, [])
+        self.assertIn("rule alone.", owner.lines[-1])
 
     def test_a_lamp_that_does_not_answer_stays_on_ask(self):
         hub = Playback("lamp")

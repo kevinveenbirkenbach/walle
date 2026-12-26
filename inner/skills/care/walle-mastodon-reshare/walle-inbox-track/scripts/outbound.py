@@ -11,8 +11,14 @@ ADDRESS = re.compile(r"[^\s@,;:<>\"]+@[^\s@,;:<>\"]+\.[^\s@,;:<>\"]+")
 def load(path: Path) -> dict:
     """Returns:
         The private rules of the operator. Without them every private notice and every mail is held.
+
+    Raises:
+        ValueError: The file holds no JSON object.
     """
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    rules = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if not isinstance(rules, dict):
+        raise ValueError("the private rules are no JSON object")
+    return rules
 
 
 def notice(rules: dict, language: str) -> str:
@@ -26,7 +32,9 @@ def notice(rules: dict, language: str) -> str:
     if rules.get("fediverse_dm") != "sender_only_notice" or rules.get("allow_dm_quotation") is not False:
         return ""
     translated = triage.REPLIES["notice"]
-    return translated[language] if language in translated else rules["notice"]
+    if language in translated:
+        return translated[language]
+    return rules["notice"] if "notice" in rules else ""
 
 
 def mail(letter: dict, rules: dict) -> dict:

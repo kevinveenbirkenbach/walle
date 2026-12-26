@@ -68,7 +68,7 @@ flowchart TD
 - [ ] With a projector plugged in, `walle-screen` prints `face` and the projector shows the face; with none it prints `unplugged` and no kiosk process runs.
 - [ ] `walle-screen show face`, `films`, `games`, `photos` and `off` each switch the picture and are printed by `walle-screen` afterwards.
 - [x] `walle-screen show cinema` ends with an error that names the five choices and changes nothing.
-- [ ] `walle-screen show films` with a dead address ends with an error, and the face shows a card that says so; no browser error page appears, also not when the kiosk starts again on that address.
+- [x] `walle-screen show films` with a dead address ends with an error, and the face shows a card that says so; no browser error page appears, also not when the kiosk starts again on that address.
 - [ ] `make desktop-off` gives walle the projector, also after a restart of the Pi. `make desktop-on` shows the desktop, and after a restart walle has the projector again. When one of the two does not start, the other one keeps the projector.
 - [ ] `walle-screen say "<text>"` shows the text over the face and over the photos for 12 seconds.
 - [x] `walle-screen say "<text>"` is refused while a film, a game or a native program is on; with `--alarm smoke`, `water` or `fire` the warning takes the screen.
@@ -77,7 +77,7 @@ flowchart TD
 - [ ] Killing the browser brings the face back within five seconds, from films, games and photos alike.
 - [ ] `walle-screen press tab enter` presses these keys on the film page; any other word ends with an error that names the nine keys; on the face it is refused.
 - [ ] In guest mode running photos give way to the face with the guest sign; photos asked for during the visit show with the sign above them.
-- [ ] A user of the box other than `walle-screen` gets neither the frames nor a photo from the page server.
+- [x] A user of the box other than `walle-screen` gets neither the frames nor a photo from the page server.
 - [ ] The kiosk process sees no camera, no microphone and no GPIO device.
 - [ ] With the network cut, face, photos, cards and off still work, and films and games are refused with a card.
 - [ ] After ten minutes without news the face is black; photos are not; a new state or a command lights it again within a second.

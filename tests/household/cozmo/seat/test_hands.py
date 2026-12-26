@@ -6,6 +6,7 @@ from functools import partial
 from walle_cozmo.answers import Reason
 from walle_cozmo.seat.web import document
 
+from ._web import STUBS
 from .test_page import MENU, RIGHT, SECOND, PageHousehold
 
 LATE = 0.25
@@ -60,7 +61,7 @@ class TestHands(PageHousehold):
             with self.subTest(swallowed):
                 self.page.keyboard.down("d")
                 self.until_it_rolls()
-                self.page.evaluate("(name) => document.body.dispatchEvent(new Event(name, {bubbles: true}))", swallowed)
+                self.page.evaluate("sayOnBody", swallowed)
                 self.stands_soon()
                 self.page.keyboard.down("d")
                 time.sleep(0.5)
@@ -81,16 +82,16 @@ class TestHands(PageHousehold):
         self.plug_in()
         self.tap(MENU)
         self.page.locator("#place").wait_for(state="visible")
-        self.page.evaluate(f"button({RIGHT}, true)")
+        self.page.evaluate("holdButton", [RIGHT, True])
         self.slow("/wish", late)
         self.page.locator("#place").wait_for(state="hidden")
-        self.page.evaluate(f"button({RIGHT}, false)")
+        self.page.evaluate("holdButton", [RIGHT, False])
         self.cozmo.put_down(450.0, 350.0, 180.0)
         self.page.locator("#place").wait_for(state="visible")
         self.assertEqual(self.places(said), 0)
-        self.page.evaluate(f"button({RIGHT}, true)")
+        self.page.evaluate("holdButton", [RIGHT, True])
         self.page.locator("#place").wait_for(state="hidden")
-        self.page.evaluate(f"button({RIGHT}, false)")
+        self.page.evaluate("holdButton", [RIGHT, False])
         self.assertEqual(self.places(said), 1)
 
     @staticmethod
@@ -99,26 +100,26 @@ class TestHands(PageHousehold):
 
     def test_a_click_that_waited_for_a_stalled_wifi_does_nothing(self) -> None:
         self.sit("On the floor")
-        self.page.evaluate("clickWhileStalled('[data-action=sound]', 1200)")
+        self.page.evaluate("clickWhileStalled", ["[data-action=sound]", 1200])
         time.sleep(2.0)
         self.assertFalse(any(self.cozmo.sound))
         self.page.get_by_role("button", name="Make a sound").click()
         self.wait_for(lambda: len(self.cozmo.sound) > 1000)
 
     def test_the_screen_stays_on_after_another_app_was_in_front(self) -> None:
-        self.page.evaluate("countLocks()")
+        self.page.evaluate("countLocks")
         self.sit("On the floor")
-        self.assertEqual(self.page.evaluate("locks"), 1)
+        self.assertEqual(self.page.evaluate("lockCount"), 1)
         for hidden, locks in ((True, 1), (False, 2)):
-            self.page.evaluate("(hidden) => putAside(hidden)", hidden)
-            self.assertEqual(self.page.evaluate("locks"), locks)
+            self.page.evaluate("putAside", hidden)
+            self.assertEqual(self.page.evaluate("lockCount"), locks)
 
     def test_a_second_controller_does_not_take_over_a_pressed_stick(self) -> None:
         self.plug_in()
         self.sit("On the floor")
         self.stick(0.0, -1.0, 0.0)
         self.until_it_rolls()
-        self.page.evaluate("pad = {...pad, index: 1}")
+        self.page.evaluate("takeControllerNumber", 1)
         self.stands_soon()
         self.stick(0.0, 0.0, 0.0)
         time.sleep(0.2)
@@ -141,7 +142,7 @@ class TestHands(PageHousehold):
         self.slow("/stop", broken)
         self.page.get_by_role("button", name="Stop", exact=True).click()
         self.wait_text("status", "did not work")
-        self.wait_for(lambda: self.page.evaluate("1") and len(asked) == 4)
+        self.wait_for(lambda: self.page.title() and len(asked) == 4)
 
     def test_a_stop_after_which_the_wheels_still_turn_is_said(self) -> None:
         self.slow("/stop", lambda route: route.fulfill(json={"ok": False, "sentence": "the wheels still turn"}))
@@ -150,10 +151,12 @@ class TestHands(PageHousehold):
 
     def test_the_page_has_a_text_for_every_reason_to_stop(self) -> None:
         reasons = [reason.name.lower() for reason in Reason]
-        words = (document.FOLDER / "words.js").read_text(encoding="utf-8")
+        blank = self.context.new_page()
+        for script in (document.FOLDER / "words.js", STUBS / "page.js"):
+            blank.add_script_tag(path=script)
         for language in ("en", "de"):
             with self.subTest(language):
-                texts = self.page.evaluate(f"(language) => {{ {words} return WORDS[language].stopped; }}", language)
+                texts = blank.evaluate("stoppedTexts", language)
                 self.assertEqual([name for name in reasons if not texts.get(name)], [])
 
     def test_the_page_tells_a_lost_login_from_a_lost_wifi(self) -> None:

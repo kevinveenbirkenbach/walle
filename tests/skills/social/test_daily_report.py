@@ -1,6 +1,8 @@
 import importlib.util
 import sqlite3
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +14,32 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 
+class Walle:
+    def __init__(self):
+        self.statuses = []
+
+    def post(self, path, key, body):
+        status = {"id": str(len(self.statuses) + 1), "content": body["status"], "in_reply_to_id": body["in_reply_to_id"],
+                  "created_at": "2026-12-26T00:01:00Z", "reblog": None, "replies_count": 0, "mentions": []}
+        self.statuses.append(status)
+        return status
+
+    def get(self, path, **parameters):
+        return {"id": "walle"} if path == "v1/accounts/lookup" else self.statuses[::-1]
+
+
 class ReportTest(unittest.TestCase):
+    def test_no_part_of_an_earlier_report_counts_as_an_answer(self):
+        walle = Walle()
+        login = types.SimpleNamespace(connect=lambda: walle)
+        with patch.dict(sys.modules, {"mastodon_login": login}):
+            MODULE.send("2026-12-25", "\n".join([f"📋 {MODULE.TITLE} 2026-12-25", *["Zeile des Berichts"] * 60]))
+            self.assertEqual(3, len(walle.statuses))
+            walle.post("v1/statuses", "answer", {"status": "Gern geschehen", "in_reply_to_id": "99"})
+            private, _ = MODULE.mastodon(MODULE.period("2026-12-26"))
+        self.assertIn("1 Antworten", private[0])
+        self.assertIn("0 Beiträge", private[0])
+
     def test_only_matrix_receives_room_names(self):
         with patch.object(MODULE, "SOURCES", (MODULE.chats,)), patch.object(MODULE, "rooms", return_value={"id": "Private room"}):
             with patch.object(MODULE.sqlite3, "connect") as connect:

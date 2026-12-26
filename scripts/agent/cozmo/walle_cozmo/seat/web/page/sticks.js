@@ -114,10 +114,14 @@ class Keyboard {
     this.down.clear();
   }
 
+  concerns(event) {
+    if (!(event.code in KEYS || event.code in KEY_BUTTONS) || event.ctrlKey || event.altKey || event.metaKey) return false;
+    if (event.code !== "Escape" && this.belongsElsewhere(event)) return false;
+    return this.isOn() || ALWAYS.includes(event.code);
+  }
+
   press(event) {
-    if (!(event.code in KEYS || event.code in KEY_BUTTONS) || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.code !== "Escape" && this.belongsElsewhere(event)) return;
-    if (!this.isOn() && !ALWAYS.includes(event.code)) return;
+    if (!this.concerns(event)) return;
     event.preventDefault();
     if (event.repeat) return;
     if (event.code in KEYS) this.down.add(event.code);

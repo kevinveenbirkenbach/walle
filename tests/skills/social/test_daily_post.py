@@ -1,6 +1,9 @@
+import contextlib
 import json
+import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import daily_topic
@@ -27,6 +30,22 @@ def answer(length, number):
     return f"TOPIC {number}\n" + ("word " * 100)[: length - len(end)].strip().ljust(length - len(end), ".") + end
 
 
+@contextlib.contextmanager
+def space_feed():
+    """
+    Yields:
+        The older and the newer picture of the feeds, and a client that posts, with a memory of its own.
+    """
+    older, newer = "https://esahubble.org/images/older/", "https://esahubble.org/images/newer/"
+    feed = "".join(f'<item><title>N</title><link>{link}</link><enclosure url="{link}f.jpg"/></item>' for link in (newer, older))
+    pages = lambda url: (feed if url.endswith("feed/") else '<div class="credit">ESA</div>').encode()
+    client = Mock()
+    client.publish.return_value = {"url": "posted"}
+    with tempfile.TemporaryDirectory() as folder, patch.object(free_picture, "fetch", side_effect=pages):
+        with patch.object(free_picture, "SHOWN", Path(folder) / "shown.json", create=True):
+            yield older, newer, client
+
+
 class PictureTest(unittest.TestCase):
     def test_a_long_description_never_pushes_out_the_credit(self):
         with commons(text="Wort " * 300):
@@ -47,6 +66,24 @@ class PictureTest(unittest.TestCase):
         with commons():
             self.assertTrue(free_picture.run("day", SUNDAY, client).startswith("skip"))
         client.publish.assert_not_called()
+
+    def test_a_space_picture_stays_known_after_its_post_left_the_recent_ones(self):
+        with space_feed() as (older, newer, client):
+            client.recent.return_value = []
+            free_picture.run("space", SUNDAY, client)
+            client.recent.return_value = [{"content": "<p>another post</p>"}] * 20
+            free_picture.run("space", SUNDAY + timedelta(days=21), client)
+        posted = [next(link for link in (older, newer) if link in call.args[2]) for call in client.publish.call_args_list]
+        self.assertEqual(posted, [newer, older])
+
+    def test_a_space_picture_of_a_recent_post_is_learned_and_never_posted_again(self):
+        with space_feed() as (_, newer, client):
+            client.recent.return_value = [{"content": f'<p><a href="{newer}">{newer}</a></p>'}]
+            free_picture.run("space", SUNDAY, client)
+            client.recent.return_value = [{"content": "<p>another post</p>"}] * 20
+            with self.assertRaises(free_picture.NoPicture):
+                free_picture.run("space", SUNDAY + timedelta(days=21), client)
+        client.publish.assert_called_once()
 
     def test_other_hosts_are_refused(self):
         for url in ("http://esahubble.org/a", "https://example.org/a.jpg"):

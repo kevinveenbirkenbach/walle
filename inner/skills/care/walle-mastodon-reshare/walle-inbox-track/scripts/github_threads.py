@@ -15,8 +15,8 @@ def stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def search(since: str) -> list[dict]:
-    query = {"q": f"involves:{ME} updated:>={since}", "sort": "updated", "order": "asc", "per_page": THREADS_PER_RUN}
+def search(since: str, size: int) -> list[dict]:
+    query = {"q": f"involves:{ME} updated:>={since}", "sort": "updated", "order": "asc", "per_page": size}
     return channels.comments.read(f"{API}/search/issues?{urllib.parse.urlencode(query)}")["items"]
 
 
@@ -58,9 +58,27 @@ def is_for_me(post: dict, own: bool, since: str) -> bool:
     return own or f"@{ME}" in post["body"].lower()
 
 
+def pending(cursor: str) -> tuple[list[dict], str]:
+    """Args:
+        cursor: threads that changed since then are read, the oldest first. When more threads than
+        one run reads changed in that second, the ids of those already read follow the time.
+
+    Returns:
+        The threads to read now and the cursor behind them, empty when no thread is left.
+    """
+    mark, *done = cursor.split()
+    size = THREADS_PER_RUN + len(done)
+    listed = search(mark, size)
+    threads = [thread for thread in listed if thread["updated_at"] != mark or str(thread["id"]) not in done]
+    if len(listed) < size:
+        return threads, ""
+    last = listed[-1]["updated_at"]
+    return threads, " ".join([mark, *done, *(str(thread["id"]) for thread in threads)]) if last == mark else last
+
+
 def collect(cursor: str, now: datetime) -> tuple[list[channels.Item], str]:
     """Args:
-        cursor: threads that changed since then are read, the oldest first.
+        cursor: what the last run returned.
         now: the time of this run.
 
     Returns:
@@ -68,9 +86,8 @@ def collect(cursor: str, now: datetime) -> tuple[list[channels.Item], str]:
         moves behind the cursor when it changes again.
     """
     since, found = stamp(now - WINDOW), []
-    threads = search(cursor)
+    threads, following = pending(cursor)
     for thread in threads:
         own = bool(thread["user"]) and thread["user"]["login"] == ME
         found += [item(post, own) for post in posts(thread, since) if is_for_me(post, own, since)]
-    is_full = len(threads) == THREADS_PER_RUN
-    return found, threads[-1]["updated_at"] if is_full else stamp(now - INDEX_DELAY)
+    return found, following or stamp(now - INDEX_DELAY)

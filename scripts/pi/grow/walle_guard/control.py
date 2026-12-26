@@ -74,6 +74,30 @@ def turn_off(guard):
         What to tell the owner.
 
     Raises:
+        ControlError: growing is off, but walle is not back at the owner's main yet, or not well with it, or the disk of the
+            Pi does not take the note about it.
+    """
+    store = guard.store
+    with store.patient():
+        try:
+            said = lead_home(guard)
+        except ControlError as error:
+            if store.refusal is None:
+                raise
+            raise ControlError(f"{error}. {words.unwritten(store.refusal)}") from error
+    if store.refusal is not None:
+        raise ControlError(f"{said} {words.unwritten(store.refusal)}") from store.refusal
+    return said
+
+
+def lead_home(guard):
+    """Args:
+        guard: the watcher.
+
+    Returns:
+        What to tell the owner.
+
+    Raises:
         ControlError: growing is off, but walle is not back at the owner's main yet, or not well with it.
     """
     store = guard.store
@@ -108,14 +132,18 @@ def bring_home(guard):
         BoxError: the box does not do its part.
         GitError: the Pi cannot hand the owner's main over. His loader fetches it itself then.
         Unanswered: the same, because the Pi has to begin anew and does not reach GitHub.
+            When he does not start again after it either, a note at the error says why.
     """
     box = guard.world.box
     try:
         well = come_home(guard)
-    except (BoxError, GitError, Unanswered):
-        box.release()
-        with guard.trial.announced():
-            box.restart()
+    except (BoxError, GitError, Unanswered) as error:
+        try:
+            box.release()
+            with guard.trial.announced():
+                box.restart()
+        except BoxError as second:
+            error.add_note(str(second))
         raise
     box.release()
     return well
@@ -142,14 +170,18 @@ def reason_of(guard, error):
         error: what kept walle from going back.
 
     Returns:
-        The reason in plain words.
+        The reason in plain words, and why he did not start again after it when he did not.
     """
+    later = getattr(error, "__notes__", [])
+    said = "; after that: ".join([str(error), *later])
     with contextlib.suppress(BoxError):
         if guard.world.box.is_deployed():
-            return f"a deploy of his box runs, or one that was cut off left its sign, which ends by itself after six hours ({error})"
+            return f"a deploy of his box runs, or one that was cut off left its sign, which ends by itself after six hours ({said})"
     if isinstance(error, BoxError):
-        return f"his box did not do its part ({error}); look whether he is switched on"
-    return f"the Pi could not hand your main over ({error}), so walle started again and fetches it himself"
+        return f"his box did not do its part ({said}); look whether he is switched on"
+    if later:
+        return f"the Pi could not hand your main over, and walle did not start again to fetch it himself ({said})"
+    return f"the Pi could not hand your main over ({said}), so walle started again and fetches it himself"
 
 
 def show(guard):

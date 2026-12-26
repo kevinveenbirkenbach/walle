@@ -159,6 +159,31 @@ class QueueTest(unittest.TestCase):
         self.run_with([item(1, "Danke", public=False)], NOW)
         self.assertEqual((self.entries()["1"]["status"], self.entries()["1"]["draft"]), ("held", ""))
 
+    def test_a_missing_or_broken_rule_holds_the_notice_and_keeps_the_inbox(self):
+        unknown = [item(1, "Hm.", public=False)]
+        outbound.RULES.write_text(json.dumps({key: value for key, value in OUTBOUND.items() if key != "notice"}))
+        self.assertEqual(self.run_with(unknown, NOW)[0], 0)
+        self.assertEqual(self.entries()["1"]["status"], "held")
+        for broken in ("{", "[]"):
+            with self.subTest(broken):
+                outbound.RULES.write_text(broken)
+                code, output = self.run_with([item(2, "Danke")], NOW)
+                self.assertEqual(code, 1)
+                self.assertIn("FEHLER rules", output)
+                self.assertEqual(set(self.entries()), {"1", "2"})
+
+    def test_a_corrected_language_gets_a_draft_in_that_language(self):
+        self.run_with([item(1, "Danke"), item(2, "Hm, danke, merci", tagged=True)], NOW)
+        first, second = self.entries()["1"]["id"], self.entries()["2"]["id"]
+        self.assertEqual(self.entries()["2"]["status"], "answer")
+        for name, code in ((first, "fr"), (second, "fr")):
+            self.assertEqual(inbox_track.main(["language", name, code], self.home), 0)
+        self.assertEqual((self.entries()["1"]["status"], self.entries()["1"]["draft"]), ("waiting", ""))
+        self.run_with([], NOW)
+        self.assertIn("Merci", self.entries()["1"]["draft"])
+        self.assertEqual(inbox_track.main(["language", first, "pt"], self.home), 0)
+        self.assertEqual((self.entries()["1"]["language"], self.entries()["1"]["status"]), ("pt", "answer"))
+
     def test_topic_state_and_label_are_kept(self):
         self.run_with([item(1, "Danke", tagged=True)], NOW)
         name = self.entries()["1"]["id"]

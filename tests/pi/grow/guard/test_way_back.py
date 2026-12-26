@@ -105,13 +105,14 @@ class WayBack(HouseTest):
     def test_later_merges_do_not_bring_the_broken_one_back(self):
         self.town.offer(BROKEN)
         self.town.merge(CATS, "Cats")
-        self.look()
-        self.look()
+        for _ in range(3):
+            self.look()
         restarts = len(self.lines("restarts"))
         for number in range(2):
             self.town.merge({f"docs/guide/{number}.md": "x\n"}, "A page")
             self.look()
-        self.assertEqual((restarts, 1), (len(self.lines("restarts")), len(self.messages())))
+        self.assertEqual((restarts, 2), (len(self.lines("restarts")), len(self.messages())))
+        self.assertEqual(["walle-cat-greet"], self.skills())
 
     def test_when_the_merge_alone_was_the_fault_the_change_gets_another_chance(self):
         self.town.offer(FISH)
@@ -140,6 +141,45 @@ class WayBack(HouseTest):
         guard.world.box.is_healthy = once
         guard.look()
         self.assertEqual((self.town.first, 1), (self.loaded(), len(self.messages())))
+
+    def test_right_after_the_way_back_the_status_shows_what_was_new_among_those_that_wait(self):
+        old = self.town.offer(CATS)
+        self.look()
+        self.town.offer(BROKEN)
+        self.town.green(self.town.push(old.branch, FISH, start=old.head))
+        self.look()
+        self.assertEqual(({1: "github", 2: "github"}, [1]), self.report())
+        for _ in range(2):
+            self.look()
+        self.assertEqual(({2: "walle"}, [1]), self.report())
+        self.assertNotIn("Comes next", show(self.guard()))
+        self.assertNotIn("leaves him", show(self.guard()))
+
+    def test_as_soon_as_the_one_at_fault_is_known_the_status_says_that_the_others_come_next(self):
+        for files in (BROKEN, CATS, FISH):
+            self.town.offer(files)
+        for _ in range(3):
+            self.look()
+        self.assertEqual(({1: "walle"}, [2, 3]), self.report())
+        self.look()
+        self.assertEqual([2, 3], self.numbers())
+
+    def test_when_nothing_can_help_any_more_the_status_promises_no_other_try(self):
+        for files in (BROKEN, {"inner/skills/care/walle-bird-call/SKILL.md": skill_that("walle-bird-call", "BROKEN")}):
+            self.town.offer(files)
+        for _ in range(3):
+            self.look()
+        rows = Store(self.var)["report"]["waiting"]
+        self.look()
+        self.assertEqual(Store(self.var)["report"]["waiting"], rows)
+
+    def report(self):
+        """Returns:
+            Whose turn it is for each pull request that waits, and the numbers of what he should have, as the status
+            shows both.
+        """
+        report = Store(self.var)["report"]
+        return {row["number"]: row["who"] for row in report["waiting"]}, [number for number, _, _ in report["joined"]]
 
     def test_as_long_as_he_is_ill_the_status_says_so(self):
         sick = self.box / "after-start"
