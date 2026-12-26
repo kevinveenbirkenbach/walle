@@ -106,6 +106,11 @@ class CheckTest(WorkspaceTest):
         (self.pi / "chat.wait").write_text("4")
         self.assertEqual(self.table(self.fails("ssh.once", ""))["5"], "no")
 
+    def test_too_few_watched_logins_count_as_no(self):
+        shown = self.fails("logins.rare", "")
+        self.assertEqual(self.table(shown), dict.fromkeys("1234", "yes") | {"5": "no"})
+        self.assertIn("why: 0 of", shown)
+
     def test_hanging_login_fails(self):
         self.assertEqual(self.table(self.fails("ssh.hangs", ""))["5"], "no")
 

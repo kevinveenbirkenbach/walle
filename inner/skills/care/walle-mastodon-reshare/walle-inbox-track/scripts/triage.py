@@ -96,6 +96,16 @@ def sort_in(item: dict, household: list[str]) -> dict:
     return entry
 
 
+def judge_again(entry: dict) -> None:
+    """Args:
+        entry: a queue entry whose language was corrected. A draft in the old language is dropped.
+    """
+    if entry["status"] in ("drafted", "waiting", "held", "answer"):
+        entry.pop("drafted", None)
+        entry["draft"] = ""
+        entry["status"] = status(entry)
+
+
 def compose(entry: dict) -> str:
     """Returns:
         A ready text from replies.toml. No word of the message goes into it.

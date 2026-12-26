@@ -5,6 +5,8 @@ How changes to this repository are checked.
 
 This repository follows [infinito-nexus/quality](https://github.com/infinito-nexus/quality). `make quality` checks the staged changes with an installed `quality` (`nix profile install github:infinito-nexus/quality/<release-tag>`); `.github/workflows/quality.yml` gates every pull request and every push to `main` with Quality's reusable workflow, pinned to a release commit that Dependabot moves.
 
+Neither `tests.yml` nor `quality.yml` starts again when only the title or the text of a pull request changes. A changed target branch starts nothing either: push a commit, or close and reopen the pull request.
+
 ## Tests
 
 `.github/workflows/tests.yml` runs every test below `tests/` on each pull request to `main` and each push to `main`: one job per folder directly below `tests/` and one for the test files beside them. A folder that holds only folders gives its place to them, so each of them gets a job. Every folder that holds test files runs in a process of its own, with an empty place for compiled files. The page of the run shows per folder how many tests ran, were skipped, with the reason, and failed. Tests that hang are stopped after ten minutes. The job `result` is red when any folder is red.

@@ -54,7 +54,7 @@ The private file `/opt/data/private/outbound-rules.json` names the address that 
 
 ## Languages
 
-Answer in the language of the other person. Ready texts exist in German, English, French and Spanish. In another or an unclear language the entry waits as `answer`; only the private notice then falls back to the text of the private file. A podcast episode is always made in the language of the person interviewed, so each topic carries one; correct it with `language`.
+Answer in the language of the other person. Ready texts exist in German, English, French and Spanish. In another or an unclear language the entry waits as `answer`; only the private notice then falls back to the text of the private file. A podcast episode is always made in the language of the person interviewed, so each topic carries one; correct it with `language` and the two-letter code of any language. The entry is then judged again, and a draft in the old language is written anew.
 
 ## Topics and labels
 

@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import shutil
@@ -6,11 +7,12 @@ from pathlib import Path
 from unittest import mock
 
 from walle_grow.box import Fork
+from walle_grow.git import Git, GitError
 from walle_grow.github import Github
 from walle_guard.box import Box
 from walle_guard.control import turn_on
 from walle_guard.guard import Guard, World
-from walle_guard.program import HOMES, Program
+from walle_guard.program import HOMES, PAGES, Program
 from walle_guard.store import Store
 from walle_guard.trial import Trial
 
@@ -25,7 +27,9 @@ FISH = {"inner/skills/care/walle-fish-feed/SKILL.md": skill("walle-fish-feed")}
 CATS = {"inner/skills/care/walle-cat-greet/SKILL.md": skill("walle-cat-greet")}
 BROKEN = {PLANTS: skill_that("walle-plant-water", "BROKEN")}
 JOB = "inner/skills/care/walle-skill-grow/job.sh"
-PARTS = [path for home in HOMES.values() for path in sorted((REPO / home).rglob("*")) if path.suffix in (".py", ".sh", ".sql")]
+PARTS = [REPO / home for home in PAGES.values()]
+PARTS += [path for home in HOMES.values() for path in sorted((REPO / home).rglob("*")) if path.suffix in (".py", ".sh", ".sql")]
+WRITES = {"fetch", "init", "update-ref", "commit-tree", "write-tree", "read-tree", "update-index", "repack"}
 PROGRAM = {JOB: "exit 0\n"} | {str(path.relative_to(REPO)): path.read_text(encoding="utf-8") for path in PARTS}
 
 
@@ -69,6 +73,8 @@ class HouseTest(TownTest):
         self.program = self.folder / "program"
         for part, home in HOMES.items():
             shutil.copytree(REPO / home, self.program / part, ignore=shutil.ignore_patterns("__pycache__"))
+        for name, home in PAGES.items():
+            shutil.copy(REPO / home, self.program / name)
 
     def guard(self):
         """Returns:
@@ -106,6 +112,22 @@ class HouseTest(TownTest):
         """
         self.show()
         self.guard().look()
+
+    def full_disk(self):
+        """Returns:
+            What makes the disk of the Pi take nothing more until it ends: neither the memory nor anything of git.
+        """
+        call = Git.call
+
+        def reads(store, words, *given, **named):
+            if words[0] in WRITES:
+                raise GitError(f"git {words[0]}: No space left on device")
+            return call(store, words, *given, **named)
+
+        disk = contextlib.ExitStack()
+        disk.enter_context(mock.patch("walle_guard.store.os.replace", side_effect=OSError(28, "No space left on device")))
+        disk.enter_context(mock.patch.object(Git, "call", reads))
+        return disk
 
     def busy(self, agents, state):
         """Args:

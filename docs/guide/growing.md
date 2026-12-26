@@ -66,7 +66,7 @@ You need walle as in [Build your own walle](setup.md), with his own [GitHub acco
 
 New things come at a quiet moment, and **at most once in six hours**, so that he does not restart all day. That is also true for what you close and for what you merge. After a quiet day a change is live within about an hour. When he improves something he already has, he keeps the version that works while GitHub checks the new one, for a day at most, or longer while GitHub does not answer. When a check of the new one ends red, the old one leaves, too, until he has mended it.
 
-After a switch he has 15 minutes to get well. If he is not well by then, he goes back to what he had before, by himself. When several things were new, they come once more, one after the other, one every six hours, so that the one at fault shows. That one stays out until walle has mended it or you close it.
+After a switch he has 15 minutes to get well. If he is not well by then, he goes back to what he had before, by himself. When several things were new, one half of them comes six hours later, then a smaller part every six hours, so that the one at fault shows. That one stays out until walle has mended it or you close it, and everything else comes at once. When it may need one of the others, it gets one more try each time one of them came.
 
 ## Stop it
 
@@ -76,7 +76,7 @@ On your own computer:
 make grow-off
 ```
 
-He goes back to your own `main` at once and stays there, also after a restart or a deploy. That mostly takes a few minutes, and never more than an hour. It works without internet, too, with the last version of your `main` the Pi knows, and also after an update that broke off in the middle. When it cannot bring him back, it says why and what to do. `make grow-on` starts it again.
+He goes back to your own `main` at once and stays there, also after a restart or a deploy. That mostly takes a few minutes, and never more than an hour. It works without internet, too, with the last version of your `main` the Pi knows, after an update that broke off in the middle, and while the disk of the Pi is full. Then it asks you to make room and to run it once more, because it could not write down that it is off. When it cannot bring him back, it says why and what to do. `make grow-on` starts it again.
 
 ## What this does not do
 

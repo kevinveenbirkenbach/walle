@@ -24,6 +24,7 @@ command -v rsync >/dev/null || fail "rsync is not installed on this computer"
 [[ "$(rsync --help)" == *--fsync* ]] || fail "rsync on this computer is older than 3.2.4 and cannot make sure that a film is on the disk"
 require_trusted_pi
 ssh_pi command -v rsync >/dev/null || fail "rsync is not installed on $PI_HOST"
+ssh_pi command -v fincore >/dev/null || fail "fincore is not installed on $PI_HOST, so nobody could tell whether the comparison reads the films from the disk; it is part of the package util-linux-extra"
 mounts="$(ssh_pi findmnt -cRrnvo SOURCE,TARGET "$HOME_DISK")" || fail "no home disk is mounted at $HOME_DISK of $PI_HOST; plug it in, or run make disk-prepare first"
 [ "$mounts" = "$HOME_DEVICE $HOME_DISK" ] || fail "something else is mounted at or below $HOME_DISK of $PI_HOST and could lead the copy elsewhere; unmount it first: $(printf '%q' "$mounts")"
 links="$(ssh_pi find "$HOME_DISK/shared/$kind" -type l -xtype d -print -quit)" || fail "a folder or link in $HOME_DISK/shared/$kind of $PI_HOST cannot be read; its name stands above"
@@ -53,6 +54,13 @@ case "$copy_status" in
 esac
 ssh_pi sync --file-system "$HOME_DISK/shared/$kind" || fail "the disk did not take all files; run the same command again, and look at its health with make disk-look"
 ssh_pi find "$HOME_DISK/shared/$kind" -type f -exec dd "if={}" iflag=nocache count=0 status=none "\;" || fail "the Pi stopped answering; run the same command again"
+pages_left="$(ssh_pi find "$HOME_DISK/shared/$kind" -type f -readable -exec fincore --noheadings --raw --output PAGES,FILE "{}" +)" || fail "the Pi could not say what it still holds in memory; run the same command again"
+held=()
+while read -r pages path; do
+  name="$(printf '%b.' "${path#*/shared/"$kind"/}")"
+  name="${name%.}"
+  if [ -n "$path" ] && [ "$pages" != 0 ] && [ -f "$from/$name" ]; then held+=("$name"); fi
+done <<<"$pages_left"
 say "$(count_matches ' item <f' "$copied") files copied; comparing the checksums of all files"
 
 rsync --recursive --checksum --dry-run --exclude="$partial" \
@@ -75,4 +83,8 @@ skipped="$(find "$from/" ! -type f ! -type d | wc -l)"
 [ "$skipped" -eq 0 ] || fail "$skipped links or special files in $from were not copied; copy what they point to"
 taken="$(find "$from/" -name "$partial" -print -quit)"
 [ -z "$taken" ] || fail "$taken was not copied, because this command uses that name itself; rename it"
+if [ "${#held[@]}" -gt 0 ]; then
+  printf '%q\n' "${held[@]}" >&2
+  fail "the Pi still held these files in its memory, so the comparison may not have read them from the disk; close what plays them, and when another user owns them there, make them yours on $PI_HOST with sudo find $HOME_DISK/shared/$kind -mindepth 1 -exec chown -h \"\$USER\" {} +; then run the same command again"
+fi
 say "OK: every file of $from is in $kind with the same checksum"

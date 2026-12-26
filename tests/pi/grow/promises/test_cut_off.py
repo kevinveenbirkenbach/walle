@@ -1,3 +1,4 @@
+import contextlib
 import os
 import time
 from unittest import mock
@@ -68,6 +69,23 @@ class CutOff(HouseTest):
         self.guard().world.box.restart()
         self.assertEqual(self.town.first, self.loaded())
 
+    def test_one_that_only_took_away_and_makes_him_ill_ends_also_when_a_page_came_meanwhile(self):
+        care = f"{self.data}/skills/charter/care"
+        self.after_start(f'[ ! -e "{care}/walle-cat-greet" ] || [ -e "{care}/walle-fish-feed" ] || echo BROKEN >"{care}/walle-cat-greet/x"')
+        fish = self.town.offer(FISH)
+        self.town.offer(CATS)
+        self.look()
+        fish.state = "closed"
+        self.show()
+        guard = self.guard()
+        with mock.patch.object(guard.trial, "is_well", side_effect=KeyboardInterrupt):
+            self.assertRaises(KeyboardInterrupt, guard.look)
+        self.assertFalse(self.guard().world.box.is_healthy())
+        self.town.merge({"docs/guide/fish.md": "x\n"}, "A page")
+        self.look()
+        self.assertTrue(self.guard().world.box.is_healthy())
+        self.assertIsNone(Store(self.var)["trial"])
+
     def test_one_that_only_took_away_goes_on_without_github(self):
         fish = self.town.offer(FISH)
         self.town.offer(GOOD)
@@ -79,6 +97,24 @@ class CutOff(HouseTest):
         self.assertEqual([2], [number for number, _, _ in Store(self.var)["live"]])
         self.town.hub.status = 200
         self.assertEqual(self.build().commit, self.loaded())
+
+    def test_a_disk_that_is_full_since_the_restart_does_not_keep_him_from_going_back(self):
+        self.town.offer(BROKEN)
+        self.show()
+        guard, disk = self.guard(), contextlib.ExitStack()
+        restart = guard.world.box.restart
+
+        def fills():
+            guard.world.box.restart = restart
+            restart()
+            disk.enter_context(self.full_disk())
+
+        guard.world.box.restart = fills
+        with disk:
+            self.assertRaises(OSError, guard.look)
+            self.assertEqual((self.town.first, "healthy"), (self.loaded(), self.lines("health")[0]))
+        self.look()
+        self.assertEqual((self.town.first, None, 1), (self.loaded(), Store(self.var)["trial"], len(self.messages())))
 
     def test_the_way_back_that_was_cut_off_waits_for_a_deploy(self):
         self.town.offer(BROKEN)

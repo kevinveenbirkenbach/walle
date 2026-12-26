@@ -56,6 +56,31 @@ def later(days, day_of_month):
     return moment
 
 
+def _parent(pid):
+    """Args:
+        pid: a process.
+
+    Returns:
+        The process that started it, or "" when it has ended meanwhile.
+    """
+    try:
+        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rpartition(")")[2].split()[1]
+    except OSError:
+        return ""
+
+
+def _family():
+    """Returns:
+        This process and everything it started that still runs. Nobody else ends one of them while the program looks.
+    """
+    parents = {name: _parent(name) for name in os.listdir("/proc") if name.isdigit()}
+    found, more = set(), {str(os.getpid())}
+    while more:
+        found |= more
+        more = {name for name, parent in parents.items() if parent in found} - found
+    return found
+
+
 def _visible(pid):
     try:
         os.readlink(f"/proc/{pid}/cwd")
@@ -227,7 +252,7 @@ class BenchCase(unittest.TestCase):
         view = self.root / "proc"
         shutil.rmtree(view)
         view.mkdir()
-        running = [] if self.alone else [name for name in os.listdir("/proc") if name.isdigit()]
+        running = [] if self.alone else _family()
         shown = {name for name in running if _visible(name)} | set(self.always_shown)
         for name in [*shown, "self", "sys"]:
             (view / name).symlink_to(f"/proc/{name}")

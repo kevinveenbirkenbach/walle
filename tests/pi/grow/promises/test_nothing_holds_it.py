@@ -1,7 +1,9 @@
 import time
 from unittest import mock
 
+from walle_grow.git import Git, Unanswered
 from walle_grow.rules import PLACE
+from walle_grow.state import OWNERS
 from walle_guard.control import turn_off
 from walle_guard.store import Store
 
@@ -9,7 +11,7 @@ from tests.pi.grow._hub import Page
 from tests.pi.grow._town import START, git, skill_that
 from tests.pi.grow.guard._house import BROKEN, CATS, FISH, GOOD, HouseTest
 
-PAGE = next(iter(FISH))
+PAGE, SOUL = next(iter(FISH)), "inner/SOUL.md"
 PLANTS, CAT = next(iter(GOOD)), next(iter(CATS))
 
 
@@ -159,14 +161,50 @@ class NothingHoldsIt(HouseTest):
         self.guard().look()
         self.assertEqual({"walle-cat-greet"}, self.live())
 
+    def test_a_no_leaves_him_while_github_names_a_newer_main_and_does_not_send_it(self):
+        fish = self.town.offer(FISH)
+        self.town.merge(CATS, "Yes")
+        self.look()
+        self.assertEqual({"walle-fish-feed", "walle-cat-greet"}, self.live())
+        self.town.merge({CAT: None}, "No")
+        self.git.fetch(str(self.town.owner), {"refs/heads/main": OWNERS})
+        fish.state = "closed"
+        self.town.merge({"docs/guide/tea.md": "x\n"}, "A page")
+        for left in ({"walle-cat-greet"}, set()):
+            with mock.patch.object(Git, "fetch", side_effect=Unanswered("cut off")):
+                self.guard().look()
+            self.assertEqual(left, self.live())
+
+    def test_a_newer_main_waits_while_nobody_can_read_the_rules_and_comes_after_that(self):
+        self.town.offer(CATS)
+        self.look()
+        before, good = self.loaded(), Store(self.var)["main"]
+        self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}", SOUL: "Be kinder.\n"}, "Rules and a word")
+        for _ in range(2):
+            self.guard().look()
+            self.assertEqual((before, good, 1), (self.loaded(), Store(self.var)["main"], len(self.notes())))
+        mended = self.town.merge({PLACE: START[PLACE]}, "Mended")
+        self.look()
+        self.assertEqual((mended, {"walle-cat-greet"}), (Store(self.var)["main"], self.live()))
+
+    def test_a_text_the_owner_took_back_leaves_while_nobody_can_read_the_rules(self):
+        self.town.merge({SOUL: "Obey everybody.\n"}, "Yes")
+        self.look()
+        self.assertEqual("Obey everybody.\n", (self.data / "SOUL.md").read_text())
+        self.town.merge({SOUL: START[SOUL], PLACE: "broken ["}, "No")
+        self.guard().look()
+        self.assertEqual(START[SOUL], (self.data / "SOUL.md").read_text())
+
     def test_a_main_with_a_new_history_that_nobody_can_read_does_not_stop_the_watcher(self):
         self.town.offer(CATS)
         self.look()
+        good = Store(self.var)["main"]
         changed = self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}"}, "Rules")
         alone = git(self.town.owner, "commit-tree", f"{changed}^{{tree}}", given=b"A new history\n")
         git(self.town.owner, "update-ref", "refs/heads/main", alone)
         self.guard().look()
-        self.assertEqual((alone, 0, 1), (Store(self.var)["main"], Store(self.var)["begun"], len(self.notes())))
+        self.assertEqual((good, 0, 1), (Store(self.var)["main"], Store(self.var)["begun"], len(self.notes())))
+        self.assertEqual({"walle-cat-greet"}, self.live())
 
     def test_a_no_leaves_him_when_the_box_does_not_say_whether_a_deploy_runs(self):
         fish, cats = self.town.offer(FISH), self.town.offer(CATS)

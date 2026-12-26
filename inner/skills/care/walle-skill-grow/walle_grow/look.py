@@ -1,6 +1,7 @@
 import time
 from dataclasses import dataclass
 from functools import partial
+from itertools import takewhile
 from pathlib import PurePosixPath
 
 from walle_grow.changes import changes
@@ -304,11 +305,11 @@ class Look:
         """
         if {(each.path, each.new) for each in before} <= {(each.path, each.new) for each in found}:
             return True
-        return other.number < number and (self.touches(other.closed, before, found) or self.renews(before, found))
+        return other.number < number and (self.touches(other, before, found) or self.renews(before, found))
 
-    def touches(self, moment, before, found):
+    def touches(self, other, before, found):
         """Args:
-            moment: when the owner closed a pull request.
+            other: a pull request that the owner closed or undid.
             before: every file it changes.
             found: every file an open one changes.
 
@@ -317,19 +318,26 @@ class Look:
         """
         again, known = {each.path for each in found}, self.base.known
         both = [each for each in before if each.path in again and known.get(each.path) != each.new]
-        return any(known.get(each.path) == each.old or not self.is_newer(each.path, moment) for each in both)
+        return any(not self.is_newer(each, other) for each in both)
 
-    def is_newer(self, path, moment):
+    def is_newer(self, change, other):
         """Args:
-            path: a file.
-            moment: Unix time.
+            change: what a pull request does with one file.
+            other: that pull request, which the owner closed or undid.
 
         Returns:
-            Whether the owner's main changed there after it.
+            Whether the owner's main changed there after it. Taking back a merge is the no itself, so when the file is as it
+            was before the merge, only another change after that counts, and only after the last time it was merged.
         """
-        words = ("log", "-1", "--first-parent", "--format=%ct", self.base.main, "--", f":(literal){path}")
-        last = self.git.text(*words)
-        return last != "" and int(last) > moment
+        place = ("--", f":(literal){change.path}")
+        if other.merge and self.base.known.get(change.path) == change.old:
+            shape = ("-m", "--first-parent", "--no-renames", "--raw", "--no-abbrev", "--format=")
+            rows = self.git.text("log", *shape, f"{other.merge}..{self.base.main}", *place).splitlines()
+            before, brought = (each.blob if each else "0" * 40 for each in (change.old, change.new))
+            after = list(takewhile(lambda blob: blob != brought, (row.split()[3] for row in rows)))
+            return before in after[1:]
+        last = self.git.text("log", "-1", "--first-parent", "--format=%ct", self.base.main, *place)
+        return last != "" and int(last) > other.closed
 
     def renews(self, before, found):
         """Args:

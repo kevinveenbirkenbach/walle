@@ -48,9 +48,9 @@ class Silence(HouseTest):
         self.assertTrue(self.nothing_happened())
 
     def test_when_the_rules_are_newer_than_the_program(self):
-        newest = self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}"}, "Newer rules")
+        self.town.merge({PLACE: f"colour = 1\n{START[PLACE]}"}, "Newer rules")
         self.guard().look()
-        self.assertEqual((newest, []), (self.loaded(), Store(self.var)["live"]))
+        self.assertEqual((self.town.first, []), (self.loaded(), Store(self.var)["live"]))
         self.assertIn("make grow-on", self.notes()[0])
 
     def test_a_box_that_shows_nothing_new_gets_its_job_back(self):

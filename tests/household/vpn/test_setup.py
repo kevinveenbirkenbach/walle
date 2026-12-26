@@ -52,6 +52,7 @@ class SetupTest(WorkspaceTest):
         after = self.space.pi_vars.read_text(), self.space.servers.read_text()
         self.assertEqual(after, before)
         self.assertTrue(self.file.exists())
+        return shown
 
     def test_values_land_in_the_inventory_and_no_key_is_seen(self):
         keys, shown = self.credentials()
@@ -142,6 +143,22 @@ class SetupTest(WorkspaceTest):
         self.save(text + text[text.index("[Peer]") :])
         self.unchanged(lambda: self.setup([], self.file))
 
+    def test_each_unusable_file_is_refused_with_one_sentence(self):
+        private = samples.key()
+        good = samples.airvpn(private, samples.key(), samples.key())
+        for why, text in (
+            ("no private key", good.replace(f"PrivateKey = {private}\n", "")),
+            ("2 servers", good + "\n" + good[good.index("[Peer]") :]),
+            ("0 IPv4 addresses", good.replace("10.139.7.21/32,", "")),
+            ("not a WireGuard file", "<html>sign in</html>\n"),
+        ):
+            with self.subTest(why=why):
+                self.save(text)
+                shown = self.unchanged(lambda: self.setup([], self.file))
+                [said] = [line for line in shown.splitlines() if "FAIL" in line]
+                self.assertIn(why, said)
+                self.assertNotRegex(said, r"[.!?] ")
+
     def test_linked_file_is_destroyed_behind_the_link(self):
         link = self.space.root / "link.conf"
         link.symlink_to(self.file)
@@ -152,7 +169,9 @@ class SetupTest(WorkspaceTest):
     def test_what_would_fail_later_is_said_before_the_file_is_asked_for(self):
         self.space.access.write_text("network: {lan_egress: [films]}\n")
         for file in ("", self.file):
-            self.unchanged(partial(self.setup, [], file))
+            shown = self.unchanged(partial(self.setup, [], file))
+            self.assertIn("lan_egress", shown)
+            self.assertNotIn("FILE is missing", shown)
             self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
 
     def test_no_file_named(self):

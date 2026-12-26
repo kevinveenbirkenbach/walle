@@ -1,4 +1,4 @@
-window.clickWhileStalled = (chosen, milliseconds) => {
+window.clickWhileStalled = ([chosen, milliseconds]) => {
   const real = window.fetch;
   window.fetch = async (path, options) => {
     window.fetch = real;
@@ -18,3 +18,10 @@ window.putAside = (hidden) => {
   Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
   document.dispatchEvent(new Event("visibilitychange"));
 };
+window.sayOnBody = (name) => document.body.dispatchEvent(new Event(name, { bubbles: true }));
+window.holdButton = ([at, down]) => window.button(at, down);
+window.takeControllerNumber = (index) => {
+  window.pad = { ...window.pad, index };
+};
+window.lockCount = () => window.locks;
+window.stoppedTexts = (language) => WORDS[language].stopped;

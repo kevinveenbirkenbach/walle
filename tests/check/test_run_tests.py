@@ -114,6 +114,7 @@ class RunTests(unittest.TestCase):
                 (self.room / name).unlink()
 
     def test_a_test_cannot_take_the_rights_of_a_file_away(self):
+        (self.room / "tests/pi/test_good.py").chmod(0o644)
         files = {"tests/pi/deep/__init__.py": "", "tests/pi/deep/test_b.py": f"import os\nos.chmod('tests/pi/test_good.py', 0o600)\n{GOOD}"}
         self.red(files, "tests/pi", "a test in tests/pi/deep changes the checkout: tests/pi/test_good.py")
 

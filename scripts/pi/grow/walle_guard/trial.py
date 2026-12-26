@@ -6,8 +6,8 @@ from walle_grow.pages import SKILL
 from walle_grow.state import OWNERS
 
 from walle_guard import words
-from walle_guard.box import OWN, BoxError, Deployed, expected
-from walle_guard.plan import brings, pulls_of, to_blame
+from walle_guard.box import OWN, BoxError, Deployed, Held, expected
+from walle_guard.plan import brings, left_out, moves, pulls_of, to_blame, without
 from walle_guard.store import NOBODY
 
 GOOD, TRIAL = "refs/walle/good", "refs/walle/trial"
@@ -36,7 +36,7 @@ class Trial:
         trial = {
             "commit": state.commit,
             "main": state.main,
-            "main_is_new": state.main != self.store["main"],
+            "main_is_new": moves(self.world.git, self.store["main"], state.main),
             "pulls": pulls_of(state),
             "fresh": brings(state, self.store["live"]),
             "home": self.store["main"] if is_smaller else self.store["good"],
@@ -52,7 +52,7 @@ class Trial:
         """Raises:
             BoxError: the box is out of reach or a deploy came between; the next look goes on from here.
         """
-        with self.announced():
+        with self.announced(), self.store.patient():
             self.refuse_deploy()
             trial = self.store["trial"]
             if not trial["back"]:
@@ -105,17 +105,19 @@ class Trial:
         """Args:
             trial: what he is well with.
         """
-        grown = self.store["grown"]
-        fresh = [(number, title) for number, head, title in trial["fresh"] if [number, head] not in grown]
+        store, there = self.store, [pull[:2] for pull in trial["pulls"]]
+        fresh = [(number, title) for number, head, title in trial["fresh"] if [number, head] not in store["grown"]]
         news = [words.live_message(self.world.places, fresh)] if fresh else []
+        tried = [] if trial["smaller"] else store["once"]
         self.settle(trial["commit"], trial["main"], trial["pulls"])
-        there = [pull[:2] for pull in trial["pulls"]]
-        self.store.keep(
+        store.keep(
             trial=None,
             well=True,
-            single=[pull for pull in self.store["single"] if pull not in there],
-            grown=[*grown, *(pull for pull in there if pull not in grown)],
-            outbox=[*self.store["outbox"], *news],
+            single=without(store["single"], there),
+            once=without(store["once"], tried),
+            later=without([*store["later"], *tried], there),
+            grown=[*store["grown"], *without(there, store["grown"])],
+            outbox=[*store["outbox"], *news],
         )
 
     def failed(self, trial, well):
@@ -123,25 +125,45 @@ class Trial:
             trial: what he was not well with, or a switch that no longer counts.
             well: whether he is well again without it. Only then it is to blame.
         """
-        if trial["home"] != self.store["good"]:
-            self.settle(trial["home"], self.store["main"], [])
-        news, changes = [], {} if trial["ill"] else {"switched": trial["rested"]}
-        if well and trial["ill"] and (trial["pulls"] or trial["main_is_new"]):
-            news, changes = self.news(trial), to_blame(self.store, trial)
-        elif self.store["well"] and not well:
-            news = [words.UNWELL]
-        self.store.keep(trial=None, well=well, outbox=[*self.store["outbox"], *news], **changes)
+        store = self.store
+        if trial["home"] != store["good"]:
+            self.settle(trial["home"], store["main"], [])
+        if well and trial["ill"]:
+            store.keep(trial=None, well=True, outbox=[*store["outbox"], *self.news(trial)], **to_blame(store, trial))
+            store.keep(report=left_out(store, trial))
+            return
+        news = [words.UNWELL] if store["well"] and not well else []
+        switched = store["switched"] if trial["ill"] else trial["rested"]
+        store.keep(trial=None, well=well, outbox=[*store["outbox"], *news], switched=switched)
 
     def news(self, trial):
         """Args:
             trial: what he was not well with; he is well again without it.
 
         Returns:
-            What to tell the owner. A main of theirs that made him ill alone is told once, however often it is tried.
+            What to tell the owner, nothing when only something left him or when they know it.
         """
-        before = self.store["suspect"]
-        is_told = not trial["pulls"] and before["main"] == trial["main"] and before["at"]
-        return [] if is_told else [words.back_message(self.world.places, trial)]
+        store = self.store
+        if self.is_told(trial) or not (trial["pulls"] or trial["main_is_new"]):
+            return []
+        waiting = store["report"]["waiting"] if store["report"] else []
+        hoped = [row for row in waiting if [row["number"], row.get("commit")] in store["once"]]
+        return [words.back_message(self.world.places, trial, store["more"], hoped)]
+
+    def is_told(self, trial):
+        """Args:
+            trial: what he was not well with; he is well again without it.
+
+        Returns:
+            Whether the owner knows it. A main of theirs that made him ill alone is told once, however often it is tried.
+            Several that made him ill together are told once, however often a part of them does it again. One that made him
+            ill alone is told once more only when nothing else is left that it may need.
+        """
+        store, fresh, before = self.store, [pull[:2] for pull in trial["fresh"]], self.store["suspect"]
+        if not trial["pulls"]:
+            return before["main"] == trial["main"] and before["at"] != 0
+        told = [*store["single"], *store["later"]] if len(fresh) > 1 else store["later"] if store["more"] else []
+        return fresh != [] and not without(fresh, told)
 
     def starts_well(self, commit):
         """Args:
@@ -154,7 +176,7 @@ class Trial:
             BoxError: the box did not take the commit, so nothing was started.
         """
         box = self.world.box
-        box.take(self.world.git, commit, self.world.places.address(self.world.places.owner))
+        self.hand_over(commit)
         self.store.keep(switched=time.time())
         with contextlib.suppress(BoxError):
             box.restart()
@@ -166,6 +188,22 @@ class Trial:
                     return True
             time.sleep(self.settings["look_seconds"])
         return False
+
+    def hand_over(self, commit):
+        """Args:
+            commit: what Hermes loads at the start that comes right after this.
+
+        Raises:
+            BoxError: the box did not take it. A git of his loader that hangs ends with him, so he starts once more before
+                that is certain.
+        """
+        world = self.world
+        address = world.places.address(world.places.owner)
+        try:
+            world.box.take(world.git, commit, address)
+        except Held:
+            world.box.restart()
+            world.box.take(world.git, commit, address)
 
     def is_well(self, commit):
         """Args:
@@ -201,6 +239,8 @@ class Trial:
             well = self.starts_well(main)
         if not well and world.box.loaded() != main:
             raise BoxError("he did not start with your main")
-        self.settle(main, main, [])
-        self.store.keep(trial=None, single=[], suspect=NOBODY, well=well, switched=0, waits={}, report=None, begun=0)
+        with contextlib.suppress(GitError):
+            world.git.raw("update-ref", GOOD, main)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        self.store.keep(good=main, main=main, live=[], trial=None, single=[], suspect=NOBODY)
+        self.store.keep(well=well, ready=0, switched=0, waits={}, report=None, begun=0)
         return well

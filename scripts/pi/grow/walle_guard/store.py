@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 
@@ -14,6 +15,9 @@ EMPTY = {
     "trial": None,
     "failed": [],
     "single": [],
+    "once": [],
+    "later": [],
+    "more": False,
     "suspect": NOBODY,
     "green": {},
     "waits": {},
@@ -34,6 +38,8 @@ class Store:
                 so that make grow-off works all the same.
         """
         self.path = folder / "state.json"
+        self.is_patient = False
+        self.refusal = None
         try:
             self.values = EMPTY | json.loads(self.path.read_text(encoding="utf-8"))
         except (FileNotFoundError, TypeError, ValueError):
@@ -45,8 +51,34 @@ class Store:
     def keep(self, **news):
         """Args:
             news: values that change; written so that a power cut leaves the old file or the new one.
+
+        Raises:
+            OSError: the disk does not take them, and nobody is patient with it. This run knows them all the same.
         """
         self.values |= news
+        try:
+            self.write()
+            self.refusal = None
+        except OSError as error:
+            if not self.is_patient:
+                raise
+            self.refusal = error
+
+    @contextlib.contextmanager
+    def patient(self):
+        """Yields:
+            Nothing. A disk that takes nothing stops nobody meanwhile; refusal holds what it said last, or None.
+        """
+        self.is_patient = True
+        try:
+            yield
+        finally:
+            self.is_patient = False
+
+    def write(self):
+        """Raises:
+            OSError: the disk does not take it, and the old file is still there.
+        """
         draft = self.path.with_suffix(".new")
         with draft.open("w", encoding="utf-8") as page:
             json.dump(self.values, page, indent=2, sort_keys=True)

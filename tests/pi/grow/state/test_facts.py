@@ -158,6 +158,35 @@ class Origins(TownTest):
         self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")}, start=newer)
         self.assertEqual([3], self.numbers())
 
+    def test_a_file_of_a_closed_one_is_free_when_the_owner_changed_it_and_set_it_back(self):
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "blinks")}).state = "closed"
+        self.town.merge({LIGHT: skill_that("walle-light-switch", "glows")}, "Mine")
+        self.town.merge({LIGHT: START[LIGHT]}, "As before")
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")})
+        self.assertEqual([2], self.numbers())
+
+    def take_in(self):
+        change = self.town.offer({LIGHT: skill_that("walle-light-switch", "blinks")})
+        change.merge = self.town.merge({LIGHT: skill_that("walle-light-switch", "blinks")}, "Yes", change.head)
+        change.state = "merged"
+
+    def test_a_file_of_one_the_owner_undid_is_free_only_when_they_changed_it_after_that(self):
+        self.take_in()
+        self.town.merge({LIGHT: skill_that("walle-light-switch", "blinks less")}, "Hm")
+        self.town.merge({LIGHT: START[LIGHT]}, "No")
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")})
+        self.assertEqual({2: {"owner"}}, self.turns())
+        self.town.merge({LIGHT: skill_that("walle-light-switch", "glows")}, "Mine")
+        self.town.merge({LIGHT: START[LIGHT]}, "As before")
+        self.assertEqual([2], self.numbers())
+
+    def test_a_file_of_one_the_owner_took_in_and_undid_twice_still_waits(self):
+        self.take_in()
+        for text in (START[LIGHT], skill_that("walle-light-switch", "blinks"), START[LIGHT]):
+            self.town.merge({LIGHT: text}, "Hm")
+        self.town.offer({LIGHT: skill_that("walle-light-switch", "shines")})
+        self.assertEqual({2: {"owner"}}, self.turns())
+
     def test_a_skill_that_was_closed_waits_in_every_other_folder(self):
         self.town.offer(FILES).state = "closed"
         other = "inner/skills/home/walle-plant-water/SKILL.md"

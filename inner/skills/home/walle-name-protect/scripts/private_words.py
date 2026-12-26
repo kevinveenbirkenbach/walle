@@ -194,6 +194,14 @@ def own_hooks():
     return now, earlier
 
 
+def put_hook(hook):
+    with tempfile.TemporaryDirectory(dir=hook.parent) as beside:
+        draft = Path(beside) / hook.name
+        shutil.copyfile(HOOK, draft)
+        draft.chmod(0o755)
+        draft.replace(hook)
+
+
 def guard(name, folder):
     """
     Args:
@@ -212,8 +220,7 @@ def guard(name, folder):
             joined = LIST_KEY in there
             return f"{hook} is another hook and stays: {'see that it still calls the guard' if joined else 'join them by hand'}"
         folder.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HOOK, hook)
-        hook.chmod(0o755)
+        put_hook(hook)
     except OSError as error:
         return f"{name} is not guarded: {error}"
     print(f"guarded: {name}")

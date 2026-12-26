@@ -7,7 +7,7 @@ description: Grow by yourself. Bring a new or better skill from an idea into you
 
 You write a change and push it on a branch of your fork. A program does the rest: it opens the pull request, GitHub checks it, and the computer around your box lets it in when it keeps the rules. You open no pull request for it and merge none.
 
-This holds only while the owner has switched it on: `sudo docker exec hermes hermes cron list` shows the job `skill-grow` as active. Is it missing or paused? Then open the pull request yourself, as `walle-routine-review` says, and tell the owner.
+This holds only while the owner has switched it on: `sudo docker exec hermes hermes cron list` shows the job `skill-grow` as active. Is it missing or paused? Then open the pull request yourself and tell the owner.
 
 ## Bring a change
 
@@ -41,7 +41,7 @@ sudo docker exec --user hermes --workdir /opt/data/skills/charter/care/walle-ski
 | --- | --- |
 | waits for you | Mend it on the same branch. "It does not fit": bring the newest `main` into your branch, or wait until the earlier change is merged or closed. The commit that brings it in needs the model line, too: `git merge main -m "Bring in the newest main" -m "Model: ..."`. |
 | waits for GitHub | Nothing. The checks still run. An older version that you have stays meanwhile, for a day at most, or longer while GitHub does not answer. |
-| waits for the owner | Nothing. The owner already got one message. Do not ask again. Only when your newest commit lacks the model line, you add it yourself, on the same branch: `git commit --amend --no-edit --trailer "Model: ..."`, then `git push --force-with-lease`. When an older commit lacks it, the owner decides: leave older commits as they are and never melt them together, else nobody sees which model wrote them. A new branch would be a second pull request for the same thing. |
+| waits for the owner | Nothing. The owner already got one message. Do not ask again. Only when your newest commit lacks the model line, you add it yourself, on the same branch: `git commit --amend --only --no-edit --trailer "Model: ..."`, then `git push --force-with-lease`. When an older commit lacks it, the owner decides: leave older commits as they are and never melt them together, else nobody sees which model wrote them. A new branch would be a second pull request for the same thing. |
 | keeps the rules, but you do not have it | The computer around your box takes something new at a quiet moment, at most once in six hours. Did it tell the owner that you fell ill with it? Then mend it on the same branch. |
 
 You learn the same rules from `rules.toml`. It counts only as it stands on the owner's `main`.

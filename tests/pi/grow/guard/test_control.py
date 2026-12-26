@@ -9,7 +9,7 @@ from walle_grow.git import Unanswered
 from walle_guard import __main__ as program
 from walle_guard.box import Box, BoxError
 from walle_guard.control import ControlError, show, turn_off, turn_on
-from walle_guard.program import HOMES
+from walle_guard.program import HOMES, PAGES
 from walle_guard.store import Store
 from walle_guard.trial import Trial
 from walle_guard.words import in_him, in_reach
@@ -51,6 +51,18 @@ class Off(HouseTest):
         turn_off(self.guard())
         self.assertEqual(self.town.first, self.loaded())
 
+    def test_with_a_full_disk_he_goes_back_and_the_owner_reads_what_is_left_to_do(self):
+        with self.full_disk(), self.assertRaisesRegex(ControlError, "No space left on device"):
+            turn_off(self.guard())
+        self.assertEqual((self.town.first, "", ["off"]), (self.loaded(), self.guard().world.box.holds(), self.lines("job")))
+        turn_off(self.guard())
+        self.assertEqual([True, []], [Store(self.var)["off"] > 0, Store(self.var)["live"]])
+
+    def test_with_a_full_disk_the_owner_reads_also_why_he_is_not_back(self):
+        (self.box / "away").touch()
+        with self.full_disk(), self.assertRaisesRegex(ControlError, "his box.*No space left on device"):
+            turn_off(self.guard())
+
     def test_in_the_middle_of_a_rest_it_works_at_once(self):
         self.settings["rest_seconds"] = 3600
         self.busy(3, "running")
@@ -79,6 +91,14 @@ class Off(HouseTest):
         (self.guard().world.git.folder / "HEAD").write_text("")
         turn_off(self.guard())
         self.assertEqual(self.town.first, self.loaded())
+
+    def test_when_he_does_not_start_again_either_the_owner_reads_the_first_reason_too(self):
+        (self.guard().world.git.folder / "HEAD").write_text("")
+        self.town.owner.rename(self.folder / "away")
+        for step in ("release", "restart"):
+            with self.subTest(step), mock.patch.object(Box, step, side_effect=BoxError("docker says no")):
+                self.assertRaises(ControlError, turn_off, self.guard())
+                self.assertRegex(Store(self.var)["why"], "your main.*git fetch.*docker says no")
 
     def test_when_the_box_takes_nothing_he_follows_the_owner_from_his_next_start_on(self):
         with mock.patch.object(Box, "take", side_effect=BoxError("the disk is full")):
@@ -227,6 +247,20 @@ class On(HouseTest):
         turn_on(self.guard(), "")
         self.assertEqual((newest, 0), (self.loaded(), Store(self.var)["off"]))
 
+    def test_the_status_asks_for_make_grow_on_when_only_a_setting_changed_on_main(self):
+        self.on()
+        self.look()
+        self.assertEqual([], self.notes())
+        for name, home in PAGES.items():
+            with self.subTest(name):
+                before = (self.program / name).read_text()
+                self.town.merge({home: f"{before}\n"}, "Another setting")
+                self.look()
+                self.assertIn("make grow-on", "".join(self.notes()))
+                self.town.merge({home: before}, "As before")
+                self.look()
+                self.assertEqual([], self.notes())
+
     def test_after_off_and_on_what_made_him_ill_still_stays_out(self):
         self.on()
         self.town.offer(BROKEN)
@@ -236,6 +270,17 @@ class On(HouseTest):
         before = len(self.lines("restarts"))
         self.look()
         self.assertEqual((before, 1), (len(self.lines("restarts")), len(self.messages())))
+
+    def test_after_off_and_on_what_still_hopes_does_not_come_with_what_is_good(self):
+        self.on()
+        for files in (BROKEN, FISH):
+            self.town.offer(files)
+        for _ in range(2):
+            self.look()
+        turn_off(self.guard())
+        turn_on(self.guard(), "")
+        self.look()
+        self.assertEqual([2], self.numbers())
 
     def test_a_main_that_made_him_ill_only_for_a_while_gets_another_chance(self):
         self.on()

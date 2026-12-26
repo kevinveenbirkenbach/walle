@@ -67,7 +67,7 @@ class QueueTest(unittest.TestCase):
             MODULE.ready(queue(1), "0", str(PATH), " ")
 
     def test_only_a_public_video_on_the_channel_counts(self):
-        video = {"uuid": "u", "name": "T | Folge 1", "channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 3}, "state": {"id": 1}}
+        video = {"uuid": "u", "publishedAt": "2026-12-26T09:00:00.000Z", "name": "T | Folge 1", "channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 3}, "state": {"id": 1}}
         state = queue(1)
         with patch.object(MODULE, "fetch", return_value=video), patch.object(MODULE, "channel_titles", return_value=[]):
             with self.assertRaises(MODULE.Refused):
@@ -79,6 +79,51 @@ class QueueTest(unittest.TestCase):
             video["language"] = {"id": "de"}
             MODULE.published(state, "0", "https://video.veen.world/w/abc", DAY)
         self.assertEqual(state["episodes"]["0"]["published"], DAY)
+
+    def uploaded(self, state, name, titles):
+        videos = {uuid: {"uuid": uuid, "publishedAt": "2026-12-26T09:00:00.000Z", "name": title, "channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 1}, "state": {"id": 1}, "language": {"id": "de"}} for uuid, title in titles.items()}
+        others = lambda skip="": [video["name"] for uuid, video in videos.items() if uuid != skip]
+        with patch.object(MODULE, "fetch", side_effect=lambda path: videos[path.rsplit("/", 1)[-1]]), patch.object(MODULE, "channel_titles", side_effect=others):
+            MODULE.published(state, name, f"https://video.veen.world/w/{name}", DAY)
+
+    def test_two_uploads_before_the_first_is_noted_can_both_be_noted(self):
+        state = queue(2)
+        titles = {"0": "A | Folge 1", "1": "B | Folge 2"}
+        self.uploaded(state, "0", titles)
+        self.uploaded(state, "1", titles)
+        self.assertEqual([state["episodes"][name]["published"] for name in ("0", "1")], [DAY, DAY])
+
+    def test_a_video_is_noted_for_one_episode_only(self):
+        state = queue(2)
+        titles = {"0": "A | Folge 1"}
+        self.uploaded(state, "0", titles)
+        state["episodes"]["0"]["url"] = "https://video.veen.world/videos/watch/1"
+        with self.assertRaisesRegex(MODULE.Refused, "another episode"):
+            self.uploaded(state, "1", {"1": "B | Folge 1"})
+
+    def test_the_other_address_of_a_noted_video_and_an_older_video_are_refused(self):
+        state = queue(2)
+        state["episodes"]["0"]["url"] = "https://video.veen.world/w/short"
+        video = {"uuid": "1", "shortUUID": "short", "publishedAt": "2026-12-26T09:00:00.000Z", "name": "B | Folge 1", "channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 1}, "state": {"id": 1}, "language": {"id": "de"}}
+        with patch.object(MODULE, "fetch", return_value=video), patch.object(MODULE, "channel_titles", return_value=[]):
+            with self.assertRaisesRegex(MODULE.Refused, "another episode"):
+                MODULE.published(state, "1", "https://video.veen.world/videos/watch/1", DAY)
+            video.update(shortUUID="other", uuid="2", publishedAt="2026-12-01T09:00:00.000Z")
+            with self.assertRaisesRegex(MODULE.Refused, "before this episode was recorded"):
+                MODULE.published(state, "1", "https://video.veen.world/videos/watch/2", DAY)
+            self.assertEqual(state["episodes"]["1"]["url"], "")
+            video.update(publishedAt="2026-12-24T23:30:00.000Z")
+            MODULE.published(state, "1", "https://video.veen.world/videos/watch/2", DAY)
+        self.assertEqual(state["episodes"]["1"]["published"], DAY)
+
+    def test_an_old_entry_gets_its_language_by_command(self):
+        state = queue(1)
+        del state["episodes"]["0"]["language"]
+        with self.assertRaises(MODULE.Refused):
+            MODULE.run(MODULE.parse(["language", "0", "German"]), state, DAY)
+        with patch.object(MODULE, "save"):
+            self.assertEqual(MODULE.run(MODULE.parse(["language", "0", "de"]), state, DAY), "ok")
+        self.assertIn("Aufgenommen am", MODULE.describe(state["episodes"]["0"]))
 
     def test_the_description_names_the_day_of_the_recording(self):
         self.assertIn("Aufgenommen am 25.12.2026", MODULE.describe(queue(1)["episodes"]["0"]))

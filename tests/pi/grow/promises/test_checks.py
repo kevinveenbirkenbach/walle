@@ -125,6 +125,15 @@ class Checks(HouseTest):
         self.look()
         self.assertEqual([change.number], self.numbers())
 
+    def test_a_live_one_whose_checks_ran_again_and_are_red_holds_back_nothing_new(self):
+        old = self.town.offer(CATS)
+        self.look()
+        self.run_all(old, "failure")
+        new = self.town.offer(FISH)
+        for _ in range(3):
+            self.look()
+        self.assertEqual(([new.number], {old.number: "walle"}), (self.numbers(), self.waits()))
+
     def test_what_main_and_the_change_both_moved_waits_until_it_is_brought_up_to_date(self):
         page = {"docs/guide/start.md": "Hello\n", OLD: TEXT}
         start = self.town.merge(page, "A page")
@@ -172,6 +181,13 @@ class Checks(HouseTest):
         self.assertEqual([change.number], self.numbers())
         self.passes(HOUR)
         self.assertEqual([], self.numbers())
+
+    def test_one_that_waits_for_two_reasons_stands_once_on_the_page_with_both(self):
+        change = self.checked_again(CATS)
+        self.town.merge({CAT: skill_that("walle-cat-greet", "mine")}, "My own cats")
+        self.look()
+        rows = Store(self.var)["report"]["waiting"]
+        self.assertEqual([(change.number, "walle", 2)], [(row["number"], row["who"], len(row["reasons"])) for row in rows])
 
     def test_the_day_does_not_begin_anew_when_walle_puts_it_away_for_a_moment(self):
         ways = ("draft", True, CATS), ("state", "closed", FISH), ("base", "old", GOOD)

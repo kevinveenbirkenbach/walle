@@ -3,6 +3,7 @@ import json
 import socket
 import sys
 import time
+from pathlib import Path
 
 from daily_life import DailyError, config
 from daily_life.dav import Cloud
@@ -17,6 +18,7 @@ from . import MOST_BYTES, Refusal, understand
 SECONDS = 5
 WINDOW = 600
 MOST_THINGS = 5
+BOOT = Path("/proc/sys/kernel/random/boot_id")
 
 
 class Quiet(Shopping):
@@ -54,6 +56,21 @@ def receive(door):
     raise Refusal("The order has no end.")
 
 
+def age(entry, boot, since_boot, now):
+    """
+    Args:
+        entry: the boot, the seconds since that boot and the clock's time at which a thing came.
+        boot: the boot that runs now.
+        since_boot: seconds since it began; setting the clock does not change them.
+        now: what the clock says, which counts only for a thing from an earlier boot.
+
+    Returns:
+        The seconds since the thing came.
+    """
+    booted, uptime, wall = entry
+    return since_boot - uptime if booted == boot else max(0, now - wall)
+
+
 def count(settings):
     """
     Args:
@@ -62,11 +79,12 @@ def count(settings):
     Raises:
         Refusal: too many things came in the last minutes.
     """
-    with locked(settings.state_dir, "voice", []) as (times, save):
-        now = time.time()
-        recent = [min(at, now) for at in times if now - at < WINDOW]
+    with locked(settings.state_dir, "voice-times", []) as (things, save):
+        boot, since_boot, now = BOOT.read_text().strip(), time.clock_gettime(time.CLOCK_BOOTTIME), time.time()
+        aged = ((entry, age(entry, boot, since_boot, now)) for entry in things)
+        recent = [[boot, since_boot - old, entry[2]] for entry, old in aged if old < WINDOW]
         full = len(recent) >= MOST_THINGS
-        save(recent if full else [*recent, now])
+        save(recent if full else [*recent, [boot, since_boot, now]])
     if full:
         raise Refusal("Too many things came by voice in ten minutes.")
 

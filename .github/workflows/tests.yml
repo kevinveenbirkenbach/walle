@@ -3,7 +3,6 @@ name: 🧪 tests
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -34,7 +33,9 @@ jobs:
 
       - name: 🌱 See whether a part of growing changed
         id: journey
-        run: bash tests/pi/grow/journey/needed.sh >>"$GITHUB_OUTPUT"
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/check/journey_needed.sh >>"$GITHUB_OUTPUT"
 
   tests:
     name: ${{ matrix.folder }}

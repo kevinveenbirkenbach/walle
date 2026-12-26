@@ -235,11 +235,28 @@ class Orders(Room):
         self.hears("Milch auf die Einkaufsliste.")
         self.until(self.played)
         self.assertEqual(self.spoken(), [self.words["failed"]])
+        self.assertNotIn("Milch", "".join(self.logs))
+
+    def test_a_question_his_model_does_not_answer_stays_out_of_the_log(self):
+        self.services.broken = {"/v1/responses"}
+        self.hears("wann hat Karla Geburtstag?")
+        self.until(self.played)
+        self.assertEqual(self.spoken(), [self.words["sorry"]])
+        self.assertTrue(self.logs)
+        self.assertNotIn("Karla", "".join(self.logs))
+
+    def test_a_sound_without_the_wake_phrase_stays_out_of_the_log(self):
+        self.services.text = "Karla hat morgen Geburtstag."
+        self.start()
+        self.say(QUESTION)
+        self.until(lambda: self.logs)
+        self.assertNotIn("Karla", "".join(self.logs))
 
     def test_a_thing_that_is_too_long_is_not_sent(self):
         self.hears(f"{'Marmelade ' * 9}auf die Einkaufsliste.")
         self.until(self.played)
         self.assertEqual((self.house.seen, self.spoken()), ([], [self.words["long"]]))
+        self.assertNotIn("Marmelade", "".join(self.logs))
 
     def test_a_question_about_the_list_goes_to_his_model(self):
         self.hears("was kommt auf die Einkaufsliste?")

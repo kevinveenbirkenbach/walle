@@ -1,3 +1,5 @@
+import errno
+import importlib.util
 import os
 import re
 import shutil
@@ -5,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 SKILL = (
@@ -23,6 +26,13 @@ HARMLESS = {
     "author": "walle <walle@example.org>",
 }
 MAIN = "HEAD:refs/heads/main"
+
+
+def loaded():
+    spec = importlib.util.spec_from_file_location("private_words", GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class GuardCase(unittest.TestCase):
@@ -374,6 +384,23 @@ class TestInstall(GuardCase):
 
     def test_a_missing_folder_is_an_error(self):
         self.assertEqual(self.guard("install", self.home / "nowhere").returncode, 1)
+
+
+    def test_a_copy_that_fails_half_way_leaves_the_old_hook(self):
+        guard = loaded()
+        folder = self.home / "hooks"
+        folder.mkdir()
+        earlier = guard.own_hooks()[1]
+        (folder / "pre-push").write_text(earlier, encoding="utf-8")
+
+        def disk_full(source, target):
+            Path(target).write_bytes(Path(source).read_bytes()[:40])
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        with unittest.mock.patch.object(guard.shutil, "copyfile", disk_full):
+            self.assertIn("not guarded", guard.guard("first", folder))
+        self.assertEqual([path.name for path in folder.iterdir()], ["pre-push"])
+        self.assertEqual((folder / "pre-push").read_text(encoding="utf-8"), earlier)
 
 
 class TestText(GuardCase):

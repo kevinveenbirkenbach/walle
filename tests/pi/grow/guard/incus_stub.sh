@@ -28,6 +28,7 @@ case "$1 $2" in
     echo restart >>"$BOX/restarts"
     exec bash "$HERE/loader_stub.sh"
     ;;
+  "sh -c") exec "$@" ;;
   systemctl* | systemd-run*) exec bash "$HERE/sign_stub.sh" "$@" ;;
   *) exit 64 ;;
 esac

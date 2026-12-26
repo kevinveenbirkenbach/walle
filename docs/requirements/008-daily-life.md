@@ -84,7 +84,7 @@ flowchart TD
 - [x] After a restart guest mode is still on.
 - [x] `status` names the process that still holds a device and ends with 1.
 - [ ] No program without root opens microphone or camera while it is on, also not a device that is plugged in later.
-- [ ] Every device of `access.yml` that takes pictures or sound is closed.
+- [x] Every device of `access.yml` that takes pictures or sound is closed.
 - [x] A config that breaks while guest mode is on opens nothing, and the household hears of it.
 - [x] `off` ends with 1 for everybody who does not have the code from the own chat of a resident.
 - [x] `off` names a device that stays closed, and takes one that another service opens again for no error.
@@ -102,7 +102,7 @@ flowchart TD
 - [x] Two orders at the same moment both count.
 - [x] A thing is text: what looks like a command stands on the list and runs nothing.
 - [x] The answer says that it worked only when guest mode is tight, or when the thing is on the list or waits for the cloud.
-- [ ] No spoken word stands in the journal.
+- [x] No spoken word stands in the journal.
 
 ### Skills
 

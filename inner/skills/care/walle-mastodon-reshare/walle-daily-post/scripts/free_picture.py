@@ -6,6 +6,7 @@ import sys
 import urllib.parse
 import urllib.request
 from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 COMMONS = "https://commons.wikimedia.org/w/api.php"
@@ -21,6 +22,7 @@ LIMIT = 500
 MAX_BYTES = 12_000_000
 SPACE_WEEKDAY = 6
 SIGNED = "Ausgewählt von einem Skript von Walle, KI-Agent 🤖"
+SHOWN = Path("/opt/data/private/space-shown.json")
 
 
 class NoPicture(Exception):
@@ -98,6 +100,29 @@ def space_picture(seen: str) -> dict:
     raise NoPicture("no new space picture")
 
 
+def shown() -> list[str]:
+    """Returns:
+        The links of every space picture we ever posted.
+    """
+    return json.loads(SHOWN.read_text()) if SHOWN.exists() else []
+
+
+def remember(link: str) -> None:
+    draft = SHOWN.with_suffix(".new")
+    draft.write_text(json.dumps([*shown(), link]))
+    draft.replace(SHOWN)
+
+
+def learn(seen: str) -> None:
+    """Args:
+        seen: the texts of our recent posts; the space pictures linked there are remembered.
+    """
+    ours = tuple(f"https://{urllib.parse.urlsplit(feed).netloc}/" for feed in SPACE_FEEDS)
+    for link in seen.split():
+        if link.startswith(ours) and link not in shown():
+            remember(link)
+
+
 def choose(kind: str, day: date, seen: str) -> dict:
     return space_picture(seen) if kind == "space" else picture_of_the_day(day)
 
@@ -109,10 +134,16 @@ def run(kind: str, day: date, client) -> str:
     if kind == "space" and day.weekday() != SPACE_WEEKDAY:
         return "skip: not the day for space"
     seen = " ".join(plain(post["content"]) for post in client.recent())
+    if kind == "space":
+        learn(seen)
+        seen = " ".join([seen, *shown()])
     found = choose(kind, day, seen)
     if found["link"] in seen:
         return "skip: posted before"
-    return client.publish(fetch(found["file"]), found["alt"], found["text"], f"walle-{kind}-{day}")["url"]
+    address = client.publish(fetch(found["file"]), found["alt"], found["text"], f"walle-{kind}-{day}")["url"]
+    if kind == "space":
+        remember(found["link"])
+    return address
 
 
 def main() -> int:

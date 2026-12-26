@@ -165,8 +165,15 @@ class Journey:
         paths = [path for home in (SKILL, "scripts/pi/grow") for path in (REPO / home).rglob("*")]
         files = [path for path in paths if path.is_file() and path.suffix != ".pyc"]
         program = {str(path.relative_to(REPO)): path.read_text(encoding="utf-8") for path in files}
-        program[f"{SKILL}/places.toml"] = settings(REPO / SKILL / "places.toml", self.places)
+        for page, values in self.pages().items():
+            program[page] = settings(REPO / page, values)
         self.town.first = self.town.merge(program, "The program")
+
+    def pages(self):
+        """Returns:
+            What the settings of this journey change, by the page that holds them on the owner's main.
+        """
+        return {f"{SKILL}/places.toml": self.places, "scripts/pi/grow/settings.toml": QUICK | {"container": BOX}}
 
     def start(self):
         """Returns:
@@ -176,7 +183,7 @@ class Journey:
         wait("a fresh box starts from the main of the owner", lambda: self.is_healthy() and loaded() == self.town.first)
         for part in (f"{SKILL}/walle_grow", "scripts/pi/grow/walle_guard", "scripts/pi/grow/units"):
             shutil.copytree(REPO / part, NEW / Path(part).name, ignore=shutil.ignore_patterns("__pycache__"))
-        for page, values in ((f"{SKILL}/places.toml", self.places), ("scripts/pi/grow/settings.toml", QUICK | {"container": BOX})):
+        for page, values in self.pages().items():
             (NEW / Path(page).name).write_text(settings(REPO / page, values), encoding="utf-8")
         Path("/etc/systemd/system").mkdir(parents=True, exist_ok=True)
         remote("on", "matrix")
