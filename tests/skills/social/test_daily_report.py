@@ -1,6 +1,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 FOLDER = "inner/skills/care/walle-mastodon-reshare/walle-daily-report/scripts"
 PATH = Path(__file__).resolve().parents[3] / FOLDER / "daily_report.py"
@@ -10,6 +11,16 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ReportTest(unittest.TestCase):
+    def test_only_matrix_receives_room_names(self):
+        with patch.object(MODULE, "SOURCES", (MODULE.chats,)), patch.object(MODULE, "rooms", return_value={"id": "Private room"}):
+            with patch.object(MODULE.sqlite3, "connect") as connect:
+                database = connect.return_value.__enter__.return_value
+                database.execute.return_value.fetchall.return_value = [("matrix", "id", 2)]
+                private, summary = MODULE.report("2026-12-26")
+        self.assertIn("Private room", private)
+        self.assertNotIn("Private room", summary)
+        self.assertIn("Gespräche: 1", summary)
+
     def test_the_day_is_the_berlin_day(self):
         span = MODULE.period("2026-12-26")
         self.assertTrue(MODULE.inside("2026-12-25T23:00:00Z", span))

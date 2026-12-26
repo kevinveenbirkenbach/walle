@@ -1,5 +1,3 @@
-"""Yesterday's activity on every tracked channel, without a model: stdout for Matrix, a direct post for Mastodon."""
-
 import importlib
 import json
 import re
@@ -37,7 +35,7 @@ def fetch(url: str):
 
 
 def names(found) -> str:
-    return ", ".join(sorted(set(found))) or "niemand"
+    return ", ".join(sorted(set(found))) if found else "niemand"
 
 
 def incoming_replies(client, recent: list, me: str, span) -> list[str]:
@@ -49,20 +47,27 @@ def incoming_replies(client, recent: list, me: str, span) -> list[str]:
     return found
 
 
-def mastodon(span) -> list[str]:
+def classify(mine: list) -> tuple[list, list, list]:
+    posts = [s for s in mine if not s["reblog"] and not s["in_reply_to_id"]]
+    replies = [s for s in mine if s["in_reply_to_id"]]
+    boosts = [s for s in mine if s["reblog"]]
+    return posts, replies, boosts
+
+
+def mastodon(span) -> tuple[list[str], list[str]]:
     client = importlib.import_module("mastodon_login").connect()
     me = client.get("v1/accounts/lookup", acct="walle")["id"]
     recent = client.get(f"v1/accounts/{me}/statuses", limit=40)
     mine = [s for s in recent if inside(s["created_at"], span) and TITLE not in s["content"]]
-    posts = [s for s in mine if not s["reblog"] and not s["in_reply_to_id"]]
-    replies = [s for s in mine if s["in_reply_to_id"]]
-    boosts = [s for s in mine if s["reblog"]]
+    posts, replies, boosts = classify(mine)
     told = [mention["acct"] for s in replies for mention in s["mentions"]]
     incoming = incoming_replies(client, recent, me, span)
+    summary = [f"Mastodon: {len(posts)} Beiträge, {len(replies)} Antworten, {len(boosts)} geteilt",
+               f"Antworten an mich: {len(incoming)}"]
     return [
         f"Mastodon: {len(posts)} Beiträge, {len(replies)} Antworten an {names(told)}, {len(boosts)} geteilt",
         f"Antworten an mich: {len(incoming)} von {names(incoming)}",
-    ]
+    ], summary
 
 
 def pixelfed(span) -> list[str]:
@@ -76,7 +81,7 @@ def commenters(video: str, span) -> list[str]:
     return [f"{c['account']['name']}@{c['account']['host']}" for c in written]
 
 
-def peertube(span) -> list[str]:
+def peertube(span) -> tuple[list[str], list[str]]:
     films, comments = [], []
     for channel in CHANNELS:
         for video in fetch(f"{PEERTUBE}/video-channels/{channel}/videos?count=100")["data"]:
@@ -84,7 +89,7 @@ def peertube(span) -> list[str]:
                 films.append(video["name"])
             comments += commenters(video["uuid"], span)
     lines = [f"PeerTube: {len(films)} neue Videos, {len(comments)} Kommentare von {names(comments)}"]
-    return lines + [f"  • {name}" for name in films]
+    return lines + [f"  • {name}" for name in films], [f"PeerTube: {len(films)} neue Videos, {len(comments)} Kommentare"]
 
 
 def github(span) -> list[str]:
@@ -98,7 +103,7 @@ def github(span) -> list[str]:
         kind = event["type"].removesuffix("Event")
         found.setdefault(kind, set()).add(label)
     parts = [f"{kind}: {', '.join(sorted(labels))}" for kind, labels in sorted(found.items())]
-    return ["GitHub (öffentlich):"] + [f"  • {part}" for part in parts or ["nichts"]]
+    return ["GitHub (öffentlich):"] + [f"  • {part}" for part in (parts if parts else ["nichts"])]
 
 
 def rooms() -> dict:
@@ -112,7 +117,7 @@ def rooms() -> dict:
         return {}
 
 
-def chats(span) -> list[str]:
+def chats(span) -> tuple[list[str], list[str]]:
     known = rooms()
     with sqlite3.connect(DATABASE, uri=True) as database:
         rows = database.execute(
@@ -122,22 +127,27 @@ def chats(span) -> list[str]:
             "and m.timestamp >= ? and m.timestamp < ? group by 1, 2 order by 3 desc",
             span,
         ).fetchall()
-    lines = [f"  • {'API' if source == 'api_server' else known[name] if name in known else name}: {count} Antworten" for source, name, count in rows]
-    return ["Gespräche:"] + (lines or ["  • keine"])
+    lines = [f"  • {'API' if source == 'api_server' else known[name] if name in known else 'Matrix'}: {count} Antworten" for source, name, count in rows]
+    private = ["Gespräche:"] + (lines if lines else ["  • keine"])
+    return private, [f"Gespräche: {len(rows)}"]
 
 
 SOURCES = (chats, mastodon, pixelfed, peertube, github)
 
 
-def report(day: str) -> str:
+def report(day: str) -> tuple[str, str]:
     span = period(day)
     lines = [f"📋 {TITLE} {day}"]
+    public = lines.copy()
     for source in SOURCES:
         try:
-            lines += source(span)
+            result = source(span)
         except Exception as error:
-            lines.append(f"{source.__name__}: nicht erreichbar ({type(error).__name__})")
-    return "\n".join(lines + [UNTRACKED])
+            result = [f"{source.__name__}: nicht erreichbar ({type(error).__name__})"]
+        private, summary = result if isinstance(result, tuple) else (result, result)
+        lines.extend(private)
+        public.extend(summary)
+    return "\n".join(lines + [UNTRACKED]), "\n".join(public + [UNTRACKED])
 
 
 def direct_posts(text: str) -> list[str]:
@@ -165,10 +175,10 @@ def send(day: str, text: str) -> None:
 def main(arguments: list[str]) -> int:
     days = [a for a in arguments if a != "--dry-run"]
     day = days[0] if days else (datetime.now(ZONE).date() - timedelta(days=1)).isoformat()
-    text = report(day)
+    text, summary = report(day)
     print(text)
     if "--dry-run" not in arguments:
-        send(day, text)
+        send(day, summary)
     return 0
 
 
