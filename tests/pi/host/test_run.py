@@ -4,7 +4,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from tests.pi.host.control_host import ROOT, ControlHost
+from tests.pi.host._control_host import ROOT, ControlHost
 
 HOSTS = "all: {hosts: {walle: {ansible_host: 192.0.2.10}}}\n"
 ARGUMENTS = (
@@ -21,7 +21,7 @@ class Run(ControlHost):
     def setUp(self):
         super().setUp()
         for name in ("ssh", "sudo"):
-            self.program(name, "runs_here.py")
+            self.program(name, "_runs_here.py")
         live = self.root / "inventory" / "live"
         live.mkdir(parents=True)
         (live / "servers.yml").write_text(HOSTS, encoding="utf-8")

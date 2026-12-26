@@ -1,9 +1,9 @@
 import json
 import tempfile
 import unittest
+import unittest.mock
 from collections import deque
 from pathlib import Path
-from unittest import mock
 
 from scripts.household.home.walle_home import policy
 from scripts.household.home.wizard import hub as hubs
@@ -11,7 +11,7 @@ from scripts.household.home.wizard import pairing, stages
 from scripts.household.home.wizard.book import Book
 from scripts.household.home.wizard.hub import HubError
 
-from .owner import BEFORE, KEPT, Owner
+from .stubs._owner import BEFORE, KEPT, Owner
 
 RECORDED = json.loads((Path(__file__).parent / "recorded" / "pairing.json").read_text())
 LAMP = RECORDED["lamp"]["units"][0]["key"]
@@ -74,7 +74,7 @@ class PairingTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.book = Book(Path(folder.name) / "policy.yml")
         self.book.begin(QUIET)
-        waiting = mock.patch.object(pairing.time, "sleep")
+        waiting = unittest.mock.patch.object(pairing.time, "sleep")
         waiting.start()
         self.addCleanup(waiting.stop)
 
@@ -119,7 +119,7 @@ class PairingTest(unittest.TestCase):
             ([*whole, other], ("yes", "1", "hall", "lamp"), "never"),
         ):
             recorded = RECORDED | {"lamp": RECORDED["lamp"] | {"units": units}}
-            with self.subTest(rule), mock.patch.dict(RECORDED, recorded):
+            with self.subTest(rule), unittest.mock.patch.dict(RECORDED, recorded):
                 self.book.begin(QUIET)
                 owner = self.pair(
                     Playback("lamp"), "yes", "yes", "1", "hall", "clock", *answers, "no"
@@ -223,7 +223,7 @@ class PairingTest(unittest.TestCase):
                         unit | {"key": key, "maker": maker}, "hall", key
                     )
                     self.assertEqual(self.rule(key), "never")
-                    self.assertIn("rule never", owner.lines[-1])
+                    self.assertEqual(owner.lines[-1], f"Saved: {key} in hall, rule never.")
                     self.assertEqual(hub.switched, [])
 
     def test_a_known_device_is_shown_with_the_rule_that_really_holds(self):
@@ -232,7 +232,7 @@ class PairingTest(unittest.TestCase):
             self.book.put(unit["key"], line | {"room": unit["kind"]}, [])
             with self.subTest(unit["kind"]):
                 _, owner = self.named(unit, "yes")
-                self.assertIn("rule never", owner.lines[0])
+                self.assertEqual(owner.lines[0], f"I know it: {line['name']} in {unit['kind']}, rule never.")
 
     def test_a_device_that_did_not_come_over_the_stick_gets_a_name_and_a_rule(self):
         hub = Playback()
@@ -275,7 +275,7 @@ class StagesTest(unittest.TestCase):
 
     def work(self, hub: Playback, *answers: str) -> stages.Stages:
         self.owner = Owner(*answers)
-        safe = mock.Mock(read=Path.read_text, write=Path.write_text)
+        safe = unittest.mock.Mock(read=Path.read_text, write=Path.write_text)
         return stages.Stages(self.owner.terminal(), hub, self.book, safe)
 
     def network(self, key: str) -> str:
@@ -289,7 +289,7 @@ class StagesTest(unittest.TestCase):
             work = self.work(Playback())
             with (
                 self.subTest(fresh),
-                mock.patch.object(
+                unittest.mock.patch.object(
                     stages.zigbee, "save", return_value=self.network(fresh)
                 ),
             ):
@@ -308,11 +308,11 @@ class StagesTest(unittest.TestCase):
         ):
             with (
                 self.subTest(called),
-                mock.patch.object(zigbee, "entries_of", return_value=there),
-                mock.patch.object(zigbee, "form") as form,
-                mock.patch.object(zigbee, "restore") as restore,
+                unittest.mock.patch.object(zigbee, "entries_of", return_value=there),
+                unittest.mock.patch.object(zigbee, "form") as form,
+                unittest.mock.patch.object(zigbee, "restore") as restore,
             ):
-                zigbee.begin(mock.Mock(), "/dev/zigbee", saved)
+                zigbee.begin(unittest.mock.Mock(), "/dev/zigbee", saved)
                 self.assertEqual(form.called, called == "form")
                 self.assertEqual(restore.called, called == "restore")
 
@@ -325,17 +325,17 @@ class StagesTest(unittest.TestCase):
             done.append(action)
 
         with (
-            mock.patch.object(hub, "switch", switch),
-            mock.patch.object(stages.time, "sleep"),
+            unittest.mock.patch.object(hub, "switch", switch),
+            unittest.mock.patch.object(stages.time, "sleep"),
         ):
             self.work(hub)._ring(["siren.dead", "siren.good"])
         self.assertEqual(done, ["on", "off"])
 
     def test_a_tool_server_of_the_owner_is_not_deleted(self):
         ours, theirs = [{"state": "loaded"}], [{"title": "Assist", "entry_id": "1"}]
-        hub = mock.Mock()
+        hub = unittest.mock.Mock()
         found = {"walle_home": ours, "mcp_server": theirs}
-        with mock.patch.object(
+        with unittest.mock.patch.object(
             hubs, "entries_of", side_effect=lambda _hub, domain: found[domain]
         ):
             self.assertRaisesRegex(HubError, "Assist", hubs.ensure_tools, hub)
@@ -346,10 +346,10 @@ class StagesTest(unittest.TestCase):
         self.book.open()
         work = self.work(Playback())
         settings = {"homeserver": "https://a", "room": "!a:a", "agent": "@w:a"}
-        settle = mock.Mock(return_value=(settings | {"residents": ["@r:a"]}, "token"))
+        settle = unittest.mock.Mock(return_value=(settings | {"residents": ["@r:a"]}, "token"))
         with (
-            mock.patch.object(stages.chat, "settle", settle),
-            mock.patch.object(
+            unittest.mock.patch.object(stages.chat, "settle", settle),
+            unittest.mock.patch.object(
                 work._secrets, "matrix", side_effect=stages.Stop("no vault")
             ),
         ):
@@ -360,10 +360,10 @@ class StagesTest(unittest.TestCase):
         self.book.begin(QUIET)
         talk = {"homeserver": "https://a", "room": "!a:a", "agent": "@w:a"}
         self.book.talk(talk | {"residents": ["@r:a"]})
-        fresh = mock.Mock(return_value=talk | {"residents": ["@s:a"]})
+        fresh = unittest.mock.Mock(return_value=talk | {"residents": ["@s:a"]})
         for keep, now in (("yes", "@r:a"), ("no", "@s:a")):
             work = self.work(Playback(), keep)
-            with self.subTest(keep), mock.patch.object(stages.chat, "others", fresh):
+            with self.subTest(keep), unittest.mock.patch.object(stages.chat, "others", fresh):
                 work._people(self.book.open().chat, "token")
                 self.assertEqual(self.book.open().chat.residents, {now})
                 self.assertEqual(self.owner.left, [])
@@ -373,13 +373,13 @@ class StagesTest(unittest.TestCase):
         talk = {"homeserver": "https://8.8.8.8", "room": "!a:a", "agent": "@w:a"}
         talk |= {"residents": ["@r:a"]}
         self.book.talk(talk)
-        hub = mock.Mock(ask=mock.Mock(side_effect=[HubError("refused"), None]))
+        hub = unittest.mock.Mock(ask=unittest.mock.Mock(side_effect=[HubError("refused"), None]))
         work = self.work(hub, "yes", "yes")
-        settle = mock.Mock(return_value=(talk | {"room": "!b:a"}, "new"))
+        settle = unittest.mock.Mock(return_value=(talk | {"room": "!b:a"}, "new"))
         with (
-            mock.patch.object(stages.chat, "settle", settle),
-            mock.patch.object(stages.time, "sleep"),
-            mock.patch.object(work, "_secrets") as secrets,
+            unittest.mock.patch.object(stages.chat, "settle", settle),
+            unittest.mock.patch.object(stages.time, "sleep"),
+            unittest.mock.patch.object(work, "_secrets") as secrets,
         ):
             work._greet()
         secrets.matrix.assert_called_once_with("new")
@@ -395,7 +395,7 @@ class StagesTest(unittest.TestCase):
 
     def test_home_assistant_gets_the_time_zone_of_the_flat(self):
         for now, answers in (("UTC", ["Berlin", "Europe/Berlin"]), ("Europe/Rome", [])):
-            hub = mock.Mock(ask=mock.Mock(return_value={"time_zone": now}))
+            hub = unittest.mock.Mock(ask=unittest.mock.Mock(return_value={"time_zone": now}))
             self.work(hub, *answers)._zone()
             self.assertEqual(self.owner.left, [])
             set_to = [call.kwargs for call in hub.ask.call_args_list if call.kwargs]
@@ -404,22 +404,22 @@ class StagesTest(unittest.TestCase):
     def test_no_device_is_paired_into_another_network_than_the_saved_one(self):
         self.book.begin(QUIET)
         (self.folder / "zigbee-network.json").write_text(self.network("a"))
-        work = self.work(mock.MagicMock())
+        work = self.work(unittest.mock.MagicMock())
         with (
-            mock.patch.object(work, "sign_in"),
-            mock.patch.object(work, "_chat"),
-            mock.patch.object(work, "_zone"),
-            mock.patch.object(work, "_save"),
-            mock.patch.object(stages.zigbee, "ready", return_value=True),
-            mock.patch.object(stages.zigbee, "save", return_value=self.network("b")),
-            mock.patch.object(stages, "Pairing") as wizard,
+            unittest.mock.patch.object(work, "sign_in"),
+            unittest.mock.patch.object(work, "_chat"),
+            unittest.mock.patch.object(work, "_zone"),
+            unittest.mock.patch.object(work, "_save"),
+            unittest.mock.patch.object(stages.zigbee, "ready", return_value=True),
+            unittest.mock.patch.object(stages.zigbee, "save", return_value=self.network("b")),
+            unittest.mock.patch.object(stages, "Pairing") as wizard,
         ):
             self.assertRaises(stages.Stop, work.run)
         wizard.return_value.run.assert_not_called()
 
     def test_the_wizard_goes_on_when_the_home_network_cannot_be_searched(self):
         stop = stages.Stop("avahi-browse is missing")
-        with mock.patch.object(stages.lan, "look", side_effect=stop):
+        with unittest.mock.patch.object(stages.lan, "look", side_effect=stop):
             self.work(Playback(), "yes")._look_around()
         self.assertEqual(self.owner.left, [])
 

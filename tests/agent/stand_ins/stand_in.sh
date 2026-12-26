@@ -2,6 +2,7 @@
 # Param: BENCH_CALLS - file every call is appended to
 # Param: BENCH_DOCKER - folder with the answers of docker
 # Param: BENCH_DURING - command that runs once while a clone is checked, or empty
+# Param: BENCH_ENDS - folder that is made when the first inspect of docker fails, or unset
 set -uo pipefail
 name=$(basename "$0")
 {
@@ -23,6 +24,7 @@ case "$name" in
     exec "$@"
     ;;
   docker)
+    [ "$1" = inspect ] && [ -n "${BENCH_ENDS-}" ] && mkdir "$BENCH_ENDS" 2>/dev/null && exit 1
     case "$*" in
       "system df") cat "$BENCH_DOCKER/table" ;;
       "system df --format {{.Type}}|{{.Reclaimable}}") cat "$BENCH_DOCKER/rows" ;;

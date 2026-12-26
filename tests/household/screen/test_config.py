@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from scripts.household.screen import config
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 
 class Settings(unittest.TestCase):

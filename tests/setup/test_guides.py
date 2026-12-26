@@ -2,9 +2,17 @@ import unittest
 from functools import cache
 from pathlib import Path
 
-from tests.setup.guides import commands, paths, settings
-from tests.setup.guides.markdown import read_guide
-from tests.setup.guides.repository import Repository
+from tests.setup.guides import (
+    _commands as commands,
+)
+from tests.setup.guides import (
+    _paths as paths,
+)
+from tests.setup.guides import (
+    _settings as settings,
+)
+from tests.setup.guides._markdown import read_guide
+from tests.setup.guides._repository import Repository
 
 REPOSITORY = Repository(Path(__file__).resolve().parents[2])
 PLANS = "docs/requirements/"

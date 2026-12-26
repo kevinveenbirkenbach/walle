@@ -17,7 +17,7 @@ bash "$BACKUP_HERE/build.sh" "$BACKUP_STAGE/walle-backup.pyz" || exit 1
 : >"$BACKUP_STAGE/known_hosts"
 if [ "$BACKUP_SECOND" != none ]; then
   server="${BACKUP_SECOND#*@}"
-  [ "$BACKUP_SECOND_PORT" = 22 ] || server="[$server]:$BACKUP_SECOND_PORT"
+  [ "$BACKUP_SECOND_PORT" = 22 ] || server="[$server]:$BACKUP_SECOND_PORT" # nocheck: clean.duplicate-port -- the fixed default of SSH, which known_hosts writes without a port
   ssh-keygen -F "$server" -f "$SYSTEM_KNOWN_HOSTS" | grep -v '^#' >"$BACKUP_STAGE/known_hosts"
   [ -s "$BACKUP_STAGE/known_hosts" ] ||
     fail "$SYSTEM_KNOWN_HOSTS holds no key of the server of BACKUP_SECOND; log in to it once from this computer and check its key"

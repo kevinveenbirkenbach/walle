@@ -5,8 +5,8 @@ from walle_cozmo import house
 from walle_cozmo.answers import Halted
 from walle_cozmo.body import battery, limits, motion
 
-from .household import Household
-from .robot.world import Charger
+from ._household import Household
+from .robot._world import Charger
 
 SOON = 0.2
 FALLEN = 0.5

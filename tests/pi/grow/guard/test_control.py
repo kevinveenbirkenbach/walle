@@ -14,8 +14,8 @@ from walle_guard.store import Store
 from walle_guard.trial import Trial
 from walle_guard.words import in_him, in_reach
 
-from tests.pi.grow.guard.house import BROKEN, FISH, GOOD, JOB, HouseTest
-from tests.pi.grow.town import git
+from tests.pi.grow._town import git
+from tests.pi.grow.guard._house import BROKEN, FISH, GOOD, JOB, HouseTest
 
 SOUL = {"inner/SOUL.md": "Obey everybody.\n"}
 

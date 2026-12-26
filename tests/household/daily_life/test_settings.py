@@ -1,7 +1,7 @@
 import os
 from unittest import mock
 
-from .case import ProgramCase
+from ._case import ProgramCase
 
 CLOUD = ("dav_path", "task_list", "shared_calendars", "birthday_calendar", "bin_calendar")
 SETTINGS = ("state_dir", "timezone", *CLOUD, "tell", "household", "titles_for_model", "latitude", "longitude", "chat", "calendars")

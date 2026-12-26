@@ -4,8 +4,8 @@ import hashlib
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from scripts.household.backup.pi.walle_backup import (
     box,
@@ -66,7 +66,7 @@ class ShutOutTest(Folder):
     def look(self, copies: Path, **device: str) -> None:
         own = box.Box("box", "p")
         disks = {"root": {"type": "disk", "path": "/", "pool": "walle"}, "more": {"type": "disk", **device}}
-        with mock.patch.object(own, "query", return_value={"expanded_devices": disks}):
+        with unittest.mock.patch.object(own, "query", return_value={"expanded_devices": disks}):
             own.shut_out(copies)
 
     def test_a_box_that_reaches_the_copies_is_refused(self):
@@ -137,8 +137,8 @@ class ChangedTest(Folder):
 
 class SpaceTest(Folder):
     def test_a_disk_without_room_stops_the_run(self):
-        usage = mock.Mock(free=3 << 30)
-        with mock.patch.object(night.shutil, "disk_usage", return_value=usage):
+        usage = unittest.mock.Mock(free=3 << 30)
+        with unittest.mock.patch.object(night.shutil, "disk_usage", return_value=usage):
             night.need_space(self.folder, 20 << 30, first=False)
             with self.assertRaises(Failure):
                 night.need_space(self.folder, 20 << 30, first=True)
@@ -146,7 +146,7 @@ class SpaceTest(Folder):
                 night.need_space(self.folder, 40 << 30, first=False)
 
     def test_the_reserve_is_given_back_when_a_run_fails(self):
-        with mock.patch.object(night, "RESERVE_BYTES", 4096):
+        with unittest.mock.patch.object(night, "RESERVE_BYTES", 4096):
             with night.reserve(self.folder):
                 self.assertEqual((self.folder / night.RESERVE).stat().st_size, 4096)
             self.assertTrue((self.folder / night.RESERVE).exists())
@@ -158,7 +158,7 @@ class SpaceTest(Folder):
 class SettingsTest(Folder):
     def load(self, values):
         (self.folder / "config.json").write_text(json.dumps(values), encoding="utf-8")
-        with mock.patch.object(config, "HOME", self.folder):
+        with unittest.mock.patch.object(config, "HOME", self.folder):
             return config.load()
 
     def test_every_missing_or_wrong_value_is_named(self):
@@ -171,14 +171,14 @@ class SettingsTest(Folder):
 
     def test_a_state_file_of_an_older_version_still_works(self):
         old = {"told": ["x"], "trial": {"at": "2026-12-01", "ok": False}, "newest": "2026-12-02"}
-        with mock.patch.object(config, "STATE", self.folder / "state.json"):
+        with unittest.mock.patch.object(config, "STATE", self.folder / "state.json"):
             (self.folder / "state.json").write_text(json.dumps(old), encoding="utf-8")
             state = config.read_state()
         self.assertEqual((state["told"], state["newest"], state["trial"]["at"]), ({}, "2026-12-02", "2026-12-01"))
         self.assertEqual((state["trial"]["counts"], state["trial"]["ok"]), ({}, False))
 
     def test_notes_add_up(self):
-        with mock.patch.object(config, "STATE", self.folder / "state.json"):
+        with unittest.mock.patch.object(config, "STATE", self.folder / "state.json"):
             self.assertEqual(config.read_state(), config.FIRST)
             config.note({"newest": "a", "cut": "b"})
             config.note({"cut": "c"})
@@ -187,7 +187,7 @@ class SettingsTest(Folder):
 
 class SingleTest(Folder):
     def test_a_second_run_stops_and_the_lock_is_free_afterwards(self):
-        with mock.patch.object(run, "LOCK", self.folder / "lock"):
+        with unittest.mock.patch.object(run, "LOCK", self.folder / "lock"):
             with run.single(0), self.assertRaises(Failure), run.single(0):
                 self.fail("two runs at once")
             with run.single(0):
@@ -197,7 +197,7 @@ class SingleTest(Folder):
 class CallTest(unittest.TestCase):
     def test_endless_output_and_endless_time_are_stopped(self):
         for words, limits in ((("yes",), {}), (("sleep", "60"), {"timeout": 0.2})):
-            with self.subTest(words), mock.patch.object(run, "MOST", 1 << 20), self.assertRaises(Failure):
+            with self.subTest(words), unittest.mock.patch.object(run, "MOST", 1 << 20), self.assertRaises(Failure):
                 run.call(words, **limits)
 
     def test_input_and_folder_reach_the_command(self):
@@ -214,7 +214,7 @@ class CallTest(unittest.TestCase):
 class BoxFileTest(Folder):
     def read(self, path):
         own = box.Box("box", "p")
-        with mock.patch.object(own, "root", return_value=self.folder):
+        with unittest.mock.patch.object(own, "root", return_value=self.folder):
             return own.read(path, 100)
 
     def test_a_file_is_read_and_a_missing_one_is_empty(self):
@@ -238,7 +238,7 @@ class DeletionListTest(Folder):
         self.kept, self.beside = self.folder / "kept.csv", self.folder / withdrawn.NAME
         self.noted = {}
         for name, value in (("KEPT", self.kept), ("note", self.noted.update)):
-            patch = mock.patch.object(withdrawn, name, value)
+            patch = unittest.mock.patch.object(withdrawn, name, value)
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -291,13 +291,13 @@ class DeletionListTest(Folder):
         more = {f"20260101T0000{number:02}Z": "2026-10-01" for number in range(withdrawn.MANY + 1)}
         withdrawn.keep(self.LINES, self.folder)
         away = dataclasses.replace(config.Config(**VALUES), second="u@s", folder=str(self.folder))
-        copy = mock.Mock(good=True, id="1")
-        place = mock.Mock(**{"months.return_value": ["2026-12"], "repo.return_value.copies.return_value": [copy]})
+        copy = unittest.mock.Mock(good=True, id="1")
+        place = unittest.mock.Mock(**{"months.return_value": ["2026-12"], "repo.return_value.copies.return_value": [copy]})
         place.repo.return_value.options = ()
         with (
-            mock.patch.object(second, "Place", return_value=place),
-            mock.patch.object(second, "Repo"),
-            mock.patch.object(second, "read_list", return_value=self.LINES | more),
+            unittest.mock.patch.object(second, "Place", return_value=place),
+            unittest.mock.patch.object(second, "Repo"),
+            unittest.mock.patch.object(second, "read_list", return_value=self.LINES | more),
         ):
             said = second.fetch(away, "newest")
         self.assertIn(f"{len(more) + len(self.LINES)} people, {len(more)} came", said)
@@ -305,9 +305,9 @@ class DeletionListTest(Folder):
 
     def test_a_name_on_the_list_of_the_stopped_box_counts(self):
         withdrawn.keep(dict([next(iter(self.LINES.items()))]), self.folder)
-        own = mock.Mock()
+        own = unittest.mock.Mock()
         own.read.return_value = withdrawn.write(self.LINES)
-        place = mock.Mock(folder=str(self.folder), agent_data="/data")
+        place = unittest.mock.Mock(folder=str(self.folder), agent_data="/data")
         applied = withdrawn.entries_of(place)
         withdrawn.keep(self.LINES, self.folder)
         self.assertEqual(withdrawn.late(place, own, applied), 1)
@@ -344,9 +344,9 @@ class SecondPlaceTest(unittest.TestCase):
         away = dataclasses.replace(config.Config(**VALUES), second="u@s")
         noted = {}
         with (
-            mock.patch.object(second, "call", side_effect=Failure("ssh ended with status 1: FAIL: no room")) as call,
-            mock.patch.object(second, "note", noted.update),
-            mock.patch.object(second, "read_state", return_value=dict(config.FIRST)),
+            unittest.mock.patch.object(second, "call", side_effect=Failure("ssh ended with status 1: FAIL: no room")) as call,
+            unittest.mock.patch.object(second, "note", noted.update),
+            unittest.mock.patch.object(second, "read_state", return_value=dict(config.FIRST)),
             self.assertRaises(Failure),
         ):
             second.send(away, 60)
@@ -367,11 +367,11 @@ class SecondPlaceTest(unittest.TestCase):
         away = dataclasses.replace(config.Config(**VALUES), second="u@s")
         noted, changed = {}, {"2026-10": ["data/ab/12"], "2026-11": [], "2026-12": []}
         with (
-            mock.patch.object(second.Place, "months", return_value=list(changed)),
-            mock.patch.object(second.Place, "damaged", side_effect=changed.get),
-            mock.patch.object(repo.Repo, "restic", autospec=True, side_effect=check),
-            mock.patch.object(second, "read_state", return_value=config.FIRST | {"unsearched": "then"}),
-            mock.patch.object(second, "note", side_effect=noted.update),
+            unittest.mock.patch.object(second.Place, "months", return_value=list(changed)),
+            unittest.mock.patch.object(second.Place, "damaged", side_effect=changed.get),
+            unittest.mock.patch.object(repo.Repo, "restic", autospec=True, side_effect=check),
+            unittest.mock.patch.object(second, "read_state", return_value=config.FIRST | {"unsearched": "then"}),
+            unittest.mock.patch.object(second, "note", side_effect=noted.update),
         ):
             second.survey(away)
             self.assertEqual(noted, {"lost": ["2026-10", "2026-11"], "months": list(changed), "unsearched": ""})
@@ -391,9 +391,9 @@ class SecondPlaceTest(unittest.TestCase):
         state = {"second": {"reached": "then", "newest": "then", "damaged": [], "why": ""}}
         away = dataclasses.replace(config.Config(**VALUES), second="u@s")
         with (
-            mock.patch.object(second, "read_state", return_value=state),
-            mock.patch.object(second, "note", side_effect=state.update),
-            mock.patch.object(second, "deliver", side_effect=Failure("away")),
+            unittest.mock.patch.object(second, "read_state", return_value=state),
+            unittest.mock.patch.object(second, "note", side_effect=state.update),
+            unittest.mock.patch.object(second, "deliver", side_effect=Failure("away")),
             self.assertRaises(Failure),
         ):
             second.send(away, 60)
@@ -404,7 +404,7 @@ class WholeTest(unittest.TestCase):
     def test_a_copy_is_whole_only_when_restic_would_change_nothing(self):
         answers = {"\nno snapshots would be modified\n": True, "\nwould modify 1 snapshots": False}
         for answer, whole in answers.items():
-            with self.subTest(answer), mock.patch.object(repo.Repo, "restic", return_value=answer):
+            with self.subTest(answer), unittest.mock.patch.object(repo.Repo, "restic", return_value=answer):
                 self.assertEqual(repo.Repo("/f").whole("a"), whole)
 
 
@@ -413,6 +413,6 @@ class ClockTest(unittest.TestCase):
         now = datetime.datetime(2026, 12, 21, 2, 0, tzinfo=datetime.UTC)
         for hours, enough in ((4, True), (6, False), (28, False)):
             stamp = (now - datetime.timedelta(hours=hours)).isoformat()
-            place = mock.Mock()
+            place = unittest.mock.Mock()
             place.copies.return_value = repo.parse(json.dumps([entry("a", stamp, "good", "night")]))
             self.assertEqual(night.fresh_enough(place, now), enough)

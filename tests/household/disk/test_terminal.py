@@ -9,13 +9,16 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from homedisk import __main__ as tool
 from homedisk.host import RefusedError
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+PROGRAMS = Path(__file__).parent / "programs"
 
 
 class TerminalTest(unittest.TestCase):
@@ -28,13 +31,13 @@ class TerminalTest(unittest.TestCase):
         self.called = self.root / "ssh was called"
         ssh = self.root / "bin" / "ssh"
         ssh.parent.mkdir()
-        ssh.write_text(f"#!/bin/sh\ntouch '{self.called}'\n", encoding="utf-8")
+        shutil.copy(PROGRAMS / "touch_called.sh", ssh)
         ssh.chmod(0o755)
 
     def test_without_a_terminal_the_pi_is_not_even_called(self):
         script = self.root / "walle" / "scripts" / "pi" / "terminal.sh"
         path = f"{self.root / 'bin'}:{os.environ['PATH']}"
-        place = {**os.environ, "PATH": path, "XDG_RUNTIME_DIR": str(self.root)}
+        place = {**os.environ, "PATH": path, "XDG_RUNTIME_DIR": str(self.root), "CALLED": str(self.called)}
         for action in (["look"], ["prepare", "BIG"], ["adopt", "BIG"]):
             with self.subTest(action=action):
                 done = subprocess.run(
@@ -59,7 +62,7 @@ class TerminalTest(unittest.TestCase):
         programs = self.root / "bin"
         first = '#!/bin/bash\nlast="${!#}"\n'
         (programs / "ssh").write_text(first + ssh, encoding="utf-8")
-        (programs / "sudo").write_text(f"#!/bin/sh\npwd >'{self.called}'\n")
+        shutil.copy(PROGRAMS / "sudo_pwd.sh", programs / "sudo")
         (programs / "sudo").chmod(0o755)
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
@@ -69,6 +72,7 @@ class TerminalTest(unittest.TestCase):
                 **os.environ,
                 "PATH": f"{programs}:{os.environ['PATH']}",
                 "XDG_RUNTIME_DIR": str(self.root),
+                "CALLED": str(self.called),
                 **environment,
             },
             stdin=slave,
@@ -204,16 +208,16 @@ class TerminalTest(unittest.TestCase):
         """
         errors = io.StringIO()
         with (
-            mock.patch.multiple(tool, **patches),
-            mock.patch.object(tool.signal, "signal"),
-            mock.patch("sys.stdin", mock.Mock(isatty=lambda: terminal)),
-            mock.patch("sys.stdout", mock.Mock(isatty=lambda: terminal)),
-            mock.patch("sys.stderr", errors),
+            unittest.mock.patch.multiple(tool, **patches),
+            unittest.mock.patch.object(tool.signal, "signal"),
+            unittest.mock.patch("sys.stdin", unittest.mock.Mock(isatty=lambda: terminal)),
+            unittest.mock.patch("sys.stdout", unittest.mock.Mock(isatty=lambda: terminal)),
+            unittest.mock.patch("sys.stderr", errors),
         ):
             return tool.main(), errors.getvalue()
 
     def test_the_tool_itself_refuses_a_run_without_a_terminal(self):
-        lock, command = mock.MagicMock(), mock.Mock()
+        lock, command = unittest.mock.MagicMock(), unittest.mock.Mock()
         self.assertEqual(self.run_main(False, lock=lock, command=command)[0], 1)
         lock.assert_not_called()
         command.assert_not_called()
@@ -221,8 +225,8 @@ class TerminalTest(unittest.TestCase):
         command.assert_called_once()
 
     def test_a_refusal_cannot_steer_the_terminal(self):
-        command = mock.Mock(side_effect=RefusedError("no \x1b]0;title\x07 disk"))
-        status, errors = self.run_main(True, lock=mock.MagicMock(), command=command)
+        command = unittest.mock.Mock(side_effect=RefusedError("no \x1b]0;title\x07 disk"))
+        status, errors = self.run_main(True, lock=unittest.mock.MagicMock(), command=command)
         self.assertEqual(status, 1)
         self.assertIn("title", errors)
         self.assertNotIn("\x1b", errors)

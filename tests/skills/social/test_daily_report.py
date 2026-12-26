@@ -1,4 +1,6 @@
 import importlib.util
+import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -20,6 +22,18 @@ class ReportTest(unittest.TestCase):
         self.assertIn("Private room", private)
         self.assertNotIn("Private room", summary)
         self.assertIn("Gespräche: 1", summary)
+
+    def test_only_the_answers_of_that_day_are_counted(self):
+        span = MODULE.period("2026-12-26")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "state.db"
+            database = sqlite3.connect(path)
+            database.executescript(Path(__file__).with_name("report.sql").read_text(encoding="utf-8"))
+            database.close()
+            with patch.object(MODULE, "DATABASE", path.as_uri()), patch.object(MODULE, "rooms", return_value={}):
+                private, summary = MODULE.chats(span)
+        self.assertEqual(private, ["Gespräche:", "  • Matrix: 2 Antworten"])
+        self.assertEqual(summary, ["Gespräche: 1"])
 
     def test_the_day_is_the_berlin_day(self):
         span = MODULE.period("2026-12-26")

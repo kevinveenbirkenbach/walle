@@ -7,7 +7,7 @@ import time
 import unittest
 from operator import itemgetter
 
-from tests.agent.bench import DAY, BenchCase, contents, later, listing
+from tests.agent._bench import DAY, BenchCase, contents, later, listing
 
 PRIVATE = ("state.db", "vault/keys", "memories/day.md", "skills/walk/SKILL.md", "SOUL.md", "skills/walk/run.log.1")
 
@@ -158,7 +158,7 @@ class TestWhatIsOnlyReported(BenchCase):
         self.assertIn("no candidate for deletion: a container uses it", result.out)
 
     def test_the_limits_are_the_ones_of_the_page(self):
-        limits = {"DISK_LIMIT_PERCENT": "80", "IMAGES_LIMIT_GB": "5", "CACHE_LIMIT_GB": "2", "PATIENCE[-1]": "7200"}
+        limits = {"DISK_LIMIT_PERCENT": "80", "IMAGES_LIMIT_GB": "5", "CACHE_LIMIT_GB": "2", "entries.PATIENCE[-1]": "7200"}
         self.assertEqual(limits, {name: self.show_constant(name, False).stdout.strip() for name in limits})
 
     def test_a_link_to_a_clone_does_not_stop_the_step(self):

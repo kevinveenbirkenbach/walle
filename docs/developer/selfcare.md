@@ -145,7 +145,7 @@ Not checked on real hardware: that the reset report `/proc/device-tree/chosen/bo
 
 `tests/household/selfcare` plays the whole program against a made-up machine: sensor files in a folder and one script, `stand_in.sh`, that answers as `vcgencmd`, `incus`, `docker`, `systemctl`, `curl`, `ssh`, `ping`, `btrfs` and `journalctl`.
 
-`tests/household/selfcare/setup` plays the setup scripts of both machines and of the start image. The paths of the system are moved into a folder, and `admin.py` answers as `install`, `useradd`, `systemctl`, `update-initramfs` and the other commands of an administrator. It writes down who owns each file and lets single steps fail. So the tests see who may read what, and what is left after a failure in the middle. No real account, timer or start image is touched.
+`tests/household/selfcare/setup` plays the setup scripts of both machines and of the start image. The paths of the system are moved into a folder, and `_admin.py` answers as `install`, `useradd`, `systemctl`, `update-initramfs` and the other commands of an administrator. It writes down who owns each file and lets single steps fail. So the tests see who may read what, and what is left after a failure in the middle. No real account, timer or start image is touched.
 
 ```bash
 python3 -m unittest discover -s tests -t . -k selfcare

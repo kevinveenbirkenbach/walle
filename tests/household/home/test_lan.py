@@ -1,14 +1,14 @@
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 import yaml
 
 from scripts.household.home.wizard import lan
 from scripts.household.home.wizard.terminal import Stop
 
-from .owner import Owner
+from .stubs._owner import Owner
 
 RECORDED = Path(__file__).parent / "recorded"
 LISTING = (RECORDED / "lan.txt").read_text()
@@ -49,8 +49,8 @@ class LanTest(unittest.TestCase):
         for there, run in ((None, None), ("/usr/bin/avahi-browse", late)):
             with (
                 self.subTest(there),
-                mock.patch.object(lan.shutil, "which", return_value=there),
-                mock.patch.object(lan.subprocess, "run", side_effect=run),
+                unittest.mock.patch.object(lan.shutil, "which", return_value=there),
+                unittest.mock.patch.object(lan.subprocess, "run", side_effect=run),
                 self.assertRaisesRegex(Stop, "avahi-browse"),
             ):
                 lan.look()

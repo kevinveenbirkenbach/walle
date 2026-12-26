@@ -31,7 +31,7 @@ docker create --name "$BOX" --network "container:$PI" \
   --volume "$RUN-site:/site" \
   --volume "$RUN-data:/opt/data" \
   --volume "$HERE/hermes.sh:/hermes.sh:ro" \
-  --volume "$HERE/vault.py:/vault.py:ro" \
+  --volume "$HERE/_vault.py:/vault.py:ro" \
   --volume "$GUARD/hermes_stub.sh:/hermes_stub.sh:ro" \
   --volume "$LOADER:/loader.sh:ro" \
   --env BOX=/opt \
@@ -45,4 +45,4 @@ docker create --name "$BOX" --network "container:$PI" \
   --health-cmd 'grep -qx healthy /opt/health' --health-interval 1s --health-retries 3 \
   "$IMAGE" bash /hermes.sh >/dev/null
 
-docker exec --workdir /walle "$PI" python3 -u -m tests.pi.grow.journey.play
+docker exec --workdir /walle "$PI" python3 -u -m tests.pi.grow.journey._play

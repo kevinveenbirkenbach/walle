@@ -54,7 +54,7 @@ class WebHousehold(DrivenHousehold):
     def start_web(self) -> None:
         started = self.said().count("the page waits")
         environment = {**os.environ, "PYTHONPATH": str(CODE), "PYTHONDONTWRITEBYTECODE": "1"}
-        arguments = [sys.executable, "-S", str(STUBS / "watched.py"), str(self.settings), str(self.path)]
+        arguments = [sys.executable, "-S", str(STUBS / "_watched.py"), str(self.settings), str(self.path)]
         with self.web_log.open("ab") as log:
             self.web = subprocess.Popen(arguments, env=environment, stderr=log)
         self.addCleanup(self.web.wait)

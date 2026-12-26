@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from scripts.household.screen import control, director, projector
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 KIOSK = "kiosk.service"
 MENU = "menu.service"

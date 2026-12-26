@@ -3,7 +3,7 @@ import subprocess
 import time
 import unittest
 
-from tests.agent.bench import BenchCase, contents
+from tests.agent._bench import BenchCase, contents
 
 
 class ReportCase(BenchCase):
@@ -66,9 +66,11 @@ class TestFailedSteps(ReportCase):
 
     def test_a_program_that_never_ends_is_a_failed_step(self):
         self.constants["PATIENCE"] = ("timeout", "-k", "1", "1")
-        self.replace("docker", "sleep 60")
+        began = self.root / "began"
+        self.replace("docker", "never_ends", other=began)
         self.work_in(self.tmp / "old")
         result = self.run_program("--apply")
+        self.assertTrue(began.exists())
         self.assert_failed(result)
         self.assertIn("docker not readable", result.out)
         self.assertIn("Disk /", result.out)

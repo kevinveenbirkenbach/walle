@@ -6,7 +6,7 @@ from dataclasses import replace
 from unittest import main, mock
 
 from scripts.household.voice.panel import Display, Light, Unwatched
-from tests.household.voice.room import CAMERA, Room
+from tests.household.voice._room import CAMERA, Room
 
 ON, OFF = "27=1", "27=0"
 BURN = """

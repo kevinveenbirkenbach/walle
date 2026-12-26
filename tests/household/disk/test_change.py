@@ -2,12 +2,12 @@ import contextlib
 import getpass
 import subprocess
 import unittest
-from unittest import mock
+import unittest.mock
 
 from homedisk import adopt, attached, choose, contents, home, prepare
 from homedisk.host import RefusedError
 
-from .disks import IDENTITY, HomeCase, device
+from ._disks import IDENTITY, HomeCase, device
 
 
 class OpenedTest(HomeCase):
@@ -17,9 +17,9 @@ class OpenedTest(HomeCase):
         for name, stand_in in (
             ("MAPPINGS", self.folder),
             ("lsblk", lambda _path: [{}]),
-            ("close", mock.Mock()),
+            ("close", unittest.mock.Mock()),
         ):
-            self.enterContext(mock.patch.object(contents, name, stand_in))
+            self.enterContext(unittest.mock.patch.object(contents, name, stand_in))
 
     def open(self, status, appears):
         """
@@ -34,7 +34,7 @@ class OpenedTest(HomeCase):
             return subprocess.CompletedProcess([], status, b"", b"")
 
         with (
-            mock.patch.object(contents, "attempt", attempt),
+            unittest.mock.patch.object(contents, "attempt", attempt),
             contextlib.suppress(RefusedError),
             contents.opened("/dev/sdb", b"passphrase"),
         ):
@@ -58,10 +58,10 @@ class OpenedTest(HomeCase):
 
     def test_a_group_that_lies_on_two_disks_is_not_started(self):
         for count, started in (("1", True), ("2", False)):
-            run = mock.Mock(return_value=f"  {count} some-uuid data\n")
+            run = unittest.mock.Mock(return_value=f"  {count} some-uuid data\n")
             with (
                 self.subTest(count=count),
-                mock.patch.object(contents, "run", run),
+                unittest.mock.patch.object(contents, "run", run),
                 contextlib.suppress(RefusedError),
                 contents.lvm_opened("/dev/sdb"),
             ):
@@ -75,10 +75,10 @@ class OpenedTest(HomeCase):
         changes = device("cow", children=[before])
         disk = device("sdb", children=[parts, changes, device("swap")])
         self.enterContext(
-            mock.patch.object(contents, "run", return_value="1 some-uuid data")
+            unittest.mock.patch.object(contents, "run", return_value="1 some-uuid data")
         )
         with (
-            mock.patch.object(contents, "lsblk", lambda _path: [disk]),
+            unittest.mock.patch.object(contents, "lsblk", lambda _path: [disk]),
             contents.lvm_opened("/dev/sdb") as volumes,
         ):
             shown = [volume["name"] for volume in volumes]
@@ -88,15 +88,15 @@ class OpenedTest(HomeCase):
         pool = device("pool", children=[device("films")])
         lower = [device(name, children=[pool]) for name in ("meta", "data")]
         disk = device("sdb", children=lower)
-        run = self.enterContext(mock.patch.object(contents, "run"))
-        with mock.patch.object(contents, "lsblk", lambda _path: [disk]):
+        run = self.enterContext(unittest.mock.patch.object(contents, "run"))
+        with unittest.mock.patch.object(contents, "lsblk", lambda _path: [disk]):
             contents.close_lvm("/dev/sdb")
         stopped = [call.args[0][-1] for call in run.call_args_list]
         self.assertEqual(stopped, ["films", "pool", "data", "meta"])
 
     def test_a_disk_that_was_replaced_is_not_even_looked_at(self):
         disk = self.plug(serial="OLD", label="Photos")
-        self.enterContext(mock.patch.object(contents, "run", return_value="1\n"))
+        self.enterContext(unittest.mock.patch.object(contents, "run", return_value="1\n"))
         with contents.frozen(disk):
             self.assertIn(disk["path"], self.open_files())
         self.listed["serial"] = "NEW"
@@ -131,10 +131,10 @@ class HeldTest(HomeCase):
 
     def test_an_unreadable_part_does_not_keep_a_disk_from_its_owner(self):
         disk = self.plug()
-        broken = mock.MagicMock()
+        broken = unittest.mock.MagicMock()
         broken.__enter__.return_value.read.side_effect = OSError(5, "broken")
         with (
-            mock.patch("builtins.open", return_value=broken),
+            unittest.mock.patch("builtins.open", return_value=broken),
             attached.held(disk) as refuse_changed,
         ):
             refuse_changed()
@@ -144,20 +144,20 @@ class AdoptTest(HomeCase):
     def setUp(self):
         super().setUp()
         self.disk = self.plug(serial="OLD", fstype="crypto_LUKS", uuid=IDENTITY)
-        self.choosing = mock.Mock(return_value=self.disk)
+        self.choosing = unittest.mock.Mock(return_value=self.disk)
         self.disks = [self.disk]
-        self.attempt = mock.Mock(return_value=self.ended(0))
-        self.finish = mock.Mock()
-        self.typed = mock.Mock(return_value="passphrase")
+        self.attempt = unittest.mock.Mock(return_value=self.ended(0))
+        self.finish = unittest.mock.Mock()
+        self.typed = unittest.mock.Mock(return_value="passphrase")
         for place, name, stand_in in (
             (choose, "choose", self.choosing),
             (adopt, "frozen", contextlib.nullcontext),
-            (adopt, "refuse_unfit", mock.Mock(return_value="ext4")),
+            (adopt, "refuse_unfit", unittest.mock.Mock(return_value="ext4")),
             (adopt, "attempt", self.attempt),
             (attached, "disks", lambda: self.disks),
             (getpass, "getpass", self.typed),
         ):
-            self.enterContext(mock.patch.object(place, name, stand_in))
+            self.enterContext(unittest.mock.patch.object(place, name, stand_in))
 
     def ended(self, status):
         return subprocess.CompletedProcess([], status, b"", b"no")
@@ -191,7 +191,7 @@ class AdoptTest(HomeCase):
         for moment in ("fsync", "link"):
             with (
                 self.subTest(moment=moment),
-                mock.patch.object(home.os, moment, side_effect=OSError("cut off")),
+                unittest.mock.patch.object(home.os, moment, side_effect=OSError("cut off")),
             ):
                 self.assertRaises(OSError, self.adopt)
         self.adopt()
@@ -226,21 +226,21 @@ class PrepareTest(HomeCase):
     def setUp(self):
         super().setUp()
         self.disk = self.plug(serial="BIG")
-        self.choosing = mock.Mock(return_value=self.disk)
-        self.enterContext(mock.patch.object(choose, "choose", self.choosing))
+        self.choosing = unittest.mock.Mock(return_value=self.disk)
+        self.enterContext(unittest.mock.patch.object(choose, "choose", self.choosing))
         self.erasing = prepare.erase
         self.failing = None
         self.opens = False
         self.commands = []
         for name, stand_in in (
-            ("erase", mock.Mock()),
+            ("erase", unittest.mock.Mock()),
             ("run", self.run_or_fail),
             ("new_passphrase", lambda: "aa-bb"),
         ):
-            self.enterContext(mock.patch.object(prepare, name, stand_in))
-        self.finish = mock.Mock()
-        self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
-        self.enterContext(mock.patch.object(attached, "disks", lambda: [self.disk]))
+            self.enterContext(unittest.mock.patch.object(prepare, name, stand_in))
+        self.finish = unittest.mock.Mock()
+        self.enterContext(unittest.mock.patch.object(prepare.termios, "tcflush"))
+        self.enterContext(unittest.mock.patch.object(attached, "disks", lambda: [self.disk]))
 
     def run_or_fail(self, command, _secret=b""):
         self.commands.append(command)
@@ -251,7 +251,7 @@ class PrepareTest(HomeCase):
         return ""
 
     def prepare(self, *typed):
-        with mock.patch("builtins.input", side_effect=typed):
+        with unittest.mock.patch("builtins.input", side_effect=typed):
             prepare.prepare("BIG", self.finish)
 
     def test_only_the_same_serial_typed_again_erases(self):
@@ -266,7 +266,7 @@ class PrepareTest(HomeCase):
         for name, swap in self.swaps(self.disk).items():
             with (
                 self.subTest(name=name),
-                mock.patch("builtins.input", self.after(swap, "BIG")),
+                unittest.mock.patch("builtins.input", self.after(swap, "BIG")),
                 self.assertRaises(RefusedError),
             ):
                 prepare.prepare("BIG", self.finish)
@@ -296,8 +296,8 @@ class PrepareTest(HomeCase):
             shown.append(self.output.getvalue())
 
         with (
-            mock.patch.object(prepare.hardware, "cases_of", return_value=lines),
-            mock.patch("builtins.input", self.after(look, "no")),
+            unittest.mock.patch.object(prepare.hardware, "cases_of", return_value=lines),
+            unittest.mock.patch("builtins.input", self.after(look, "no")),
         ):
             self.assertRaises(RefusedError, prepare.prepare, "BIG", self.finish)
         self.assertIn(lines[0], shown[0])

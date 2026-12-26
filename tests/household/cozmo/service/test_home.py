@@ -5,8 +5,8 @@ from unittest import mock
 from pycozmo import charger_handling
 from walle_cozmo.body import home, limits
 
-from .household import Household
-from .robot.world import Charger
+from ._household import Household
+from .robot._world import Charger
 
 
 class Homeward(Household):

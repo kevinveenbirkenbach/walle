@@ -1,0 +1,1 @@
+SELECT * FROM vals ORDER BY rowid DESC LIMIT 1

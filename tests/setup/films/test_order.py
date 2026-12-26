@@ -2,7 +2,7 @@ import unittest
 
 from walle_films.order import Incomplete, Refused, read, take
 
-from tests.setup.films.cloud import NAME, CloudCase, seal
+from tests.setup.films._cloud import NAME, CloudCase, seal
 
 
 class TestOrder(CloudCase):

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from scripts.household.screen import control
 from scripts.household.screen.kiosk import photos, server
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 PAGE = bench.REPO / "inner" / "screen"
 

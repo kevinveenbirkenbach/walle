@@ -5,15 +5,15 @@ import json
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from unittest import mock
 
 from scripts.household.backup.pi.walle_backup import cli, config, news, run
 from scripts.household.backup.pi.walle_backup.config import FIRST, Config
 from scripts.household.backup.pi.walle_backup.run import Failure
-from tests.household.backup.bench import Bench
+from tests.household.backup._bench import Bench
 
 NOW = datetime.datetime(2026, 12, 21, 10, 0, tzinfo=datetime.UTC)
 CONFIG = Config(
@@ -57,7 +57,7 @@ def healthy() -> dict:
 
 class ProblemsTest(unittest.TestCase):
     def names(self, state):
-        with mock.patch.object(news, "disk_problem", return_value={}):
+        with unittest.mock.patch.object(news, "disk_problem", return_value={}):
             return set(news.problems(CONFIG, state, NOW))
 
     def test_a_healthy_backup_is_silent(self):
@@ -103,7 +103,7 @@ class ProblemsTest(unittest.TestCase):
     def test_no_second_place_means_no_word_about_it(self):
         alone = dataclasses.replace(CONFIG, second="none")
         old = FIRST | {"installed": ago(days=50)}
-        with mock.patch.object(news, "disk_problem", return_value={}):
+        with unittest.mock.patch.object(news, "disk_problem", return_value={}):
             self.assertEqual(set(news.problems(alone, old, NOW)), {"copy", "trial"})
 
 
@@ -114,11 +114,11 @@ class DiskTest(unittest.TestCase):
             self.assertEqual(set(news.disk_problem(folder / "away")), {"gone"})
             self.assertEqual(set(news.disk_problem(folder)), {"gone"})
             (folder / "config").touch()
-            with mock.patch.object(news.shutil, "disk_usage", side_effect=OSError("Input/output error")):
+            with unittest.mock.patch.object(news.shutil, "disk_usage", side_effect=OSError("Input/output error")):
                 self.assertEqual(set(news.disk_problem(folder)), {"gone"})
             for free, found in ((9, {"disk"}), (11, set())):
                 usage = namedtuple("usage", "total free")(100, free)
-                with self.subTest(free=free), mock.patch.object(news.shutil, "disk_usage", return_value=usage):
+                with self.subTest(free=free), unittest.mock.patch.object(news.shutil, "disk_usage", return_value=usage):
                     self.assertEqual(set(news.disk_problem(folder)), found)
 
 
@@ -151,10 +151,10 @@ class ReportTest(unittest.TestCase):
         self.config = dataclasses.replace(CONFIG, folder=home.name, news_server=address)
         self.state = healthy() | {"newest": ago(hours=50)}
         for target in (
-            mock.patch.object(news, "HOME", Path(home.name)),
-            mock.patch.object(news, "TELEGRAM", address),
-            mock.patch.object(news, "disk_problem", return_value={}),
-            mock.patch.object(news, "note", side_effect=self.state.update),
+            unittest.mock.patch.object(news, "HOME", Path(home.name)),
+            unittest.mock.patch.object(news, "TELEGRAM", address),
+            unittest.mock.patch.object(news, "disk_problem", return_value={}),
+            unittest.mock.patch.object(news, "note", side_effect=self.state.update),
         ):
             target.start()
             self.addCleanup(target.stop)
@@ -219,10 +219,10 @@ class WatchTest(Bench):
     def test_a_messenger_or_a_restore_in_trouble_keeps_nothing_else_from_its_work(self):
         away = dataclasses.replace(self.config, second="u@s")
         self.swap(run, "LOCK", self.place / "lock")
-        send = self.swap(cli.second, "send", mock.Mock())
-        report = self.swap(cli.news, "report", mock.Mock(side_effect=Failure("matrix was not reached")))
-        self.swap(cli, "settle", mock.Mock(side_effect=Failure("no space")))
-        self.swap(cli.withdrawn, "collect", mock.Mock(side_effect=OSError(5, "Input/output error")))
+        send = self.swap(cli.second, "send", unittest.mock.Mock())
+        report = self.swap(cli.news, "report", unittest.mock.Mock(side_effect=Failure("matrix was not reached")))
+        self.swap(cli, "settle", unittest.mock.Mock(side_effect=Failure("no space")))
+        self.swap(cli.withdrawn, "collect", unittest.mock.Mock(side_effect=OSError(5, "Input/output error")))
         config.note({"unsent": True})
         said = cli.watch(away)
         self.assertEqual((report.called, send.called), (True, True))
@@ -238,9 +238,9 @@ class StateTest(Bench):
     def setUp(self):
         super().setUp()
         self.swap(run, "LOCK", self.place / "lock")
-        self.swap(cli, "settle", mock.Mock())
+        self.swap(cli, "settle", unittest.mock.Mock())
         self.swap(news, "AWAKE", range(24))
-        self.tell = self.swap(news, "tell", mock.Mock())
+        self.tell = self.swap(news, "tell", unittest.mock.Mock())
         self.state = self.place / "var/state.json"
         self.talking = dataclasses.replace(self.config, news="matrix")
 
@@ -248,7 +248,7 @@ class StateTest(Bench):
         return cli.run(self.talking, cli.parser().parse_args([name]))
 
     def test_a_damaged_or_lost_state_file_stops_no_copy_and_is_told(self):
-        copy = self.swap(cli.night, "night", mock.Mock(return_value="OK"))
+        copy = self.swap(cli.night, "night", unittest.mock.Mock(return_value="OK"))
         self.state.parent.mkdir()
         for content in ("\0" * 90, "[]", '{"installed": "2026-1#-01"}', '{"newest": 7, "told": {"disk": 7}}', ""):
             with self.subTest(content):

@@ -2,23 +2,14 @@ import contextlib
 import getpass
 import io
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from homedisk import adopt, home, prepare
 from homedisk.host import RefusedError, attempt, run
 from homedisk.look import look
 
-from .loops import (
-    FAST,
-    FILE,
-    FOLDER,
-    SECRET,
-    LoopCase,
-    digest,
-    mount,
-    unlocked,
-)
+from ._loops import FAST, FILE, FOLDER, SECRET, LoopCase, digest, mount, unlocked
 
 
 class LookTest(LoopCase):
@@ -31,9 +22,9 @@ class LookTest(LoopCase):
             What disk-look prints.
         """
         output = io.StringIO()
-        typed = mock.Mock(side_effect=answers)
+        typed = unittest.mock.Mock(side_effect=answers)
         with (
-            mock.patch.object(getpass, "getpass", typed),
+            unittest.mock.patch.object(getpass, "getpass", typed),
             contextlib.redirect_stdout(output),
         ):
             look()
@@ -114,10 +105,10 @@ class ChangeTest(LoopCase):
     def setUp(self):
         super().setUp()
         mapper = Path("/dev/mapper/homedisk-test")
-        self.enterContext(mock.patch.object(home, "MAPPER", mapper))
-        self.enterContext(mock.patch.object(home, "KEYS", self.folder / "keys"))
-        self.finish = mock.Mock()
-        self.enterContext(mock.patch.object(prepare.termios, "tcflush"))
+        self.enterContext(unittest.mock.patch.object(home, "MAPPER", mapper))
+        self.enterContext(unittest.mock.patch.object(home, "KEYS", self.folder / "keys"))
+        self.finish = unittest.mock.Mock()
+        self.enterContext(unittest.mock.patch.object(prepare.termios, "tcflush"))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_another_typed_serial_changes_nothing(self):
@@ -126,7 +117,7 @@ class ChangeTest(LoopCase):
         for typed in ("", "yes", "crypt", "CRYPT0"):
             with (
                 self.subTest(typed=typed),
-                mock.patch("builtins.input", return_value=typed),
+                unittest.mock.patch("builtins.input", return_value=typed),
                 self.assertRaises(RefusedError),
             ):
                 prepare.prepare("CRYPT", self.finish)
@@ -137,8 +128,8 @@ class ChangeTest(LoopCase):
         _image, path = self.left_open("CRYPT", "ext4")
         passphrase = "aaaaa-bbbbb"
         with (
-            mock.patch.object(prepare, "new_passphrase", return_value=passphrase),
-            mock.patch("builtins.input", return_value="CRYPT"),
+            unittest.mock.patch.object(prepare, "new_passphrase", return_value=passphrase),
+            unittest.mock.patch("builtins.input", return_value="CRYPT"),
         ):
             prepare.prepare("CRYPT", self.finish)
         identity = self.finish.call_args.args[0]
@@ -157,7 +148,7 @@ class ChangeTest(LoopCase):
         image, _path = self.left_open("CRYPT", "ext4")
         before = digest(image)
         with (
-            mock.patch.object(getpass, "getpass", return_value="wrong"),
+            unittest.mock.patch.object(getpass, "getpass", return_value="wrong"),
             self.assertRaises(RefusedError),
         ):
             adopt.adopt("CRYPT", self.finish)
@@ -168,7 +159,7 @@ class ChangeTest(LoopCase):
         images = self.mirror("LEFT", "RIGHT")
         before = [digest(image) for image in images]
         with (
-            mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
+            unittest.mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
             self.assertRaisesRegex(RefusedError, "^mount "),
         ):
             adopt.adopt("LEFT", self.finish)
@@ -183,7 +174,7 @@ class ChangeTest(LoopCase):
             self.fill(device, [lambda folder: (folder / "shared").symlink_to("/etc")])
         before = digest(image)
         with (
-            mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
+            unittest.mock.patch.object(getpass, "getpass", return_value=SECRET.decode()),
             self.assertRaises(RefusedError),
         ):
             adopt.adopt("LINK", self.finish)
@@ -192,7 +183,7 @@ class ChangeTest(LoopCase):
 
     def test_adopt_keeps_the_content_and_adds_the_key(self):
         _image, path = self.left_open("CRYPT", "ext4")
-        with mock.patch.object(getpass, "getpass", return_value=SECRET.decode()):
+        with unittest.mock.patch.object(getpass, "getpass", return_value=SECRET.decode()):
             adopt.adopt("CRYPT", self.finish)
         (key,) = home.KEYS.iterdir()
         test = ["cryptsetup", "open", "--test-passphrase", "--key-file", str(key), path]

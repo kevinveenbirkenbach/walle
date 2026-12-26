@@ -1,7 +1,7 @@
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, CATS, FISH, GOOD, HouseTest
-from tests.pi.grow.town import skill_that
+from tests.pi.grow._town import skill_that
+from tests.pi.grow.guard._house import BROKEN, CATS, FISH, GOOD, HouseTest
 
 DAY = 86400
 FISHES, PLANTS = (next(iter(files)) for files in (FISH, GOOD))

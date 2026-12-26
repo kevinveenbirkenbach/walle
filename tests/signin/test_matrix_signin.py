@@ -3,7 +3,7 @@ import unittest
 import unittest.mock
 import urllib.error
 
-from tests.signin.matrix_sso import (
+from tests.signin._matrix_sso import (
     CODE_AT_59,
     CONFIRM,
     CREDENTIALS,

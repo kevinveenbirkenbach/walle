@@ -8,7 +8,7 @@ from unittest import mock
 
 from walle_guest import holders, proof, shared
 
-from . import cloud
+from .stubs import _cloud as cloud
 from .test_guest import CODE, OTHER, RESIDENT, GuestCase
 
 SECRET = "word-of-root"

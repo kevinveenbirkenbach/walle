@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 SCRIPT = bench.REPO / "scripts/pi/remote/household/desktop.sh"
 DESKTOP, FACE = "pi/display-manager.service", "box/walle-screen.service"

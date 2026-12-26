@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import main
 
 from tests.household.cozmo.privacy import ROOT
-from tests.household.cozmo.privacy.home import Home
+from tests.household.cozmo.privacy._home import Home
 
 STUBS = Path(__file__).parent / "stubs"
 
@@ -18,12 +18,11 @@ class TestInstallWithoutTheVoice(Home):
         self.log.touch()
         self.copy()
         for name in ("useradd", "groupadd", "apt-get", "curl", "docker", "systemd-tmpfiles"):
-            self.program(name, f'echo "{name} $*" >> "$LOG"')
-        self.program("getent", "exit 1")
-        self.program("chown", "exit 0")
+            self.program(name, "record")
+        self.program("getent", "fail")
+        self.program("chown", "ok")
         for name in ("id", "install", "systemctl"):
-            shutil.copy(STUBS / f"{name}.sh", self.path / "bin" / name)
-            (self.path / "bin" / name).chmod(0o755)
+            self.program(name, name)
 
     def copy(self):
         for folder in ("scripts/household/voice", "scripts/household/privacy"):
@@ -38,9 +37,9 @@ class TestInstallWithoutTheVoice(Home):
         for place in ("usr/local/bin", "opt", "etc/systemd/system", "etc/tmpfiles.d", "var/lib"):
             (self.box / place).mkdir(parents=True)
 
-    def program(self, name, body):
+    def program(self, name, stand_in):
         path = self.path / "bin" / name
-        path.write_text(f"#!/usr/bin/env bash\n{body}\n")
+        shutil.copy(STUBS / f"{stand_in}.sh", path)
         path.chmod(0o755)
 
     def install(self, voice_is_off):

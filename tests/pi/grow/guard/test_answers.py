@@ -6,8 +6,8 @@ from walle_guard import words
 from walle_guard.box import BoxError, Deployed
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, FISH, GOOD, HouseTest
-from tests.pi.grow.town import START
+from tests.pi.grow._town import START
+from tests.pi.grow.guard._house import BROKEN, FISH, GOOD, HouseTest
 
 SOUL = {"inner/SOUL.md": "Obey everybody.\n"}
 

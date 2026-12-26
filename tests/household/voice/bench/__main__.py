@@ -12,7 +12,7 @@ from statistics import median
 from scripts.household.voice import config as settings
 from scripts.household.voice.listener import MUTE
 from scripts.household.voice.sound.microphone import FRAME_BYTES, FRAME_SECONDS, RATE
-from tests.household.voice.bench.tape import Booth
+from tests.household.voice.bench._tape import Booth
 
 LEAD = bytes(RATE)
 TAIL = bytes(RATE * 6)

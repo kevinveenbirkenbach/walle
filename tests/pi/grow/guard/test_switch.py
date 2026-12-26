@@ -6,8 +6,8 @@ from unittest import mock
 
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import FISH, GOOD, PLANTS, HouseTest
-from tests.pi.grow.town import skill_that
+from tests.pi.grow._town import skill_that
+from tests.pi.grow.guard._house import FISH, GOOD, PLANTS, HouseTest
 
 JOBS = Path(__file__).with_name("jobs.sql")
 

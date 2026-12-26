@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.household.screen import _bench as bench
+
+SCRIPT = bench.REPO / "scripts" / "household" / "screen" / "box" / "states.sh"
+LIVE = b'{"state": "muted", "since": "2026-01-01T10:00:00Z", "by": "ears"}'
+LOCK = "walle-screen-states.lock"
+STUBS = Path(__file__).parent / "stubs"
+
+
+class States(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = Path(scratch.name)
+        self.settings = bench.write(self.folder, bench.pairs(self.folder))
+        self.shared = Path(bench.pairs(self.folder)["SCREEN_STATE_FILE"])
+        self.kiosk = bench.pairs(self.folder)["SCREEN_KIOSK_UNIT"]
+        self.shared.parent.mkdir(parents=True, exist_ok=True)
+        self.shared.write_bytes(LIVE)
+        self.base, self.units, self.tools, self.notes = (self.folder / name for name in ("base", "units", "tools", "notes"))
+        for folder in (self.base, self.units, self.tools, self.notes):
+            folder.mkdir()
+        self.tool("systemctl", "calls")
+        self.tool("sleep", "watch")
+        self.tool("walle-screen", "says")
+        self.shows, self.ends_with = "face", ""
+
+    def tool(self, name: str, stand_in: str) -> None:
+        path = self.tools / name
+        shutil.copy(STUBS / f"{stand_in}.sh", path)
+        path.chmod(0o755)
+
+    def run_states(self, settings: Path) -> int:
+        names = {"PATH": f"{self.tools}:{os.environ['PATH']}", "SETTINGS": str(settings), "UNITS": str(self.units)}
+        names |= {"SCREEN_SAYS": self.shows, "ENDS_WITH": self.ends_with}
+        names.update({name.upper(): str(self.notes / name) for name in ("seen", "calls", "sums")})
+        command = ["bash", str(SCRIPT), str(settings), "0", str(self.base), str(self.units)]
+        return subprocess.run(command, env={**os.environ, **names}, capture_output=True, text=True, timeout=60).returncode
+
+    def lines(self, name: str) -> list[str]:
+        path = self.notes / name
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+    def left(self) -> tuple[list[str], list[str]]:
+        return sorted(os.listdir(self.base)), os.listdir(self.units)
+
+    def test_every_state_is_shown_from_a_private_file_below_the_given_folder(self) -> None:
+        self.assertEqual(self.run_states(self.settings), 0)
+        seen = [line.partition(" ") for line in self.lines("seen")]
+        states = [json.loads(text)["state"] for _, _, text in seen]
+        self.assertEqual(sorted(set(states)), ["guest", "hot", "idle", "listening", "muted", "speaking", "thinking"])
+        self.assertEqual(states[0], "idle")
+        self.assertTrue(all(Path(path).parent.parent == self.base for path, _, _ in seen))
+
+    def test_shared_state_of_the_house_is_never_touched(self) -> None:
+        before = (self.shared.stat().st_ino, self.shared.stat().st_mtime_ns, sorted(os.listdir(self.shared.parent)))
+        self.assertEqual(self.run_states(self.settings), 0)
+        after = (self.shared.stat().st_ino, self.shared.stat().st_mtime_ns, sorted(os.listdir(self.shared.parent)))
+        self.assertEqual((after, self.shared.read_bytes()), (before, LIVE))
+
+    def test_settings_file_is_the_same_at_every_moment_of_the_run(self) -> None:
+        before = (self.settings.read_bytes(), self.settings.stat().st_ino, self.settings.stat().st_mtime_ns)
+        self.assertEqual(self.run_states(self.settings), 0)
+        self.assertEqual((self.settings.read_bytes(), self.settings.stat().st_ino, self.settings.stat().st_mtime_ns), before)
+        self.assertEqual(len(set(self.lines("sums"))), 1)
+
+    def test_kiosk_goes_back_to_its_own_settings_afterwards(self) -> None:
+        self.assertEqual(self.run_states(self.settings), 0)
+        self.assertEqual(self.lines("calls"), ["daemon-reload", f"restart {self.kiosk}"] * 2)
+        self.assertEqual(self.left(), ([LOCK], []))
+
+    def test_run_that_is_stopped_half_way_cleans_up_too(self) -> None:
+        self.ends_with = "TERM"
+        self.assertNotEqual(self.run_states(self.settings), 0)
+        self.assertEqual(self.lines("calls")[-2:], ["daemon-reload", f"restart {self.kiosk}"])
+        self.assertEqual(self.left(), ([LOCK], []))
+
+    def test_run_that_was_killed_leaves_nothing_the_next_run_does_not_clear(self) -> None:
+        before = self.settings.read_bytes()
+        self.ends_with = "KILL"
+        self.assertNotEqual(self.run_states(self.settings), 0)
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.ends_with = ""
+        self.assertEqual(self.run_states(self.settings), 0)
+        self.assertEqual(self.left(), ([LOCK], []))
+
+    def refused(self, settings: Path, kept: list[str]) -> None:
+        self.assertEqual(self.run_states(settings), 1)
+        self.assertEqual((self.lines("calls"), self.left()), ([], (kept, [])))
+
+    def test_second_run_at_the_same_time_is_refused(self) -> None:
+        with (self.base / LOCK).open("w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.refused(self.settings, [LOCK])
+
+    def test_run_is_refused_unless_the_face_is_on(self) -> None:
+        for word in ("photos", "films", "off", "unplugged", ""):
+            with self.subTest(word=word):
+                self.shows = word
+                self.refused(self.settings, [LOCK])
+
+    def test_settings_that_lack_what_the_run_needs_end_with_an_error_and_change_nothing(self) -> None:
+        for key in ("SCREEN_STATE_FILE", "SCREEN_KIOSK_UNIT"):
+            with self.subTest(key=key):
+                rest = {name: value for name, value in bench.pairs(self.folder).items() if name != key}
+                self.refused(bench.write(self.folder, rest), [])
+        self.assertEqual(self.run_states(self.folder / "nowhere.env"), 1)

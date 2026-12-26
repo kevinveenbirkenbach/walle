@@ -1,4 +1,4 @@
-from tests.pi.grow.town import TEST, TWO_TESTS, TownTest
+from tests.pi.grow._town import TEST, TWO_TESTS, TownTest
 
 FOLDER = "tests/skills/light"
 LIGHT = f"{FOLDER}/test_light.py"

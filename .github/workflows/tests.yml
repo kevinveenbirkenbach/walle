@@ -1,4 +1,4 @@
-name: tests
+name: 🧪 tests
 
 on:
   pull_request:
@@ -22,17 +22,17 @@ jobs:
       list: ${{ steps.folders.outputs.list }}
       journey: ${{ steps.journey.outputs.needed }}
     steps:
-      - name: Check out the change
+      - name: 📥 Check out the change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Read the test folders
+      - name: 📂 Read the test folders
         id: folders
         run: python3 -m scripts.check.run_tests >>"$GITHUB_OUTPUT"
 
-      - name: See whether a part of growing changed
+      - name: 🌱 See whether a part of growing changed
         id: journey
         run: bash tests/pi/grow/journey/needed.sh >>"$GITHUB_OUTPUT"
 
@@ -48,20 +48,20 @@ jobs:
     env:
       FOLDER: ${{ matrix.folder }}
     steps:
-      - name: Check out the change
+      - name: 📥 Check out the change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up Python
+      - name: 🐍 Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
-      - name: Install the packages the tests need
+      - name: 📦 Install the packages the tests need
         run: python -m pip install --require-hashes --requirement tests/requirements.txt
 
-      - name: Run the tests of this folder
+      - name: 🧪 Run the tests of this folder
         timeout-minutes: 10
         run: python -u -m scripts.check.run_tests "$FOLDER" "$GITHUB_STEP_SUMMARY" </dev/null
 
@@ -71,22 +71,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Check out the change
+      - name: 📥 Check out the change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Let one skill go the whole way between two containers
+      - name: 🌱 Let one skill go the whole way between two containers
         timeout-minutes: 12
         run: bash tests/pi/grow/journey/run.sh tests/pi/grow/guard/loader_stub.sh
 
   result:
     needs: [folders, tests, journey]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Refuse a run with a failed part
+      - name: 📥 Check out the change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🚦 Refuse a run with a failed part
         env:
           RESULTS: ${{ needs.folders.result }} ${{ needs.tests.result }} ${{ needs.journey.result }}
-        run: '[[ "$RESULTS" =~ ^success\ success\ (success|skipped)$ ]]'
+        run: bash tests/check/result.sh

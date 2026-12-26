@@ -1,6 +1,6 @@
 import unittest
 
-from tests.pi.host.control_host import ControlHost
+from tests.pi.host._control_host import ControlHost
 
 GREEN = "walle : ok=1 changed=0 unreachable=0 failed=0\n"
 OTHERS = "walle2,https://192.0.2.4:8443\n"
@@ -11,8 +11,8 @@ class IncusRemote(ControlHost):
         super().setUp()
         (self.root / "logs" / "deploy-walle.log").write_text(GREEN, encoding="utf-8")
         for name in ("ansible", "ssh"):
-            self.program(name, "../box_stub.py")
-        self.program("incus", "remotes_stub.py")
+            self.program(name, "../_box_stub.py")
+        self.program("incus", "_remotes_stub.py")
         self.remotes = self.root / "remotes"
         self.settings |= {
             "ANSIBLE_BIN": "ansible",

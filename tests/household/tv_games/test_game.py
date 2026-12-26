@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from tvgames import game, pads, platforms
 
-from tests.household.tv_games.box import BOX
+from tests.household.tv_games._box import BOX
 
 PAD = "7cdb000000000000 0 0 0 0"
 KEYBOARD = "1000000000007 ff9f207ac14057ff febeffdfffefffff fffffffffffffffe"
@@ -101,27 +102,28 @@ class GameTest(unittest.TestCase):
         self.states.mkdir(parents=True)
         self.resume = self.states / f"{self.rom.stem}.state.auto"
         self.save = self.saves / f"{self.rom.stem}.srm"
+        self.environment |= {"RESUME": str(self.resume), "SAVE": str(self.save)}
 
-    def emulator(self, body):
+    def emulator(self, stand_in):
         program = self.root / "bin/retroarch"
-        program.write_text(f"#!/bin/bash\n{body}\n", encoding="utf-8")
+        shutil.copy(Path(__file__).parent / "stubs" / f"{stand_in}.sh", program)
         program.chmod(0o755)
 
     def start(self, *words):
         code = f"import sys; from pathlib import Path; from tvgames import game; game.CORES = Path({str(self.cores)!r}); sys.exit(game.main(sys.argv[1:]))"
         return subprocess.Popen([sys.executable, "-c", code, *words], env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def play(self, body):
-        return self.play_with(body, "gbc", str(self.rom))
+    def play(self, stand_in):
+        return self.play_with(stand_in, "gbc", str(self.rom))
 
-    def play_with(self, body, *words):
-        self.emulator(body)
+    def play_with(self, stand_in, *words):
+        self.emulator(stand_in)
         running = self.start(*words)
         out, err = running.communicate(timeout=30)
         return running.returncode, out, err
 
     def test_the_emulator_gets_the_game_the_core_and_the_shared_folder(self):
-        code, out, _ = self.play('printf "%s\\n" "$@"; cat "$2"; echo "override=${MESA_GL_VERSION_OVERRIDE-none}"')
+        code, out, _ = self.play("shows")
         self.assertEqual(code, 0)
         lines = out.splitlines()
         self.assertEqual(lines[2:5], ["-L", str(self.cores / "gambatte_libretro.so"), str(self.rom)])
@@ -132,19 +134,19 @@ class GameTest(unittest.TestCase):
 
     def test_the_resume_point_goes_after_a_normal_end(self):
         self.resume.write_bytes(b"old")
-        self.assertEqual(self.play("exit 0")[0], 0)
+        self.assertEqual(self.play("ok")[0], 0)
         self.assertFalse(self.resume.exists())
 
     def test_a_crash_is_reported_and_leaves_no_resume_point_that_crashes_again(self):
         self.save.write_bytes(b"mine")
-        code, _, err = self.play(f'echo x >"{self.resume}"; kill -SEGV $$')
+        code, _, err = self.play("crash")
         self.assertEqual(code, signal.SIGSEGV)
         self.assertIn(self.rom.name, err)
         self.assertFalse(self.resume.exists())
         self.assertEqual(self.save.read_bytes(), b"mine")
 
-    def stop_in_game(self, body):
-        self.emulator(f"end() {{ {body}; }}; trap end TERM; echo ready; while true; do sleep 0.1; done")
+    def stop_in_game(self, stand_in):
+        self.emulator(stand_in)
         running = self.start("gbc", str(self.rom))
         self.assertEqual(running.stdout.readline(), "ready\n")
         running.terminate()
@@ -152,27 +154,27 @@ class GameTest(unittest.TestCase):
         return running.returncode
 
     def resumes(self):
-        return self.play(f'[ -e "{self.resume}" ] && echo there; exit 0')[1] == "there\n"
+        return self.play("looks")[1] == "there\n"
 
     def test_a_stop_from_outside_lets_the_emulator_save_and_keeps_the_resume_point(self):
-        self.assertEqual(self.stop_in_game(f'echo x >"{self.resume}"; sleep 0.1; echo x >"{self.save}"; exit 0'), 0)
+        self.assertEqual(self.stop_in_game("saves_on_stop"), 0)
         self.assertTrue(self.resumes())
 
     def test_a_stop_that_saved_no_spot_does_not_make_an_old_one_new(self):
         self.save.write_bytes(b"level 1")
         self.resume.write_bytes(b"spot in level 1")
-        self.stop_in_game(f'echo "level 9" >"{self.save}"; kill -KILL $$')
+        self.stop_in_game("dies_on_stop")
         self.assertFalse(self.resumes())
 
     def test_a_game_that_did_not_start_keeps_the_spot(self):
         self.resume.write_bytes(b"spot")
-        self.assertEqual(self.play("exit 1")[0], 1)
+        self.assertEqual(self.play("fail")[0], 1)
         self.assertTrue(self.resumes())
 
     def test_a_name_that_is_no_unicode_can_be_played(self):
         rom = self.rom.parent / os.fsdecode(b"Pok\xe9.gbc")
         rom.write_bytes(b"")
-        self.assertEqual(self.play_with("exit 0", "gbc", rom)[0], 0)
+        self.assertEqual(self.play_with("ok", "gbc", rom)[0], 0)
 
     def test_a_resume_point_older_than_the_save_is_dropped_before_the_start(self):
         for age, kept in ((-60, False), (60, True)):
@@ -192,11 +194,11 @@ class GameTest(unittest.TestCase):
         }
         for name, (words, named) in cases.items():
             with self.subTest(name=name):
-                code, out, err = self.play_with("echo started", *words)
+                code, out, err = self.play_with("starts", *words)
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn(named, err)
         self.saves.rmdir()
-        code, out, err = self.play("echo started")
+        code, out, err = self.play("starts")
         self.assertEqual((code, out), (1, ""))
         self.assertIn(str(self.saves), err)
 
@@ -204,11 +206,11 @@ class GameTest(unittest.TestCase):
     def test_a_saved_game_that_cannot_be_written_is_named_and_no_emulator_starts(self):
         self.save.write_bytes(b"weeks of work")
         self.save.chmod(0o444)
-        code, out, err = self.play("echo started")
+        code, out, err = self.play("starts")
         self.assertEqual((code, out), (1, ""))
         self.assertIn(str(self.save), err)
         self.save.chmod(0o644)
-        self.assertEqual(self.play("echo started")[:2], (0, "started\n"))
+        self.assertEqual(self.play("starts")[:2], (0, "started\n"))
 
     def test_a_missing_or_wrong_setting_is_named_and_no_emulator_starts(self):
         cases = (
@@ -221,13 +223,13 @@ class GameTest(unittest.TestCase):
         for key, value, named in cases:
             with self.subTest(key=key, value=value):
                 kept, self.environment[key] = self.environment[key], value
-                code, out, err = self.play("echo started")
+                code, out, err = self.play("starts")
                 self.environment[key] = kept
                 self.assertEqual((code, out), (1, ""))
                 self.assertIn(named, err)
 
     def test_a_game_that_hangs_is_killed(self):
-        self.emulator("trap '' TERM; while true; do sleep 0.1; done")
+        self.emulator("ignores_stop")
         watch = game.Watch(lambda: 0, 1)
         watch.stop = True
         before = game.END_SECONDS

@@ -7,7 +7,7 @@ from itertools import product
 from walle_selfcare.pi.box import Box
 
 from . import ROOT
-from .rig import Rig
+from ._rig import Rig
 
 FEEL = ROOT / "inner" / "skills" / "care" / "walle-health-check" / "scripts" / "feel.py"
 

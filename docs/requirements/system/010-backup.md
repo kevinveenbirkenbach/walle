@@ -104,7 +104,7 @@ A person whose consent was stored before this work has no such folder. walle mak
 | `tests/household/backup/test_copies.py` | reading the list of copies, choosing one, free space, changed bytes, also in a finished month on the server, the lock, endless output, a box that sees the copies |
 | `tests/household/backup/test_restore.py` | the order of a restore, the exchange of walle's disk, and the way back when the saving, the exchange or the start fails, also after a deploy wiped the mark |
 | `tests/household/backup/test_trial.py` | what counts as a passed test, that a copy which cannot be cleaned of deleted people does not pass, and that the server is searched after a failed test too |
-| `tests/household/backup/test_inside.py` | what each check in the second box finds, and that a link spoils no copy |
+| `tests/household/backup/inside/test_inside.py` | what each check in the second box finds, and that a link spoils no copy |
 | `tests/household/backup/test_news.py` | when a problem is told: in the morning, once, and again after a week, whatever else fails in that hour. A lost or damaged state file stops no copy and no message. |
 | `tests/household/backup/test_account.py` | that the token of the message account is checked, locked and never shown, that a wrong one changes nothing, that walle's own account and the system disk are refused, that a key from paper is typed twice, and that a restore takes the very copy the plan showed. Two of them need Ansible and are skipped without it. |
 | `tests/household/backup/forget/` | what a deletion removes at once, what it asks about, what it does with the answer, and that it names every file it cannot search |

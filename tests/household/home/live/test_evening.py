@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from scripts.household.home.wizard.hub import ENTRIES, Hub, entries_of
 
-from .stand import OWNER, PASSWORD, RESIDENT, docker, until
+from ._stand import OWNER, PASSWORD, RESIDENT, docker, until
 from .test_flat import DEVICES, Flat
 
 MINUTE = 60

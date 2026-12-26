@@ -7,8 +7,8 @@ from walle_selfcare.pi.words import ROUTER as ROUTER_GONE
 
 from scripts.household.screen.control import CARD_LIMIT
 
-from .machine import HEALTHY, ILL, ROUTER, SECOND
-from .rig import Rig
+from ._machine import HEALTHY, ILL, ROUTER, SECOND
+from ._rig import Rig
 
 RESTARTS = "box docker restart homeassistant"
 STARTING = "running\tUp 1 second (health: starting)"

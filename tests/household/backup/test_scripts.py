@@ -1,6 +1,9 @@
+import contextlib
 import datetime
 import hashlib
+import json
 import os
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -8,7 +11,8 @@ import unittest.mock
 import zipfile
 from pathlib import Path
 
-from scripts.household.backup.pi.walle_backup import run, withdrawn
+from scripts.household.backup.pi.in_box import inside
+from scripts.household.backup.pi.walle_backup import run, trial, withdrawn
 
 ROOT = Path(__file__).resolve().parents[3]
 SERVER = ROOT / "scripts/household/backup/second"
@@ -216,6 +220,21 @@ class BuildTest(unittest.TestCase):
                 with self.assertRaises(run.Failure) as caught:
                     withdrawn.rehearse(settings, Here())
             self.assertIn("broken.db", caught.exception.short)
+
+
+    def test_the_program_for_the_pi_asks_the_copy_to_count_its_chats(self):
+        with tempfile.TemporaryDirectory() as folder:
+            built = Path(folder) / "walle-backup.pyz"
+            subprocess.run(["bash", str(ROOT / "scripts/household/backup/build.sh"), str(built)], check=True)
+            with zipfile.ZipFile(built) as packed:
+                carried = {name: packed.read(f"walle_backup/{name}") for name in ("inside.py", "messages.sql")}
+            answer = json.dumps([[name, True, "", 1] for name in trial.CHECKS])
+            box = unittest.mock.Mock(**{"run.return_value": answer})
+            with unittest.mock.patch.object(trial.pkgutil, "get_data", lambda _package, name: carried[name]):
+                trial.examine(unittest.mock.Mock(), box)
+            with contextlib.closing(sqlite3.connect(Path(folder) / "state.db")) as db:
+                db.executescript((Path(__file__).parent / "inside/chats.sql").read_text(encoding="utf-8"))
+            self.assertEqual(inside.chats(folder, box.run.call_args.args[-1])[1], 3)
 
 
 class ControlTest(unittest.TestCase):

@@ -1,10 +1,12 @@
+import shutil
+from pathlib import Path
 from unittest import mock
 
 from walle_guard.box import OWN, BoxError
 from walle_guard.control import ControlError, show, turn_off, turn_on
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, FISH, GOOD, HouseTest
+from tests.pi.grow.guard._house import BROKEN, FISH, GOOD, HouseTest
 
 
 class Ill(HouseTest):
@@ -153,7 +155,7 @@ class Answers(HouseTest):
         self.on()
         self.after_start("head -c 200000 /dev/zero")
         flood = self.tools / "hermes"
-        flood.write_text("#!/usr/bin/env bash\nhead -c 200000 /dev/zero\n")
+        shutil.copy(Path(__file__).parent / "flood_stub.sh", flood)
         (self.data / "gateway_state.json").write_text(" " * 200000 + '{"gateway_state": "running", "active_agents": 0}')
         box = self.guard().world.box
         for ask in (box.is_quiet, box.restart, lambda: box.job("start"), lambda: box.say("matrix", "x")):
@@ -161,8 +163,7 @@ class Answers(HouseTest):
 
     def test_a_look_that_github_cuts_off_has_not_asked_in_vain(self):
         self.on()
-        for number in range(4):
-            self.town.offer({f"docs/guide/{number}.md": "x\n"})
+        offered = [self.town.offer({f"docs/guide/{number}.md": "x\n"}) for number in range(4)]
         self.show()
         ran, left = self.town.hub.ran, []
 
@@ -175,7 +176,7 @@ class Answers(HouseTest):
         with mock.patch.object(self.town.hub, "ran", tired):
             self.guard().look()
             self.guard().look()
-        self.assertEqual((4, 5), (len(Store(self.var)["live"]), len(left)))
+        self.assertEqual(([each.number for each in offered], 5), ([number for number, _, _ in Store(self.var)["live"]], len(left)))
 
     def test_what_is_live_costs_no_question(self):
         self.on()
@@ -183,12 +184,12 @@ class Answers(HouseTest):
             name = f"walle-{number}-x"
             self.town.offer({f"inner/skills/care/{name}/SKILL.md": f"---\nname: {name}\ndescription: x\n---\n"})
         self.look()
-        counts = []
         for _ in range(2):
             before = len(self.town.hub.keys)
-            self.guard().look()
-            counts.append(len(self.town.hub.keys) - before)
-        self.assertEqual([1, 1], counts)
+            with mock.patch.object(self.town.hub, "listed", wraps=self.town.hub.listed) as listed:
+                self.guard().look()
+            listed.assert_called_once()
+            self.assertEqual(listed.call_count, len(self.town.hub.keys) - before)
 
     def test_a_check_that_ran_again_and_is_red_counts_within_some_hours(self):
         self.on()

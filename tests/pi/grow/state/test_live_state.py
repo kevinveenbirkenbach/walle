@@ -9,15 +9,7 @@ from walle_grow.git import Git, GitError, Limit, Unanswered, brief, modest, run
 from walle_grow.github import Github
 from walle_grow.state import Past, build, gather
 
-from tests.pi.grow.town import (
-    MODEL,
-    TownTest,
-    git,
-    noise,
-    skill,
-    skill_that,
-    write,
-)
+from tests.pi.grow._town import MODEL, TownTest, git, noise, skill, skill_that, write
 
 NEW = "inner/skills/care/walle-plant-water/SKILL.md"
 LIGHT = "inner/skills/home/walle-light-switch/SKILL.md"

@@ -26,7 +26,7 @@ class DeployHold(unittest.TestCase):
         for name in ("bin", "logs", "host_vars"):
             (root / name).mkdir()
         for name in ("python", "ssh", "incus", "infinito"):
-            (root / "bin" / name).symlink_to(HERE / "box_stub.py")
+            (root / "bin" / name).symlink_to(HERE / "_box_stub.py")
         (root / "host_vars" / "walle-robot.yml").write_text("{}\n")
         (root / "logs" / "deploy-walle.log").write_text(GREEN.format("walle"))
         lines = (ROOT / "inventory/config.env.example").read_text().splitlines()

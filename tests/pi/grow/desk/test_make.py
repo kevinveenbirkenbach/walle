@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,7 @@ class Desk(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.desk = Path(folder.name)
         ssh = self.desk / "ssh"
-        ssh.write_text("#!/bin/sh\n")
+        shutil.copy(Path(__file__).parent / "ssh_stub.sh", ssh)
         ssh.chmod(0o755)
         ansible = self.desk / "ansible"
         ansible.write_bytes((HERE / "ansible_stub.sh").read_bytes())

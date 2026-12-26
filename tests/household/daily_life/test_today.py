@@ -8,8 +8,8 @@ import walle_common
 from daily_life import __main__ as program
 from daily_life import weather
 
-from . import cloud
-from .case import ProgramCase
+from ._case import ProgramCase
+from .stubs import _cloud as cloud
 
 ZONE = ZoneInfo("Europe/Berlin")
 MORNING = datetime(2026, 12, 22, 7, 0, tzinfo=ZONE)

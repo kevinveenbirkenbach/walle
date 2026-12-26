@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.household.backup.forget.bench import (
+from tests.household.backup.forget._bench import (
     ADD_ROUTE,
     BRISA,
     CHAT,

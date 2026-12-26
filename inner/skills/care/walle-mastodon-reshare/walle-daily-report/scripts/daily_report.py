@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import urllib.request
 from datetime import datetime, time, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
@@ -122,14 +123,9 @@ def rooms() -> dict:
 
 def chats(span) -> tuple[list[str], list[str]]:
     known = rooms()
+    query = Path(__file__).with_name("chats.sql").read_text(encoding="utf-8")
     with sqlite3.connect(DATABASE, uri=True) as database:
-        rows = database.execute(
-            "select s.source, coalesce(s.display_name, s.user_id, s.chat_id, ''), count(*) from messages m "
-            "join sessions s on s.id = m.session_id where s.source in ('matrix', 'api_server') "
-            "and m.role = 'assistant' and length(m.content) > 0 and m.tool_calls is null "
-            "and m.timestamp >= ? and m.timestamp < ? group by 1, 2 order by 3 desc",
-            span,
-        ).fetchall()
+        rows = database.execute(query, span).fetchall()
     lines = [f"  • {'API' if source == 'api_server' else known[name] if name in known else 'Matrix'}: {count} Antworten" for source, name, count in rows]
     private = ["Gespräche:"] + (lines if lines else ["  • keine"])
     return private, [f"Gespräche: {len(rows)}"]

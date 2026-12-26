@@ -93,7 +93,7 @@ def sqlite_files(data: str) -> list[str]:
     return found
 
 
-def chats(data: str) -> tuple[str, int]:
+def chats(data: str, question: str) -> tuple[str, int]:
     messages = 0
     files = sqlite_files(data)
     if os.path.join(data, CHAT) not in files:
@@ -105,7 +105,7 @@ def chats(data: str) -> tuple[str, int]:
             if answer != "ok":
                 raise Wrong(f"{os.path.relpath(path, data)} is damaged: {answer[:120]}")
             if os.path.relpath(path, data) == CHAT:
-                messages = db.execute("SELECT count(*) FROM messages").fetchone()[0]
+                messages = db.execute(question).fetchone()[0]
         except sqlite3.Error as error:
             raise Wrong(f"{os.path.relpath(path, data)} cannot be read: {error}") from error
         finally:
@@ -144,10 +144,10 @@ def settings(data: str) -> tuple[str, int]:
     return f"{len(keys)} groups", len(keys)
 
 
-def main(data: str, container: str) -> None:
+def main(data: str, container: str, question: str) -> None:
     checks = (
         ("Database", lambda: postgres(container)),
-        ("Chats", lambda: chats(data)),
+        ("Chats", lambda: chats(data, question)),
         ("Memory", lambda: memory(data)),
         ("Skills", lambda: skills(data)),
         ("Settings", lambda: settings(data)),
@@ -162,4 +162,4 @@ def main(data: str, container: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3])

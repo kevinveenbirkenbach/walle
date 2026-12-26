@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
 
 from tvgames import models
 
@@ -128,24 +129,24 @@ class UnitTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.programs = Path(folder.name)
 
-    def answer(self, name, body):
-        (self.programs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    def answer(self, name, stand_in, says):
+        shutil.copy(Path(__file__).parent / "stubs" / f"{stand_in}.sh", self.programs / name)
         (self.programs / name).chmod(0o755)
-        return mock.patch.dict("os.environ", {"PATH": str(self.programs)})
+        return unittest.mock.patch.dict("os.environ", {"PATH": str(self.programs), "SAYS": says})
 
     def test_the_menu_counts_as_on_until_it_has_saved_everything(self):
         states = {"active": True, "activating": True, "deactivating": True, "inactive": False, "failed": False}
         for state, on in states.items():
-            with self.subTest(state=state), self.answer("systemctl", f"echo {state}"):
+            with self.subTest(state=state), self.answer("systemctl", "says", state):
                 self.assertEqual(models.menu_on("menu.service"), on)
 
     def test_a_silent_systemd_is_an_error(self):
-        with self.answer("systemctl", "exit 1"), self.assertRaises(models.ModelError) as caught:
+        with self.answer("systemctl", "fail", ""), self.assertRaises(models.ModelError) as caught:
             models.menu_on("menu.service")
         self.assertIn("menu.service", str(caught.exception))
 
     def test_a_house_without_local_ai_asks_nobody(self):
-        with self.answer("docker", f"touch {self.programs}/asked"), mock.patch.dict("os.environ", {"GAMES_OLLAMA_CONTAINER": "none"}):
+        with self.answer("docker", "touch_asked", ""), unittest.mock.patch.dict("os.environ", {"GAMES_OLLAMA_CONTAINER": "none"}):
             self.assertEqual(models.main(), 0)
         self.assertFalse((self.programs / "asked").exists())
 

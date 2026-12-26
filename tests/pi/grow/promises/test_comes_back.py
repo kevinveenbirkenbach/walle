@@ -3,8 +3,8 @@ from unittest import mock
 from walle_grow.git import Limit
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import CATS, FISH, GOOD, HouseTest
-from tests.pi.grow.town import git, skill, skill_that, write
+from tests.pi.grow._town import git, skill, skill_that, write
+from tests.pi.grow.guard._house import CATS, FISH, GOOD, HouseTest
 
 PAGE = next(iter(FISH))
 LIGHT = "inner/skills/home/walle-light-switch/SKILL.md"

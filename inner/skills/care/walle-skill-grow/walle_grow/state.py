@@ -139,7 +139,7 @@ def fetch(git, places, pulls):
     wanted = [*closed, *(pull for pull in pulls if pull.state == "open")]
     git.fetch(address, {f"refs/heads/{places.main}": OWNERS})
     for old in git.refs("refs/pull").keys() - {here_of(pull) for pull in wanted}:
-        git.raw("update-ref", "-d", old)
+        git.raw("update-ref", "-d", old)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
     away = missing(git, address, wanted)
     return git.text("rev-parse", OWNERS), [pull for pull in closed if pull not in away], away
 
@@ -205,7 +205,7 @@ def bring(git, address, wish):
     try:
         git.fetch(address, {wish.there: wish.here})
     except TooLarge:
-        git.raw("update-ref", f"{LARGE}/{wish.commit}/{len(marks)}", OWNERS)
+        git.raw("update-ref", f"{LARGE}/{wish.commit}/{len(marks)}", OWNERS)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
         return Reason(GITHUB, TOO_NEW)
     except Unanswered:
         return Reason(GITHUB, TOO_NEW)
@@ -297,7 +297,7 @@ def joined_commit(git, before, pull, found, date):
     with tempfile.TemporaryDirectory() as folder:
         index = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
         git.raw("read-tree", before, extra=index)
-        git.raw("update-index", "-z", "--index-info", given="".join(f"{line}\0" for line in lines).encode(), extra=index)
+        git.raw("update-index", "-z", "--index-info", given="".join(f"{line}\0" for line in lines).encode(), extra=index)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
         tree = git.text("write-tree", extra=index)
     dates = {"GIT_AUTHOR_DATE": f"{date} +0000", "GIT_COMMITTER_DATE": f"{date} +0000"}
     message = f"Join pull request {pull.number}\n".encode()

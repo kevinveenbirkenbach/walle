@@ -4,7 +4,7 @@ import unittest
 from walle_cozmo import service
 from walle_cozmo.body import stick
 
-from .household import Household
+from ._household import Household
 
 BETWEEN_TWO_SEARCHES = service.SLEEP_SECONDS
 ASKING = 1.0

@@ -5,10 +5,10 @@ import json
 import os
 import sys
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
-from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "inner" / "skills" / "walle-pr-watch" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -77,7 +77,7 @@ class TestRedLog(unittest.TestCase):
         self.assertEqual(printed[-1], "a summary")
 
     def test_the_token_never_follows_a_redirect(self):
-        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "dummy"}):
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_TOKEN": "dummy"}):
             asked = red_log.question("/log")
         self.assertTrue(asked.has_header("Authorization"))
         followed = urllib.request.HTTPRedirectHandler().redirect_request(

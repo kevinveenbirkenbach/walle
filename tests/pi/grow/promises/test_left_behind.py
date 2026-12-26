@@ -5,7 +5,7 @@ from walle_guard.box import BoxError
 from walle_guard.control import ControlError, show, turn_off, turn_on
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import GOOD, HouseTest
+from tests.pi.grow.guard._house import GOOD, HouseTest
 
 
 class LeftBehind(HouseTest):

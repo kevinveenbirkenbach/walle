@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import tempfile
 import unittest
@@ -13,14 +14,6 @@ from scripts.household.home.wizard.terminal import Stop
 
 QUIET = {"from": "22:00", "to": "07:00"}
 LINE = {"room": "kitchen", "name": "lamp", "rule": "alone"}
-VAULT = """\
-#!/usr/bin/env bash
-[ -f "$3" ] || { echo "no password file" >&2; exit 1; }
-case "$1" in
-  encrypt) echo HIDDEN; base64 -w0 ;;
-  decrypt) read -r mark; [ "$mark" = HIDDEN ] || exit 1; base64 -d ;;
-esac
-"""
 
 
 class Folder(unittest.TestCase):
@@ -76,7 +69,7 @@ class SecretsTest(Folder):
     def setUp(self):
         super().setUp()
         vault = self.folder / "vault"
-        vault.write_text(VAULT)
+        shutil.copy(Path(__file__).parent / "stubs" / "vault.sh", vault)
         vault.chmod(0o700)
         self.password = self.folder / "password"
         self.password.touch()

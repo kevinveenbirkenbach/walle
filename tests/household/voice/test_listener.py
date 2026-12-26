@@ -16,7 +16,7 @@ from scripts.household.voice.sound.microphone import (
     WIDTH,
     Microphone,
 )
-from tests.household.voice.room import CAMERA, MUTE, QUESTION, SPEECH, WAKE, Room
+from tests.household.voice._room import CAMERA, MUTE, QUESTION, SPEECH, WAKE, Room
 
 
 def full_disk():

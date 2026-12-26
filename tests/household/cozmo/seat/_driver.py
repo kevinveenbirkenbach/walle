@@ -11,7 +11,7 @@ from pathlib import Path
 
 from walle_cozmo import post
 
-from ..service.household import Household
+from ..service._household import Household
 
 STILL = {"ahead": 0.0, "turn": 0.0, "head": 0.0, "lift": 0.0, "fast": False}
 PERIOD = 0.1

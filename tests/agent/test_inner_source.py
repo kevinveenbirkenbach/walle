@@ -1,3 +1,4 @@
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -6,6 +7,7 @@ from jinja2 import Environment, StrictUndefined, UndefinedError
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "inventory"
+PLACES = ROOT / "inner/skills/care/walle-skill-grow/places.toml"
 
 
 def charter(values):
@@ -21,8 +23,9 @@ class TestInnerSource(unittest.TestCase):
     def test_example_keeps_upstream(self):
         example = yaml.safe_load((INVENTORY / "vars.example.yml").read_text(encoding="utf-8"))
         self.assertEqual(charter({"WALLE_INNER_SOURCE": "upstream"}), charter(example))
-        self.assertEqual(charter(example)["repository"], "https://github.com/kevinveenbirkenbach/walle.git")
-        self.assertEqual(charter(example)["branch"], "main")
+        places = tomllib.loads(PLACES.read_text(encoding="utf-8"))
+        self.assertEqual(charter(example)["repository"], f"{places['site']}/{places['owner']}.git")
+        self.assertEqual(charter(example)["branch"], places["main"])
 
     def test_only_the_source_changes(self):
         expected = charter({"WALLE_INNER_SOURCE": "upstream"})

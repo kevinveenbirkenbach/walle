@@ -3,12 +3,12 @@ import shlex
 import subprocess
 import time
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
-from unittest import mock
 
 import run_folder
 
-from .support import (
+from ._support import (
     BODY,
     DAY,
     NAMES,
@@ -117,11 +117,11 @@ class StartTest(NightCase):
         rename = os.rename
 
         def rival_first(source, target):
-            with mock.patch("os.rename", rename):
+            with unittest.mock.patch("os.rename", rename):
                 self.assertEqual(0, self.start("2020-02-28")[0])
             rename(source, target)
 
-        with mock.patch("os.rename", rival_first):
+        with unittest.mock.patch("os.rename", rival_first):
             self.assertEqual(1, self.start(DAY)[0])
         self.assertEqual("2020-02-28", run_folder.load(self.run_path).day)
         self.assertEqual({"names.txt", "run"}, set(os.listdir(self.base)))
@@ -154,7 +154,7 @@ class StartTest(NightCase):
     def leave_a_rest(self):
         self.start(DAY)
         (self.run_path / "note").write_text("private", encoding="utf-8")
-        with mock.patch("shutil.rmtree", side_effect=OSError("stopped")):
+        with unittest.mock.patch("shutil.rmtree", side_effect=OSError("stopped")):
             self.assertEqual(1, step("clear", "--run", self.run_path)[0])
         self.assertEqual(1, len(self.hidden()))
 
@@ -179,7 +179,7 @@ class StartTest(NightCase):
 
     def test_only_an_old_rest_of_a_stopped_start_is_removed(self):
         with (
-            mock.patch("os.rename", side_effect=KeyboardInterrupt),
+            unittest.mock.patch("os.rename", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
             self.start(DAY)

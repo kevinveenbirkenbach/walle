@@ -1,6 +1,6 @@
 import contextlib
 import unittest
-from unittest import mock
+import unittest.mock
 
 from scripts.household.backup.pi.walle_backup import (
     box,
@@ -12,9 +12,9 @@ from scripts.household.backup.pi.walle_backup import (
     trial,
 )
 from scripts.household.backup.pi.walle_backup.run import Failure
-from tests.household.backup.bench import Bench, FakeRepo
+from tests.household.backup._bench import Bench, FakeRepo
 
-CONFIG = mock.Mock(box="box", project="p", folder="/f")
+CONFIG = unittest.mock.Mock(box="box", project="p", folder="/f")
 
 
 class FakeBox:
@@ -61,7 +61,7 @@ class FakeBox:
 
 class UndoTest(Bench):
     def undo(self, box):
-        with mock.patch.object(restore, "Box", return_value=box):
+        with unittest.mock.patch.object(restore, "Box", return_value=box):
             return restore.undo(CONFIG)
 
     def assert_brought_back(self, box):
@@ -97,23 +97,23 @@ class UndoTest(Bench):
 class ReplaceTest(Bench):
     def setUp(self):
         super().setUp()
-        self.attempt = mock.Mock()
-        self.late = mock.Mock(return_value=0)
+        self.attempt = unittest.mock.Mock()
+        self.late = unittest.mock.Mock(return_value=0)
 
     def replace(self, box, unsaved=False, torn=False):
-        second = mock.Mock()
+        second = unittest.mock.Mock()
 
         def fill(own, *_words):
             own.content = "half" if torn else "copy"
             if torn:
                 raise Failure("no space")
 
-        swap = mock.patch.object(restore, "swap", side_effect=fill)
+        swap = unittest.mock.patch.object(restore, "swap", side_effect=fill)
         with (
             swap,
-            mock.patch.object(restore, "Box", return_value=box),
-            mock.patch.object(restore, "attempt", self.attempt),
-            mock.patch.object(restore.withdrawn, "late", self.late),
+            unittest.mock.patch.object(restore, "Box", return_value=box),
+            unittest.mock.patch.object(restore, "attempt", self.attempt),
+            unittest.mock.patch.object(restore.withdrawn, "late", self.late),
         ):
             restore.replace(CONFIG, second, {}, unsaved)
 
@@ -170,7 +170,7 @@ class SwapTest(Bench):
         self.source.mkdir()
         (self.source / "chat").write_text("copy", encoding="utf-8")
         self.own.root = lambda: self.old
-        self.own.incus = mock.Mock()
+        self.own.incus = unittest.mock.Mock()
         self.swap(restore, "call", lambda words: run.call([word for word in words if word != "--reflink=always"]))
 
     def test_the_old_disk_goes_and_the_copy_takes_its_place(self):
@@ -191,7 +191,7 @@ class RestoreTest(Bench):
         self.repo = FakeRepo()
         self.repo.add("/box", (repo.NIGHT, repo.GOOD), afresh=False)
         self.day = self.repo.copies()[0].day
-        self.second = mock.Mock()
+        self.second = unittest.mock.Mock()
         self.second.incus.side_effect = lambda word, *_: self.steps.append(word)
         self.swap(restore, "Repo", self.repo)
         self.swap(restore, "second_box", lambda *_: contextlib.nullcontext(self.second))
@@ -226,7 +226,7 @@ class RestoreTest(Bench):
 
 class RecoverTest(Bench):
     def settle(self, **undo):
-        with mock.patch.object(cli.restore, "undo", **undo), mock.patch.object(cli.trial, "remove"):
+        with unittest.mock.patch.object(cli.restore, "undo", **undo), unittest.mock.patch.object(cli.trial, "remove"):
             cli.settle(self.config)
 
     def test_a_restore_that_was_cut_off_is_told(self):

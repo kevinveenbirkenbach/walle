@@ -105,7 +105,7 @@ fetch_menu() {
   [ ! -d "$menu" ] || return 0
   install -d -m 755 /opt/walle-tv-games || fail "cannot create /opt/walle-tv-games"
   work="$(mktemp -d /opt/walle-tv-games/.new.XXXXXX)" || fail "cannot create a work folder in /opt/walle-tv-games"
-  curl -fsSL --retry 3 -o "$work/menu.AppImage" "$url" || fail "cannot download $url; nothing was installed"
+  curl -fsSL --retry 3 --retry-all-errors -o "$work/menu.AppImage" "$url" || fail "cannot download $url; nothing was installed"
   printf '%s  %s\n' "$sha" "$work/menu.AppImage" | sha256sum --check --quiet || fail "$url is not the tested file; nothing was installed"
 }
 

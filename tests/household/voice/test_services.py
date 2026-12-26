@@ -14,8 +14,8 @@ from scripts.household.voice.services import (
     in_box,
 )
 from scripts.household.voice.sound.speaker import Speaker
-from tests.household.voice.room import CAMERA, QUESTION, Room
-from tests.household.voice.service import House, StandIn
+from tests.household.voice._room import CAMERA, QUESTION, Room
+from tests.household.voice._service import House, StandIn
 
 SOUND = b"\x01\x00" * 1600
 

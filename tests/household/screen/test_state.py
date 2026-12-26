@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from scripts.household.screen import state
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 IDLE = {"state": "idle", "since": "", "by": ""}
 

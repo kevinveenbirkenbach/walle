@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 NODE = shutil.which("node")
 SCENES = Path(__file__).with_name("page.js")

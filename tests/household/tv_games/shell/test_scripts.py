@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests.household.tv_games.box import BOX
+from tests.household.tv_games._box import BOX
+
+STUBS = Path(__file__).parent / "stubs"
 
 UNIT = {"GAMES_BACKENDS": "drm", "GAMES_SEAT": "noop", "GAMES_SOUND_DEVICE": "default"}
 
@@ -19,9 +22,9 @@ class ScriptCase(unittest.TestCase):
         (self.root / "bin").mkdir()
         self.environment = {"PATH": f"{self.root / 'bin'}:/usr/bin:/bin", "HOME": str(self.root), "XDG_RUNTIME_DIR": str(self.root)}
 
-    def program(self, name, body):
+    def program(self, name, stand_in):
         path = self.root / name
-        path.write_text(f"#!/bin/bash\n{body}\n", encoding="utf-8")
+        shutil.copy(STUBS / f"{stand_in}.sh", path)
         path.chmod(0o755)
         return path
 
@@ -42,8 +45,8 @@ class MenuTest(ScriptCase):
     def setUp(self):
         super().setUp()
         self.environment.update(UNIT, GAMES_CONNECTOR=f"{self.root}/drm/card*-HDMI-A-*")
-        self.program("bin/python3", "exit 0")
-        self.program("bin/cage", 'echo "$WLR_DRM_DEVICES" "${!#}"')
+        self.program("bin/python3", "ok")
+        self.program("bin/cage", "cage")
 
     def connect(self, name, status):
         (self.root / "drm" / name).mkdir(parents=True)
@@ -63,7 +66,7 @@ class MenuTest(ScriptCase):
 
     def test_a_missing_folder_or_game_leaves_the_screen_alone(self):
         self.connect("card0-HDMI-A-1", "connected")
-        self.program("bin/python3", "exit 1")
+        self.program("bin/python3", "fail")
         done = self.run_script(BOX / "menu.sh")
         self.assertEqual((done.returncode, done.stdout), (1, ""))
 
@@ -82,33 +85,34 @@ class SessionTest(ScriptCase):
         super().setUp()
         self.menu = self.root / "AppRun"
         self.copy("session.sh", "/opt/walle-tv-games/es-de/AppRun", str(self.menu))
-        self.program("stop.sh", f'echo "$1" >>"{self.root}/stopped"')
-        self.program("bin/python3", f'echo "$2" >>"{self.root}/checked"')
+        self.program("stop.sh", "stopped")
+        self.program("bin/python3", "checked")
 
-    def run_session(self, body):
-        self.program("AppRun", f'echo x >>"{self.root}/starts"\n{body}')
+    def run_session(self, menu_ends):
+        self.program("AppRun", "app")
+        self.environment["MENU_ENDS"] = menu_ends
         return self.run_script(self.root / "session.sh").returncode, len(self.lines("starts"))
 
     def test_a_menu_that_was_closed_ends_the_session(self):
-        self.assertEqual(self.run_session("exit 0"), (0, 1))
+        self.assertEqual(self.run_session("closed"), (0, 1))
 
     def test_a_menu_that_crashed_ends_its_game_and_comes_back(self):
-        self.assertEqual(self.run_session(f'[ "$(wc -l <"{self.root}/starts")" -ge 2 ] && exit 0\nkill -SEGV $$'), (0, 2))
+        self.assertEqual(self.run_session("crashed_once"), (0, 2))
         self.assertEqual((self.lines("stopped"), self.lines("checked")), (["game"], ["tvgames.menu"]))
 
     def test_a_menu_that_crashed_stays_away_when_the_games_are_not_safe_any_more(self):
-        self.program("bin/python3", "exit 1")
-        self.assertEqual(self.run_session("exit 1"), (1, 1))
+        self.program("bin/python3", "fail")
+        self.assertEqual(self.run_session("broken"), (1, 1))
 
     def test_a_menu_that_never_starts_ends_in_an_error(self):
-        self.assertEqual(self.run_session("exit 1"), (1, 3))
+        self.assertEqual(self.run_session("broken"), (1, 3))
 
     def test_a_stop_is_no_crash(self):
-        self.assertEqual(self.run_session(f'touch "{self.root}/stop"; exit 143'), (0, 1))
+        self.assertEqual(self.run_session("stopped"), (0, 1))
 
     def test_a_stop_before_the_menu_started_keeps_it_away(self):
         (self.root / "stop").touch()
-        self.assertEqual(self.run_session("exit 0"), (0, 0))
+        self.assertEqual(self.run_session("closed"), (0, 0))
 
     def test_a_missing_menu_is_an_error(self):
         done = self.run_script(self.root / "session.sh")
@@ -127,8 +131,8 @@ class StopTest(ScriptCase):
             deaf: how many times it does not hear that it has to end.
             words: what stands behind its name on the command line.
         """
-        body = f'left={deaf}\nend() {{ [ "$left" -eq 0 ] && echo {name} >>"{self.root}/ended" && exit 0; left=$((left - 1)); }}\ntrap end TERM\necho on\nwhile true; do sleep 0.05; done'
-        running = subprocess.Popen([str(self.program(name, body)), *words], env=self.environment, stdout=subprocess.PIPE, text=True)
+        environment = self.environment | {"DEAF": str(deaf)}
+        running = subprocess.Popen([str(self.program(name, "deaf")), *words], env=environment, stdout=subprocess.PIPE, text=True)
         for clean in (running.wait, running.stdout.close, running.kill):
             self.addCleanup(clean)
         self.assertEqual(running.stdout.readline(), "on\n")

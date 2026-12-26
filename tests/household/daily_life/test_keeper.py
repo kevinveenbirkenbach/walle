@@ -16,8 +16,9 @@ import yaml
 from walle_guest import __main__ as program
 from walle_guest import closing, guest, keeper, settings, shared
 
-from . import HOME, cloud
-from .case import DeviceFiles, forced
+from . import HOME
+from ._case import DeviceFiles, forced
+from .stubs import _cloud as cloud
 from .test_guest import HOLD, RESIDENT, GuestCase
 
 ACCESS = HOME.parents[2] / "access.yml"

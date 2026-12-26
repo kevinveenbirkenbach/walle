@@ -5,16 +5,16 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 import read_inventory
 import write_inventory
 from inventory_values import load
 from walle_cozmo import settings
 
-from .desk import NETWORK, PASSWORD, ROOT, SPEECH_KEY, STUBS, Desk
+from ._desk import NETWORK, PASSWORD, ROOT, SPEECH_KEY, STUBS, Desk
 
 BOX = "scripts/agent/cozmo/box"
 ONE = "ADAPTER wlan0 uplink pi\\\\nADAPTER wlx00c0ca123456 usb pi\\\\nADAPTER wlan2 built-in pi"
@@ -117,7 +117,7 @@ class TestHelpers(Desk):
             place = argv.index("--network")
             argv[place : place + 2] = ["--keep-network"]
         with (
-            mock.patch("sys.stdin", io.StringIO(vaulted)),
+            unittest.mock.patch("sys.stdin", io.StringIO(vaulted)),
             redirect_stderr(io.StringIO()) as wrong,
             redirect_stdout(io.StringIO()),
         ):

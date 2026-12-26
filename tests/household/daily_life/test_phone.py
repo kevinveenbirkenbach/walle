@@ -3,7 +3,7 @@ from unittest import mock
 
 from daily_life.dav import Cloud
 
-from .case import ProgramCase
+from ._case import ProgramCase
 
 
 class TestPhone(ProgramCase):

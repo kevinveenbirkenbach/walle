@@ -5,16 +5,15 @@ import signal
 import sys
 import tarfile
 import unittest
-from unittest import mock
+import unittest.mock
 
-from tests.agent.bench import NAMESPACE, SOURCE, BenchCase, contents, later
+from tests.agent._bench import NAMESPACE, SOURCE, BenchCase, contents, later
 
 sys.path.insert(0, str(SOURCE))
 
 import packs
 
 NOISE = "".join(hashlib.sha256(bytes([number % 251, number // 251])).hexdigest() for number in range(3000))
-HALF = "head -c 100 /dev/zero; exit 1"
 ODD_NAMES = ("a|b.log.1", "a\nb.log.1", "a b.log.1", "-c.log.1", "a[b]*?.log.1", "back\\slash.log.1", "bad\udcff.log.1")
 
 
@@ -77,8 +76,7 @@ class TestLogs(PackCase):
         self.assertEqual("old lineslast lines", self.log.read_text(encoding="utf-8"))
 
     def test_a_log_that_is_rotated_while_it_is_packed_stays(self):
-        rotate = f"mv {self.log} {self.log}.kept; echo 'new lines' >{self.log}"
-        self.replace("gzip", f'{self.real("gzip")} "$@" && {{ [ "$1" = -t ] || {{ {rotate}; }} }}')
+        self.replace("gzip", "rotates_log", log=self.log)
         self.assertIn("keep   a.log.1 (changed while it was packed)", self.run_program("--apply").out)
         self.assertEqual([b"new lines\n", b"old lines"], self.unpacked(self.logs))
 
@@ -86,14 +84,12 @@ class TestLogs(PackCase):
         young = self.age(self.write(self.logs / "young", "new lines"), 1)
         self.write(self.logs / "0.log.1", "first in line")
         self.age(self.logs / "0.log.1", 20)
-        self.replace("gzip", f'[ -e {young} ] && mv {young} {self.log}\nexec {self.real("gzip")} "$@"')
+        self.replace("gzip", "brings_young_log", other=young, log=self.log)
         self.assertIn("keep   a.log.1 (changed while it was listed)", self.run_program("--apply").out)
         self.assertEqual("new lines", self.log.read_text(encoding="utf-8"))
 
     def test_a_log_that_a_process_opens_while_it_is_packed_stays(self):
-        view = self.root / "proc"
-        holder = f"sleep 60 3>>{self.log} >/dev/null 2>&1 & echo $! >{self.root / 'pid'}; ln -s /proc/$! {view}/$!"
-        self.replace("gzip", f'[ -e {self.root / "pid"} ] || {{ {holder}; }}\nexec {self.real("gzip")} "$@"')
+        self.replace("gzip", "opens_log", log=self.log)
         self.addCleanup(self.stop_holder)
         self.assertIn("keep   a.log.1 (changed while it was packed)", self.assert_kept(self.logs).out)
 
@@ -102,7 +98,7 @@ class TestLogs(PackCase):
 
     def test_a_log_that_is_gone_when_its_turn_comes_is_no_failure(self):
         self.age(self.write(self.logs / "0.log.1", "first in line"), 20)
-        self.replace("gzip", f'mv {self.log} {self.root / "moved"}\nexec {self.real("gzip")} "$@"')
+        self.replace("gzip", "takes_log_away", log=self.log)
         result = self.run_program("--apply")
         self.assertEqual(0, result.code, result.out + result.err)
         self.assertIn("keep   a.log.1", result.out)
@@ -112,7 +108,7 @@ class TestLogs(PackCase):
             with self.subTest(name):
                 self.fresh_bench()
                 taken = self.logs / name
-                self.replace("gzip", f'echo mine >{taken}\nexec {self.real("gzip")} "$@"')
+                self.replace("gzip", "takes_name", other=taken)
                 self.assert_failed(self.assert_kept(self.log), "FAILED a.log.1")
                 self.assertEqual("mine\n", taken.read_text(encoding="utf-8"))
                 self.assertEqual({"a.log.1", name}, set(os.listdir(self.logs)))
@@ -140,18 +136,18 @@ class TestLogs(PackCase):
         self.assert_failed(self.assert_kept(self.logs), "FAILED a.log.1 (not back in its place: File exists")
 
     def test_a_failed_gzip_keeps_the_log_and_leaves_no_half_pack(self):
-        for script in (HALF, "kill -9 $$"):
-            with self.subTest(script):
-                self.replace("gzip", script)
+        for part in ("writes_half", "is_killed"):
+            with self.subTest(part):
+                self.replace("gzip", part)
                 self.assert_failed(self.assert_kept(self.logs), "FAILED a.log.1")
 
     def test_a_pack_that_cannot_be_read_back_is_not_done(self):
-        self.replace("gzip", f'[ "$1" = -t ] && exec {self.real("gzip")} "$@"\necho half')
+        self.replace("gzip", "cannot_be_read_back")
         self.assert_failed(self.assert_kept(self.logs), "FAILED a.log.1")
 
     def test_one_failed_log_does_not_stop_the_others(self):
         self.age(self.write(self.logs / "b.log.1", "other lines"), 20)
-        self.replace("gzip", f'mkdir {self.root / "once"} && exit 1\nexec {self.real("gzip")} "$@"')
+        self.replace("gzip", "fails_once")
         self.assert_failed(self.run_program("--apply"), "FAILED a.log.1")
         self.assertEqual({"a.log.1", "b.log.1.gz"}, set(os.listdir(self.logs)))
 
@@ -171,27 +167,20 @@ class TestSwappedNames(PackCase):
         super().setUp()
         self.foreign = self.age(self.write(self.root / "foreign" / "a.log.1", "foreign lines"), 20)
 
-    def while_gzip(self, words, script):
-        """Args:
-            words: the first argument of the gzip that is meant.
-            script: what happens just before it works.
-        """
-        self.replace("gzip", f'if [ "$1" = {words} ]; then {script}; fi\nexec {self.real("gzip")} "$@"')
-
     def assert_foreign_untouched(self):
         self.assertEqual(["a.log.1"], os.listdir(self.foreign.parent))
         self.assertEqual("foreign lines", self.foreign.read_text(encoding="utf-8"))
 
     def test_a_link_in_the_place_of_the_pack_never_becomes_the_pack(self):
         partial = self.logs / "a.log.1.gz.partial"
-        self.while_gzip("-t", f"rm {partial}; ln -s {self.foreign} {partial}")
+        self.replace("gzip", "links_pack_elsewhere", other=partial, foreign=self.foreign)
         self.assert_failed(self.assert_kept(self.log), "FAILED a.log.1", "was replaced meanwhile")
         self.assertEqual(["a.log.1"], os.listdir(self.logs))
         self.assert_foreign_untouched()
 
     def test_a_pipe_in_the_place_of_the_pack_does_not_hold_the_run_up(self):
         partial = self.logs / "a.log.1.gz.partial"
-        self.while_gzip("-c", f"rm {partial}; mkfifo {partial}")
+        self.replace("gzip", "pipes_pack", other=partial)
         self.assert_failed(self.assert_kept(self.log), "FAILED a.log.1")
         self.assertEqual(["a.log.1"], os.listdir(self.logs))
 
@@ -205,23 +194,22 @@ class TestSwappedNames(PackCase):
         self.addCleanup(signal.signal, signal.SIGALRM, before)
         self.addCleanup(signal.alarm, 0)
         date = self.log.stat().st_mtime
-        data = mock.patch.object(packs, "DATA_DIR", str(self.data))
-        with data, mock.patch.object(packs, "in_use", swap), self.assertRaisesRegex(packs.Waits, "while it was listed"):
+        data = unittest.mock.patch.object(packs, "DATA_DIR", str(self.data))
+        with data, unittest.mock.patch.object(packs, "in_use", swap), self.assertRaisesRegex(packs.Waits, "while it was listed"):
             signal.alarm(20)
             packs.pack_log("logs/a.log.1", date)
         self.assertEqual({"a.log.1", "moved"}, set(os.listdir(self.logs)))
 
     def test_a_link_in_the_place_of_the_folder_of_the_logs_is_not_followed(self):
         moved = self.data / "moved"
-        swap = f"mv {self.logs} {moved}; ln -s {self.foreign.parent} {self.logs}"
-        self.replace("find", f'{self.real("find")} "$@"\n[ -e {moved} ] || {{ {swap}; }}')
+        self.replace("find", "moves_logs_after_listing", logs=self.logs, moved=moved, foreign=self.foreign)
         self.assert_failed(self.run_program("--apply"), "FAILED a.log.1")
         self.assertEqual(["a.log.1"], os.listdir(moved))
         self.assert_foreign_untouched()
 
     def test_a_folder_of_logs_that_moves_away_during_the_packing_takes_the_pack_along(self):
         moved = self.data / "moved"
-        self.while_gzip("-c", f"mv {self.logs} {moved}; ln -s {self.foreign.parent} {self.logs}")
+        self.replace("gzip", "moves_logs_while_packing", logs=self.logs, moved=moved, foreign=self.foreign)
         self.run_program("--apply")
         self.assertEqual(["a.log.1.gz"], os.listdir(moved))
         self.assert_foreign_untouched()
@@ -230,8 +218,7 @@ class TestSwappedNames(PackCase):
         self.log.unlink()
         self.session("old.json", "long ago")
         archive = self.data / "archive"
-        swap = f"mv {archive} {archive}.moved; ln -s {self.foreign.parent} {archive}"
-        self.replace("tar", f'{swap}\nexec {self.real("tar")} "$@"')
+        self.replace("tar", "swaps_archive", other=archive, foreign=self.foreign)
         self.run_program("--apply")
         self.assertEqual([".gz"], [path.suffix for path in (self.data / "archive.moved").iterdir()])
         self.assert_foreign_untouched()
@@ -249,9 +236,9 @@ class TestSwappedNames(PackCase):
 class TestSessions(PackCase):
     def test_a_failed_tar_leaves_no_archive_and_keeps_the_sessions(self):
         session = self.session("old.json", "long ago")
-        for script in (HALF, "kill -9 $$"):
-            with self.subTest(script):
-                self.replace("tar", script)
+        for part in ("writes_half", "is_killed"):
+            with self.subTest(part):
+                self.replace("tar", part)
                 self.assert_failed(self.assert_kept(session), "FAILED sessions")
                 self.assertNotIn("exported", self.run_program("--apply").out)
                 self.assertEqual([], self.archives())
@@ -260,14 +247,14 @@ class TestSessions(PackCase):
         self.session("old.json", "long ago")
         self.run_program("--apply")
         before = contents(self.data / "archive")
-        self.replace("tar", HALF)
+        self.replace("tar", "writes_half")
         result = self.run_program("--apply")
         self.assertIn("already exported today", result.out)
         self.assertEqual(before, contents(self.data / "archive"))
 
     def test_a_half_archive_of_a_run_that_was_cut_off_goes_at_the_next_one(self):
         self.session("old.json", "long ago")
-        self.replace("tar", f"head -c 100 /dev/zero; kill -9 $(cat {self.root / 'run'})")
+        self.replace("tar", "kills_run")
         run = f'echo $$ >{self.root / "run"}; exec "$@"'
         self.wrapper = ["bash", "-c", run, "run"]
         self.assertEqual(-9, self.run_program("--apply").code)

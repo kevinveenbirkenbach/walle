@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scripts.household.screen import control
 from scripts.household.screen.kiosk.frame import Framer
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 IDLE = {"state": "idle", "since": "", "by": ""}
 GUEST = {"state": "guest", "since": "2026-01-01T10:00:00Z", "by": "ears"}

@@ -5,7 +5,7 @@ from walle_grow.github import Github
 from walle_grow.rules import PLACE, RulesError, read
 from walle_grow.state import Past, gather
 
-from tests.pi.grow.town import MODEL, START, TownTest, git, skill, skill_that, write
+from tests.pi.grow._town import MODEL, START, TownTest, git, skill, skill_that, write
 
 LIGHT = "inner/skills/home/walle-light-switch/SKILL.md"
 NEW = "inner/skills/care/walle-plant-water/SKILL.md"

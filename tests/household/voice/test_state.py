@@ -10,7 +10,7 @@ from unittest import main, mock
 
 from scripts.household.voice import state
 from scripts.household.voice.turn import Turn
-from tests.household.voice.room import QUESTION, SPEECH, Room
+from tests.household.voice._room import QUESTION, SPEECH, Room
 
 CRASH = """
 import os, sys

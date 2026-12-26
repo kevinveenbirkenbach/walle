@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "househ
 
 from wireguard_file import Refusal, parse, read_closed
 
-from tests.household.vpn import samples
+from tests.household.vpn import _samples as samples
 
 
 class ParseTest(unittest.TestCase):
