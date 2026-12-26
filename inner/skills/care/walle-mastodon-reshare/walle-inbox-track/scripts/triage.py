@@ -63,10 +63,10 @@ def status(entry: dict) -> str:
         return entry["trust"]
     if entry["category"] == "spam":
         return "ignored"
-    if not entry["public"]:
-        return "waiting"
-    if entry["category"] == "sensitive":
+    if entry["category"] == "sensitive" and (entry["public"] or entry["channel"] == "mail"):
         return "flagged"
+    if not entry["public"]:
+        return "answer" if entry["channel"] == "mail" else "waiting"
     if entry["topic"] and entry["category"] in {"question", "bug"}:
         return "answer"
     kind = reply_kind(entry)

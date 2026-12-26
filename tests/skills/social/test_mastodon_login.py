@@ -42,7 +42,7 @@ class ConsentTest(unittest.TestCase):
 class SignInTest(unittest.TestCase):
     def run_sign_in(self, account_error):
         access = Mock()
-        access.token.return_value = json.dumps({**APP, "access_token": "old"})
+        access.token.return_value = json.dumps({**APP, "access_token": "old", "scopes": module.SCOPES})
         access.account.return_value = SimpleNamespace(sso=SSO)
         client = Mock()
         client.require_account.side_effect = account_error
@@ -60,6 +60,16 @@ class SignInTest(unittest.TestCase):
 
     def test_a_key_of_another_account_is_ended_and_not_stored(self):
         self.assertEqual(self.run_sign_in(module.api.ApiError("other")), "new")
+
+
+class RightsTest(unittest.TestCase):
+    def test_other_rights_need_a_new_app(self):
+        key = {**APP, "access_token": "old"}
+        with patch.object(module, "oauth", return_value={"client_id": "new", "client_secret": "x"}) as oauth:
+            self.assertEqual(module.app_of({**key, "scopes": module.SCOPES}), APP)
+            oauth.assert_not_called()
+            self.assertEqual(module.app_of(key)["client_id"], "new")
+            self.assertEqual(module.app_of({**key, "scopes": "read"})["client_id"], "new")
 
 
 class ClientTest(unittest.TestCase):

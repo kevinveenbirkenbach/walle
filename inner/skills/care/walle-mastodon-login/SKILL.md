@@ -11,7 +11,7 @@ description: Give scripts access to your Mastodon account without a model or a b
 python3 /opt/data/skills/charter/care/walle-mastodon-login/scripts/mastodon_login.py
 ```
 
-It prints one `OK` or `FAIL` line. The key may read accounts, posts and search and write posts, nothing else.
+It prints one `OK` or `FAIL` line. The key may read accounts, notifications, posts and search and write posts, nothing else. When these rights change in the script, the next sign-in registers a new app for them.
 
 In a script:
 
@@ -26,6 +26,6 @@ client.post("v1/statuses", "a-key-per-post", {"status": "…", "visibility": "pu
 
 ## Rules
 
-- The operator allowed scripts to open the vault for exactly two entries: `Mastodon/api` and the single sign-on account `Wall-E`. Any other entry needs a new permission.
+- The operator allowed scripts to open the vault for these entries: `Mastodon/api`, the single sign-on account `Wall-E`, `Pixelfed/api`, and `Mail/read` for reading the mailbox. Any other entry needs a new permission.
 - Never print, log or return a key, a password, a code or an answer of `/oauth/token`.
 - When the sign-in is refused, stop and tell the operator. A locked account is a decision, not a fault.

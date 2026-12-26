@@ -102,6 +102,16 @@ def mastodon_direct(client, me: str):
                 yield status_item(MASTODON, status, "direct", False)
 
 
+def mastodon_mentions(client, me: str):
+    for notice in client.get("v1/notifications", limit=20, **{"types[]": "mention"}):
+        status = notice["status"]
+        if status is None or status["visibility"] == "direct" or status["account"]["id"] == me:
+            continue
+        thread = [status, *client.get(f"v1/statuses/{status['id']}/context")["descendants"]]
+        if status in unanswered(thread, me):
+            yield status_item(MASTODON, status, "mention", status["in_reply_to_account_id"] == me)
+
+
 def tagged(client, place: Place):
     for status in client.get(f"v1/timelines/tag/{TAG}", limit=40):
         yield status_item(place, status, "hashtag", False)
@@ -111,6 +121,7 @@ def mastodon():
     client, me = mastodon_login.connect(), mastodon_login.api.ACCOUNT
     yield from mastodon_comments(client, me)
     yield from mastodon_direct(client, me)
+    yield from mastodon_mentions(client, me)
     yield from tagged(client, MASTODON)
 
 
