@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tvgames import platforms
 
-from tests.household.tv_games.box import BOX, NAMES
+from tests.household.tv_games._box import BOX, NAMES
 
 
 def names(file):

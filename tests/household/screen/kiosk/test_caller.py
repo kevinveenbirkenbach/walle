@@ -5,7 +5,7 @@ import socket
 import unittest
 
 from scripts.household.screen.kiosk import caller
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 HOST = "127.0.0.1"
 

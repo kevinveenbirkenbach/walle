@@ -1,6 +1,7 @@
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -73,7 +74,7 @@ class SkillTest(unittest.TestCase):
             The exit code, the folder of the call and its arguments.
         """
         tool = base / "hermes"
-        tool.write_text('#!/bin/sh\npwd > "$0.log"\nprintf "%s\\n" "$@" >> "$0.log"\n')
+        shutil.copy(Path(__file__).parent / "stubs" / "tool.sh", tool)
         tool.chmod(0o700)
         known = {"PROVIDER": "a-provider", "MODEL": "a-model", "TMPDIR": str(base)}
         env = {"PATH": f"{base}:{os.environ['PATH']}", **known}

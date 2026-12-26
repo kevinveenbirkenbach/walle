@@ -190,7 +190,8 @@ def examine(config: Config, box: Box) -> list[Line]:
         Failure: when the answer is not one line for each check.
     """
     script = pkgutil.get_data(__package__, "inside.py")
-    out = box.run("python3", "-I", "-", config.agent_data, config.database_container, stdin=script, timeout=CHECK)
+    question = pkgutil.get_data(__package__, "messages.sql").decode()
+    out = box.run("python3", "-I", "-", config.agent_data, config.database_container, question, stdin=script, timeout=CHECK)
     try:
         answer = json.loads(out.strip().splitlines()[-1])
         lines = [

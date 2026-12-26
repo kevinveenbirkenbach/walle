@@ -4,10 +4,10 @@ import os
 import signal
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
-from tests.agent.bench import NAMESPACE, SOURCE, BenchCase
+from tests.agent._bench import NAMESPACE, SOURCE, BenchCase
 
 sys.path.insert(0, str(SOURCE))
 
@@ -92,7 +92,7 @@ class TestChangesDuringTheRun(BenchCase):
     def test_a_file_comes_back_when_no_second_name_can_be_made(self):
         path = self.work_in(self.tmp / "file")
         full = OSError(errno.ENOSPC, "No space left on device")
-        with mock.patch.object(os, "link", side_effect=full), self.assertRaisesRegex(entries.Kept, "needed"):
+        with unittest.mock.patch.object(os, "link", side_effect=full), self.assertRaisesRegex(entries.Kept, "needed"):
             entries.remove(entries.look(str(path)), lambda _: "needed")
         self.assertEqual([path], list(self.tmp.iterdir()))
 
@@ -177,7 +177,7 @@ class TestChangesDuringTheRun(BenchCase):
             return ask(path)
 
         report = cleanup.Report(self.now)
-        with mock.patch.object(os, "lstat", broken):
+        with unittest.mock.patch.object(os, "lstat", broken):
             found = [name for name, _ in cleanup.own_entries(report, str(self.tmp), os.getuid())]
         self.assertEqual((["good"], 1), (found, report.failures))
         self.assertIn("bad cannot be checked: Input/output error", report.actions[0])

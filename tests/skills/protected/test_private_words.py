@@ -298,7 +298,7 @@ class TestPush(GuardCase):
 class TestInstall(GuardCase):
     def test_another_hook_stays_and_is_reported(self):
         hook = self.clone / ".git" / "hooks" / "pre-push"
-        hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        shutil.copy(Path(__file__).parent / "stubs" / "ok.sh", hook)
         done = self.guard("install", self.clones)
         self.assertEqual(done.returncode, 1)
         self.assertIn(str(hook), done.stderr)

@@ -5,8 +5,8 @@ from walle_selfcare import why
 from walle_selfcare.pi import sensors
 from walle_selfcare.store import Store
 
-from .machine import FIRST, ROUTER, SECOND
-from .rig import Rig
+from ._machine import FIRST, ROUTER, SECOND
+from ._rig import Rig
 
 HOURS = 3600
 CHOSEN = "proc/device-tree/chosen"

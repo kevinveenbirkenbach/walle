@@ -5,8 +5,8 @@ from unittest import mock
 from scripts.household.home.wizard import lan, stages
 from scripts.household.home.wizard.book import Book
 
-from ..owner import Owner
-from .radio_stand import LAMP, RadioStand
+from ..stubs._owner import Owner
+from ._radio_stand import LAMP, RadioStand
 
 LISTING = Path(__file__).parent.parent / "recorded" / "lan.txt"
 

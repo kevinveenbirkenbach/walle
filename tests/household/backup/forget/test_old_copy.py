@@ -1,6 +1,12 @@
 import unittest
 
-from tests.household.backup.forget.bench import BRISA, JUNK, QUILLON, ForgetTest, forget
+from tests.household.backup.forget._bench import (
+    BRISA,
+    JUNK,
+    QUILLON,
+    ForgetTest,
+    forget,
+)
 
 
 class OldCopyTest(ForgetTest):

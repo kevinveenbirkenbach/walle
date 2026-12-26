@@ -7,8 +7,8 @@ from walle_grow.rules import PLACE
 from walle_guard.box import BoxError
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, CATS, FISH, GOOD, HouseTest
-from tests.pi.grow.town import skill_that
+from tests.pi.grow._town import skill_that
+from tests.pi.grow.guard._house import BROKEN, CATS, FISH, GOOD, HouseTest
 
 
 class Closed(HouseTest):

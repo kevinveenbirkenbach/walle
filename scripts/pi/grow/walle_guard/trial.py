@@ -45,7 +45,7 @@ class Trial:
             "back": False,
             "ill": False,
         }
-        self.world.git.raw("update-ref", TRIAL, state.commit)
+        self.world.git.raw("update-ref", TRIAL, state.commit)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
         self.store.keep(trial=trial, ready=0)
 
     def finish(self):
@@ -98,7 +98,7 @@ class Trial:
             pulls: the pull requests in it.
         """
         suspect = self.store["suspect"] if main == self.store["main"] else NOBODY
-        self.world.git.raw("update-ref", GOOD, commit)
+        self.world.git.raw("update-ref", GOOD, commit)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
         self.store.keep(good=commit, main=main, live=pulls, ready=0, suspect=suspect)
 
     def passed(self, trial):

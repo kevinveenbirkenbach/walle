@@ -1,6 +1,6 @@
 import unittest
 
-from .stand import HERE, IMAGE, ROOT, docker
+from ._stand import HERE, IMAGE, ROOT, docker
 
 
 @unittest.skipUnless(IMAGE, "set HOME_LIVE_IMAGE, or run make test-home")

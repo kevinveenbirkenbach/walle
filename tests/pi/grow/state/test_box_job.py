@@ -10,8 +10,8 @@ from walle_grow.box import Fork, make_room, work
 from walle_grow.git import Unanswered
 from walle_grow.github import Github
 
-from tests.pi.grow.hub import FORK, OWNER, TODAY
-from tests.pi.grow.town import MODEL, TownTest, git, noise, skill, write
+from tests.pi.grow._hub import FORK, OWNER, TODAY
+from tests.pi.grow._town import MODEL, TownTest, git, noise, skill, write
 
 FILES = {"inner/skills/care/walle-plant-water/SKILL.md": skill("walle-plant-water")}
 KEY = "a-key-for-tests"

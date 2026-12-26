@@ -172,7 +172,7 @@ python3 -m venv /tmp/walle-tests
 After a change of a face draw the contact sheet again and look at it:
 
 ```bash
-/tmp/walle-tests/bin/python -m tests.household.cozmo.service.sheet
+/tmp/walle-tests/bin/python -m tests.household.cozmo.service._sheet
 ```
 
 ![Every face of Cozmo at 128x64](../../../docs/look/cozmo-faces.png)

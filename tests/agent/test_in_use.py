@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.agent.bench import NAMESPACE, BenchCase
+from tests.agent._bench import NAMESPACE, BenchCase
 
 ODD_NAMES = ("a b", "a[b]c", "a*b", "a?b", "a\nb", "a|b", "back\\slash", "bad\udcff", " (deleted)")
 
@@ -178,7 +178,8 @@ class TestOpenEntries(InUseCase):
         )
         process = self.hold(sys.executable, "-c", code, str(path), str(ready), cwd="/")
         self.wait_for(ready)
-        self.assertIn(") Z ", Path(f"/proc/{process.pid}/stat").read_text(encoding="utf-8"))
+        state = Path(f"/proc/{process.pid}/stat").read_text(encoding="utf-8").rpartition(") ")[2].split()[0]
+        self.assertEqual(state, "Z")
         self.always_shown = [str(process.pid)]
         self.assertIn("in use by a process", self.assert_kept(path).out)
 
@@ -300,10 +301,8 @@ class TestMountedFolders(InUseCase):
 class TestContainers(BenchCase):
     def test_a_container_that_ends_between_two_questions_is_no_failure(self):
         self.work_in(self.tmp / "old")
-        script = (self.root / "bin" / "docker").read_text(encoding="utf-8").partition("\n")[2]
-        first = f'if [ "$1" = inspect ] && mkdir {self.root}/ended 2>/dev/null; then exit 1; fi'
         self.containers(self.container("/elsewhere"))
-        self.replace("docker", f"{first}\n{script}")
+        self.parts["BENCH_ENDS"] = str(self.root / "ended")
         result = self.run_program("--apply")
         self.assertEqual((0, []), (result.code, os.listdir(self.tmp)), result.out)
         self.assertTrue((self.root / "ended").exists())

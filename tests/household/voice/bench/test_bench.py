@@ -3,9 +3,9 @@ import io
 import wave
 from unittest import main, mock
 
+from tests.household.voice._room import SPEECH, WAKE, Marks, Room, speech
 from tests.household.voice.bench import __main__ as bench
-from tests.household.voice.bench.tape import Booth
-from tests.household.voice.room import SPEECH, WAKE, Marks, Room, speech
+from tests.household.voice.bench._tape import Booth
 
 FRAME = 1280
 CLIP = WAKE * FRAME + SPEECH * FRAME * 8
@@ -15,7 +15,7 @@ class Bench(Room):
     def setUp(self):
         super().setUp()
         for name, stand_in in (("Spotter", lambda *_: Marks()), ("_ear", lambda *_: speech)):
-            patched = mock.patch(f"tests.household.voice.bench.tape.{name}", stand_in)
+            patched = mock.patch(f"tests.household.voice.bench._tape.{name}", stand_in)
             patched.start()
             self.addCleanup(patched.stop)
 

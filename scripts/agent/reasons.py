@@ -2,13 +2,12 @@ import os
 import stat
 from dataclasses import dataclass
 
+import clock
 import clones
 import entries
 import mounts
-from clock import DAY
-from entries import below, explain, plain
 
-TMP_AGE = 3 * DAY
+TMP_AGE = 3 * clock.DAY
 NO_CONTAINERS = "docker does not say which folders its containers use"
 NO_READERS = "not every clone says which others it reads from"
 
@@ -53,11 +52,11 @@ def occupied(tree):
 def needed_outside(tree, around):
     if around.containers is None:
         return NO_CONTAINERS
-    if any(below(os.path.realpath(folder), tree.real) for folder in around.containers):
+    if any(entries.below(os.path.realpath(folder), tree.real) for folder in around.containers):
         return "a container uses it"
-    users = [name for name, lent in around.borrowed if below(lent, tree.real) and not below(name, tree.real)]
+    users = [name for name, lent in around.borrowed if entries.below(lent, tree.real) and not entries.below(name, tree.real)]
     if users:
-        return f"another clone reads from it: {plain(users[0])}"
+        return f"another clone reads from it: {entries.plain(users[0])}"
     return NO_READERS if around.unread and stat.S_ISDIR(tree.stamps["."].st_mode) else None
 
 
@@ -76,7 +75,7 @@ def needed_now(tree, around):
 
 def describe(repo, state):
     numbers = f"dirty={state.dirty} unpushed={state.unpushed} stash={state.stash} remotes={state.remotes}"
-    return ", ".join([f"clone {plain(repo)}: {numbers}", *state.notes])
+    return ", ".join([f"clone {entries.plain(repo)}: {numbers}", *state.notes])
 
 
 def open_clone(tree):
@@ -93,7 +92,7 @@ def keep_reason(tree, around):
     """
     age = around.now - tree.newest
     if age < TMP_AGE:
-        return f"changed {age / DAY:.1f}d ago, under 3d"
+        return f"changed {age / clock.DAY:.1f}d ago, under 3d"
     reason = occupied(tree) or needed_outside(tree, around) or clones.other_tool(tree) or open_clone(tree)
     if reason is None and around.doubt is not None and around.now - around.doubt < TMP_AGE:
         return "this machine started or its clock jumped, so no age is sure for 3d"
@@ -110,8 +109,8 @@ def unreadable(around, error):
     """
     if isinstance(error, FileNotFoundError):
         return "changed while it was checked"
-    around.troubles.add(explain(error))
-    return f"cannot be checked: {explain(error)}"
+    around.troubles.add(entries.explain(error))
+    return f"cannot be checked: {entries.explain(error)}"
 
 
 def judge(path, around):

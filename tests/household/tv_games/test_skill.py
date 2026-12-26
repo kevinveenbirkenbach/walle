@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from tests.household.tv_games.box import BOX, ROOT, SKILL
+from tests.household.tv_games._box import BOX, ROOT, SKILL
 
 
 class SkillTest(unittest.TestCase):

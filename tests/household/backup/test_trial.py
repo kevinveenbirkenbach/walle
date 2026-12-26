@@ -4,7 +4,7 @@ from unittest import mock
 
 from scripts.household.backup.pi.walle_backup import cli, config, repo, trial
 from scripts.household.backup.pi.walle_backup.run import Failure
-from tests.household.backup.bench import Bench, FakeRepo
+from tests.household.backup._bench import Bench, FakeRepo
 
 
 def answer(**counts):

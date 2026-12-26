@@ -3,7 +3,7 @@ import io
 import unittest
 import unittest.mock
 
-from tests.signin.matrix_sso import (
+from tests.signin._matrix_sso import (
     CODE_AT_59,
     CONFIRM,
     FAKE_PASSWORD,

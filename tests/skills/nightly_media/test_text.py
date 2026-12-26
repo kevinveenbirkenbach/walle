@@ -1,6 +1,6 @@
 import unittest
 
-from .support import BODY, DAY, NAMES, TITLE, WORDS, NightCase, run_alone, step
+from ._support import BODY, DAY, NAMES, TITLE, WORDS, NightCase, run_alone, step
 
 TOKENS = (
     "sk4tQ9zLm2Xc8Vb1Nn",

@@ -5,7 +5,7 @@ import yaml
 
 from scripts.household.home.wizard.hub import ensure_tools
 
-from .stand import (
+from ._stand import (
     HERE,
     HOUSE,
     RESIDENT,
@@ -85,7 +85,7 @@ def policy(**changes: object) -> str:
 
 class Flat(Stand):
     configuration = "default_config:\nflat:\n"
-    components = (COMPONENT, HERE / "flat")
+    components = (COMPONENT, HERE / "fixtures" / "flat")
 
     @classmethod
     def setUpClass(cls) -> None:

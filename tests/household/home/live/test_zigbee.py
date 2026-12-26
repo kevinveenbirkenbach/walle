@@ -7,9 +7,9 @@ from scripts.household.home.wizard.book import Book
 from scripts.household.home.wizard.hub import ENTRIES, entries_of
 from scripts.household.home.wizard.pairing import Pairing
 
-from ..owner import Owner
-from .radio_stand import KINDS, LAMP, PLUG, SMOKE, RadioStand
-from .stand import until
+from ..stubs._owner import Owner
+from ._radio_stand import KINDS, LAMP, PLUG, SMOKE, RadioStand
+from ._stand import until
 
 
 class ZigbeeTest(RadioStand):

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from tests.household.tv_games.box import ROOT
+from tests.household.tv_games._box import ROOT
 
 DEVICES = ROOT / "tests/household/tv_games/devices"
 HOST_VARS = """applications:
@@ -22,12 +22,6 @@ HOST_VARS = """applications:
           walle-robot:
             devices:
               hotplug: []
-"""
-SSH = """#!/bin/bash
-[ "${!#}" != true ] || exit 0
-[ ! -e "$HOME/broken" ] || exit 255
-cat "$HOME/$([ -e "$HOME/looked" ] && echo now || echo before)"
-touch "$HOME/looked"
 """
 
 
@@ -43,7 +37,7 @@ class AddGamepadTest(unittest.TestCase):
         self.host_vars = self.root / "pi.yml"
         self.host_vars.write_text(HOST_VARS, encoding="utf-8")
         (self.root / "bin").mkdir()
-        (self.root / "bin/ssh").write_text(SSH, encoding="utf-8")
+        shutil.copy(Path(__file__).parent / "stubs" / "ssh.sh", self.root / "bin/ssh")
         (self.root / "bin/ssh").chmod(0o755)
         self.environment = {
             "PATH": f"{self.root / 'bin'}:/usr/bin:/bin",

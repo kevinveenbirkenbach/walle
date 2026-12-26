@@ -11,7 +11,7 @@ This repository follows [infinito-nexus/quality](https://github.com/infinito-nex
 
 A folder is also red when `unittest` would leave something out without a word: a folder without an `__init__.py`, a name that does not follow `test_something.py`, or a file named like that without a test of its own. It is red, too, when fewer tests ran than were found, or when a test changes a file of the checkout, whatever the name of that file is. Helpers and shared classes therefore get another name.
 
-The tests of the toy robot Cozmo need the libraries of its service, which that job does not install, so it skips them. `.github/workflows/cozmo.yml` runs all of them against a simulated robot and a real browser, whenever a file of Cozmo changes.
+The tests of the toy robot Cozmo need the libraries of its service, which that job does not install, so it skips them. `.github/workflows/entry-cozmo.yml` runs all of them against a simulated robot and a real browser, whenever a file of Cozmo changes.
 
 When a part of [growing](../../scripts/pi/grow/README.md) changes, the job `journey` of `tests.yml` lets one skill go the whole way between two containers.
 

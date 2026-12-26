@@ -146,7 +146,7 @@ class TestStick(unittest.TestCase):
 
     def test_a_second_client_on_the_stick_is_named(self) -> None:
         other = self.folder / "dhclient"
-        other.write_text(f"#!{shutil.which('bash')}\nread -r _\n")
+        shutil.copy(Path(__file__).parent / "dhclient_stub.sh", other)
         other.chmod(0o755)
         client = subprocess.Popen([other, self.adapter], stdin=subprocess.PIPE)
         self.addCleanup(client.communicate)

@@ -6,7 +6,7 @@ from unittest import mock
 from daily_life.store import locked
 
 from . import HOME
-from .case import ProgramCase
+from ._case import ProgramCase
 
 VOTERS = 12
 WHILE = 2

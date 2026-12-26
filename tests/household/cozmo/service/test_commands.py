@@ -1,10 +1,10 @@
 import io
 import time
 import unittest
+import unittest.mock
 import wave
 from functools import partial
 from itertools import combinations
-from unittest import mock
 
 import numpy as np
 from PIL import Image, ImageChops
@@ -13,8 +13,8 @@ from walle_cozmo import faces, service, voice
 from walle_cozmo.answers import Refused
 from walle_cozmo.body import guard, stick
 
-from . import sheet
-from .household import KEY, Household, tone
+from . import _sheet as sheet
+from ._household import KEY, Household, tone
 
 
 class TestSleeping(Household):
@@ -128,9 +128,9 @@ class TestOrders(Household):
         self.assertLess(time.monotonic() - asked, 1.0)
 
     def test_a_caller_who_fails_to_come_in_shuts_nobody_out(self) -> None:
-        with mock.patch.object(service, "DOOR_SECONDS", 0.05):
+        with unittest.mock.patch.object(service, "DOOR_SECONDS", 0.05):
             door = self.service._listener
-            broken = mock.Mock(wraps=door, accept=mock.Mock(side_effect=OSError(24, "Too many open files")))
+            broken = unittest.mock.Mock(wraps=door, accept=unittest.mock.Mock(side_effect=OSError(24, "Too many open files")))
             self.service._listener = broken
             self.order("status")
             self.wait_for(lambda: broken.accept.call_count >= 2)

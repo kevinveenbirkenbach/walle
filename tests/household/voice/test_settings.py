@@ -9,15 +9,15 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
-from unittest import mock
 
 from scripts.household.voice import __main__ as program
 from scripts.household.voice import config, state
 from scripts.household.voice.turn import is_quiet
-from tests.household.voice.room import EXAMPLE, Room
+from tests.household.voice._room import EXAMPLE, Room
 
 ROOT = Path(__file__).resolve().parents[3]
 BOX = ROOT / "scripts/household/voice/box"
@@ -38,7 +38,7 @@ class Settings(Room):
         self.assertIn(name, str(caught.exception))
 
     def dark(self, loaded):
-        problems = map(program._problem, program._attempts(loaded, mock.MagicMock()))
+        problems = map(program._problem, program._attempts(loaded, unittest.mock.MagicMock()))
         return [problem for problem in problems if "goes black" in problem]
 
     def test_the_example_only_asks_for_a_sign(self):
@@ -50,7 +50,7 @@ class Settings(Room):
         self.settings["panel"].update(chip="none", button=-1, light=-1)
         self.settings["screen"].update(seen=["true"], dark_seconds=600)
         loaded = self.config()
-        with mock.patch.object(program, "SCREEN_SETTINGS", self.path / "screen.env"):
+        with unittest.mock.patch.object(program, "SCREEN_SETTINGS", self.path / "screen.env"):
             self.assertEqual(self.dark(loaded), [])
             for value, fits in (("900", True), ('"600"', True), ("60", False), ("", False)):
                 with self.subTest(value):
@@ -219,26 +219,30 @@ class Command(Room):
 
 
 class Start(Room):
-    def program(self, name, text):
+    def program(self, name, stand_in):
         path = self.path / "bin" / name
         path.parent.mkdir(exist_ok=True)
-        path.write_text(f"#!/bin/sh\n{text}\n")
+        shutil.copy(Path(__file__).parent / "fakes" / "start" / f"{stand_in}.sh", path)
         path.chmod(0o755)
 
+    def places(self):
+        found = {"SERVICE": str(self.path / "service"), "SLEPT": str(self.path / "slept")}
+        return {**os.environ, **found, "PATH": f"{self.path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+
     def run_with_programs(self, *command, more):
-        places = {**os.environ, "PATH": f"{self.path / 'bin'}{os.pathsep}{os.environ['PATH']}", **more}
+        places = {**self.places(), **more}
         return subprocess.run(command, env=places, input="fresh\n", capture_output=True, text=True, timeout=20, check=False)
 
     def test_the_old_voice_stops_before_anything_can_fail(self):
         (self.path / "service").write_text("on")
-        self.program("id", "echo 0")
-        self.program("apt-get", "exit 1")
-        self.program("systemctl", f'[ "$1" != disable ] || echo off > "{self.path}/service"')
+        self.program("id", "zero")
+        self.program("apt-get", "fail")
+        self.program("systemctl", "stop_unit")
         done = self.run_with_programs("bash", str(BOX / "install.sh"), more={})
         self.assertEqual((done.returncode, (self.path / "service").read_text().strip()), (1, "off"))
 
     def test_the_room_gets_no_tools_that_nobody_can_check(self):
-        self.program("docker", 'case "$*" in *"get platform_toolsets.api_server"*) printf "%s\\n" "$LIST" ;; *"config get"*) echo x ;; *"sh -c"*) cat >/dev/null ;; esac')
+        self.program("docker", "room_docker")
         for names, code in (("  - web\n  - no_mcp", 0), ('["web","vision","no_mcp"]', 0), ("  - web", 1), ("  - all\n  - no_mcp", 1), ("  - web\n  - door\n  - no_mcp", 1), ("  - '*'\n  - no_mcp", 1), ("", 1)):
             with self.subTest(names):
                 header = self.path / "room.header"
@@ -254,12 +258,9 @@ class Start(Room):
 
     def start_with(self, broken):
         (self.path / "service").write_text("on")
-        self.program("walle-voice", f'[ "$1" != "{broken}" ]')
-        self.program("systemctl", f"""case "$1" in
-  enable) echo on > "{self.path}/service"; [ "{broken}" != start ] ;;
-  disable) echo off > "{self.path}/service" ;;
-esac""")
-        places = {**os.environ, "PATH": f"{self.path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+        self.program("walle-voice", "voice_check")
+        self.program("systemctl", "start_unit")
+        places = {**self.places(), "BROKEN": broken}
         done = subprocess.run(["bash", str(BOX / "start.sh"), "voice"], env=places, capture_output=True, timeout=20, check=False)
         return done.returncode, (self.path / "service").read_text().strip()
 
@@ -270,8 +271,8 @@ esac""")
         self.assertEqual(self.start_with("nothing"), (0, "on"))
 
     def test_the_daily_cleaning_waits_for_the_container_and_says_when_it_failed(self):
-        self.program("sleep", f'echo x >> "{self.path}/slept"')
-        self.program("docker", f'case "$*" in *python3*) cat >/dev/null; exit "$CODE" ;; esac\n[ "$(grep -c x "{self.path}/slept")" -ge "$WAITS" ]')
+        self.program("sleep", "sleep_count")
+        self.program("docker", "forget_docker")
         for code, waits, ends in ((0, 2, 0), (1, 0, 1), (0, 1000, 1)):
             with self.subTest(code=code, waits=waits):
                 (self.path / "slept").write_text("")

@@ -1,6 +1,6 @@
 import unittest.mock
 
-from tests.household.backup.forget.bench import (
+from tests.household.backup.forget._bench import (
     ADD_MESSAGE,
     BRISA,
     PEOPLE,

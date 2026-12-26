@@ -5,9 +5,9 @@ from walle_grow.rules import PLACE
 from walle_guard.control import turn_off
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, CATS, FISH, GOOD, HouseTest
-from tests.pi.grow.hub import Page
-from tests.pi.grow.town import START, git, skill_that
+from tests.pi.grow._hub import Page
+from tests.pi.grow._town import START, git, skill_that
+from tests.pi.grow.guard._house import BROKEN, CATS, FISH, GOOD, HouseTest
 
 PAGE = next(iter(FISH))
 PLANTS, CAT = next(iter(GOOD)), next(iter(CATS))

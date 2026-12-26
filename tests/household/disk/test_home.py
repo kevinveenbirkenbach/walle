@@ -3,12 +3,12 @@ import getpass
 import os
 import struct
 import unittest
-from unittest import mock
+import unittest.mock
 
 from homedisk import home
 from homedisk.host import RefusedError
 
-from .disks import BOX_ROOT, IDENTITY, HomeCase
+from ._disks import BOX_ROOT, IDENTITY, HomeCase
 
 DEVICE = "dev-disk-by\\x2duuid-1234.device"
 
@@ -16,8 +16,8 @@ DEVICE = "dev-disk-by\\x2duuid-1234.device"
 class UnitsTest(HomeCase):
     def setUp(self):
         super().setUp()
-        self.attempt = self.enterContext(mock.patch.object(home, "attempt"))
-        self.enterContext(mock.patch.object(home, "run", return_value=f"{DEVICE}\n"))
+        self.attempt = self.enterContext(unittest.mock.patch.object(home, "attempt"))
+        self.enterContext(unittest.mock.patch.object(home, "run", return_value=f"{DEVICE}\n"))
 
     def unit(self, name):
         parser = configparser.ConfigParser(interpolation=None, strict=True)
@@ -42,7 +42,7 @@ class UnitsTest(HomeCase):
 
     def test_a_unit_is_on_the_disk_before_it_takes_its_name(self):
         flushed = []
-        with mock.patch.object(home.os, "fsync") as fsync:
+        with unittest.mock.patch.object(home.os, "fsync") as fsync:
             fsync.side_effect = lambda _handle: flushed.append(
                 {path.suffix for path in home.UNITS.rglob("*") if path.is_file()}
             )
@@ -76,7 +76,7 @@ class UnitsTest(HomeCase):
     def test_another_home_leaves_no_wait_for_the_old_disk(self):
         home.write_units(IDENTITY, "ext4")
         old = home.UNITS / f"{DEVICE}.d" / "homedisk.conf"
-        with mock.patch.object(home, "run", return_value="dev-new.device\n"):
+        with unittest.mock.patch.object(home, "run", return_value="dev-new.device\n"):
             home.write_units(IDENTITY, "ext4")
         self.assertFalse(old.exists())
         self.assertTrue((home.UNITS / "dev-new.device.d" / "homedisk.conf").exists())
@@ -106,7 +106,7 @@ class UnitsTest(HomeCase):
 
 class FoldersTest(HomeCase):
     def test_the_box_owns_the_media_folders_and_nothing_else(self):
-        with mock.patch("os.chown") as chown:
+        with unittest.mock.patch("os.chown") as chown:
             home.make_folders(BOX_ROOT, getpass.getuser())
         owners = {
             str(call.args[0].relative_to(home.MOUNT)): call.args[1]
@@ -117,7 +117,7 @@ class FoldersTest(HomeCase):
 
     def test_nobody_but_root_opens_backup_or_writes_beside_the_media(self):
         home.MOUNT.chmod(0o777)
-        with mock.patch("os.chown"):
+        with unittest.mock.patch("os.chown"):
             home.make_folders(BOX_ROOT, getpass.getuser())
         for name, mode in ((".", 0o755), ("shared", 0o755), ("backup", 0o700)):
             with self.subTest(name=name):
@@ -145,7 +145,7 @@ class FoldersTest(HomeCase):
             (films, "default"),
         ):
             os.setxattr(folder, f"system.posix_acl_{name}", rules)
-        with mock.patch("os.chown"):
+        with unittest.mock.patch("os.chown"):
             home.make_folders(BOX_ROOT, getpass.getuser())
         for folder in (home.MOUNT, *home.MOUNT.rglob("*")):
             with self.subTest(folder=folder.name):
@@ -156,7 +156,7 @@ class FoldersTest(HomeCase):
         admin = home.pwd.getpwnam(getpass.getuser()).pw_gid
         for before in (0o700, 0o750, 0o705, 0o701, 0o770):
             home.MOUNT.chmod(before)
-            with self.subTest(before=oct(before)), mock.patch("os.chown") as chown:
+            with self.subTest(before=oct(before)), unittest.mock.patch("os.chown") as chown:
                 home.make_folders(BOX_ROOT, getpass.getuser())
                 self.assertEqual(chown.call_args_list[0].args, (home.MOUNT, 0, admin))
                 self.assertEqual(home.MOUNT.stat().st_mode & 0o7777, 0o710)
@@ -171,13 +171,13 @@ class FinishTest(HomeCase):
         super().setUp()
         self.commands = []
         for place, name, stand_in in (
-            (home, "write_units", mock.Mock()),
-            (home, "refuse_fallback", mock.Mock()),
+            (home, "write_units", unittest.mock.Mock()),
+            (home, "refuse_fallback", unittest.mock.Mock()),
             (home, "run", self.commands.append),
             (type(home.MOUNT), "is_mount", lambda _path: True),
-            (home.os, "chown", mock.Mock()),
+            (home.os, "chown", unittest.mock.Mock()),
         ):
-            self.enterContext(mock.patch.object(place, name, stand_in))
+            self.enterContext(unittest.mock.patch.object(place, name, stand_in))
 
     def finish(self):
         home.finish(IDENTITY, "ext4", BOX_ROOT, getpass.getuser())
@@ -193,7 +193,7 @@ class FinishTest(HomeCase):
         for step in ("refuse_folders", "make_folders"):
             with (
                 self.subTest(step=step),
-                mock.patch.object(home, step, side_effect=PowerCutError),
+                unittest.mock.patch.object(home, step, side_effect=PowerCutError),
             ):
                 self.assertRaises(PowerCutError, self.finish)
                 self.assertEqual(self.enabled(), [])
@@ -204,7 +204,7 @@ class ReadyTest(HomeCase):
         super().setUp()
         self.encrypted = {str(home.KEYS.parent), str(home.KEYS)}
         self.asked = []
-        self.enterContext(mock.patch.object(home, "run", self.answer))
+        self.enterContext(unittest.mock.patch.object(home, "run", self.answer))
 
     def answer(self, command):
         self.asked.append(command[0])
@@ -297,10 +297,10 @@ class ForeignDiskTest(HomeCase):
             (home.MOUNT / "shared" / "films").symlink_to("/etc")
 
         with (
-            mock.patch.object(home, "write_units"),
-            mock.patch.object(home, "start", side_effect=replay),
-            mock.patch.object(home, "close") as close,
-            mock.patch("os.chown") as chown,
+            unittest.mock.patch.object(home, "write_units"),
+            unittest.mock.patch.object(home, "start", side_effect=replay),
+            unittest.mock.patch.object(home, "close") as close,
+            unittest.mock.patch("os.chown") as chown,
         ):
             self.assertRaises(
                 RefusedError, home.finish, IDENTITY, "ext4", BOX_ROOT, "admin"

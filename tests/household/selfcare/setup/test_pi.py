@@ -1,7 +1,7 @@
 import shutil
 
 from .. import PROGRAM, ROOT
-from .rig import Machine
+from ._rig import Machine
 
 ETC, LIB = "etc/walle-selfcare", "usr/local/lib/walle-selfcare"
 UNITS = [

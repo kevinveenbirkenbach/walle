@@ -81,8 +81,8 @@ More spellings cost: they find more calls, but also more television talk.
 ```bash
 python3 -m venv /tmp/voice && /tmp/voice/bin/pip install --require-hashes -r scripts/household/voice/box/requirements.txt
 . /tmp/voice/bin/activate
-python3 -m tests.household.voice.bench.waves <plan.tsv> <folder>
-python3 -m tests.household.voice.bench.gateway <whisper folder> <piper voice> &
+python3 -m tests.household.voice.bench._waves <plan.tsv> <folder>
+python3 -m tests.household.voice.bench._gateway <whisper folder> <piper voice> &
 make voice-bench CONFIG=<voice.toml> WAVES=<folder>
 ```
 

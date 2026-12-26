@@ -12,7 +12,7 @@ from walle_cozmo import __main__ as command_line
 from walle_cozmo import faces
 from walle_cozmo.body import eye
 
-from .household import WAIT, Household
+from ._household import WAIT, Household
 
 WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT
 

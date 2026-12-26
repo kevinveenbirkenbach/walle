@@ -4,14 +4,14 @@ import os
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from contextlib import contextmanager
-from unittest import mock
 
 import media_check
 import render
 import run_folder
 
-from .support import BODY, DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, tone
+from ._support import BODY, DAY, NEEDS_FFMPEG, SECONDS, TEMPLATE, TITLE, NightCase, tone
 
 
 def spoil(path):
@@ -46,7 +46,7 @@ def after_the_tool(module, turn, change, path):
             change(path)
         return answer
 
-    with mock.patch(f"{module}.run_tool", run_tool):
+    with unittest.mock.patch(f"{module}.run_tool", run_tool):
         yield
 
 
@@ -219,7 +219,7 @@ class MediaTest(NightCase):
             text.write_text(f"{TITLE}\n\nTamsin.\n", encoding="utf-8")
             return video
 
-        with mock.patch("render.make_video", late):
+        with unittest.mock.patch("render.make_video", late):
             self.render("sofa", TEMPLATE)
         self.assert_no_video(self.manifest(SECONDS))
 
@@ -285,7 +285,7 @@ class MediaTest(NightCase):
 
     def test_a_missing_ffmpeg_ends_with_one(self):
         self.speak(3)
-        with mock.patch.dict(os.environ, {"PATH": str(self.base)}):
+        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.base)}):
             self.assert_no_video(self.render("sofa", TEMPLATE))
 
 

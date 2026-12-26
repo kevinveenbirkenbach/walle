@@ -1,13 +1,13 @@
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from walle_films import box, laptop
 from walle_films.station import MOST, Station
 
-from tests.setup.films.cloud import NAME, CloudCase, seal
+from tests.setup.films._cloud import NAME, CloudCase, seal
 
 FREE = ""
 
@@ -18,7 +18,7 @@ class TestStation(CloudCase):
         self.reasons, self.rendered = iter(()), []
         self.station = Station(self.cloud, self.work, lambda: next(self.reasons, FREE))
         for name, stand_in in (("render", self.render), ("join", self.join)):
-            patch = mock.patch.object(box, name, side_effect=stand_in)
+            patch = unittest.mock.patch.object(box, name, side_effect=stand_in)
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -160,7 +160,7 @@ class TestStation(CloudCase):
 
 class TestJudge(unittest.TestCase):
     def setUp(self):
-        docker = mock.patch.object(box, "is_there", return_value=True)
+        docker = unittest.mock.patch.object(box, "is_there", return_value=True)
         self.docker = docker.start()
         self.addCleanup(docker.stop)
 
@@ -189,7 +189,7 @@ class TestLaptop(unittest.TestCase):
                 (zone / "type").write_text(kind + "\n", encoding="utf-8")
                 (zone / "temp").write_text("99000\n", encoding="utf-8")
             later = iter((71000, 97000, 72000, 70000, 70000))
-            with mock.patch.object(laptop.time, "sleep", lambda _: (zones[1] / "temp").write_text(f"{next(later)}\n", encoding="utf-8")):
+            with unittest.mock.patch.object(laptop.time, "sleep", lambda _: (zones[1] / "temp").write_text(f"{next(later)}\n", encoding="utf-8")):
                 self.assertEqual(laptop.heat(Path(place)), 72)
 
     def test_the_graphics_card(self):

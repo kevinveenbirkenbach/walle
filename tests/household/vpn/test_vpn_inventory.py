@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import sys
 import unittest
 import unittest.mock as mock
@@ -9,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "househ
 
 import vpn_inventory
 
-from tests.household.vpn import samples
-from tests.household.vpn.workspace import DEVICE, PI_VARS, ROOT, WorkspaceTest
+from tests.household.vpn import _samples as samples
+from tests.household.vpn._workspace import DEVICE, PI_VARS, WorkspaceTest
 
 
 class InventoryTest(WorkspaceTest):
@@ -21,12 +22,6 @@ class InventoryTest(WorkspaceTest):
         self.file.chmod(0o600)
 
     def call(self, command, **options):
-        vault = self.space.root / "vault.sh"
-        vault.write_text(
-            f"#!/bin/sh\nFAKE_VAULT_LOG='{self.space.vault_log}' "
-            f'exec "{ROOT}/tests/household/vpn/bin/vault.sh" "$@"\n'
-        )
-        vault.chmod(0o755)
         values = {
             "file": self.file,
             "access": self.space.access,
@@ -35,14 +30,15 @@ class InventoryTest(WorkspaceTest):
             "host": "walle",
             "inventory": self.space.servers,
             "core_services": self.space.core / "roles/svc-virt-incus/meta/services.yml",
-            "vault_bin": vault,
+            "vault_bin": Path(__file__).parent / "bin" / "vault.sh",
             "vault_password_file": self.space.live / ".password",
             **options,
         }
         wanted = vpn_inventory.COMMANDS[command][1]
         argv = [f"--{name.replace('_', '-')}={values[name]}" for name in wanted]
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        log = mock.patch.dict(os.environ, {"FAKE_VAULT_LOG": str(self.space.vault_log)})
+        with log, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = vpn_inventory.main([command, *argv])
         return status, out.getvalue() + err.getvalue()
 

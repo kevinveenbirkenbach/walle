@@ -3,8 +3,8 @@ from unittest import mock
 from daily_life.config import Account
 from daily_life.dav import Cloud, Unreadable
 
-from . import cloud
-from .case import ProgramCase
+from ._case import ProgramCase
+from .stubs import _cloud as cloud
 
 
 def taking(name):

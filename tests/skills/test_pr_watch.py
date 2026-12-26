@@ -5,9 +5,9 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import urllib.error
 from pathlib import Path
-from unittest import mock
 
 SKILLS = Path(__file__).resolve().parents[2] / "inner" / "skills"
 sys.path.insert(0, str(SKILLS / "walle-pr-watch" / "scripts"))
@@ -68,8 +68,8 @@ class GitHub:
 class ApiGetTest(unittest.TestCase):
     def ask(self, *results):
         with (
-            mock.patch.object(pr_watch.urllib.request, "urlopen", side_effect=results) as self.urlopen,
-            mock.patch.object(pr_watch.time, "sleep") as self.sleep,
+            unittest.mock.patch.object(pr_watch.urllib.request, "urlopen", side_effect=results) as self.urlopen,
+            unittest.mock.patch.object(pr_watch.time, "sleep") as self.sleep,
         ):
             return pr_watch.api_get("/x")
 

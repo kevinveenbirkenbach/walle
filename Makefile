@@ -9,50 +9,77 @@ export CONVERSATION HUB_ACCOUNTS MESSAGE SIZE
 .DEFAULT_GOAL := help
 .PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres diagnose-devices disk-grow hermes-start db-up pool-grow snapshot ask
 
-help:
-	@grep -hE '^[a-z-]+:' $(MAKEFILE_LIST) | cut -d: -f1
+ask:
+	bash scripts/host/ask.sh "$$MESSAGE" "$$CONVERSATION"
 
-install-incus-client:
-	bash scripts/host/install-incus-client.sh
+check-inventory:
+	bash scripts/check/inventory.sh
 
-unlock:
-	bash scripts/pi/unlock.sh
-
-hostkey-verify:
-	bash scripts/pi/hostkey-verify.sh
-
-render:
-	bash scripts/render.sh
-
-provision:
-	bash scripts/provision.sh
-
-deploy-pi:
-	bash scripts/deploy/pi.sh
-
-incus-remote:
-	bash scripts/host/incus-remote.sh
-
-local-dns:
-	bash scripts/host/local-dns.sh
-
-deploy-instance:
-	bash scripts/deploy/instance.sh
+db-up:
+	bash scripts/pi/run.sh container-start postgres litellm
 
 deploy:
 	bash scripts/deploy/all.sh
 
-tunnel:
-	bash scripts/host/tunnel.sh
+deploy-instance:
+	bash scripts/deploy/instance.sh
 
-status:
-	bash scripts/status.sh
+deploy-pi:
+	bash scripts/deploy/pi.sh
 
-setup-telegram:
-	bash scripts/setup/telegram.sh
+diagnose-containers:
+	bash scripts/pi/run.sh containers
 
-setup-matrix:
-	bash scripts/setup/matrix.sh
+diagnose-devices:
+	bash scripts/pi/run.sh devices
+
+diagnose-disk:
+	bash scripts/pi/run.sh disk
+
+diagnose-hermes:
+	bash scripts/pi/run.sh hermes
+
+diagnose-io:
+	bash scripts/pi/run.sh io
+
+diagnose-postgres:
+	bash scripts/pi/run.sh postgres
+
+diagnose-reboot:
+	bash scripts/pi/run.sh reboot-why
+
+disk-grow:
+	bash scripts/pi/run.sh disk-grow "$$SIZE"
+
+help:
+	@grep -hE '^[a-z-]+:' $(MAKEFILE_LIST) | cut -d: -f1
+
+hermes-start:
+	bash scripts/pi/run.sh container-start hermes
+
+hostkey-verify:
+	bash scripts/pi/hostkey-verify.sh
+
+incus-remote:
+	bash scripts/host/incus-remote.sh
+
+install-incus-client:
+	bash scripts/host/install-incus-client.sh
+
+local-dns:
+	bash scripts/host/local-dns.sh
+
+pool-grow:
+	bash scripts/pi/run.sh pool-grow "$$SIZE"
+
+provision:
+	bash scripts/provision.sh
+
+quality:
+	quality check --staged
+
+render:
+	bash scripts/render.sh
 
 setup-account:
 	bash scripts/setup/account.sh
@@ -60,58 +87,31 @@ setup-account:
 setup-github:
 	bash scripts/setup/github.sh
 
-setup-vault:
-	bash scripts/setup/vault.sh
-
 setup-llm-keys:
 	bash scripts/setup/llm-keys.sh "$$HUB_ACCOUNTS"
 
-check-inventory:
-	bash scripts/check/inventory.sh
+setup-matrix:
+	bash scripts/setup/matrix.sh
 
-diagnose-reboot:
-	bash scripts/pi/run.sh reboot-why
+setup-telegram:
+	bash scripts/setup/telegram.sh
 
-diagnose-disk:
-	bash scripts/pi/run.sh disk
-
-diagnose-containers:
-	bash scripts/pi/run.sh containers
-
-diagnose-io:
-	bash scripts/pi/run.sh io
-
-diagnose-hermes:
-	bash scripts/pi/run.sh hermes
-
-diagnose-postgres:
-	bash scripts/pi/run.sh postgres
-
-diagnose-devices:
-	bash scripts/pi/run.sh devices
-
-disk-grow:
-	bash scripts/pi/run.sh disk-grow "$$SIZE"
-
-hermes-start:
-	bash scripts/pi/run.sh container-start hermes
-
-db-up:
-	bash scripts/pi/run.sh container-start postgres litellm
-
-pool-grow:
-	bash scripts/pi/run.sh pool-grow "$$SIZE"
+setup-vault:
+	bash scripts/setup/vault.sh
 
 snapshot:
 	bash scripts/pi/run.sh snapshot "pre-deploy-$$(date -u +%Y%m%d-%H%M)"
 
-ask:
-	bash scripts/host/ask.sh "$$MESSAGE" "$$CONVERSATION"
+status:
+	bash scripts/status.sh
 
 test:
 	bash scripts/check/test.sh
 
-quality:
-	quality check --staged
+tunnel:
+	bash scripts/host/tunnel.sh
+
+unlock:
+	bash scripts/pi/unlock.sh
 
 include $(wildcard make/*.mk)

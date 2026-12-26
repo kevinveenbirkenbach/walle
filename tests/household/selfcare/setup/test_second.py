@@ -4,9 +4,9 @@ import shlex
 import subprocess
 
 from .. import PROGRAM
-from ..machine import FIRST
-from ..rig import example
-from .rig import Machine
+from .._machine import FIRST
+from .._rig import example
+from ._rig import Machine
 
 EAR, JUDGE = "walle-lookout", "walle-judge"
 ETC, HOME = "etc/walle-lookout", "var/lib/walle-lookout"

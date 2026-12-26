@@ -7,7 +7,7 @@ from unittest import main, mock
 
 from scripts.household.voice.sound import alone
 from tests.household.cozmo.privacy import ROOT
-from tests.household.cozmo.privacy.home import GUEST, Home
+from tests.household.cozmo.privacy._home import GUEST, Home
 
 
 class TestIdleIsEarned(Home):
@@ -18,16 +18,16 @@ class TestIdleIsEarned(Home):
         self.assertTrue(self.camera_opens())
 
     def test_before_guest_mode_has_answered_the_camera_is_closed(self):
-        self.guest_mode("sleep 60")
+        self.guest_mode("sleeps")
         self.keeper.step()
         self.assertNotEqual(self.shown(), "idle")
         self.assertFalse(self.camera_opens())
 
     def test_missing_broken_or_silent_guest_mode_closes_the_camera(self):
         program = self.path / "bin/walle-guest"
-        for name, change in (("missing", program.unlink), ("broken", lambda: self.guest_mode("exit 1")), ("no program", lambda: program.write_bytes(b"\0"))):
+        for name, change in (("missing", program.unlink), ("broken", lambda: self.guest_mode("fail")), ("no program", lambda: program.write_bytes(b"\0"))):
             with self.subTest(name):
-                self.guest_mode("exit 0")
+                self.guest_mode("ok")
                 self.later(5)
                 self.assertTrue(self.camera_opens())
                 change()
@@ -37,7 +37,7 @@ class TestIdleIsEarned(Home):
 
     def test_an_answer_that_never_comes_closes_the_camera(self):
         self.answered()
-        self.guest_mode("exec sleep 60")
+        self.guest_mode("becomes_sleep")
         for _ in range(11):
             self.now += 1
             self.keeper.step()
@@ -152,7 +152,7 @@ class TestTheFileDoesNotOutliveItsWriter(Home):
 
     def test_a_full_folder_is_told_once_and_closes_the_camera(self):
         self.answered()
-        self.guest_mode("exit 1")
+        self.guest_mode("fail")
         with mock.patch.object(self.keeper.sheet, "put", side_effect=OSError(errno.ENOSPC, "full")):
             self.later(5)
             self.age(4)

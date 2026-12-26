@@ -8,10 +8,10 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "setup"))
@@ -27,13 +27,7 @@ print(answers[service] if service in answers else "")
 sys.exit(service not in answers)
 """
 
-PROGRAMS = {
-    "keepassxc-cli": "",
-    "ansible-vault": "cat >/dev/null; printf '%s: !vault |\\n  1\\n' \"${@: -1}\"",
-    "curl": """body="$(sed -n 's/^output = "\\(.*\\)"$/\\1/p')"
-echo '<d:href>/remote.php/dav/files/walle/%1B%5B31mkeys.kdbx</d:href>' >"$body"
-printf 207""",
-}
+PROGRAMS = ("keepassxc-cli", "ansible-vault", "curl")
 
 
 def run_wizard(name, typed, answers, inventory):
@@ -59,9 +53,9 @@ def run_wizard(name, typed, answers, inventory):
         live.mkdir(parents=True)
         (live / "walle-robot.yml").write_text(inventory)
         (root / "bin").mkdir()
-        for program, text in PROGRAMS.items():
+        for program in PROGRAMS:
             path = root / "bin" / program
-            path.write_text(f"#!/usr/bin/env bash\n{text}\n")
+            shutil.copy(Path(__file__).parent / "stubs" / f"{program}.sh", path)
             path.chmod(0o755)
         result = subprocess.run(
             ["script", "-qec", f"bash {root}/scripts/setup/{name}.sh", "/dev/null"],
@@ -133,8 +127,8 @@ class SsoLoginTest(unittest.TestCase):
             return 200, {"user_id": "@walle:example.org", "access_token": "t"}
 
         with (
-            mock.patch.object(sso_login, "open_in_private_window", side_effect=browser),
-            mock.patch.object(sso_login, "request", side_effect=answer),
+            unittest.mock.patch.object(sso_login, "open_in_private_window", side_effect=browser),
+            unittest.mock.patch.object(sso_login, "request", side_effect=answer),
         ):
             sso_login.matrix_login(MATRIX, "@walle:example.org")
         self.assertEqual([data["token"] for data in sent], ["own"])
@@ -158,10 +152,10 @@ class SsoLoginTest(unittest.TestCase):
             return 200, {}
 
         with (
-            mock.patch.object(
+            unittest.mock.patch.object(
                 sso_login, "catch_login_token", return_value=FakeServer()
             ),
-            mock.patch.object(sso_login, "request", side_effect=answer),
+            unittest.mock.patch.object(sso_login, "request", side_effect=answer),
             self.assertRaisesRegex(sso_login.LoginError, "not @walle"),
         ):
             sso_login.matrix_login(MATRIX, "@walle:example.org")
@@ -172,10 +166,10 @@ class SsoLoginTest(unittest.TestCase):
             return 200, {"user_id": "@walle:example.org", "access_token": "t"}
 
         with (
-            mock.patch.object(
+            unittest.mock.patch.object(
                 sso_login, "catch_login_token", return_value=FakeServer()
             ),
-            mock.patch.object(sso_login, "request", side_effect=answer),
+            unittest.mock.patch.object(sso_login, "request", side_effect=answer),
         ):
             result = sso_login.matrix_login(MATRIX, "@walle:example.org")
         self.assertEqual(result["access_token"], "t")
@@ -195,7 +189,7 @@ class SsoLoginTest(unittest.TestCase):
             return 200, {}
 
         with (
-            mock.patch.object(sso_login, "request", side_effect=answer),
+            unittest.mock.patch.object(sso_login, "request", side_effect=answer),
             self.assertRaisesRegex(sso_login.LoginError, "not walle"),
         ):
             sso_login.nextcloud_login(CLOUD, "walle")
@@ -215,14 +209,14 @@ class SsoLoginTest(unittest.TestCase):
         ):
             with (
                 self.subTest(answers=answers),
-                mock.patch.object(sso_login, "request", side_effect=answers),
+                unittest.mock.patch.object(sso_login, "request", side_effect=answers),
                 self.assertRaisesRegex(sso_login.LoginError, "answer of the Nextcloud"),
             ):
                 sso_login.nextcloud_login(CLOUD, "walle")
 
     def test_a_stopped_sign_in_ends_in_a_plain_sentence(self):
         with (
-            mock.patch.object(sso_login, "request", side_effect=KeyboardInterrupt),
+            unittest.mock.patch.object(sso_login, "request", side_effect=KeyboardInterrupt),
             contextlib.redirect_stderr(io.StringIO()) as shown,
         ):
             self.assertEqual(sso_login.main(["nextcloud", "--url", CLOUD, "--account", "walle"]), 1)
@@ -234,8 +228,8 @@ class SsoLoginTest(unittest.TestCase):
             "poll": {"token": "p", "endpoint": f"{CLOUD}/login/v2/poll"},
         }
         with (
-            mock.patch.object(sso_login, "request", return_value=(200, flow)),
-            mock.patch.object(sso_login, "open_in_private_window") as shown,
+            unittest.mock.patch.object(sso_login, "request", return_value=(200, flow)),
+            unittest.mock.patch.object(sso_login, "open_in_private_window") as shown,
             self.assertRaisesRegex(sso_login.LoginError, "not one of the pinned"),
         ):
             sso_login.nextcloud_login(CLOUD, "walle")
@@ -255,7 +249,7 @@ class SsoLoginTest(unittest.TestCase):
             answers = [(200, flow), (200, granted), end]
             with (
                 self.subTest(end=end),
-                mock.patch.object(sso_login, "request", side_effect=answers),
+                unittest.mock.patch.object(sso_login, "request", side_effect=answers),
                 self.assertRaisesRegex(sso_login.LoginError, "not walle") as raised,
             ):
                 sso_login.nextcloud_login(CLOUD, "walle")
@@ -277,7 +271,7 @@ class SsoLoginTest(unittest.TestCase):
         for token, app_password, answers, expected, left in cases:
             with (
                 self.subTest(token=token, app_password=app_password, answers=answers),
-                mock.patch.object(sso_login, "request", side_effect=answers) as request,
+                unittest.mock.patch.object(sso_login, "request", side_effect=answers) as request,
             ):
                 result = sso_login.revoke(MATRIX, CLOUD, "walle", token, app_password)
                 self.assertEqual([call.args[0] for call in request.call_args_list], expected)

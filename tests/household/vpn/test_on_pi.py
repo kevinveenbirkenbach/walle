@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.household.vpn.workspace import BIN, ROOT
+from tests.household.vpn._workspace import BIN, ROOT
 
 FLAT = b"""print('{"address": "192.0.2.1", "servers": ["192.0.2.9"]}')"""
 TRIED = [[1, "9.9.9.9", 0], [6, "1.1.1.1", 443], [17, "192.168.244.1", 53]]
@@ -45,7 +45,7 @@ class OnPiTest(unittest.TestCase):
     def start(self, phase, program):
         code = base64.b64encode(program).decode()
         return subprocess.Popen(
-            [sys.executable, "-B", "-m", "tests.household.vpn.fake_pi", phase]
+            [sys.executable, "-B", "-m", "tests.household.vpn._fake_pi", phase]
             + ["walle-robot", "home-walle-robot", "instbr0", "192.168.244.10", code],
             cwd=ROOT,
             env={

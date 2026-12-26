@@ -1,8 +1,9 @@
 import re
 import unittest
 
-from tests.household.vpn import samples, terminal
-from tests.household.vpn.workspace import WorkspaceTest
+from tests.household.vpn import _samples as samples
+from tests.household.vpn import _terminal as terminal
+from tests.household.vpn._workspace import WorkspaceTest
 
 START = "[yes/no]: "
 GOOD = {

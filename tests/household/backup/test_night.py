@@ -4,12 +4,12 @@ import os
 import shutil
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from scripts.household.backup.pi.walle_backup import config, night, repo
 from scripts.household.backup.pi.walle_backup.run import Failure
-from tests.household.backup.bench import Bench, FakeRepo
+from tests.household.backup._bench import Bench, FakeRepo
 
 SPOILED = Path("data/a")
 
@@ -26,7 +26,7 @@ class NightTest(Bench):
         self.swap(night, "Repo", self.repo)
         self.swap(night, "stored", lambda _folder: set(self.files))
         self.swap(night, "changed", lambda _files: next(self.wrong))
-        self.mend = self.swap(night, "mend", mock.Mock())
+        self.mend = self.swap(night, "mend", unittest.mock.Mock())
 
     def night(self):
         return night.attempt(self.config, repo.NIGHT, again=True)
@@ -86,8 +86,8 @@ class NightTest(Bench):
         self.assertEqual((half.exists(), whole.exists()), (False, True))
 
     def test_files_that_were_lost_in_the_second_place_are_looked_for_again(self):
-        self.swap(night.second, "send", mock.Mock())
-        survey = self.swap(night.second, "survey", mock.Mock())
+        self.swap(night.second, "send", unittest.mock.Mock())
+        survey = self.swap(night.second, "survey", unittest.mock.Mock())
         night.night(self.config, again=True)
         survey.assert_not_called()
         config.note({"lost": ["2026-11"]})
@@ -117,28 +117,28 @@ class NightTest(Bench):
             self.night_of(days)
         self.night()
         self.assertEqual(len(self.good()), 5)
-        with mock.patch.object(night, "expired", side_effect=lambda copies, *_: copies[:-1]) as asked:
+        with unittest.mock.patch.object(night, "expired", side_effect=lambda copies, *_: copies[:-1]) as asked:
             self.night()
         self.assertEqual((asked.call_args.args[1], len(self.good())), ((7, 4, 6), 1))
 
     def test_a_copy_from_a_wrong_clock_stops_nothing_once_the_clock_is_right(self):
         self.night_of(-300)
-        with mock.patch.object(night, "call", return_value="no\n"), self.assertRaises(Failure):
+        with unittest.mock.patch.object(night, "call", return_value="no\n"), self.assertRaises(Failure):
             self.night()
-        with mock.patch.object(night, "call", return_value="yes\n"):
+        with unittest.mock.patch.object(night, "call", return_value="yes\n"):
             self.later()
         self.assertEqual(len(self.repo.calls), 2)
         self.assertLessEqual(self.repo.copies()[-1].time, ago())
 
     def test_a_failed_copy_still_sends_what_is_good(self):
         self.repo.dies = True
-        with mock.patch.object(night.second, "send") as send, self.assertRaises(Failure):
+        with unittest.mock.patch.object(night.second, "send") as send, self.assertRaises(Failure):
             night.night(self.config, again=True)
         send.assert_called_once()
 
     def test_a_search_of_the_second_place_that_broke_off_runs_again(self):
-        self.swap(night.second, "send", mock.Mock())
-        survey = self.swap(night.second, "survey", mock.Mock())
+        self.swap(night.second, "send", unittest.mock.Mock())
+        survey = self.swap(night.second, "survey", unittest.mock.Mock())
         config.note({"unsearched": ago(days=1).isoformat()})
         night.night(self.config, again=True)
         survey.assert_called_once()
@@ -160,8 +160,8 @@ class SalvageTest(Bench):
         self.repo = repo.Repo(self.config.folder)
 
     def salvage(self, free):
-        broken = mock.patch.object(self.repo, "restic", side_effect=Failure("cannot read the pack"))
-        with broken, mock.patch.object(repo.shutil, "disk_usage", return_value=mock.Mock(free=free)):
+        broken = unittest.mock.patch.object(self.repo, "restic", side_effect=Failure("cannot read the pack"))
+        with broken, unittest.mock.patch.object(repo.shutil, "disk_usage", return_value=unittest.mock.Mock(free=free)):
             repo.salvage(self.repo, [self.pack])
 
     def test_a_damaged_file_stays_while_room_or_time_is_too_short_to_save_it(self):

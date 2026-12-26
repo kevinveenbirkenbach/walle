@@ -17,7 +17,7 @@ from walle_common import tell
 from walle_orders import __main__ as orders
 
 from . import HOME
-from .case import ProgramCase
+from ._case import ProgramCase
 from .test_guest import HOLD, GuestCase
 
 INSTALL = HOME / "daily-life" / "install.sh"

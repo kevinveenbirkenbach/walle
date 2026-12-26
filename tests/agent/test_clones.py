@@ -3,9 +3,7 @@ import shutil
 import time
 import unittest
 
-from tests.agent.bench import BenchCase, CloneCase, listing
-
-ANSWERS = 'shift 3\n"$@"\n'
+from tests.agent._bench import BenchCase, CloneCase, listing
 
 
 class TestOpenWork(CloneCase):
@@ -167,7 +165,7 @@ class TestOpenWork(CloneCase):
 
 class TestWhatGitRefuses(CloneCase):
     def test_a_clone_of_another_owner_stays(self):
-        self.replace("runuser", f"export GIT_CONFIG_NOSYSTEM=1 GIT_TEST_ASSUME_DIFFERENT_OWNER=1\n{ANSWERS}")
+        self.replace("runuser", "foreign_owner")
         self.kept("dubious ownership")
 
     def test_a_broken_index_stays(self):
@@ -179,7 +177,7 @@ class TestWhatGitRefuses(CloneCase):
         self.kept("unpushed=-1 ")
 
     def test_an_answer_with_a_warning_is_no_answer(self):
-        self.replace("runuser", f"echo 'warning: could not open directory' >&2\n{ANSWERS}")
+        self.replace("runuser", "warns")
         self.kept("could not open directory")
 
     def test_an_empty_git_folder_inside_a_clean_clone_stays(self):
@@ -198,7 +196,7 @@ class TestWhatGitRefuses(CloneCase):
         (self.root / "bin" / "runuser").unlink()
         self.path = str(self.root / "bin")
         for name in ("find", "gzip", "tar", "bash", "env", "cat", "basename", "timeout"):
-            self.replace(name, f'exec {self.real(name)} "$@"')
+            self.replace(name, "as_it_is")
         self.kept("runuser is missing")
 
 

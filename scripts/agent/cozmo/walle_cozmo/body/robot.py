@@ -7,8 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-import pycozmo
-from pycozmo import event
+from pycozmo import MIN_LIFT_HEIGHT, Client, event
 from pycozmo import protocol_encoder as wire
 from pycozmo.charger_handling import RAMP_TILT
 from pycozmo.robot import RobotStatusFlag as Flag
@@ -29,7 +28,7 @@ class PathEnd:
         self.completed = False
 
 
-class Robot(pycozmo.Client):
+class Robot(Client):
     def __init__(self, settings: Settings, guard: Guard) -> None:
         super().__init__(robot_addr=(settings.robot_host, settings.robot_port), enable_procedural_face=False)
         self.guard = guard
@@ -105,11 +104,11 @@ class Robot(pycozmo.Client):
 
     @property
     def lift_is_down(self) -> bool:
-        return self.lift_position.height.mm <= pycozmo.MIN_LIFT_HEIGHT.mm + limits.LIFT_DOWN_MM
+        return self.lift_position.height.mm <= MIN_LIFT_HEIGHT.mm + limits.LIFT_DOWN_MM
 
     def lower_lift(self) -> None:
         if not self.lift_is_down:
-            self.set_lift_height(pycozmo.MIN_LIFT_HEIGHT.mm, max_speed=limits.LIFT_SPEED)
+            self.set_lift_height(MIN_LIFT_HEIGHT.mm, max_speed=limits.LIFT_SPEED)
 
     def settle_lift(self) -> None:
         now, height = time.monotonic(), self.lift_position.height.mm

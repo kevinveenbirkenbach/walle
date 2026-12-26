@@ -17,13 +17,11 @@ import clones
 import entries
 import packs
 import reasons
-from clock import DAY
-from entries import PATIENCE, explain, plain
 
 CLONES_DIR = "/srv/hermes-local"
 TMP_DIR = "/tmp"  # nocheck: security.temp-path -- tempfile answers with the current folder while the disk is full
-LOG_AGE = 14 * DAY
-SESSION_AGE = 90 * DAY
+LOG_AGE = 14 * clock.DAY
+SESSION_AGE = 90 * clock.DAY
 EXPORT_WEEK_DAYS = 7
 IDLE_DAYS = 14
 DISK_LIMIT_PERCENT = 80
@@ -65,7 +63,7 @@ class Report:
 
 def run(args):
     try:
-        done = subprocess.run(["sudo", *PATIENCE, *args], capture_output=True, text=True, check=False)
+        done = subprocess.run(["sudo", *entries.PATIENCE, *args], capture_output=True, text=True, check=False)
     except FileNotFoundError:
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -90,11 +88,11 @@ def own_entries(report, root, owner_uid):
         except FileNotFoundError:
             continue
         except OSError as error:
-            report.lines.append(f"   keep   {plain(name)} (cannot be checked: {explain(error)})")
-            report.fail(f"temp directory: {plain(name)} cannot be checked: {explain(error)}")
+            report.lines.append(f"   keep   {entries.plain(name)} (cannot be checked: {entries.explain(error)})")
+            report.fail(f"temp directory: {entries.plain(name)} cannot be checked: {entries.explain(error)}")
             continue
         if mine:
-            yield plain(name), path
+            yield entries.plain(name), path
 
 
 def delete(report, around, name, tree):
@@ -112,8 +110,8 @@ def delete(report, around, name, tree):
     except entries.Kept as error:
         return "keep  ", str(error)
     except (OSError, entries.Halted) as error:
-        report.fail(f"temp directory: {name} {explain(error)}")
-        return "FAILED", explain(error)
+        report.fail(f"temp directory: {name} {entries.explain(error)}")
+        return "FAILED", entries.explain(error)
     return "DELETED", None
 
 
@@ -140,14 +138,14 @@ def bring_back(report, root):
     for shelf in entries.shelves(root):
         for name in os.listdir(shelf):
             if not report.apply:
-                report.actions.append(f"temp directory: {plain(name)} waits in {plain(shelf)} for a run that acts")
+                report.actions.append(f"temp directory: {entries.plain(name)} waits in {entries.plain(shelf)} for a run that acts")
                 continue
             try:
                 entries.put_back(os.path.join(shelf, name), os.path.join(root, name))
-                report.lines.append(f"   back   {plain(name)} ({CUT_OFF})")
+                report.lines.append(f"   back   {entries.plain(name)} ({CUT_OFF})")
             except OSError as error:
-                report.lines.append(f"   FAILED {plain(name)} (not back in its place: {explain(error)})")
-                report.fail(f"temp directory: {plain(name)} is not back in its place: {explain(error)}")
+                report.lines.append(f"   FAILED {entries.plain(name)} (not back in its place: {entries.explain(error)})")
+                report.fail(f"temp directory: {entries.plain(name)} is not back in its place: {entries.explain(error)}")
         if report.apply and not os.listdir(shelf):
             os.rmdir(shelf)
 
@@ -176,13 +174,13 @@ def clean_tmp(report):
 
 
 def bring_back_log(report, path):
-    name = plain(os.path.basename(path))
+    name = entries.plain(os.path.basename(path))
     try:
         packs.bring_back(path)
         report.lines.append(f"   back   {name} (the run that packed it was cut off)")
     except OSError as error:
-        report.lines.append(f"   FAILED {name} (not back in its place: {explain(error)})")
-        report.fail(f"log {name} is not back in its place: {explain(error)}")
+        report.lines.append(f"   FAILED {name} (not back in its place: {entries.explain(error)})")
+        report.fail(f"log {name} is not back in its place: {entries.explain(error)}")
 
 
 def rotate_logs(report):
@@ -195,7 +193,7 @@ def rotate_logs(report):
     for path in packs.left_aside(files):
         bring_back_log(report, path)
     for path, _, date in old:
-        name = plain(os.path.basename(path))
+        name = entries.plain(os.path.basename(path))
         try:
             packs.pack_log(path, date)
         except packs.Waits as error:
@@ -203,8 +201,8 @@ def rotate_logs(report):
         except FileNotFoundError:
             report.lines.append(f"   keep   {name} (it has another name by now)")
         except (OSError, packs.NotPacked) as error:
-            report.lines.append(f"   FAILED {name} ({explain(error)})")
-            report.fail(f"log {name} is not compressed: {explain(error)}")
+            report.lines.append(f"   FAILED {name} ({entries.explain(error)})")
+            report.fail(f"log {name} is not compressed: {entries.explain(error)}")
 
 
 def export_due(apply, old):
@@ -255,7 +253,7 @@ def report_clone(report, around, name, path):
     tree = entries.look(os.path.realpath(path))
     found = list(clones.states(tree))
     repo, state = next(((repo, state) for repo, state in found if state.open_work), found[0])
-    idle = (report.now - tree.newest) / DAY
+    idle = (report.now - tree.newest) / clock.DAY
     verdict = "KEEP (open work)" if state.open_work else "clean and pushed"
     numbers = f"dirty={state.dirty} unpushed={state.unpushed} stash={state.stash}"
     report.lines.append(f"   {name} {human(tree.size)} {numbers} idle={idle:.0f}d -> {verdict}")
@@ -278,12 +276,12 @@ def report_clones(report):
         if not os.path.isdir(os.path.join(path, ".git")):
             continue
         try:
-            report_clone(report, around, plain(name), path)
+            report_clone(report, around, entries.plain(name), path)
         except FileNotFoundError:
-            report.lines.append(f"   {plain(name)} changes right now, so it was not checked")
+            report.lines.append(f"   {entries.plain(name)} changes right now, so it was not checked")
         except STEP_ERRORS as error:
-            report.lines.append(f"   FAILED {plain(name)} ({explain(error)})")
-            report.fail(f"clone {plain(name)} cannot be checked: {explain(error)}")
+            report.lines.append(f"   FAILED {entries.plain(name)} ({entries.explain(error)})")
+            report.fail(f"clone {entries.plain(name)} cannot be checked: {entries.explain(error)}")
 
 
 def report_disk(report):
@@ -309,8 +307,8 @@ def collect(report):
         try:
             step(report)
         except STEP_ERRORS as error:
-            report.lines.append(f"   FAILED {title} ({explain(error)})")
-            report.fail(f"{title}: {explain(error)}")
+            report.lines.append(f"   FAILED {title} ({entries.explain(error)})")
+            report.fail(f"{title}: {entries.explain(error)}")
 
 
 def write_last_run(apply, code, needed, deleted):
@@ -358,7 +356,7 @@ def remember_clock(report, memory):
     try:
         clock.remember(memory)
     except OSError as error:
-        report.fail(f"what is known about the clock cannot be written: {explain(error)}")
+        report.fail(f"what is known about the clock cannot be written: {entries.explain(error)}")
 
 
 def show(report):

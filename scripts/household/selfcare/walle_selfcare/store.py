@@ -1,6 +1,7 @@
 import contextlib
 import json
 import sqlite3
+from pathlib import Path
 
 from walle_selfcare.shell import note
 
@@ -11,6 +12,8 @@ SPARE = "run/walle-selfcare"
 ALONE = "alone"
 LOST = "lost what was before"
 BROKEN = (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+SQL = Path(__file__).parent / "sql"
+QUERIES = {path.relative_to(SQL).with_suffix("").as_posix(): path.read_text(encoding="utf-8") for path in SQL.rglob("*.sql")}
 COLUMNS = (
     "at",
     "boot",
@@ -197,9 +200,7 @@ class Store:
         Returns:
             Its value in the other file, or None.
         """
-        row = self.base.execute(
-            "SELECT value FROM other.state WHERE name = ?", [name]
-        ).fetchone()
+        row = self.base.execute(QUERIES["state/other"], [name]).fetchone()
         return json.loads(row["value"]) if row else None
 
     def close(self):
@@ -213,26 +214,22 @@ class Store:
         with self.base:
             self.base.execute("BEGIN")
             self.base.execute(
-                f"INSERT OR REPLACE INTO vals ({', '.join(COLUMNS)}) VALUES ({marks})",
+                QUERIES["vals/add"].format(columns=", ".join(COLUMNS), marks=marks),
                 [row[name] for name in COLUMNS],
             )
-            self.base.execute("DELETE FROM vals WHERE at < ?", [row["at"] - DAYS * DAY])
+            self.base.execute(QUERIES["vals/trim"], [row["at"] - DAYS * DAY])
 
     def rows(self):
         """Returns:
             Every kept row as a dict, in the order they were written.
         """
-        return [
-            dict(row) for row in self.base.execute("SELECT * FROM vals ORDER BY rowid")
-        ]
+        return [dict(row) for row in self.base.execute(QUERIES["vals/all"])]
 
     def last(self):
         """Returns:
             The newest row as a dict, or None.
         """
-        row = self.base.execute(
-            "SELECT * FROM vals ORDER BY rowid DESC LIMIT 1"
-        ).fetchone()
+        row = self.base.execute(QUERIES["vals/last"]).fetchone()
         return dict(row) if row else None
 
     def get(self, name):
@@ -242,9 +239,7 @@ class Store:
         Returns:
             Its value, or None when it was never put.
         """
-        row = self.base.execute(
-            "SELECT value FROM state WHERE name = ?", [name]
-        ).fetchone()
+        row = self.base.execute(QUERIES["state/get"], [name]).fetchone()
         return json.loads(row["value"]) if row else None
 
     def put(self, name, value):
@@ -253,11 +248,7 @@ class Store:
             value: anything JSON can hold; an unchanged value is not written again.
         """
         text = json.dumps(value, sort_keys=True)
-        self.base.execute(
-            "INSERT INTO state (name, value) VALUES (?, ?) ON CONFLICT (name)"
-            " DO UPDATE SET value = excluded.value WHERE value <> excluded.value",
-            [name, text],
-        )
+        self.base.execute(QUERIES["state/put"], [name, text])
 
     def add_boot(self, boot, now, resets):
         """Args:
@@ -265,10 +256,8 @@ class Store:
             now: Unix time.
             resets: reset reports of the chip as (rsts, power_reset), each may be None.
         """
-        self.base.execute(
-            "INSERT OR IGNORE INTO boots VALUES (?, ?, ?, ?)", [boot, now, *resets]
-        )
-        self.base.execute("DELETE FROM boots WHERE seen < ?", [now - 2 * DAYS * DAY])
+        self.base.execute(QUERIES["boots/add"], [boot, now, *resets])
+        self.base.execute(QUERIES["boots/trim"], [now - 2 * DAYS * DAY])
 
     def boot(self, boot):
         """Args:
@@ -277,7 +266,7 @@ class Store:
         Returns:
             Its row as a dict, or None.
         """
-        row = self.base.execute("SELECT * FROM boots WHERE boot = ?", [boot]).fetchone()
+        row = self.base.execute(QUERIES["boots/get"], [boot]).fetchone()
         return dict(row) if row else None
 
     def add_goodbye(self, boot, now, kind, cause):
@@ -287,11 +276,8 @@ class Store:
             kind: off or restart.
             cause: heat or planned.
         """
-        self.base.execute(
-            "INSERT OR REPLACE INTO goodbyes VALUES (?, ?, ?, ?)",
-            [boot, now, kind, cause],
-        )
-        self.base.execute("DELETE FROM goodbyes WHERE at < ?", [now - 2 * DAYS * DAY])
+        self.base.execute(QUERIES["goodbyes/add"], [boot, now, kind, cause])
+        self.base.execute(QUERIES["goodbyes/trim"], [now - 2 * DAYS * DAY])
 
     def goodbye(self, boot):
         """Args:
@@ -300,7 +286,5 @@ class Store:
         Returns:
             Its goodbye as a dict, or None.
         """
-        row = self.base.execute(
-            "SELECT * FROM goodbyes WHERE boot = ?", [boot]
-        ).fetchone()
+        row = self.base.execute(QUERIES["goodbyes/get"], [boot]).fetchone()
         return dict(row) if row else None

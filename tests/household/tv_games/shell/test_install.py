@@ -9,11 +9,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.household.tv_games.box import BOX
+from tests.household.tv_games._box import BOX
 
 FAKE = Path(__file__).with_name("fake_system.sh")
 COMMANDS = ("id", "dpkg", "dpkg-query", "apt-get", "apt-cache", "curl", "useradd", "usermod", "getent", "runuser", "install", "chown", "systemctl")
-MENU = "#!/bin/sh\nmkdir squashfs-root\nprintf menu >squashfs-root/AppRun\nchmod 755 squashfs-root/AppRun\n"
+MENU = (Path(__file__).parent / "stubs" / "menu.sh").read_text(encoding="utf-8")
 SYSTEM = ("/dev/input/", "/etc/", "/opt/", "/usr/local/", "/var/lib/")
 
 

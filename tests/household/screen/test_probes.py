@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -9,14 +10,14 @@ import unittest.mock
 from pathlib import Path
 
 from scripts.household.screen import projector, reach
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 KIOSK = bench.REPO / "scripts" / "household" / "screen" / "box" / "kiosk.sh"
 
 
-def tool(folder: Path, name: str, body: str) -> None:
+def tool(folder: Path, name: str, stand_in: str) -> None:
     path = folder / name
-    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    shutil.copy(Path(__file__).parent / "box" / "stubs" / f"{stand_in}.sh", path)
     path.chmod(0o755)
 
 
@@ -148,10 +149,10 @@ class Cec(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
         self.log = self.folder / "calls"
-        self.enterContext(unittest.mock.patch.dict(os.environ, {"PATH": f"{self.folder}:/usr/bin:/bin"}))
+        self.enterContext(unittest.mock.patch.dict(os.environ, {"PATH": f"{self.folder}:/usr/bin:/bin", "LOG": str(self.log)}))
 
     def test_standby_and_wake_go_to_the_television_address(self) -> None:
-        tool(self.folder, "cec-ctl", f'echo "$@" >> {self.log}')
+        tool(self.folder, "cec-ctl", "record_args")
         self.assertTrue(projector.cec("/dev/cec7", "standby"))
         self.assertTrue(projector.cec("/dev/cec7", "wake"))
         calls = [line.split() for line in self.log.read_text(encoding="utf-8").splitlines()]
@@ -162,14 +163,14 @@ class Cec(unittest.TestCase):
             self.assertEqual(call[call.index("--to") + 1], "0")
 
     def test_no_device_sends_nothing(self) -> None:
-        tool(self.folder, "cec-ctl", f'echo "$@" >> {self.log}')
+        tool(self.folder, "cec-ctl", "record_args")
         self.assertFalse(projector.cec(projector.NO_DEVICE, "standby"))
         self.assertFalse(self.log.exists())
 
     def test_projector_that_does_not_understand_is_told_apart(self) -> None:
-        tool(self.folder, "cec-ctl", "echo 'Tx, Not Acknowledged (1), Max Retries'")
+        tool(self.folder, "cec-ctl", "no_answer")
         self.assertFalse(projector.cec("/dev/cec7", "standby"))
-        tool(self.folder, "cec-ctl", "exit 1")
+        tool(self.folder, "cec-ctl", "fail")
         self.assertFalse(projector.cec("/dev/cec7", "standby"))
 
     def test_missing_tool_is_no_answer(self) -> None:
@@ -183,12 +184,13 @@ class KioskScript(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.folder = Path(scratch.name)
         self.seen = self.folder / "seen"
-        tool(self.folder, "cage", f'{{ echo "$@"; env | grep -E "^(WLR|LIBSEAT)_" | sort; }} > {self.seen}')
+        tool(self.folder, "cage", "cage_env")
         self.environment = {
             "PATH": f"{self.folder}:/usr/bin:/bin",
             "SCREEN_CONNECTOR": str(self.folder / "drm" / "card*-HDMI-A-*"),
             "SCREEN_BACKENDS": "drm",
             "SCREEN_SEAT": "noop",
+            "SEEN": str(self.seen),
         }
 
     def run_script(self) -> subprocess.CompletedProcess:

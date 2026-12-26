@@ -1,4 +1,4 @@
-name: quality
+name: 🧹 quality
 
 on:
   pull_request:
@@ -12,4 +12,8 @@ permissions:
 
 jobs:
   quality:
-    uses: infinito-nexus/quality/.github/workflows/quality.yml@51ac36ccacec8a8dc13fcf3c348d53ba7dfabf55 # v1.5.0
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: infinito-nexus/quality/.github/workflows/quality.yml@d876cebe5339b535febd0ed32ba39e0902bf5f92 # v1.8.1 # nocheck: clean.self-path-reference -- the path lies in infinito-nexus/quality, not in this repository

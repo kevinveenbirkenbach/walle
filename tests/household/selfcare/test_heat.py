@@ -5,8 +5,8 @@ import unittest
 from walle_selfcare.pi import heat
 from walle_selfcare.shell import CommandError
 
-from .machine import ILL
-from .rig import Rig, example
+from ._machine import ILL
+from ._rig import Rig, example
 
 POWER_OFF = "systemctl poweroff"
 PAUSED = "paused\tUp 2 hours (Paused)"

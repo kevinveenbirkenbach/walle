@@ -1,5 +1,5 @@
-from tests.pi.grow.guard.house import GOOD, HouseTest
-from tests.pi.grow.town import git
+from tests.pi.grow._town import git
+from tests.pi.grow.guard._house import GOOD, HouseTest
 
 
 class Moves(HouseTest):

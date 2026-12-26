@@ -2,17 +2,17 @@ import json
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import ClassVar
-from unittest import mock
 
 from scripts.household.home.walle_home import policy
 from scripts.household.home.wizard import chat, lan
 from scripts.household.home.wizard.hub import HubError
 from scripts.household.home.wizard.terminal import Stop
 
-from .owner import Owner
+from .stubs._owner import Owner
 
 HOME, WALLE, RESIDENT = "@home:example.org", "@walle:example.org", "@a:example.org"
 ROOM = "!room:example.org"
@@ -61,13 +61,13 @@ class ChatTest(unittest.TestCase):
         self.addCleanup(setattr, Server, "room", {})
         self.server = f"http://127.0.0.1:{server.server_port}"
 
-    def near(self) -> mock.Mock:
+    def near(self) -> unittest.mock.Mock:
         real = chat.Matrix
 
         def nearby(_homeserver: str, token: str) -> chat.Matrix:
             return real(self.server, token)
 
-        return mock.patch.object(chat, "Matrix", nearby)
+        return unittest.mock.patch.object(chat, "Matrix", nearby)
 
     def settle(self, *answers: str) -> tuple:
         with self.near():
@@ -140,7 +140,7 @@ class ChatTest(unittest.TestCase):
         with self.assertRaises(Stop):
             self.settle("yes", "http://matrix.example.org")
 
-    def greet(self, hub: mock.Mock, server: str, *answers: str) -> list[dict]:
+    def greet(self, hub: unittest.mock.Mock, server: str, *answers: str) -> list[dict]:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         ways, owner = Path(folder.name) / "lan.yml", Owner(*answers)
@@ -150,8 +150,8 @@ class ChatTest(unittest.TestCase):
 
     def test_the_way_to_a_chat_server_at_home_is_opened_only_when_it_fails(self):
         here = "https://192.168.244.99:8448"
-        self.assertEqual(self.greet(mock.Mock(), here, "yes"), [])
-        broken = mock.Mock(ask=mock.Mock(side_effect=HubError("no answer")))
+        self.assertEqual(self.greet(unittest.mock.Mock(), here, "yes"), [])
+        broken = unittest.mock.Mock(ask=unittest.mock.Mock(side_effect=HubError("no answer")))
         self.assertEqual(
             self.greet(broken, here),
             [{"cidr": "192.168.244.99/32", "proto": "tcp", "port": 8448}],

@@ -1,8 +1,8 @@
 import shutil
 
 from .. import PROGRAM, ROOT
-from ..rig import example, toml
-from .rig import OLD, Machine
+from .._rig import example, toml
+from ._rig import OLD, Machine
 
 ETC, TOOLS = "etc/walle-selfcare", "etc/initramfs-tools"
 KEPT = "var/lib/walle-selfcare/before"

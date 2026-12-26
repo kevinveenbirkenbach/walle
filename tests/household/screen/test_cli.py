@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scripts.household.screen import cli, config, control
 from scripts.household.screen.kiosk import session
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 
 class Command(unittest.TestCase):

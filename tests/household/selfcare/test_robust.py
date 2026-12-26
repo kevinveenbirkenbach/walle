@@ -7,8 +7,8 @@ from walle_selfcare import store as values
 from walle_selfcare.pi import box, watch
 from walle_selfcare.shell import CommandError, run
 
-from .machine import HEALTHY
-from .rig import Rig
+from ._machine import HEALTHY
+from ._rig import Rig
 
 POWER_OFF = "systemctl poweroff"
 

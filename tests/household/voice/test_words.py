@@ -10,7 +10,7 @@ from scripts.household.voice.sound.microphone import RATE
 from scripts.household.voice.sound.mouth import MOST, speakable
 from scripts.household.voice.sound.speaker import softer
 from scripts.household.voice.wake.spotter import ModelError, Spotter
-from tests.household.voice.room import EXAMPLE
+from tests.household.voice._room import EXAMPLE
 
 KEYWORDS = Path(__file__).resolve().parents[3] / "scripts/household/voice/wake/keywords.txt"
 

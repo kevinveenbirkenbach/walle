@@ -6,7 +6,7 @@ from walle_grow.git import Git
 from walle_guard.control import show, turn_off, turn_on
 from walle_guard.store import Store
 
-from tests.pi.grow.guard.house import BROKEN, CATS, FISH, GOOD, HouseTest
+from tests.pi.grow.guard._house import BROKEN, CATS, FISH, GOOD, HouseTest
 
 
 class CutOff(HouseTest):

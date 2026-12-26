@@ -8,7 +8,7 @@ import yaml
 from scripts.household.home.wizard import sticks
 from scripts.household.home.wizard.terminal import Stop
 
-from .owner import Owner
+from .stubs._owner import Owner
 
 ROOT = Path(__file__).resolve().parents[3]
 USB = yaml.safe_load((Path(__file__).parent / "recorded" / "usb.yml").read_text())

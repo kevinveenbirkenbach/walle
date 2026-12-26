@@ -5,13 +5,13 @@ import signal
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from homedisk import attached, contents, hardware, look
 from homedisk.host import RefusedError, human, printable
 
-from .disks import device
+from ._disks import device
 
 TB = 1000**4
 
@@ -76,10 +76,10 @@ class CaseTest(unittest.TestCase):
             The lines about the case.
         """
         with (
-            mock.patch.object(
+            unittest.mock.patch.object(
                 hardware, "case_of", lambda _name, _block: ("usb", "case")
             ),
-            mock.patch.object(hardware, "smart", lambda _p, _o, bay: bays[bay]),
+            unittest.mock.patch.object(hardware, "smart", lambda _p, _o, bay: bays[bay]),
         ):
             return hardware.cases_of(disks)
 
@@ -140,9 +140,9 @@ class LookTest(unittest.TestCase):
 
         output = io.StringIO()
         with (
-            mock.patch.object(attached, "disks", lambda: [gone, next_one]),
-            mock.patch.object(attached, "is_claimed", is_claimed),
-            mock.patch.object(hardware, "health_of", lambda _path: "good"),
+            unittest.mock.patch.object(attached, "disks", lambda: [gone, next_one]),
+            unittest.mock.patch.object(attached, "is_claimed", is_claimed),
+            unittest.mock.patch.object(hardware, "health_of", lambda _path: "good"),
             contextlib.redirect_stdout(output),
         ):
             look.look()
@@ -152,9 +152,9 @@ class LookTest(unittest.TestCase):
         output = io.StringIO()
         problem = RefusedError("hash \x1b]0;title\x07 is unknown")
         with (
-            mock.patch.object(attached, "disks", lambda: [device("sda", serial="A")]),
-            mock.patch.object(attached, "is_claimed", side_effect=problem),
-            mock.patch.object(hardware, "health_of", lambda _path: "good \x1b[31m"),
+            unittest.mock.patch.object(attached, "disks", lambda: [device("sda", serial="A")]),
+            unittest.mock.patch.object(attached, "is_claimed", side_effect=problem),
+            unittest.mock.patch.object(hardware, "health_of", lambda _path: "good \x1b[31m"),
             contextlib.redirect_stdout(output),
         ):
             look.look()
@@ -172,9 +172,9 @@ class LookTest(unittest.TestCase):
         output = io.StringIO()
         both = [device("sda", serial="GONE"), device("sdb", serial="NEXT")]
         with (
-            mock.patch.object(attached, "disks", lambda: both),
-            mock.patch.object(attached, "is_claimed", is_claimed),
-            mock.patch.object(hardware, "health_of", lambda _path: "good"),
+            unittest.mock.patch.object(attached, "disks", lambda: both),
+            unittest.mock.patch.object(attached, "is_claimed", is_claimed),
+            unittest.mock.patch.object(hardware, "health_of", lambda _path: "good"),
             contextlib.redirect_stdout(output),
         ):
             self.assertRaises(KeyboardInterrupt, look.look)
@@ -197,9 +197,9 @@ class OpeningTest(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, b"", b"")
 
         with (
-            mock.patch.object(contents, "MAPPINGS", folder),
-            mock.patch.object(contents, "attempt", attempt),
-            mock.patch.object(contents, "lsblk", lambda path: [{"path": str(path)}]),
+            unittest.mock.patch.object(contents, "MAPPINGS", folder),
+            unittest.mock.patch.object(contents, "attempt", attempt),
+            unittest.mock.patch.object(contents, "lsblk", lambda path: [{"path": str(path)}]),
             self.assertRaises(KeyboardInterrupt),
             contents.opened("/dev/sda", b"secret"),
         ):

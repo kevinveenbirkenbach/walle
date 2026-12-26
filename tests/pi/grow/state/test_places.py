@@ -1,6 +1,6 @@
 from walle_grow.rules import PLACE
 
-from tests.pi.grow.town import TEST, TownTest, git, skill, skill_that
+from tests.pi.grow._town import TEST, TownTest, git, skill, skill_that
 
 NEW = "inner/skills/care/walle-plant-water/SKILL.md"
 PAGE = skill("walle-plant-water")

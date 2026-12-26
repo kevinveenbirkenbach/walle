@@ -10,7 +10,7 @@ from walle_grow.git import MOST_BYTES, Limit
 from walle_guard.box import MOST_ENTRIES, BoxError
 from walle_guard.control import ControlError, turn_off
 
-from tests.pi.grow.guard.house import FISH, HouseTest
+from tests.pi.grow.guard._house import FISH, HouseTest
 
 BLOCK = tarfile.BLOCKSIZE
 MINUTE = 60

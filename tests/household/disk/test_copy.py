@@ -7,8 +7,8 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -45,7 +45,7 @@ class MediaCopyTest(unittest.TestCase):
         (self.source / "series one" / "a.mkv").write_bytes(os.urandom(1000))
         shutil.copy(HERE / "programs" / "ssh.sh", self.programs / "ssh")
         shutil.copy(HERE / "programs" / "rsync.sh", self.programs / "rsync")
-        (self.programs / "sync").write_text('#!/bin/sh\nexit "$SYNC_STATUS"\n')
+        shutil.copy(HERE / "programs" / "sync.sh", self.programs / "sync")
         for program in self.programs.iterdir():
             program.chmod(0o755)
         self.environment = {
@@ -247,7 +247,7 @@ class MediaCopyTest(unittest.TestCase):
         for step in ("RSYNC_STATUS", "COMPARE_STATUS"):
             with (
                 self.subTest(step=step),
-                mock.patch.dict(self.environment, {step: "23"}),
+                unittest.mock.patch.dict(self.environment, {step: "23"}),
             ):
                 self.assertNotEqual(self.copy(self.source, "films")[0], 0)
                 self.assertEqual(checksums(self.films), checksums(self.source))

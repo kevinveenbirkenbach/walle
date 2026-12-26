@@ -17,8 +17,9 @@ from walle_common import Trouble
 from walle_guest import __main__ as program
 from walle_guest import closing, guest, holders, proof
 
-from . import HOME, cloud
-from .case import forced, tmpfiles_work
+from . import HOME
+from ._case import forced, tmpfiles_work
+from .stubs import _cloud as cloud
 
 RESIDENT = "matrix:@nick:example.org"
 OTHER = "matrix:@robin:example.org"
@@ -38,23 +39,6 @@ code_text = "The code is {{code}}."
 [residents]
 "{resident}" = "matrix:!nick:example.org"
 "{other}" = "matrix:!robin:example.org"
-"""
-SYSTEMCTL = """#!/usr/bin/env python3
-import sys
-from pathlib import Path
-root = Path(sys.argv[0]).parent.parent
-words = [word for word in sys.argv[1:] if not word.startswith("-")]
-running = root / (words[-1].removesuffix(".service") + "-run")
-closed = any((root / "etc/systemd").glob(f"{words[-1]}.d/*")) and (root / "run/walle/mute").exists()
-if words[0] == "show":
-    if words[-1] == "eras.service":
-        print("not-found", "inactive")
-    else:
-        print("loaded", "activating" if words[-1] == "stuck.service" else "active" if running.exists() else "inactive")
-if words[0] == "stop":
-    running.unlink(missing_ok=True)
-if words[0] in ("start", "restart") and not closed:
-    running.touch()
 """
 HOLD = "import sys; held = open(sys.argv[1]); print('ready', flush=True); sys.stdin.read()"
 HOLD_MAPPED = """
@@ -92,7 +76,7 @@ class GuestCase(TestCase):
         words = {"root": self.root, "resident": RESIDENT, "other": OTHER, "tell": cloud.new_chat(self.root)}
         self.config.write_text(SETTINGS.format(**words), encoding="utf-8")
         systemctl = self.root / "bin" / "systemctl"
-        systemctl.write_text(SYSTEMCTL, encoding="utf-8")
+        shutil.copy(Path(__file__).parent / "stubs" / "_systemctl.py", systemctl)
         systemctl.chmod(0o755)
         self.ears = self.root / "ears-run"
         self.ears.touch()

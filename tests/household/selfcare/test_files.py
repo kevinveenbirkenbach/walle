@@ -7,8 +7,8 @@ from walle_selfcare import config
 from walle_selfcare.store import COLUMNS, Store
 
 from . import PROGRAM
-from .machine import FIRST
-from .rig import Rig, example, toml
+from ._machine import FIRST
+from ._rig import Rig, example, toml
 
 WRITER = """
 import sys, time

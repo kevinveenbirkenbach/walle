@@ -1,8 +1,9 @@
 import unittest
 from functools import partial
 
-from tests.household.vpn import samples, terminal
-from tests.household.vpn.workspace import BLOCKED, RULES, SERVERS, WorkspaceTest
+from tests.household.vpn import _samples as samples
+from tests.household.vpn import _terminal as terminal
+from tests.household.vpn._workspace import BLOCKED, RULES, SERVERS, WorkspaceTest
 
 MISSING, DESTROY = "[yes/no]: ", "[yes/no]: "
 

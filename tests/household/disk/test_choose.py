@@ -2,13 +2,13 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from homedisk import adopt, attached, choose, hardware, host
 from homedisk.host import RefusedError
 
-from .disks import device, system_disk
+from ._disks import device, system_disk
 
 
 def incus(pools=(), boxes=()):
@@ -27,7 +27,7 @@ def incus(pools=(), boxes=()):
             return "  group\n"
         return json.dumps(list(pools if command[1] == "storage" else boxes))
 
-    return mock.patch.object(choose, "run", run)
+    return unittest.mock.patch.object(choose, "run", run)
 
 
 class ChooseTest(unittest.TestCase):
@@ -35,9 +35,9 @@ class ChooseTest(unittest.TestCase):
         self.free = device("sda", serial="FREE")
         self.disks = [system_disk(), self.free]
         self.claimed = set()
-        self.enterContext(mock.patch.object(attached, "disks", lambda: self.disks))
+        self.enterContext(unittest.mock.patch.object(attached, "disks", lambda: self.disks))
         self.enterContext(
-            mock.patch.object(attached, "is_claimed", lambda path: path in self.claimed)
+            unittest.mock.patch.object(attached, "is_claimed", lambda path: path in self.claimed)
         )
 
     def assert_refused(self, serial, naming, **answers):
@@ -114,8 +114,8 @@ class ChooseTest(unittest.TestCase):
             return host.run(command) if command[0] == "pvs" else "[]"
 
         with (
-            mock.patch.object(choose, "run", run),
-            mock.patch.dict(os.environ, {"PATH": "/nowhere"}),
+            unittest.mock.patch.object(choose, "run", run),
+            unittest.mock.patch.dict(os.environ, {"PATH": "/nowhere"}),
             self.assertRaises(RefusedError) as caught,
         ):
             choose.choose("FREE")
@@ -167,7 +167,7 @@ class ChooseTest(unittest.TestCase):
         def run(command):
             return json.dumps(boxes if "--all-projects" in command else [])
 
-        with mock.patch.object(choose, "run", run):
+        with unittest.mock.patch.object(choose, "run", run):
             self.assertRaises(RefusedError, choose.choose, "FREE")
 
     def test_the_other_devices_of_an_nvme_disk_lead_to_it_too(self):
@@ -193,7 +193,7 @@ class ChooseTest(unittest.TestCase):
         block = case.parents[1] / "block"
         (block / "sda").mkdir(parents=True)
         (block / "sda" / "device").symlink_to(inner)
-        self.enterContext(mock.patch.object(attached, "BLOCK", block))
+        self.enterContext(unittest.mock.patch.object(attached, "BLOCK", block))
         self.assertEqual(hardware.usb_of("sda", block)["vendorid"], "174c")
         for rule, given in (
             ({"type": "unix-char", "source": "/dev/sg3"}, True),

@@ -8,8 +8,8 @@ from unittest.mock import patch
 from walle_selfcare import lookout
 
 from . import PROGRAM
-from .machine import FIRST, SECOND
-from .rig import Rig, example, toml
+from ._machine import FIRST, SECOND
+from ._rig import Rig, example, toml
 
 HOME = "home.example.org"
 GOOD = {"kind": "alive", "boot": FIRST, "step": "cool", "net": "ok"}

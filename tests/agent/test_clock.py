@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from tests.agent.bench import DAY, HELPERS, NAMESPACE, BenchCase
+from tests.agent._bench import DAY, HELPERS, NAMESPACE, BenchCase
 
 DOUBT = "this machine started or its clock jumped"
 

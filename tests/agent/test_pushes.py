@@ -2,7 +2,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from tests.agent.bench import CloneCase, listing
+from tests.agent._bench import CloneCase, listing
 
 
 class TestCommits(CloneCase):

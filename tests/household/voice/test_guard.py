@@ -9,7 +9,7 @@ from unittest import main, mock, skipUnless
 from scripts.household.voice import __main__ as program
 from scripts.household.voice import state
 from scripts.household.voice.sound.guard import Guard, Kernel
-from tests.household.voice.room import Room
+from tests.household.voice._room import Room
 
 HOLD = "import os, sys, time; open('/proc/self/comm', 'wb').write('wohnzimmer-gehör'.encode()); os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY); print(flush=True); time.sleep(60)"
 

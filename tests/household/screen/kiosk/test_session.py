@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from scripts.household.screen import control
 from scripts.household.screen.kiosk import session
-from tests.household.screen import bench
+from tests.household.screen import _bench as bench
 
 FILMS = "http://films.example:8096/web/"
 GAMES = "https://games.example/"
