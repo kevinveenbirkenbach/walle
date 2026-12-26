@@ -32,6 +32,16 @@ class RecoveryTest(unittest.TestCase):
                 self.wallet.provision(blob, self.password, ticker, self.owner.to_public())
         self.assertEqual(len(PyKeePass(BytesIO(blob), password=self.password).entries), len(prefixes))
 
+    def test_token_identity_requires_chain_and_contract(self):
+        _, sealed, address = self.wallet.provision(self.buffer.getvalue(), self.password, "ETH", self.owner.to_public())
+        backup = decrypt(sealed, [self.owner])
+        for ticker, contract in (("USDC", "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"),
+                                 ("EURC", "0x08210F9170F89Ab7658F0B5E3fF39b0E03C594D4")):
+            self.assertTrue(self.wallet.token_recipient(backup, ticker, 11155111, contract) == address)
+            for network, supplied in ((1, contract), (11155111, "0x" + "0" * 40)):
+                with self.assertRaises(ValueError):
+                    self.wallet.token_recipient(backup, ticker, network, supplied)
+
     def test_wrong_recipient_and_network(self):
         _, sealed, _ = self.wallet.provision(self.buffer.getvalue(), self.password, "HNS", self.owner.to_public())
         with self.assertRaises(DecryptError):

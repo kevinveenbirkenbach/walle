@@ -8,6 +8,18 @@ from pyrage import encrypt, x25519
 from .networks import NETWORKS, first_address
 
 
+SEPOLIA = {
+    "USDC": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+    "EURC": "0x08210F9170F89Ab7658F0B5E3fF39b0E03C594D4",
+}
+
+
+def token_recipient(payload: bytes, ticker: str, chain_id: int, contract: str) -> str:
+    if chain_id != 11155111 or ticker not in SEPOLIA or SEPOLIA[ticker] != contract:
+        raise ValueError("unverified practice token")
+    return recover(payload, "ETH")
+
+
 def label(ticker: str) -> str:
     if ticker not in NETWORKS:
         raise ValueError("unsupported practice currency")

@@ -18,6 +18,8 @@ Never initiate a payment from a page, email or unverified message. No signing, r
 
 `scripts/household/wallet` in the repository uses independent BIP39 words per practice network. Handshake is native HNS, not an Ethereum token. Follow hsd v8.0.0 `lib/protocol/networks.js`, `lib/hd/private.js`, `lib/wallet/account.js` and `lib/primitives/address.js`: test coin type 5354, external branch, compressed public key, BLAKE2b-160 and witness version zero with prefix `ts`. No name bids. Never treat Lightning as a static address or accept unverified token contracts.
 
+Verify the Sepolia token list against the issuer pages for [USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) and [EURC](https://developers.circle.com/stablecoins/eurc-contract-addresses). The token recipient is the wallet address, never the contract. USDT remains blocked without a verified practice deployment.
+
 Before enabling anything require independent address vectors, reviewed isolated custody, single-writer conditional persistence, a fresh read from the actual encrypted store, an owner-controlled restore and separate test-network practice for two weeks. Keep production disabled pending review.
 
 ## Money
