@@ -69,7 +69,7 @@ A render command must keep finished pieces and go on after a break, must write i
 
 ## The steps of `next`
 
-Run them in `browser_exec`, in a session name of your own, with paths below the folder of the queue. Put `browser/` of this skill on `sys.path`; `js` is the helper of that tool. Sign in as `nextcloud-files-and-sharing` and `walle-podcast-make` say. A call ends itself after about 75 seconds, because Hermes closes the browser soon after. `Unfinished` means: run the same call again at once, it goes on where it stopped. Do only the step that was printed, and run its `mark` only after the function returned.
+Run them in `browser_exec`, with paths below the folder of the queue. Use its default session, because `browser_vault` signs in only there. When another run uses that session, end and leave the step for the next time; never reload it. Put `browser/` of this skill on `sys.path`; `js` is the helper of that tool. Sign in as `nextcloud-files-and-sharing` and `walle-podcast-make` say. A call ends itself after about 75 seconds, because Hermes closes the browser soon after. `Unfinished` means: run the same call again at once, it goes on where it stopped. Do only the step that was printed, and run its `mark` only after the function returned.
 
 | Step | Function |
 | --- | --- |
