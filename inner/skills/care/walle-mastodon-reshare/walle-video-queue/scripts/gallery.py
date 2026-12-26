@@ -1,5 +1,6 @@
 import importlib
 import sys
+from collections import Counter
 from pathlib import Path
 
 import board as boards
@@ -45,23 +46,29 @@ def post(api, client, name: str, job: dict) -> dict:
 
 
 def due(board: dict) -> list[str]:
-    return [name for name, job in board["jobs"].items() if job["state"] == "public" and job["cards"] and not job["gallery"]]
+    tries = Counter({key: past["count"] for key, past in board["offers"].items()})
+    return [
+        name
+        for name, job in board["jobs"].items()
+        if job["state"] == "public" and job["cards"] and not job["gallery"] and tries[f"gallery {name}"] < MOST_TRIES
+    ]
 
 
 def step(board: dict) -> None:
-    """Post the gallery of each film that became public. The hourly job of walle-mastodon-reshare boosts both."""
-    names = [name for name in due(board) if board["offers"].get(f"gallery {name}", {"count": 0})["count"] < MOST_TRIES]
+    """Post the gallery of each film that became public; the hourly job of walle-mastodon-reshare boosts both."""
+    names = due(board)
     if not names:
         return
     api = importlib.import_module("pixelfed_api")
     for name in names:
-        job = board["jobs"][name]
-        tries = board["offers"].setdefault(f"gallery {name}", {"count": 0, "last": 0})
-        tries["count"] += 1
+        job, key = board["jobs"][name], f"gallery {name}"
+        if key not in board["offers"]:
+            board["offers"][key] = {"count": 0, "last": 0}
+        board["offers"][key]["count"] += 1
         try:
             status = post(api, api.connect(), name, job)
         except (api.account_api.ApiError, api.LoginError, boards.Refused, OSError) as error:
-            boards.tell(board, f"gallery {name}", f"⚠️ Die Galerie zu „{job['title']}“ ging nicht raus: {error}")
+            boards.tell(board, key, f"⚠️ Die Galerie zu „{job['title']}“ ging nicht raus: {error}")
             continue
         job["gallery"] = status["url"]
         job["boost"] = "" if status["visibility"] == "public" else "by hand"

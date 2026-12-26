@@ -43,7 +43,7 @@ class QueueCase(TestCase):
             self.addCleanup(patcher.stop)
         return state
 
-    def digest(self, value="x"):
-        patcher = patch.object(releases.checks, "digest", return_value=value)
+    def digest(self):
+        patcher = patch.object(releases.checks, "digest", return_value=PROOF["sha256"])
         patcher.start()
         self.addCleanup(patcher.stop)

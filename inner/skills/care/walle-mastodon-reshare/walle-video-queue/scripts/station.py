@@ -9,6 +9,7 @@ import checks
 
 PICTURE = ("erstes_bild", "letztes_bild", "bilder_pro_sekunde", "breite", "hoehe")
 DONE, FAILED, SUMS = "FERTIG", "FEHLER.txt", "SHA256SUMS"
+RESULT = {"bilder.mp4", "protokoll.json"}
 LINE = re.compile(r"([0-9a-f]{64}) [ *](.+)")
 LEAST_PATIENCE = 60
 AT_WORK = ("assigned", "running", "rendered")
@@ -39,12 +40,19 @@ def pack(job: dict, name: str, home: Path, now: float) -> str:
     return order
 
 
-def check_sums(folder: Path) -> None:
+def listed(folder: Path) -> dict[str, str]:
+    """Returns:
+        File name to checksum, as the list of the result says.
+    """
     lines = [LINE.fullmatch(line) for line in (folder / SUMS).read_text(encoding="utf-8").splitlines()]
-    if not lines or not all(lines):
+    if not all(lines):
         raise checks.Bad("the list of checksums is broken")
-    wanted = {match[2]: match[1] for match in lines}
-    if not {"bilder.mp4", "protokoll.json"} <= wanted.keys() or any("/" in name for name in wanted):
+    return {match[2]: match[1] for match in lines}
+
+
+def check_sums(folder: Path) -> None:
+    wanted = listed(folder)
+    if wanted.keys() != RESULT:
         raise checks.Bad("the list of checksums names other files")
     for name, value in wanted.items():
         if not (folder / name).is_file() or checks.digest(folder / name) != value:

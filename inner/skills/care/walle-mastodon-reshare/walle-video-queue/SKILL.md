@@ -77,7 +77,7 @@ Run them in `browser_exec`, in a session name of your own, with paths below the 
 | `SEND` | `cloud_page.send_order(js, path)` |
 | `FETCH` | `cloud_page.fetch_result(js, path)`: `fetched`, `failed` or `pending`, no `mark` |
 | `PREVIEW`, `DELIVER` | `cloud_page.preview(js, path)` gives the link. Only the operator can open it |
-| `UPLOAD` | `peertube_page.upload(js, sheet, kept)` with the answer of `sheet NAME` and `uploads/NAME.json`. Call it again until it returns the values for `mark` |
+| `UPLOAD` | `peertube_page.upload(js, sheet, kept, 80)` with the answer of `sheet NAME`, `uploads/NAME.json` and the seconds one call may send. Call it again until it returns the values for `mark` |
 | `SCHEDULE` | `peertube_page.schedule(js, uuid, moment)` |
 | `REPLACE` | follow `peertube-replace-file.md` of `presentation-video` |
 | `PAPERS` | write the missing texts, check them with `private_words.py`, look at the cover |

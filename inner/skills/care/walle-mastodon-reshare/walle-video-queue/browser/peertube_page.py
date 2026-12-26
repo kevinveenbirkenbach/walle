@@ -85,7 +85,7 @@ def send(js, sheet: dict, state: dict, seconds: int) -> str:
     return json.loads(answer["body"])["video"]["uuid"] if answer["status"] == 200 else ""
 
 
-def upload(js, sheet: dict, kept: str, seconds: int = 80) -> list[str]:
+def upload(js, sheet: dict, kept: str, seconds: int) -> list[str]:
     """Args:
         js: the helper of the page.
         sheet: the answer of `video_queue.py sheet NAME`.

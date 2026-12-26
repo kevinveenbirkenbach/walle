@@ -148,14 +148,14 @@ class TubeTest(QueueCase):
 
     def test_an_upload_goes_on_and_ends_private(self):
         self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])
-        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept), [UUID, "M"])
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, "M"])
         self.assertEqual((self.tube.form["privacy"], self.tube.form["tags[0]"], self.tube.form["channelId"]), ("3", "a", "5"))
         self.assertEqual(self.tube.got, b"film")
 
     def test_a_title_that_exists_is_not_uploaded_again(self):
         self.tube.videos = [{"name": "T"}]
         with self.assertRaises(page.PageError):
-            peertube_page.upload(self.tube, self.sheet, self.kept)
+            peertube_page.upload(self.tube, self.sheet, self.kept, 80)
 
 
 if __name__ == "__main__":

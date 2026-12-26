@@ -16,9 +16,9 @@ UUID = "00000000-0000-4000-8000-000000000001"
 DAY = "2026-12-26T15:00:00Z"
 
 
-def video(job, privacy=1):
+def video(job):
     return {
-        "privacy": {"id": privacy}, "state": {"id": 1}, "name": job["title"], "shortUUID": "s", "uuid": UUID,
+        "privacy": {"id": 1}, "state": {"id": 1}, "name": job["title"], "shortUUID": "s", "uuid": UUID,
         "channel": {"name": releases.desk.CHANNEL}, "language": {"id": "de"},
     }
 

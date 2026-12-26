@@ -76,7 +76,7 @@ def start(board: dict, home: Path, name: str, lock, now: float) -> None:
     job, runs = board["jobs"][name], home / "runs"
     runs.mkdir(exist_ok=True)
     job.update(state="running", run=str(now))
-    words = [sys.executable, "-B", str(PROGRAM), "--home", str(home), "work", name, job["run"], str(lock.fileno())]
+    words = [sys.executable, "-B", str(PROGRAM), "work", name, job["run"], str(lock.fileno()), str(home)]
     with (runs / f"{name}.log").open("a") as log:
         subprocess.Popen(
             words, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, pass_fds=[lock.fileno()]

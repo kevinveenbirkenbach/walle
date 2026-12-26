@@ -144,41 +144,43 @@ def drop(board: dict, name: str) -> None:
     del board["jobs"][name]
 
 
-def change(args: argparse.Namespace, board: dict, home: Path, now: float) -> str:
+def mark(args: argparse.Namespace, board: dict, now: float) -> None:
+    if args.what not in ("boosted", "delivered") and not args.values:
+        raise boards.Refused("the value is missing")
+    MARKS[args.what](board, args.name, args.values, now)
+
+
+CHANGES = {
+    "add": lambda args, board, now: boards.add(board, args.name, json.load(sys.stdin)),
+    "set": lambda args, board, now: boards.change(board, args.name, json.load(sys.stdin)),
+    "gate": lambda args, board, now: boards.open_gate(board, args.name, args.text, args.evidence),
+    "deliver": lambda args, board, now: deliver(board, args.name, args.file, args.text),
+    "retry": lambda args, board, now: retry(board, args.name),
+    "drop": lambda args, board, now: drop(board, args.name),
+    "mark": mark,
+}
+ANSWERS = {
+    "sheet": lambda args, board, now: json.dumps(releases.sheet(board, args.name, now), ensure_ascii=False),
+    "next": lambda args, board, now: steps.offer(board, now),
+    "show": lambda args, board, now: show(board),
+    "letter": lambda args, board, now: letters.write(
+        board, boards.HOME, letters.Letter(args.topic, args.hours, sys.stdin.read()), now
+    ),
+}
+
+
+def run(args: argparse.Namespace, board: dict, now: float) -> str:
     """Returns:
         What to print.
     """
-    match args.command:
-        case "add":
-            boards.add(board, args.name, json.load(sys.stdin))
-        case "set":
-            boards.change(board, args.name, json.load(sys.stdin))
-        case "gate":
-            boards.open_gate(board, args.name, args.text, args.evidence)
-        case "mark":
-            if args.what not in ("boosted", "delivered") and not args.values:
-                raise boards.Refused("the value is missing")
-            MARKS[args.what](board, args.name, args.values, now)
-        case "letter":
-            return letters.write(board, home, args.topic, sys.stdin.read(), args.hours, now)
-        case "deliver":
-            deliver(board, args.name, args.file, args.text)
-        case "retry":
-            retry(board, args.name)
-        case "drop":
-            drop(board, args.name)
-        case "sheet":
-            return json.dumps(releases.sheet(board, args.name, now), ensure_ascii=False)
-        case "next":
-            return steps.offer(board, now)
-        case _:
-            return show(board)
+    if args.command in ANSWERS:
+        return ANSWERS[args.command](args, board, now)
+    CHANGES[args.command](args, board, now)
     return "ok"
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="video_queue.py")
-    parser.add_argument("--home", type=Path, default=boards.HOME)
     commands = parser.add_subparsers(dest="command", required=True)
     fields = {
         "tick": [], "next": [], "show": [], "add": ["name"], "set": ["name"], "retry": ["name"], "drop": ["name"],
@@ -191,20 +193,21 @@ def parse(argv: list[str]) -> argparse.Namespace:
             sub.add_argument(field)
         if command == "work":
             sub.add_argument("lock", type=int)
+            sub.add_argument("home", type=Path)
     letter = commands.add_parser("letter")
     letter.add_argument("topic")
     letter.add_argument("hours", type=int)
-    mark = commands.add_parser("mark")
-    mark.add_argument("name")
-    mark.add_argument("what", choices=MARKS)
-    mark.add_argument("values", nargs="*")
+    marking = commands.add_parser("mark")
+    marking.add_argument("name")
+    marking.add_argument("what", choices=MARKS)
+    marking.add_argument("values", nargs="*")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str]) -> int:
     args, now = parse(argv), time.time()
     if args.command == "tick":
-        print("\n".join(tick(args.home, now)), end="")
+        print("\n".join(tick(boards.HOME, now)), end="")
         return 0
     if args.command == "work":
         pi_slot.work(args.home, args.name, args.run, args.lock)
@@ -212,10 +215,10 @@ def main(argv: list[str]) -> int:
             pi_slot.step(board, args.home, time.time())
         return 0
     try:
-        with boards.opened(args.home) as board:
-            answer = change(args, board, args.home, now)
+        with boards.opened(boards.HOME) as board:
+            answer = run(args, board, now)
     except (boards.Refused, releases.desk.Refused, checks.Bad, OSError, ValueError) as error:
-        print(f"REFUSED: {error}", file=sys.stderr)
+        print(f"REFUSED, nothing was changed: {error}. Look at the job with `show` and correct the command.", file=sys.stderr)
         return 1
     print(answer)
     return 0

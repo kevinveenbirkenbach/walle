@@ -157,17 +157,32 @@ def look_up(board: dict, name: str, now: float) -> None:
     boards.tell(board, f"public {name}", f"🎬 „{job['title']}“ ist öffentlich: {url}")
 
 
+def seconds(moment: str) -> float:
+    return datetime.fromisoformat(moment).timestamp()
+
+
+def plan(board: dict, job: dict, now: float) -> None:
+    if not boards.closed(job, "public") and (not job["date"] or seconds(job["date"]) < now):
+        job["date"] = free_moment(board, job["topical"], now)
+
+
+def watch(board: dict, name: str, now: float) -> None:
+    """Look for a due video, and tell the operator when it stays hidden."""
+    job = board["jobs"][name]
+    if seconds(job["date"]) > now:
+        return
+    try:
+        look_up(board, name, now)
+    except (OSError, desk.Refused) as error:
+        boards.tell(board, f"look {name} {berlin(now).date()}", f"⚠️ „{job['title']}“ ließ sich nicht prüfen: {error}")
+    if job["state"] == "scheduled" and now > seconds(job["date"]) + LATE:
+        boards.tell(board, f"overdue {name}", f"⏳ „{job['title']}“ sollte seit {job['date']} öffentlich sein und ist es nicht.")
+
+
 def step(board: dict, now: float) -> None:
     """Give each approved private video a date and note each one that became public."""
     for name, job in board["jobs"].items():
-        if job["state"] == "uploaded-private" and not boards.closed(job, "public"):
-            if not job["date"] or datetime.fromisoformat(job["date"]).timestamp() < now:
-                job["date"] = free_moment(board, job["topical"], now)
-        if job["state"] != "scheduled" or datetime.fromisoformat(job["date"]).timestamp() > now:
-            continue
-        try:
-            look_up(board, name, now)
-        except (OSError, desk.Refused) as error:
-            boards.tell(board, f"look {name} {berlin(now).date()}", f"⚠️ „{job['title']}“ ließ sich nicht prüfen: {error}")
-        if job["state"] == "scheduled" and now > datetime.fromisoformat(job["date"]).timestamp() + LATE:
-            boards.tell(board, f"overdue {name}", f"⏳ „{job['title']}“ sollte seit {job['date']} öffentlich sein und ist es nicht.")
+        if job["state"] == "uploaded-private":
+            plan(board, job, now)
+        elif job["state"] == "scheduled":
+            watch(board, name, now)

@@ -1,6 +1,7 @@
 import re
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,13 +14,19 @@ SECRET = re.compile(r"(?i)password\s*[:=]|passwort\s*[:=]|token\s*[:=]|gh[pousr]
 HOUR = 3600
 
 
-def write(board: dict, home: Path, topic: str, text: str, hours: int, now: float) -> str:
+@dataclass(frozen=True)
+class Letter:
+    topic: str
+    hours: int
+    text: str
+
+
+def write(board: dict, home: Path, letter: Letter, now: float) -> str:
     """Args:
         board: the board.
         home: the folder of the queue.
-        topic: names the letter; Robots names it in his answer.
-        text: the letter, its first line is the subject.
-        hours: how long an answer may take.
+        letter: its topic, which Robots names in his answer, the hours an answer may take, and the text, whose first
+            line is the subject.
         now: the time in seconds.
 
     Returns:
@@ -28,18 +35,18 @@ def write(board: dict, home: Path, topic: str, text: str, hours: int, now: float
     Raises:
         Refused: the topic was used before, or the text holds an address or a secret.
     """
-    if not TOPIC.fullmatch(topic):
+    if not TOPIC.fullmatch(letter.topic):
         raise boards.Refused("the topic needs small letters, digits, dots and hyphens")
-    if SECRET.search(text) or not text.strip():
+    if SECRET.search(letter.text) or not letter.text.strip():
         raise boards.Refused("the letter is empty or holds an address or a secret")
-    name = f"{datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d}_{topic}.md"
+    name = f"{datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d}_{letter.topic}.md"
     (home / "letters").mkdir(exist_ok=True)
     try:
         with (home / "letters" / name).open("x", encoding="utf-8", newline="\n") as file:
-            file.write(text)
+            file.write(letter.text)
     except FileExistsError:
         raise boards.Refused(f"{name} exists, a sent letter is never changed") from None
-    board["letters"][name] = {"topic": topic, "hours": hours, "delivered": 0, "answer": 0}
+    board["letters"][name] = {"topic": letter.topic, "hours": letter.hours, "delivered": 0, "answer": 0}
     return name
 
 
