@@ -111,7 +111,7 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 - [ ] After a restart the disk opens and mounts by itself, also under another device name.
 - [ ] With the disk missing, the Pi, Incus and the box still start.
 - [ ] The second passphrase opens the disk and is stored nowhere. It is shown as soon as the disk knows it, before anything else can fail.
-- [ ] Another disk that takes the place of the chosen one while the owner types is not touched.
+- [x] Another disk that takes the place of the chosen one while the owner types is not touched.
 - [ ] The key lies on an encrypted disk, and an old key stays as it is. A systemd file of somebody else stays too.
 - [ ] While the disk is missing, the box sees an empty folder and nothing of the system disk.
 - [ ] `make disk-adopt` keeps every file and formats nothing. Outside of `shared/` nobody but the owner's login gets to read more of the old files than before. It refuses a disk with a copy of itself next to it.
@@ -120,8 +120,8 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 
 ### Films
 
-- [ ] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites, also not when two run at the same time. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi, and the comparison reads them from there.
-- [ ] The docs say which formats play directly on phones, browsers and the projector.
+- [x] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites, also not when two run at the same time. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi, and the comparison reads them from there.
+- [x] The docs say which formats play directly on phones, browsers and the projector.
 
 ## Tests
 

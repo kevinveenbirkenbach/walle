@@ -37,15 +37,15 @@ The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKI
 
 ## Acceptance criteria
 
-- [ ] A push with a listed word in an added line, a file name, a message, an author, a branch name or a tag ends with an error, and the remote has no new ref.
-- [ ] A word that a later commit of the same push removes still stops it.
-- [ ] A push that takes a word away which is already public goes through.
-- [ ] Capitals, accents, a genitive s and JSON escapes do not hide a word; a longer word that only contains it does not stop the push.
-- [ ] Without the list, or with an empty one, nothing is sent.
-- [ ] A push with a file the guard cannot read stops until walle says for its commit that he opened it.
-- [ ] No message of the guard contains the word it found.
-- [ ] A clone made after the set-up is guarded without a further step.
-- [ ] A hook that a clone already has stays, and the set-up names it.
+- [x] A push with a listed word in an added line, a file name, a message, an author, a branch name or a tag ends with an error, and the remote has no new ref.
+- [x] A word that a later commit of the same push removes still stops it.
+- [x] A push that takes a word away which is already public goes through.
+- [x] Capitals, accents, a genitive s and JSON escapes do not hide a word; a longer word that only contains it does not stop the push.
+- [x] Without the list, or with an empty one, nothing is sent.
+- [x] A push with a file the guard cannot read stops until walle says for its commit that he opened it.
+- [x] No message of the guard contains the word it found.
+- [x] A clone made after the set-up is guarded without a further step.
+- [x] A hook that a clone already has stays, and the set-up names it.
 
 ## Tests
 

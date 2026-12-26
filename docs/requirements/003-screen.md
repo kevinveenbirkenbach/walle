@@ -67,13 +67,13 @@ flowchart TD
 
 - [ ] With a projector plugged in, `walle-screen` prints `face` and the projector shows the face; with none it prints `unplugged` and no kiosk process runs.
 - [ ] `walle-screen show face`, `films`, `games`, `photos` and `off` each switch the picture and are printed by `walle-screen` afterwards.
-- [ ] `walle-screen show cinema` ends with an error that names the five choices and changes nothing.
+- [x] `walle-screen show cinema` ends with an error that names the five choices and changes nothing.
 - [ ] `walle-screen show films` with a dead address ends with an error, and the face shows a card that says so; no browser error page appears, also not when the kiosk starts again on that address.
 - [ ] `make desktop-off` gives walle the projector, also after a restart of the Pi. `make desktop-on` shows the desktop, and after a restart walle has the projector again. When one of the two does not start, the other one keeps the projector.
 - [ ] `walle-screen say "<text>"` shows the text over the face and over the photos for 12 seconds.
-- [ ] `walle-screen say "<text>"` is refused while a film, a game or a native program is on; with `--alarm smoke`, `water` or `fire` the warning takes the screen.
-- [ ] `walle-screen run <unit>` starts a listed unit with the kiosk stopped, refuses any other unit and every unit while no projector is plugged in, and the face is back after the unit ends or crashes.
-- [ ] While a smoke, water or fire warning is shown, every switch but `show face` and a new warning is refused, and nothing that fails meanwhile takes the warning away.
+- [x] `walle-screen say "<text>"` is refused while a film, a game or a native program is on; with `--alarm smoke`, `water` or `fire` the warning takes the screen.
+- [x] `walle-screen run <unit>` starts a listed unit with the kiosk stopped, refuses any other unit and every unit while no projector is plugged in, and the face is back after the unit ends or crashes.
+- [x] While a smoke, water or fire warning is shown, every switch but `show face` and a new warning is refused, and nothing that fails meanwhile takes the warning away.
 - [ ] Killing the browser brings the face back within five seconds, from films, games and photos alike.
 - [ ] `walle-screen press tab enter` presses these keys on the film page; any other word ends with an error that names the nine keys; on the face it is refused.
 - [ ] In guest mode running photos give way to the face with the guest sign; photos asked for during the visit show with the sign above them.
@@ -85,7 +85,7 @@ flowchart TD
 - [ ] Each of the seven states has its own shape, and each but `idle` its own words, readable at 1280x720 and 1920x1080.
 - [ ] No text on the page is smaller than 48 pixels at 1080 lines, and each text has a contrast of at least 7:1 to its ground.
 - [ ] With `prefers-reduced-motion` nothing on the page moves.
-- [ ] The page files name no outside address, and the face browser looks up no host but the box.
+- [x] The page files name no outside address, and the face browser looks up no host but the box.
 - [ ] The page costs at most 15 percent of one Pi 5 core in every state.
 - [ ] A missing settings file or key ends every program with an error that names it.
 

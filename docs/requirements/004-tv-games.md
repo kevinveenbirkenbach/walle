@@ -74,15 +74,15 @@ flowchart TD
 ## Acceptance Criteria
 
 - [ ] `install.sh` runs twice on Debian 13 arm64. The second run changes nothing.
-- [ ] A download that is not the pinned one stops the install with its name, and nothing is installed.
+- [x] A download that is not the pinned one stops the install with its name, and nothing is installed.
 - [ ] The unit shows the menu full screen with the games of the shared folder.
 - [ ] A save made in a game is in `<root>/saves/<platform>/` while the game still runs.
 - [ ] After a game ends or crashes the menu is back, never a black screen.
 - [ ] After a gamepad is lost for the set time the game is saved and the menu is back. The game goes on where it stopped.
-- [ ] Two games of a platform with the same name stop the start with both names. A game whose saved game cannot be written does not start and says why.
+- [x] Two games of a platform with the same name stop the start with both names. A game whose saved game cannot be written does not start and says why.
 - [ ] Neither the button code of the menu nor the home button of a gamepad opens any settings.
 - [ ] Stopping the unit in a game saves the game first and takes less than 30 seconds.
-- [ ] A missing folder, setting, projector or game ends with an error that names it.
+- [x] A missing folder, setting, projector or game ends with an error that names it.
 - [ ] The games cannot open the camera, the microphone or a network connection.
 - [ ] `make add-gamepad` prints the name and id of the gamepad that was plugged in, writes both files once and tells the owner to deploy. Any other USB device is refused.
 - [ ] While the menu is on no local model is in the memory. Afterwards the same models are back.
