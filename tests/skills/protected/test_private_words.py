@@ -82,6 +82,7 @@ class GuardCase(unittest.TestCase):
     def use_older_hook(self):
         hook = self.clone / ".git" / "hooks" / "pre-push"
         text = hook.read_text(encoding="utf-8")
+        text = text.replace("# Param: $2 - its address\n", "")
         hook.write_text(text.replace('push "$2"', 'push "$1"'), encoding="utf-8")
 
     def commit(self, **changed):
@@ -176,25 +177,27 @@ class TestPush(GuardCase):
         public = str(self.home / "public.git")
         self.git(self.clone, "remote", "set-url", "--push", "origin", public)
         self.commit(text="for somebody\n")
-        for older in (False, True):
-            with self.subTest(older_hook=older):
-                if older:
-                    self.use_older_hook()
-                done = self.push(MAIN)
-                self.assertNotEqual(done.returncode, 0)
-                self.assertIn("word 1", done.stderr)
-                self.assertEqual(self.git(self.home / "public.git", "for-each-ref"), "")
-
-    def test_an_older_hook_reads_for_each_of_several_places(self):
-        self.commit(text="for Rumpelstilz\n")
-        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
-        self.git(self.home, "init", "--quiet", "--bare", "public.git")
-        for place in ("remote.git", "public.git"):
-            self.git(self.clone, "remote", "set-url", "--push", "--add", "origin", str(self.home / place))
-        self.commit(text="for somebody\n")
-        self.use_older_hook()
         self.assertIn("word 1", self.push(MAIN).stderr)
         self.assertEqual(self.git(self.home / "public.git", "for-each-ref"), "")
+
+    def test_an_older_hook_sends_nothing_until_the_set_up_ran_again(self):
+        self.commit()
+        self.use_older_hook()
+        done = self.push(MAIN)
+        self.assert_stopped(done)
+        self.assertIn("Run the set-up", done.stderr)
+        self.assertEqual(self.guard("install", self.clones).returncode, 0)
+        self.assertEqual(self.push(MAIN).returncode, 0)
+
+    def test_an_address_that_is_the_name_of_another_remote_stops(self):
+        address = f"file://{self.home}/remote.git"
+        self.git(self.clone, "remote", "set-url", "--push", "origin", address)
+        self.commit(text="for Rumpelstilz\n")
+        with (self.clone / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write(f'[remote "{address}"]\n\turl = {self.clone}\n')
+        done = self.push(MAIN)
+        self.assert_stopped(done)
+        self.assertIn("is the name of a remote", done.stderr)
 
     def test_a_push_to_a_place_that_moved_on_stops_until_the_next_fetch(self):
         self.commit(text="for Rumpelstilz\n")
@@ -295,6 +298,23 @@ class TestInstall(GuardCase):
                 self.clone = clone
                 self.commit(text="for Rumpelstilz\n")
                 self.assert_stopped(self.push(MAIN), 1)
+
+    def test_a_folder_for_hooks_inside_each_new_clone_is_named(self):
+        self.git(self.home, "config", "--global", "core.hooksPath", ".git/own-hooks")
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("every new clone is not guarded", done.stderr)
+        self.assertIn(f"guarded: {self.clone}", done.stdout)
+
+    def test_an_older_template_does_not_hide_a_clone_made_later(self):
+        older = self.home / "older"
+        older.mkdir()
+        (older / "config").write_text(f"[core]\n\thooksPath = {self.home / 'shared'}\n", encoding="utf-8")
+        self.git(self.home, "config", "--global", "init.templateDir", str(older))
+        self.assertEqual(self.guard("install", self.clones).returncode, 0)
+        self.clone = self.new_clone("second")
+        self.commit(text="for Rumpelstilz\n")
+        self.assert_stopped(self.push(MAIN), 1)
 
     def test_a_clone_with_hooks_among_its_own_files_is_named(self):
         self.git(self.clone, "config", "core.hooksPath", ".githooks")

@@ -122,7 +122,7 @@ One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds
 
 - [x] A spoken question is answered aloud in its own language, German and English, without switching.
 - [x] Before the wake phrase at most two seconds of sound exist, in memory only, and no packet leaves the listener.
-- [x] No sound leaves the box unless the owner sets `speech.cloud`.
+- [x] No sound of the microphone in the room leaves the box unless the owner sets `speech.cloud`.
 - [x] Talk without the wake phrase never reaches the agent.
 - [x] Mute by file, button and spoken word closes the device within one second and survives a restart.
 - [x] A mute or a guest that comes after a question stops it before it reaches the agent, and no answer begins.

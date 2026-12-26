@@ -26,6 +26,7 @@ As somebody who visits I want that the microphone in the room never sends its so
 | 7 | Which model? | `openai/whisper-large-v3-turbo`, asked for with the setting that the provider keeps nothing (`zdr: true`). When no provider offers that, nothing is sent | Quick, and nothing is stored. |
 | 8 | What may it cost? | A limit per month that the owner sets at the key itself, 1 dollar at first | A mistake in the program cannot become expensive. |
 | 9 | Where is the key? | In the vault of the owner's inventory, readable only for this one program and not for the AI model | walle needs the text, not the key. |
+| 10 | Does `speech.cloud` of [002](../002-voice.md) count here? | No. It is the switch for the microphone in the room alone and stays off. A recording in the chat needs its own yes, and that switch neither replaces nor hinders it | One switch for both would open the room as well. |
 
 ## Approach
 

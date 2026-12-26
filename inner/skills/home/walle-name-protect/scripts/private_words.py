@@ -68,23 +68,19 @@ def git_lines(*args):
         sys.exit("git could not list what this push would publish, so nothing is sent")
 
 
-def public_at(remote):
+def public_at(address):
     """
     Args:
-        remote: address the push goes to, or the name of a remote, as an older hook gives it.
+        address: where the push goes.
 
     Returns:
-        The commits its branches and tags are at, which everybody who sees that place has already. Of a name with several addresses only what all of them have.
+        The commits its branches and tags are at, which everybody who sees that place has already.
     """
-    places = [remote]
-    if remote in git_lines("remote"):
-        places = list(git_lines("remote", "get-url", "--push", "--all", remote))
-    return set.intersection(
-        *(
-            {line.split()[0] for line in git_lines("ls-remote", "--heads", "--tags", place)}
-            for place in places
+    if address in git_lines("remote"):
+        sys.exit(
+            f"STOP, nothing was sent. {address} is the name of a remote, so git could ask another place than the one of this push. Run the set-up of the guard again. Does it stop once more? Then give this remote another name."
         )
-    )
+    return {line.split()[0] for line in git_lines("ls-remote", "--heads", "--tags", address)}
 
 
 class Reader:
@@ -131,7 +127,7 @@ class Reader:
             else:
                 self.scan(f"{self.commit[:12]} author or message", line)
 
-    def push(self, remote, updates):
+    def push(self, address, updates):
         tips = []
         for update in updates:
             _, tip, name, _ = update.split()
@@ -144,7 +140,7 @@ class Reader:
                     "text of the tag", "\n".join(git_lines("cat-file", "-p", tip))
                 )
         if tips:
-            known = public_at(remote)
+            known = public_at(address)
             self.log(git_lines(*LOG, "--ignore-missing", *tips, "--not", *known))
 
     def text(self, file):
@@ -176,13 +172,14 @@ def hooks_of_new_clones(template, clones):
         clones: folder in which they will lie.
 
     Returns:
-        The folder a clone made from now on takes its hooks from, or nothing as above.
+        The folder a clone made from now on takes its hooks from, or nothing when that is another folder in each clone.
     """
     with tempfile.TemporaryDirectory(dir=clones) as probe:
-        subprocess.run(["git", "init", "--quiet", probe], check=True)
-        folder = hooks_of(Path(probe))
-        usual = Path(probe).resolve() / ".git" / "hooks"
-        return template / "hooks" if folder == usual else folder
+        subprocess.run(["git", "init", "--quiet", f"--template={template}", probe], check=True)
+        folder, place = hooks_of(Path(probe)), Path(probe).resolve()
+        if folder == place / ".git" / "hooks":
+            return template / "hooks"
+        return None if folder and folder.is_relative_to(place) else folder
 
 
 def own_hooks():
@@ -205,7 +202,7 @@ def guard(name, folder):
         Why the clone is not guarded, or nothing.
     """
     if folder is None:
-        return f"{name} is not guarded: git cannot read it, or core.hooksPath names a folder among its own files; add the guard there by hand"
+        return f"{name} is not guarded: git cannot read it, or core.hooksPath names a folder inside it; add the guard there by hand"
     hook = folder / "pre-push"
     try:
         there = hook.read_text(encoding="utf-8", errors="replace") if hook.exists() else ""
@@ -225,6 +222,7 @@ def install(words_file, clones):
     if not clones.is_dir():
         sys.exit(f"{clones} is no folder")
     template = words_file.parent / "git-template"
+    template.mkdir(exist_ok=True)
     places = {"every new clone": hooks_of_new_clones(template, clones)}
     for found in clones.rglob(".git"):
         places[str(found.parent)] = hooks_of(found.parent)
@@ -258,7 +256,7 @@ def arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--words", type=Path, required=True)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("push").add_argument("remote")
+    commands.add_parser("push").add_argument("address")
     commands.add_parser("text").add_argument("files", type=Path, nargs="+")
     commands.add_parser("install").add_argument("clones", type=Path)
     return parser.parse_args()
@@ -273,7 +271,7 @@ def main():
         install(args.words.resolve(), args.clones)
         return
     if args.command == "push":
-        reader.push(args.remote, sys.stdin)
+        reader.push(args.address, sys.stdin)
     else:
         for file in args.files:
             reader.text(file)

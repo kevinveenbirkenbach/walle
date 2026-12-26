@@ -49,6 +49,7 @@ The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKI
 - [x] A clone made after the set-up is guarded without a further step, as long as git takes its hooks from the usual folder.
 - [x] When git is told to take them from another folder (`core.hooksPath`), the set-up guards that folder, or says clearly that the clone is not guarded.
 - [x] A hook that a clone already has in the usual folder stays, and the set-up names it.
+- [x] A push to a named remote through the hook of an earlier set-up sends nothing and asks for the set-up, which then replaces that hook.
 
 ## Tests
 

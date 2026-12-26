@@ -55,7 +55,7 @@ flowchart TD
 - [ ] One table names each service and each box that this repository installs on the Pi. A test is red when one of them is missing in it.
 - [ ] Each of them runs with exactly the limit of the table. A test reads it from the running system, not from a file.
 - [ ] The limits of the programs marked "always", the limit of walle's box and 1 GB for the Pi itself fit together into the memory the Pi really has. A test adds them up.
-- [ ] All other programs run in one group, and the limit of this group is not larger than what is left then. While the important ones take all they may, a test lets another program grow: only programs of this group are stopped, never an important one.
+- [ ] All other programs run in one group, and the limit of this group is not larger than what is left then. While the important ones take all they may, a test lets one program of this group grow until the group is full: only this program is stopped. Its neighbours in the group and the important ones go on.
 - [ ] The box for the restore test starts only when its limit is free at that moment. Otherwise the test waits and says so.
 
 ### When one wants too much

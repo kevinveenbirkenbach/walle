@@ -38,7 +38,7 @@ STOP, nothing was sent.
 
 A line that ends with `no text` names a picture or another file the guard cannot read, and the push stops there too. Open every one of them yourself: faces, screens and the data inside a photo count too. Is nothing private in them? Then push again as the last line of the guard says, with `WALLE_LOOKED=<commits>` in front of the command. Never set it for a file you did not open.
 
-Does the push stop for a word in an old commit that is public there already? Your clone does not know the newest state of that place. Run `git fetch` and push again. When you push to another address than you fetch from, name that address and the branch: `git fetch <address> main`.
+Does the push stop for a word in an old commit that is public there already? Your clone does not know the newest state of that place. Run `git fetch` and push again. When you push to another address than you fetch from, fetch all branches of that address: `git fetch <address> '+refs/heads/*:refs/there/*'`.
 
 ## Before you post text
 
