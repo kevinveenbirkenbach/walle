@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 
 FOLDER = "inner/skills/care/walle-issue-watch/scripts"
-PATH = Path(__file__).resolve().parents[3] / FOLDER / "issue_mentions.py"
-SPEC = importlib.util.spec_from_file_location("issue_mentions", PATH)
+PATH = Path(__file__).resolve().parents[3] / FOLDER / "mentions.py"
+SPEC = importlib.util.spec_from_file_location("mentions", PATH)
 WATCH = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(WATCH)
 
