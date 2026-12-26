@@ -10,7 +10,7 @@ import account_api as api
 
 signin, sso_core = api.login.signin, api.sso_core
 LoginError = sso_core.LoginError
-SCOPES = "read:accounts read:search read:statuses write:statuses"
+SCOPES = "read:accounts read:notifications read:search read:statuses write:statuses"
 OUT_OF_BAND = "urn:ietf:wg:oauth:2.0:oob"
 SSO_PATH = "/auth/auth/openid_connect"
 CONSENT_PATH = "/oauth/authorize"
@@ -99,12 +99,18 @@ def stored_key(access) -> dict | None:
     return json.loads(value) if value else None
 
 
+def registration(key: dict) -> dict:
+    return {name: key[name] for name in ("client_id", "client_secret")}
+
+
 def app_of(key: dict | None) -> dict:
-    if key:
-        return {name: key[name] for name in ("client_id", "client_secret")}
+    """Returns:
+        The app of the stored key, a newly registered one when that app was made for other rights.
+    """
+    if key and "scopes" in key and key["scopes"] == SCOPES:
+        return registration(key)
     body = {"client_name": "Walle scripts", "redirect_uris": OUT_OF_BAND, "scopes": SCOPES}
-    answer = oauth("/api/v1/apps", body)
-    return {name: answer[name] for name in ("client_id", "client_secret")}
+    return registration(oauth("/api/v1/apps", body))
 
 
 def revoke(app: dict, token: str) -> None:
@@ -129,12 +135,12 @@ def sign_in(access, clock) -> None:
     token = oauth("/oauth/token", {**app, **grant})["access_token"]
     try:
         api.Client(token, sso_core.make_opener()).require_account()
-        access.vault.set_secrets("mastodon-login", {api.KEY_ENTRY: json.dumps({**app, "access_token": token})})
+        access.vault.set_secrets("mastodon-login", {api.KEY_ENTRY: json.dumps({**app, "access_token": token, "scopes": SCOPES})})
     except Exception:
         revoke(app, token)
         raise
     if old:
-        revoke(app, old["access_token"])
+        revoke(registration(old), old["access_token"])
 
 
 def may_renew(now: float) -> bool:

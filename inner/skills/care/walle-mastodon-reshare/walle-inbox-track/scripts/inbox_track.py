@@ -12,6 +12,7 @@ from urllib.error import HTTPError
 
 import channels
 import github_threads
+import mail_reader
 import outbound
 import triage
 
@@ -120,7 +121,8 @@ def report(added: list[dict], drafted: int) -> None:
 
 def track(home: Path, now: datetime) -> int:
     state, agents, failed, added = load(home, now), household(home), [], []
-    for name, read in (channels.SOURCES | {"github": lambda: from_github(state, now)}).items():
+    own = {"mail": mail_reader.collect, "github": lambda: from_github(state, now)}
+    for name, read in (channels.SOURCES | own).items():
         added += take_in(state, attempt(name, read, failed), agents)
     rules = outbound.load(outbound.RULES)
     drafted = triage.draft_all(list(state["items"].values()), lambda spoken: outbound.notice(rules, spoken), now)

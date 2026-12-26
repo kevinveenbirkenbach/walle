@@ -85,7 +85,7 @@ class QueueTest(unittest.TestCase):
         output = io.StringIO()
         sources = {"mastodon": lambda: found}
         with patch.object(channels, "SOURCES", sources), patch.object(inbox_track, "from_github", return_value=[]), \
-             contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+             patch.object(inbox_track.mail_reader, "collect", return_value=[]), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             code = inbox_track.track(self.home, now)
         return code, output.getvalue()
 
@@ -174,7 +174,7 @@ class QueueTest(unittest.TestCase):
         output = io.StringIO()
         sources = {"pixelfed": broken, "mastodon": lambda: [item(1, "Danke")]}
         with patch.object(channels, "SOURCES", sources), patch.object(inbox_track, "from_github", return_value=[]), \
-             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(output):
+             patch.object(inbox_track.mail_reader, "collect", return_value=[]), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(output):
             self.assertEqual(inbox_track.track(self.home, NOW), 1)
         self.assertEqual(output.getvalue(), "FEHLER pixelfed: v1/x HTTP 500\n")
         self.assertIn("1", self.entries())
