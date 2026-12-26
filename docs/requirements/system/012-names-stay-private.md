@@ -42,14 +42,15 @@ The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKI
 - [x] A push that takes a word away which is already public goes through.
 - [x] What counts as already public is what the place has that the push goes to, not what another place has.
 - [x] Capitals, accents, a genitive s and a letter that JSON writes as `\u` with four signs do not hide a word; a longer word that only contains it does not stop the push.
-- [x] No other JSON escape hides a word either: not a letter written as two escapes in a row, and not `\n` or `\t` right before the word.
+- [x] No other JSON escape hides a word either: not a letter written as two escapes in a row, not `\n` or `\t` right before the word, and not `\/` or `\"` inside it.
 - [x] Without the list, or with an empty one, nothing is sent.
 - [x] A push with a file the guard cannot read stops until walle says for its commit that he opened it.
 - [x] No message of the guard contains the word it found.
 - [x] A clone made after the set-up is guarded without a further step, as long as git takes its hooks from the usual folder.
 - [x] When git is told to take them from another folder (`core.hooksPath`), the set-up guards that folder, or says clearly that the clone is not guarded.
 - [x] A hook that a clone already has in the usual folder stays, and the set-up names it.
-- [x] A push to a named remote through the hook of an earlier set-up sends nothing and asks for the set-up, which then replaces that hook.
+- [x] A push of commits to a named remote through the hook of an earlier set-up sends nothing and asks for the set-up. The set-up replaces that hook when nobody changed it; a hook that was joined by hand stays and is changed by hand.
+- [x] A push stops when a rule or a name in the settings of git would make the guard ask another place than the one the push goes to.
 
 ## Tests
 

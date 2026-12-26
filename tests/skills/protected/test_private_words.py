@@ -15,7 +15,7 @@ SKILL = (
     / "walle-name-protect"
 )
 GUARD = SKILL / "scripts" / "private_words.py"
-WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n𐐀𐐁\n"
+WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n𐐀𐐁\nTower 3/4\nVilla \"Ruh\"\n"
 HARMLESS = {
     "name": "note.md",
     "text": "hello\n",
@@ -197,7 +197,21 @@ class TestPush(GuardCase):
             config.write(f'[remote "{address}"]\n\turl = {self.clone}\n')
         done = self.push(MAIN)
         self.assert_stopped(done)
-        self.assertIn("is the name of a remote", done.stderr)
+        self.assertIn("would ask another place", done.stderr)
+
+    def test_a_rule_that_rewrites_the_address_stops(self):
+        self.commit(text="for Rumpelstilz\n")
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        private, public = self.home / "remote.git", self.home / "public.git"
+        self.git(self.home, "init", "--quiet", "--bare", str(public))
+        self.git(self.clone, "remote", "set-url", "origin", "alias:")
+        self.git(self.clone, "config", f"url.{public}.pushInsteadOf", "alias:")
+        self.git(self.clone, "config", f"url.{private}.insteadOf", str(public))
+        self.commit(text="for somebody\n")
+        done = self.push(MAIN)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("would ask another place", done.stderr)
+        self.assertEqual(self.git(public, "for-each-ref"), "")
 
     def test_a_push_to_a_place_that_moved_on_stops_until_the_next_fetch(self):
         self.commit(text="for Rumpelstilz\n")
@@ -226,6 +240,8 @@ class TestPush(GuardCase):
             "Hello\\tTim": 2,
             "C:\\tim": 2,
             "\\ud801\\udc00\\ud801\\udc01": 6,
+            "tower 3\\/4": 7,
+            'villa \\"ruh\\"': 8,
         }
         for text, word in spellings.items():
             with self.subTest(text):

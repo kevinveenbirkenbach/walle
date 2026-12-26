@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path
 
 ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|[bfnrt])")
+ESCAPED_MARK = re.compile(r'\\(["/])')
 LETTER = r"[^\W_]"
 GAP = r"\s+"
 NO_COMMIT = re.compile(r"0+")
@@ -38,6 +39,7 @@ def unescaped(text):
     Returns:
         The line as JSON means it; two escapes that are one letter become this letter.
     """
+    text = ESCAPED_MARK.sub(r"\1", text)
     text = ESCAPE.sub(lambda code: chr(int(code[1], 16)) if code[1] else " ", text)
     return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
@@ -76,9 +78,9 @@ def public_at(address):
     Returns:
         The commits its branches and tags are at, which everybody who sees that place has already.
     """
-    if address in git_lines("remote"):
+    if list(git_lines("ls-remote", "--get-url", address)) != [address]:
         sys.exit(
-            f"STOP, nothing was sent. {address} is the name of a remote, so git could ask another place than the one of this push. Run the set-up of the guard again. Does it stop once more? Then give this remote another name."
+            "STOP, nothing was sent. Git would ask another place than the one this push goes to. Run the set-up of the guard again. Does it stop once more? The skill walle-name-protect says what to do."
         )
     return {line.split()[0] for line in git_lines("ls-remote", "--heads", "--tags", address)}
 

@@ -40,6 +40,12 @@ A line that ends with `no text` names a picture or another file the guard cannot
 
 Does the push stop for a word in an old commit that is public there already? Your clone does not know the newest state of that place. Run `git fetch` and push again. When you push to another address than you fetch from, fetch all branches of that address: `git fetch <address> '+refs/heads/*:refs/there/*'`.
 
+Does the guard say that git would ask another place, even after a new set-up? One of these is the cause:
+
+- You joined the guard with another hook by hand. Open that `pre-push`, change `push "$1"` to `push "$2"` and leave the rest as it is.
+- A remote has the address of this push as its name: `git remote` lists it. Rename it.
+- A rule sends the address on to another place: `git config --get-regexp '^url\.'` lists it. Take the rule out that names this address.
+
 ## Before you post text
 
 A title, description or comment does not pass through git. Write it to a file, read it with the guard, then post that file:
