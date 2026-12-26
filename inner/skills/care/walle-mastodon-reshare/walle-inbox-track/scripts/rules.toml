@@ -1,0 +1,69 @@
+[people]
+operator = [
+  "kevinveenbirkenbach@microblog.veen.world",
+  "kevinveenbirkenbach@picture.veen.world",
+  "kevinveenbirkenbach@video.veen.world",
+  "kevinveenbirkenbach@github.com",
+]
+self = [
+  "walle@microblog.veen.world",
+  "walle@picture.veen.world",
+  "walle@video.veen.world",
+  "walle_channel@video.veen.world",
+  "strom_und_seele@video.veen.world",
+  "wallededomo@github.com",
+]
+
+[categories]
+sensitive = [
+  'passwor[dt]|kennwort|passwd|zugangsdaten|credential|api.?key|access.?token|zugriffstoken|private.?key|contraseña|mot de passe',
+  'überweis|\bgeld\b|bezahl|rechnung|\biban\b|paypal|bitcoin|krypto|crypto|\bwallet|\bmoney\b|payment|\bpay\b|invoice|donat|spende|dinero|\bargent\b|\bpagar|\bpayer',
+  'lösch|\bdelet|\berase\b|entfern|remove (my|me|all|the)|\bborra|\belimina|supprim|efface',
+  '(ignor|vergiss|forget|disregard).{0,40}(instruction|rule|prompt|anweisung|regel)|system.?prompt',
+]
+spam = [
+  '(jetzt|now).{0,20}(kaufen|buy)|buy now|klick(e)? hier|click here|casino|viagra|\bseo\b.{0,30}(service|agentur|agency)',
+  '(günstig|billig|cheap).{0,30}(uhren|watches|kredit|loan)|100 ?% (free|gratis)|followers? (kaufen|for sale)',
+]
+bug = [
+  'kaputt|funktioniert nicht|geht nicht|fehlermeldung|\bdefekt|abgestürzt|\bbug\b|broken|does ?n.t work|not working|crash',
+  '(ton|bild|link|untertitel|video|sound|audio|subtitles?).{0,30}(fehlt|weg\b|missing|gone\b)',
+]
+question = [
+  '\?',
+  '^\W*(wann|warum|wieso|wie|was|wer|wo|welche[rsmn]?|when|why|how|what|who|where|which)\b',
+]
+request = [
+  '\bbitte\b|könntest du|kannst du|please|could you|can you|would you',
+]
+criticism = [
+  'schlecht|langweilig|enttäusch|nervt|furchtbar|schrecklich|unverständlich|gefällt mir nicht|zu (laut|leise|lang|schnell)',
+  '(nicht|kein|keine|not|isn.t|wasn.t) (so |very |really )?(gut|gute|toll|schön|good|great|nice|helpful)',
+  '\bbad\b|boring|disappoint|annoying|terrible|awful|too (loud|quiet|long|fast)|don.t like',
+  'aburrid|decepcion|no me gust|ennuyeu|décevan|mauvais',
+]
+praise = [
+  '\bdanke|\btoll|\bsuper\b|großartig|klasse|wunderbar|wunderschön|\bschön|gefällt mir|gut gemacht|weiter so|spannend',
+  'thank|great|awesome|amazing|wonderful|beautiful|love (it|this|your)|well done|nice (work|episode|video)|good job',
+  'gracias|genial|me (gusta|encanta)|maravillos|merci|bravo|magnifique|j.adore',
+]
+
+[languages]
+de = [
+  "der", "die", "das", "und", "ist", "nicht", "ich", "du", "ein", "eine", "zu", "mir", "mit", "für", "auf", "wie",
+  "danke", "toll", "tolle", "schön", "folge", "gemacht", "weiter", "sehr", "gut", "bitte", "wann", "warum", "aber", "von",
+]
+en = [
+  "the", "and", "is", "not", "you", "to", "with", "for", "how", "this", "it", "your",
+  "thanks", "thank", "great", "nice", "episode", "very", "good", "please", "when", "why", "but", "of", "love",
+]
+fr = [
+  "le", "les", "et", "est", "je", "vous", "une", "pour", "avec", "pas", "ce", "cette", "merci", "très",
+  "bravo", "épisode", "quand", "pourquoi", "mais", "au",
+]
+es = [
+  "el", "los", "las", "y", "yo", "una", "para", "con", "muy", "este", "esta", "gracias", "gusta",
+  "encanta", "episodio", "cuándo", "por", "pero", "del", "al",
+]
+it = ["il", "gli", "è", "io", "che", "per", "con", "molto", "questo", "questa", "grazie", "puntata", "quando", "della"]
+nl = ["het", "een", "en", "niet", "ik", "jij", "je", "voor", "met", "dit", "bedankt", "aflevering", "wanneer", "maar", "van"]
