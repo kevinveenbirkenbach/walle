@@ -108,13 +108,7 @@ def attempt(name: str, read, failed: list[str]) -> list[channels.Item]:
     return []
 
 
-def track(home: Path, now: datetime) -> int:
-    state, agents, failed, added = load(home, now), household(home), [], []
-    for name, read in (channels.SOURCES | {"github": lambda: from_github(state, now)}).items():
-        added += take_in(state, attempt(name, read, failed), agents)
-    rules = outbound.load(outbound.RULES)
-    drafted = triage.draft_all(list(state["items"].values()), lambda spoken: outbound.notice(rules, spoken), now)
-    save(home, state)
+def report(added: list[dict], drafted: int) -> None:
     if added or drafted:
         counts = Counter(f"{entry['channel']}/{entry['category']}" for entry in added)
         parts = ", ".join(f"{name} {count}" for name, count in sorted(counts.items()))
@@ -122,6 +116,16 @@ def track(home: Path, now: datetime) -> int:
     for entry in added:
         if entry["trust"] == "stranger" and entry["category"] == "sensitive":
             print(f"HEIKEL {entry['id']} {entry['channel']}")
+
+
+def track(home: Path, now: datetime) -> int:
+    state, agents, failed, added = load(home, now), household(home), [], []
+    for name, read in (channels.SOURCES | {"github": lambda: from_github(state, now)}).items():
+        added += take_in(state, attempt(name, read, failed), agents)
+    rules = outbound.load(outbound.RULES)
+    drafted = triage.draft_all(list(state["items"].values()), lambda spoken: outbound.notice(rules, spoken), now)
+    save(home, state)
+    report(added, drafted)
     for line in failed:
         print(f"FEHLER {line}", file=sys.stderr)
     return 1 if failed else 0
