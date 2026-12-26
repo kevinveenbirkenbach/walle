@@ -40,6 +40,15 @@ def names(found) -> str:
     return ", ".join(sorted(set(found))) or "niemand"
 
 
+def incoming_replies(client, recent: list, me: str, span) -> list[str]:
+    found = []
+    for status in recent:
+        if status["replies_count"] and not status["reblog"]:
+            context = client.get(f"v1/statuses/{status['id']}/context")["descendants"]
+            found += [r["account"]["acct"] for r in context if r["account"]["id"] != me and inside(r["created_at"], span)]
+    return found
+
+
 def mastodon(span) -> list[str]:
     client = importlib.import_module("mastodon_login").connect()
     me = client.get("v1/accounts/lookup", acct="walle")["id"]
@@ -49,13 +58,7 @@ def mastodon(span) -> list[str]:
     replies = [s for s in mine if s["in_reply_to_id"]]
     boosts = [s for s in mine if s["reblog"]]
     told = [mention["acct"] for s in replies for mention in s["mentions"]]
-    incoming = []
-    for status in recent:
-        if status["replies_count"] and not status["reblog"]:
-            context = client.get(f"v1/statuses/{status['id']}/context")["descendants"]
-            incoming += [
-                r["account"]["acct"] for r in context if r["account"]["id"] != me and inside(r["created_at"], span)
-            ]
+    incoming = incoming_replies(client, recent, me, span)
     return [
         f"Mastodon: {len(posts)} Beiträge, {len(replies)} Antworten an {names(told)}, {len(boosts)} geteilt",
         f"Antworten an mich: {len(incoming)} von {names(incoming)}",
@@ -67,15 +70,19 @@ def pixelfed(span) -> list[str]:
     return [f"Pixelfed: {sum(inside(s['created_at'], span) for s in recent)} Beiträge"]
 
 
+def commenters(video: str, span) -> list[str]:
+    threads = fetch(f"{PEERTUBE}/videos/{video}/comment-threads?count=50")["data"]
+    written = [c for c in threads if not c["isDeleted"] and inside(c["createdAt"], span)]
+    return [f"{c['account']['name']}@{c['account']['host']}" for c in written]
+
+
 def peertube(span) -> list[str]:
     films, comments = [], []
     for channel in CHANNELS:
         for video in fetch(f"{PEERTUBE}/video-channels/{channel}/videos?count=100")["data"]:
             if inside(video["publishedAt"], span):
                 films.append(video["name"])
-            for comment in fetch(f"{PEERTUBE}/videos/{video['uuid']}/comment-threads?count=50")["data"]:
-                if comment.get("account") and inside(comment["createdAt"], span):
-                    comments.append(f"{comment['account']['name']}@{comment['account']['host']}")
+            comments += commenters(video["uuid"], span)
     lines = [f"PeerTube: {len(films)} neue Videos, {len(comments)} Kommentare von {names(comments)}"]
     return lines + [f"  • {name}" for name in films]
 
@@ -86,8 +93,8 @@ def github(span) -> list[str]:
         if not inside(event["created_at"], span):
             continue
         payload = event["payload"]
-        item = payload.get("pull_request") or payload.get("issue") or {}
-        label = event["repo"]["name"].split("/")[-1] + (f"#{item['number']}" if "number" in item else "")
+        items = [payload[key] for key in ("pull_request", "issue") if key in payload]
+        label = event["repo"]["name"].split("/")[-1] + "".join(f"#{item['number']}" for item in items[:1])
         kind = event["type"].removesuffix("Event")
         found.setdefault(kind, set()).add(label)
     parts = [f"{kind}: {', '.join(sorted(labels))}" for kind, labels in sorted(found.items())]
@@ -95,6 +102,9 @@ def github(span) -> list[str]:
 
 
 def rooms() -> dict:
+    """Returns:
+        The names of the chat rooms from the private file ROOMS, none without that file.
+    """
     try:
         with open(ROOMS, encoding="utf-8") as file:
             return json.load(file)
@@ -112,7 +122,7 @@ def chats(span) -> list[str]:
             "and m.timestamp >= ? and m.timestamp < ? group by 1, 2 order by 3 desc",
             span,
         ).fetchall()
-    lines = [f"  • {'API' if source == 'api_server' else known.get(name, name)}: {count} Antworten" for source, name, count in rows]
+    lines = [f"  • {'API' if source == 'api_server' else known[name] if name in known else name}: {count} Antworten" for source, name, count in rows]
     return ["Gespräche:"] + (lines or ["  • keine"])
 
 
@@ -125,7 +135,7 @@ def report(day: str) -> str:
     for source in SOURCES:
         try:
             lines += source(span)
-        except Exception as error:  # one broken channel must not hide the others
+        except Exception as error:
             lines.append(f"{source.__name__}: nicht erreichbar ({type(error).__name__})")
     return "\n".join(lines + [UNTRACKED])
 
@@ -153,8 +163,8 @@ def send(day: str, text: str) -> None:
 
 
 def main(arguments: list[str]) -> int:
-    day = next((a for a in arguments if a != "--dry-run"), None)
-    day = day or (datetime.now(ZONE).date() - timedelta(days=1)).isoformat()
+    days = [a for a in arguments if a != "--dry-run"]
+    day = days[0] if days else (datetime.now(ZONE).date() - timedelta(days=1)).isoformat()
     text = report(day)
     print(text)
     if "--dry-run" not in arguments:
