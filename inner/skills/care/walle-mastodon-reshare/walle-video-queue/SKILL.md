@@ -42,7 +42,7 @@ There are two places, and both work at the same time: `pi` renders whole films w
 ## Commands
 
 ```sh
-Q="python3 -B /opt/data/skills/media/walle-video-queue/scripts/video_queue.py"
+Q="python3 -B /opt/data/skills/charter/care/walle-mastodon-reshare/walle-video-queue/scripts/video_queue.py"
 $Q show
 $Q add NAME < job.json
 $Q set NAME < changes.json
@@ -65,7 +65,7 @@ A job is a JSON object with the fields of `BLANK` in `scripts/board.py`. The imp
 | `cards`, `caption` | pictures `{"file", "alt"}` and text file for Pixelfed |
 | `replaces` | address of the public video that gets this film |
 
-A render command must keep finished pieces and go on after a break, must write its output only when it is whole, and must end with an error when it fails.
+A render command must keep finished pieces and go on after a break, must write its output only when it is whole, and must end with an error when it fails. Read `references/rendering.md` before you write one.
 
 ## The steps of `next`
 
