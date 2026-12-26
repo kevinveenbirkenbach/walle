@@ -169,6 +169,17 @@ class OneByOne(HouseTest):
             self.town.offer(files)
         self.assertEqual([1, 2, 3, 4], self.days(2)[-1])
 
+    def test_each_one_of_a_chain_comes_after_the_one_it_needs(self):
+        care = f"{self.data}/skills/charter/care"
+        needs = (("walle-1-x", "walle-2-x"), ("walle-2-x", "walle-3-x"))
+        lines = [f'[ ! -e "{care}/{one}" ] || [ -e "{care}/{other}" ] || echo BROKEN >"{care}/{one}/x"' for one, other in needs]
+        self.after_start("\n".join(lines))
+        self.offer_all(3)
+        newer = self.town.push(self.town.hub.requests[2].branch, {"inner/skills/care/walle-3-x/SKILL.md": skill_that("walle-3-x", "often")})
+        self.days(1)
+        self.town.green(newer)
+        self.assertEqual([1, 2, 3], self.days(3)[-1])
+
     def test_one_that_needs_what_is_still_being_checked_comes_after_it(self):
         self.cats_need_fish()
         for files in (CATS, BROKEN, FISH):

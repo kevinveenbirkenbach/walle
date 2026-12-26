@@ -88,10 +88,16 @@ class GithubTest(unittest.TestCase):
         self.assertEqual([item.author for item in found], ["eve@github.com"])
         self.assertEqual(cursor, "2026-12-26T11:50:00Z")
 
-    def test_more_threads_of_one_second_than_a_page_holds_are_all_read(self):
+    def runs(self, amount, moved):
+        """Args:
+            amount: how many threads changed in the same second.
+            moved: one number per run of two threads: how many change once more after it.
+
+        Returns:
+            The addresses each run read, and the last cursor.
+        """
         second = "2026-12-26T11:00:00Z"
-        threads = [post("wallededomo", "Mine", id=number, html_url=f"https://github.com/o/r/issues/{number}", comments_url=f"https://c.test/{number}", updated_at=second) for number in range(5)]
-        read_first = threads[0]
+        threads = [post("wallededomo", "Mine", id=number, html_url=str(number), comments_url=f"https://c.test/{number}", updated_at=second) for number in range(amount)]
 
         def read(url):
             if "/search/" not in url:
@@ -103,13 +109,23 @@ class GithubTest(unittest.TestCase):
 
         seen, cursor = [], second
         with patch.object(github_threads, "THREADS_PER_RUN", 2), patch.object(channels.comments, "read", side_effect=read):
-            for run in range(3):
+            for number in moved:
                 found, cursor = github_threads.collect(cursor, NOW)
-                seen += [item.key for item in found]
-                if run == 0:
-                    read_first["updated_at"] = "2026-12-26T11:30:00Z"
-        self.assertEqual(set(seen), {thread["html_url"] for thread in threads})
-        self.assertEqual(seen.count(read_first["html_url"]), 2)
+                seen.append([item.key for item in found])
+                for thread in threads[:number]:
+                    thread["updated_at"] = "2026-12-26T11:30:00Z"
+        return seen, cursor
+
+    def test_more_threads_of_one_second_than_a_page_holds_are_all_read(self):
+        seen, cursor = self.runs(5, [1, 0, 0, 0])
+        self.assertEqual({key for keys in seen for key in keys}, set("01234"))
+        self.assertEqual(sum(keys.count("0") for keys in seen), 2)
+        self.assertEqual(cursor, "2026-12-26T11:50:00Z")
+
+    def test_a_run_never_reads_more_than_its_share_when_many_change_again(self):
+        seen, cursor = self.runs(8, [0, 0, 6, 0, 0, 0, 0, 0, 0])
+        self.assertLessEqual(max(len(keys) for keys in seen), 2)
+        self.assertEqual({key for keys in seen[3:] for key in keys}, set("01234567"))
         self.assertEqual(cursor, "2026-12-26T11:50:00Z")
 
     def test_a_full_page_goes_on_where_it_ended(self):

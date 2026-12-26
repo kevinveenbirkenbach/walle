@@ -69,10 +69,11 @@ def pending(cursor: str) -> tuple[list[dict], str]:
     mark, *done = cursor.split()
     size = THREADS_PER_RUN + len(done)
     listed = search(mark, size)
-    threads = [thread for thread in listed if thread["updated_at"] != mark or str(thread["id"]) not in done]
-    if len(listed) < size:
+    unread = [thread for thread in listed if thread["updated_at"] != mark or str(thread["id"]) not in done]
+    threads = unread[:THREADS_PER_RUN]
+    if len(listed) < size and threads == unread:
         return threads, ""
-    last = listed[-1]["updated_at"]
+    last = (threads or listed)[-1]["updated_at"]
     return threads, " ".join([mark, *done, *(str(thread["id"]) for thread in threads)]) if last == mark else last
 
 

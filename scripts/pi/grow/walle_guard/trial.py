@@ -240,7 +240,7 @@ class Trial:
         if not well and world.box.loaded() != main:
             raise BoxError("he did not start with your main")
         with contextlib.suppress(GitError):
-            world.git.raw("update-ref", GOOD, main)
+            world.git.raw("update-ref", GOOD, main)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
         self.store.keep(good=main, main=main, live=[], trial=None, single=[], suspect=NOBODY)
         self.store.keep(well=well, ready=0, switched=0, waits={}, report=None, begun=0)
         return well

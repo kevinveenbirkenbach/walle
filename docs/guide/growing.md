@@ -66,7 +66,7 @@ You need walle as in [Build your own walle](setup.md), with his own [GitHub acco
 
 New things come at a quiet moment, and **at most once in six hours**, so that he does not restart all day. That is also true for what you close and for what you merge. After a quiet day a change is live within about an hour. When he improves something he already has, he keeps the version that works while GitHub checks the new one, for a day at most, or longer while GitHub does not answer. When a check of the new one ends red, the old one leaves, too, until he has mended it.
 
-After a switch he has 15 minutes to get well. If he is not well by then, he goes back to what he had before, by himself. When several things were new, one half of them comes six hours later, then a smaller part every six hours, so that the one at fault shows. That one stays out until walle has mended it or you close it, and everything else comes at once. When it may need one of the others, it gets one more try after them.
+After a switch he has 15 minutes to get well. If he is not well by then, he goes back to what he had before, by himself. When several things were new, one half of them comes six hours later, then a smaller part every six hours, so that the one at fault shows. That one stays out until walle has mended it or you close it, and everything else comes at once. When it may need one of the others, it gets one more try each time one of them came.
 
 ## Stop it
 
