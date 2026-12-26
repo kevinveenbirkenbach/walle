@@ -1,0 +1,39 @@
+import importlib.util
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+FOLDER = "inner/skills/care/walle-mastodon-reshare/walle-daily-report/scripts"
+PATH = Path(__file__).resolve().parents[3] / FOLDER / "daily_report.py"
+SPEC = importlib.util.spec_from_file_location("daily_report", PATH)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class ReportTest(unittest.TestCase):
+    def test_only_matrix_receives_room_names(self):
+        with patch.object(MODULE, "SOURCES", (MODULE.chats,)), patch.object(MODULE, "rooms", return_value={"id": "Private room"}):
+            with patch.object(MODULE.sqlite3, "connect") as connect:
+                database = connect.return_value.__enter__.return_value
+                database.execute.return_value.fetchall.return_value = [("matrix", "id", 2)]
+                private, summary = MODULE.report("2026-12-26")
+        self.assertIn("Private room", private)
+        self.assertNotIn("Private room", summary)
+        self.assertIn("Gespräche: 1", summary)
+
+    def test_the_day_is_the_berlin_day(self):
+        span = MODULE.period("2026-12-26")
+        self.assertTrue(MODULE.inside("2026-12-25T23:00:00Z", span))
+        self.assertFalse(MODULE.inside("2026-12-26T23:00:00Z", span))
+
+    def test_only_the_operator_is_mentioned_and_posts_fit(self):
+        posts = MODULE.direct_posts("\n".join(["Antwort an @somebody@example.org"] * 40))
+        self.assertGreater(len(posts), 1)
+        for post in posts:
+            self.assertLessEqual(len(post), MODULE.LIMIT)
+            self.assertTrue(post.startswith(MODULE.OPERATOR))
+            self.assertNotIn("@somebody", post)
+
+
+if __name__ == "__main__":
+    unittest.main()
