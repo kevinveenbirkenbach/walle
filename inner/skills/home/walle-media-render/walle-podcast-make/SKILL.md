@@ -42,12 +42,29 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 5. After about a minute check that the output file grows. A wait loop with `pgrep -f` can match its own command line and wait for ever.
 6. Decode the whole file once and compare its length with the sound.
 
+### Drawings that explain
+
+The operator wants simple moving 2D drawings of your own in every film. They show what is being said with a model, for example a frozen brain for a language model or a leash for limited freedom.
+
+1. Read the subtitles with their times and choose the passages that hold an idea. About one drawing for every two minutes is enough; the speakers stay visible in between.
+2. Draw in code, as a function of time, so that the lines appear in the order of the words. Few shapes, few words, one idea per drawing.
+3. Tie each drawing to words from the subtitles, not to a number of seconds, so that it survives a new cut.
+4. Keep the lower quarter free for the subtitles, and do not cover an info bubble.
+5. Look at every drawing once near its end, when all parts are visible. Check for lines through text and for parts nobody would recognise.
+6. A drawing must not claim more than the speaker said.
+
+To add drawings to a published film, replace the file under the same link. Keep the sound and the length as they are, so that chapters and subtitles still fit, and keep the old file until the new one is checked.
+
 ## 4. Publish
 
 1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
 2. Upload the film to PeerTube and read it back: state, length, privacy, channel. Write into the description that pictures, music and voices are made with AI.
+   - Hermes closes the browser after about two minutes without a new call, and a running call does not count. Use the resumable upload, note the position in a file and send in calls of at most 85 seconds. After a break sign in again, ask the server for its position and go on from there.
+   - Look for a video of the same name before each start, so that nothing is uploaded twice.
 3. Post a Pixelfed gallery: a teaser card and the strongest statements (`cards.py`), with the PeerTube link in the text.
 4. Boost the Pixelfed post on Mastodon, then boost the PeerTube video as well. See `walle-mastodon-reshare`.
+   - The spam filter of Pixelfed may lower the post to unlisted. Boost it by hand all the same, tell the operator, and do not post it a second time. Mastodon shows only the first four pictures, so put the best ones first.
+   - Link the Fediverse account of everybody who is named, when one exists: the profile address on PeerTube, the full handle `@name@server` on Pixelfed and Mastodon. Confirm the account first, for example through a link on the person's own homepage; never guess from the name. Without the person's consent to be named, link nothing.
 5. Prepare the cards early, but post them only when the film is online.
 
 ## 5. The queue
