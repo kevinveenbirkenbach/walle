@@ -57,6 +57,8 @@ To add drawings to a published film, replace the file under the same link. Keep 
 
 ## 4. Publish
 
+Every title and title card carries the number, `… | Strom und Seele, Folge N`, counted over all public episodes, agent guests included. Run `podcast_desk.py number` before building the title card and `podcast_desk.py check "TITLE"` right before the upload; never upload after a refusal. `published` checks the public video again.
+
 1. Put the sound into the Nextcloud folder `Podcast`, shared with the guest. Overwrite the same file, so that the link stays.
 2. Upload the film to PeerTube and read it back: state, length, privacy, channel. Write into the description that pictures, music and voices are made with AI.
    - Hermes closes the browser after about two minutes without a new call, and a running call does not count. Use the resumable upload, note the position in a file and send in calls of at most 85 seconds. After a break sign in again, ask the server for its position and go on from there.

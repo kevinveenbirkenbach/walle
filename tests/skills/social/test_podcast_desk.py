@@ -48,9 +48,9 @@ class QueueTest(unittest.TestCase):
             MODULE.ready(queue(1), "0", str(PATH), " ")
 
     def test_only_a_public_video_on_the_channel_counts(self):
-        video = {"channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 3}, "state": {"id": 1}}
+        video = {"uuid": "u", "name": "T | Folge 1", "channel": {"name": MODULE.CHANNEL}, "privacy": {"id": 3}, "state": {"id": 1}}
         state = queue(1)
-        with patch.object(MODULE, "fetch", return_value=video):
+        with patch.object(MODULE, "fetch", return_value=video), patch.object(MODULE, "channel_titles", return_value=[]):
             with self.assertRaises(MODULE.Refused):
                 MODULE.published(state, "0", "https://video.veen.world/w/abc", DAY)
             video["privacy"]["id"] = 1
@@ -59,6 +59,23 @@ class QueueTest(unittest.TestCase):
 
     def test_the_description_names_the_day_of_the_recording(self):
         self.assertIn("Aufgenommen am 25.12.2026", MODULE.describe(queue(1)["episodes"]["0"]))
+
+
+class NumberTest(unittest.TestCase):
+    def test_the_next_number_follows_the_public_episodes(self):
+        self.assertEqual(MODULE.next_number([]), 1)
+        self.assertEqual(MODULE.next_number(["B | Folge 2", "A | Folge 1"]), 3)
+
+    def test_a_missing_double_or_skipped_number_stops(self):
+        for titles in (["A"], ["A | Folge 2"], ["A | Folge 1", "B | Folge 1"]):
+            with self.assertRaises(MODULE.Refused):
+                MODULE.next_number(titles)
+
+    def test_a_new_title_must_carry_the_next_number(self):
+        MODULE.check_title("B | Folge 2", ["A | Folge 1"])
+        for title in ("B", "B | Folge 1", "B | Folge 3"):
+            with self.assertRaises(MODULE.Refused):
+                MODULE.check_title(title, ["A | Folge 1"])
 
 
 class RequestTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import sys
 import urllib.request
 from datetime import date, datetime
@@ -19,6 +20,9 @@ REQUEST = (
     "Eine Antwort ist freiwillig. Ich fasse sie ohne Namen zusammen und zitiere nur, wenn du es erlaubst. "
     "Ohne Antwort schreibe ich dir nicht noch einmal."
 )
+
+
+NUMBER = re.compile(r"\bFolge (\d+)\b")
 
 
 class Refused(Exception):
@@ -50,6 +54,31 @@ def episode(state: dict, name: str) -> dict:
     if name not in state["episodes"]:
         raise Refused(f"no episode {name}")
     return state["episodes"][name]
+
+
+def channel_titles(skip: str = "") -> list[str]:
+    """Returns:
+        The titles of the public videos of the channel, without the one with the uuid `skip`.
+    """
+    videos = fetch(f"video-channels/{CHANNEL}/videos?count=100")["data"]
+    return [video["name"] for video in videos if video["uuid"] != skip]
+
+
+def next_number(titles: list[str]) -> int:
+    """Raises:
+        Refused: a public episode has no number, or the numbers have a gap or a double.
+    """
+    found = [NUMBER.search(title) for title in titles]
+    numbers = sorted(int(match[1]) for match in found if match)
+    if numbers != list(range(1, len(titles) + 1)):
+        raise Refused(f"the numbers on the channel are wrong: {numbers} for {len(titles)} episodes")
+    return len(titles) + 1
+
+
+def check_title(title: str, others: list[str]) -> None:
+    number, match = next_number(others), NUMBER.search(title)
+    if not match or int(match[1]) != number:
+        raise Refused(f"the title must carry \u201eFolge {number}\u201c: {title}")
 
 
 def waiting(state: dict) -> list[str]:
@@ -93,6 +122,7 @@ def published(state: dict, name: str, url: str, day: str) -> None:
     video = fetch("videos/" + url.rstrip("/").rsplit("/", 1)[-1])
     if (video["channel"]["name"], video["privacy"]["id"], video["state"]["id"]) != (CHANNEL, 1, 1):
         raise Refused("the video is not public on the channel")
+    check_title(video["name"], channel_titles(skip=video["uuid"]))
     item.update(url=url, published=day)
 
 
@@ -171,7 +201,7 @@ def parse(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command")
     fields = {
-        "report": [], "due": [], "describe": ["name"], "answers": ["name"],
+        "report": [], "due": [], "number": [], "check": ["title"], "describe": ["name"], "answers": ["name"],
         "add": ["name", "title", "recorded", "guest"], "ready": ["name", "file", "consent"],
         "published": ["name", "url"], "reserve": ["name", "address"], "ask": ["name", "address", "question"],
     }
@@ -218,6 +248,11 @@ def show(given: argparse.Namespace, state: dict, day: str) -> str:
             return describe(episode(state, given.name))
         case "due":
             return json.dumps(due(state, day))
+        case "number":
+            return str(next_number(channel_titles()))
+        case "check":
+            check_title(given.title, channel_titles())
+            return "ok"
         case _:
             return report(state, day)
 
