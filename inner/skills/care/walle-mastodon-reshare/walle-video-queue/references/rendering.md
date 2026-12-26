@@ -33,4 +33,4 @@ These rules hold for every film, whoever draws it. The program enforces those ab
 
 ## After it
 
-The program compares length, streams and checksum and decodes the whole file. It cannot see. Look at samples from the beginning, middle and end before you open the gate for the upload, and say that sound was measured and not heard.
+The program compares length, streams and checksum and decodes the whole file. It cannot see. Look at samples from the beginning, middle and end when the step `UPLOAD` or `REPLACE` asks for it, and stop there when something is wrong. Say that sound was measured and not heard.
