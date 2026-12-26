@@ -64,10 +64,11 @@ def count(settings):
     """
     with locked(settings.state_dir, "voice", []) as (times, save):
         now = time.time()
-        recent = [at for at in times if 0 <= now - at < WINDOW]
-        if len(recent) >= MOST_THINGS:
-            raise Refusal("Too many things came by voice in ten minutes.")
-        save([*recent, now])
+        recent = [min(at, now) for at in times if now - at < WINDOW]
+        full = len(recent) >= MOST_THINGS
+        save(recent if full else [*recent, now])
+    if full:
+        raise Refusal("Too many things came by voice in ten minutes.")
 
 
 def shop(path, thing):

@@ -122,16 +122,16 @@ One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds
 
 - [x] A spoken question is answered aloud in its own language, German and English, without switching.
 - [x] Before the wake phrase at most two seconds of sound exist, in memory only, and no packet leaves the listener.
-- [x] No sound leaves the box unless the owner sets `speech.cloud`.
+- [x] No sound of the microphone in the room leaves the box unless the owner sets `speech.cloud`.
 - [x] Talk without the wake phrase never reaches the agent.
 - [x] Mute by file, button and spoken word closes the device within one second and survives a restart.
-- [ ] A mute or a guest that comes after a question stops it before it reaches the agent, and no answer begins.
-- [ ] When the speech service fails after the wake phrase, the microphone stays closed until somebody unmutes him.
-- [ ] "Hey walle, Privatmodus" switches guest mode on without the AI model. He is deaf before the order goes out, and also when it fails. When guest mode ends, he hears again.
-- [ ] "Hey walle, Milch auf die Einkaufsliste" puts exactly this thing on the list without the AI model. A question about the list, a "no" or a story puts nothing on it.
+- [x] A mute or a guest that comes after a question stops it before it reaches the agent, and no answer begins.
+- [x] When the speech service fails after the wake phrase, the microphone stays closed until somebody unmutes him.
+- [x] "Hey walle, Privatmodus" switches guest mode on without the AI model. He is deaf before the order goes out, and also when it fails. When guest mode ends, he hears again.
+- [x] "Hey walle, Milch auf die Einkaufsliste" puts exactly this thing on the list without the AI model. A question about the list, a "no" or a story puts nothing on it.
 - [ ] Without a clear yes of the program for daily life within 20 seconds he never says that it worked. The sixth thing in ten minutes is refused.
 - [ ] After the nightly run no text of a spoken question is older than a day, also not inside the file of the store or `state.db-wal` next to it. The run fails when one is older than two days.
-- [ ] The nightly run touches no other profile. Without the profile `room` it deletes nothing and fails.
+- [x] The nightly run touches no other profile. Without the profile `room` it deletes nothing and fails.
 - [x] A pulled plug gives one message, no crash loop, and he hears again when it is back.
 - [x] The light follows the device as the kernel sees it. When the light cannot be switched, the microphone stays closed.
 - [x] Without a light he hears only while the screen shows it. Without both the service does not start.

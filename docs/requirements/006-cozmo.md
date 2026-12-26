@@ -45,7 +45,7 @@ Every decision below is a **proposal** until the owner accepts this requirement.
 
 ## Out of scope
 
-- Light cubes, face recognition, driving to a named person and following anybody.
+- Light cubes and following anybody. Looking for a person who agreed to it has a page of its own: [018](system/018-cozmo-finds-people.md).
 - A microphone: Cozmo has none. walle hears an answer with his own ears.
 - The animations of the old app.
 
@@ -71,8 +71,8 @@ flowchart TD
 
 ### Connect
 
-- [ ] `make setup-cozmo` leads through the stick, the charger and the password, writes the lines for the inventory, and shows the password nowhere.
-- [ ] A network name or password of the wrong form is refused before anything is written.
+- [x] `make setup-cozmo` leads through the stick, the charger and the password, writes the lines for the inventory, and shows the password nowhere.
+- [x] A network name or password of the wrong form is refused before anything is written.
 - [ ] The service finds a robot that wakes up, and waits without noise while it sleeps.
 - [ ] The box keeps its default route. Over the robot's adapter only the robot answers, on one port.
 

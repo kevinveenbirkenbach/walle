@@ -68,7 +68,7 @@ flowchart LR
     fork -- "every change" --> ci["GitHub: Quality, tests,<br>everything simulated"]
     ci -- "green" --> inv["walle's inventory<br>names fork and commit"]
     inv -- "deploy from inside" --> box["🧱 walle's box"]
-    box -- "one day without a fault" --> script["Upstream script,<br>no AI in it"]
+    box -- "one day without a fault" --> script["Upstream script,<br>fixed rules only"]
     script -- "pull request" --> up
     up -- "release" --> all["Everybody else"]
     up -- "every day" --> fork
@@ -83,12 +83,12 @@ The same way holds for the skills collection and for core itself. This repositor
 
 ### The upstream script
 
-`make upstream` looks at every fork and does the same thing for the same state, each time. There is no AI in it. It runs once a day as a routine in walle's system, and walle or the owner can start it by hand.
+`make upstream` looks at every fork and does the same thing for the same state, each time. No AI decides in it: the second reader of [020](../system/020-second-reader.md) only hands in a list, which is stored for this commit, and the script follows its fixed rules. It runs once a day as a routine in walle's system, and walle or the owner can start it by hand.
 
 | It does | When |
 | --- | --- |
 | Brings news of the original into the fork | every day, if the tests stay green. A conflict becomes a task for walle |
-| Opens a pull request, one per change | all checks are green on this very commit, it ran at home for one day without a fault, and a second reader found nothing |
+| Opens a pull request, one per change | all checks are green on this very commit, it ran at home for one day without a fault, and a second reader found nothing that has to stop it ([020](../system/020-second-reader.md)) |
 | Updates that pull request | the change got a new commit |
 | Points the inventory back to the original | the original has a release that holds the change |
 | Deletes the finished branch in the fork | after that |

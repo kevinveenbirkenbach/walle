@@ -17,6 +17,8 @@ GitHub is public and forgets nothing: a name in one commit stays readable after 
    python3 ~/.hermes/skills/charter/home/walle-name-protect/scripts/private_words.py --words ~/.config/walle/private-words.txt install /srv/hermes-local
    ```
 
+Run it again after you changed `core.hooksPath`, and whenever it changed itself. A line with `is not guarded` or `is another hook` names a clone whose pushes nobody reads: do not push from it before you repaired that.
+
 The list is private data itself: never in a repository, a chat, a log or your memory, and used for nothing but this guard. Add a new person the day you learn the name. Tell each person that the list exists and what it is for, and take out whoever does not want to be on it; then write nothing about that person at all.
 
 ## When a push stops
@@ -35,6 +37,14 @@ STOP, nothing was sent.
 5. Is the word already public? Do not name it anywhere. Tell your operator in your chat with him which page it is; only GitHub Support can remove an old page.
 
 A line that ends with `no text` names a picture or another file the guard cannot read, and the push stops there too. Open every one of them yourself: faces, screens and the data inside a photo count too. Is nothing private in them? Then push again as the last line of the guard says, with `WALLE_LOOKED=<commits>` in front of the command. Never set it for a file you did not open.
+
+Does the push stop for a word in an old commit that is public there already? Your clone does not know the newest state of that place. Run `git fetch` and push again. When you push to another address than you fetch from, fetch all branches of that address: `git fetch <address> '+refs/heads/*:refs/there/*'`.
+
+Does the guard say that git would ask another place, even after a new set-up? One of these is the cause:
+
+- You joined the guard with another hook by hand. Open that `pre-push`, change `push "$1"` to `push "$2"` and leave the rest as it is.
+- A remote has the address of this push as its name: `git remote` lists it. Rename it.
+- A rule sends the address on to another place: `git config --get-regexp '^url\.'` lists it. Take the rule out that names this address.
 
 ## Before you post text
 

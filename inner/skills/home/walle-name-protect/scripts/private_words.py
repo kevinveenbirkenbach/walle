@@ -4,10 +4,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 
-ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|[bfnrt])")
+ESCAPED_MARK = re.compile(r'\\(["/])')
 LETTER = r"[^\W_]"
 GAP = r"\s+"
 NO_COMMIT = re.compile(r"0+")
@@ -29,8 +31,20 @@ LIST_KEY = "walle.privateWords"
 LOOKED = "WALLE_LOOKED"
 
 
+def unescaped(text):
+    """
+    Args:
+        text: a line as it stands in a file.
+
+    Returns:
+        The line as JSON means it; two escapes that are one letter become this letter.
+    """
+    text = ESCAPED_MARK.sub(r"\1", text)
+    text = ESCAPE.sub(lambda code: chr(int(code[1], 16)) if code[1] else " ", text)
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 def plain(text):
-    text = ESCAPE.sub(lambda code: chr(int(code[1], 16)), text)
     letters = unicodedata.normalize("NFKD", text)
     return "".join(
         letter for letter in letters if not unicodedata.combining(letter)
@@ -56,6 +70,21 @@ def git_lines(*args):
         sys.exit("git could not list what this push would publish, so nothing is sent")
 
 
+def public_at(address):
+    """
+    Args:
+        address: where the push goes.
+
+    Returns:
+        The commits its branches and tags are at, which everybody who sees that place has already.
+    """
+    if list(git_lines("ls-remote", "--get-url", address)) != [address]:
+        sys.exit(
+            "STOP, nothing was sent. Git would ask another place than the one this push goes to. Run the set-up of the guard again. Does it stop once more? The skill walle-name-protect says what to do."
+        )
+    return {line.split()[0] for line in git_lines("ls-remote", "--heads", "--tags", address)}
+
+
 class Reader:
     def __init__(self, words):
         self.words = words
@@ -64,8 +93,12 @@ class Reader:
         self.commit = self.path = ""
 
     def hits(self, text):
-        text = plain(text)
-        return {number for number, word in self.words.items() if word.search(text)}
+        texts = {plain(text), plain(unescaped(text))}
+        return {
+            number
+            for number, word in self.words.items()
+            if any(map(word.search, texts))
+        }
 
     def scan(self, place, text):
         self.found |= {(place, number) for number in self.hits(text)}
@@ -96,7 +129,7 @@ class Reader:
             else:
                 self.scan(f"{self.commit[:12]} author or message", line)
 
-    def push(self, remote, updates):
+    def push(self, address, updates):
         tips = []
         for update in updates:
             _, tip, name, _ = update.split()
@@ -109,7 +142,8 @@ class Reader:
                     "text of the tag", "\n".join(git_lines("cat-file", "-p", tip))
                 )
         if tips:
-            self.log(git_lines(*LOG, *tips, "--not", f"--remotes={remote}"))
+            known = public_at(address)
+            self.log(git_lines(*LOG, "--ignore-missing", *tips, "--not", *known))
 
     def text(self, file):
         self.scan("a file name", file.name)
@@ -117,28 +151,89 @@ class Reader:
             self.scan(f"{self.shown(file.name)}:{number}", line)
 
 
+def hooks_of(clone):
+    """
+    Args:
+        clone: top folder of a clone.
+
+    Returns:
+        The folder git takes its hooks from, or nothing when git does not tell or names a folder among the files of the clone.
+    """
+    question = ["git", "-C", str(clone), "rev-parse", "--git-path", "hooks"]
+    answer = subprocess.run(question, capture_output=True, text=True, check=False)
+    clone = clone.resolve()
+    folder = (clone / answer.stdout.rstrip("\n")).resolve()
+    own_files = folder.is_relative_to(clone) and not folder.is_relative_to(clone / ".git")
+    return None if answer.returncode or own_files else folder
+
+
+def hooks_of_new_clones(template, clones):
+    """
+    Args:
+        template: folder that git copies into each new clone.
+        clones: folder in which they will lie.
+
+    Returns:
+        The folder a clone made from now on takes its hooks from, or nothing when that is another folder in each clone.
+    """
+    with tempfile.TemporaryDirectory(dir=clones) as probe:
+        subprocess.run(["git", "init", "--quiet", f"--template={template}", probe], check=True)
+        folder, place = hooks_of(Path(probe)), Path(probe).resolve()
+        if folder == place / ".git" / "hooks":
+            return template / "hooks"
+        return None if folder and folder.is_relative_to(place) else folder
+
+
+def own_hooks():
+    """
+    Returns:
+        The hook as it is now and as an earlier set-up wrote it.
+    """
+    now = HOOK.read_text(encoding="utf-8")
+    earlier = now.replace("# Param: $2 - its address\n", "").replace('push "$2"', 'push "$1"')
+    return now, earlier
+
+
+def guard(name, folder):
+    """
+    Args:
+        name: of the clone, for the message.
+        folder: where git takes its hooks from, or nothing.
+
+    Returns:
+        Why the clone is not guarded, or nothing.
+    """
+    if folder is None:
+        return f"{name} is not guarded: git cannot read it, or core.hooksPath names a folder inside it; add the guard there by hand"
+    hook = folder / "pre-push"
+    try:
+        there = hook.read_text(encoding="utf-8", errors="replace") if hook.exists() else ""
+        if there and there not in own_hooks():
+            joined = LIST_KEY in there
+            return f"{hook} is another hook and stays: {'see that it still calls the guard' if joined else 'join them by hand'}"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HOOK, hook)
+        hook.chmod(0o755)
+    except OSError as error:
+        return f"{name} is not guarded: {error}"
+    print(f"guarded: {name}")
+    return None
+
+
 def install(words_file, clones):
     if not clones.is_dir():
         sys.exit(f"{clones} is no folder")
     template = words_file.parent / "git-template"
-    foreign = []
-    for git_dir in (
-        template,
-        *(found for found in clones.rglob(".git") if found.is_dir()),
-    ):
-        hook = git_dir / "hooks" / "pre-push"
-        if hook.exists() and LIST_KEY.encode() not in hook.read_bytes():
-            foreign.append(f"{hook} is another hook and stays: join them by hand")
-            continue
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HOOK, hook)
-        hook.chmod(0o755)
-        print(f"guarded: {git_dir}")
-    guard = ("walle.privateGuard", Path(__file__).resolve())
-    for key, value in (guard, (LIST_KEY, words_file), ("init.templateDir", template)):
+    template.mkdir(exist_ok=True)
+    places = {"every new clone": hooks_of_new_clones(template, clones)}
+    for found in clones.rglob(".git"):
+        places[str(found.parent)] = hooks_of(found.parent)
+    problems = [guard(name, folder) for name, folder in places.items()]
+    program = ("walle.privateGuard", Path(__file__).resolve())
+    for key, value in (program, (LIST_KEY, words_file), ("init.templateDir", template)):
         subprocess.run(["git", "config", "--global", key, str(value)], check=True)
-    if foreign:
-        sys.exit("\n".join(foreign))
+    if any(problems):
+        sys.exit("\n".join(filter(None, problems)))
 
 
 def report(reader, words_file):
@@ -163,7 +258,7 @@ def arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--words", type=Path, required=True)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("push").add_argument("remote")
+    commands.add_parser("push").add_argument("address")
     commands.add_parser("text").add_argument("files", type=Path, nargs="+")
     commands.add_parser("install").add_argument("clones", type=Path)
     return parser.parse_args()
@@ -178,7 +273,7 @@ def main():
         install(args.words.resolve(), args.clones)
         return
     if args.command == "push":
-        reader.push(args.remote, sys.stdin)
+        reader.push(args.address, sys.stdin)
     else:
         for file in args.files:
             reader.text(file)

@@ -315,17 +315,29 @@ class TestSpokenThings(ProgramCase):
             self.assertFalse(json.loads(here.recv(ENOUGH))["done"])
         self.assertEqual([], self.cloud.paths)
 
-    def test_the_sixth_thing_in_ten_minutes_is_refused(self):
+    def five_things(self):
         now = time.time()
         clock = self.enterContext(unittest.mock.patch.object(orders.time, "time", return_value=now))
         for _ in range(5):
             self.lands("milk")
+        return clock, now
+
+    def test_the_sixth_thing_in_ten_minutes_is_refused(self):
+        clock, now = self.five_things()
         self.refused(wish("milk"))
         self.assertEqual(["5 milk"], self.cloud.titles())
         self.works("list", "add", "milk")
         clock.return_value = now + 601
         self.lands("milk")
         self.assertEqual(["7 milk"], self.cloud.titles())
+
+    def test_a_clock_that_is_set_back_opens_nothing_and_shuts_nothing_for_long(self):
+        clock, now = self.five_things()
+        clock.return_value = now - 3600
+        self.refused(wish("milk"))
+        clock.return_value = now - 3600 + 601
+        self.lands("milk")
+        self.assertEqual(["6 milk"], self.cloud.titles())
 
     def test_things_at_the_same_moment_all_count(self):
         running = [self.start() for _ in range(4)]
