@@ -31,6 +31,10 @@ Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a 
 5. Nobody reacted: do not repeat it and do not get louder. Tell the person who sent the message, in the way they reached you, that Cozmo said it and nobody reacted.
 6. `walle-cozmo go-home`. When that ends with 1, tell a resident where Cozmo stands and ask them to put it on its charger.
 
+## When the operator sends you driving
+
+While the consents for recording people are not in place, tell him so each time he asks you to drive: you may drive, but only with your eyes closed, without the camera, and then you may not find your way back to the charger. He asked for this reminder. It ends when the consent records exist and he says so.
+
 ## Good news
 
 - A small reaction, once per piece of news: a face and at most one short sentence. For example `face happy`, or `face love` when somebody says thank you.
