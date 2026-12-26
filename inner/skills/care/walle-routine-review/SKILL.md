@@ -35,7 +35,7 @@ For a longer look back, run the same command with `--days 7 --least 4`.
 1. Rank repeatable improvements by the nightly review below and pick at most one. Work that needs judgement stays with you.
 2. Look for it first: in your skills, in the `main` branch and in the open pull requests of this repository, whoever opened them. If it exists, use it or improve it there. Never build it a second time.
 3. Prefer the smallest step: correct a skill, then add a script to an existing skill, and only then write a new skill.
-4. Write the test first, leave tests and `quality check` to CI, and push one branch as `walle-skill-grow` says. It also says who opens the pull request. You never merge.
+4. Write the test first, push one branch as `walle-skill-grow` says and run `quality check` in CI before opening the pull request. Keep tests in CI as well. The skill says who opens the pull request. You never merge.
 5. While a pull request from this job is still open, begin nothing new. Finish that one or stop. Two kinds do not count: one you have already, because its skill lies in `/opt/data/skills/charter`, and one for which the command in `walle-skill-grow` under "Why is it not live?" prints "waits for the owner".
 6. Found nothing worth the effort? Answer `[SILENT]`. That is a good night, not a failed one.
 
