@@ -55,7 +55,7 @@ def due(board: dict) -> list[str]:
 
 
 def step(board: dict) -> None:
-    """Post the gallery of each film that became public; the hourly job of walle-mastodon-reshare boosts both."""
+    """Post the gallery of each film that became public."""
     names = due(board)
     if not names:
         return

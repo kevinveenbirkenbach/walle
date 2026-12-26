@@ -218,7 +218,7 @@ def main(argv: list[str]) -> int:
         with boards.opened(boards.HOME) as board:
             answer = run(args, board, now)
     except (boards.Refused, releases.desk.Refused, checks.Bad, OSError, ValueError) as error:
-        print(f"REFUSED, nothing was changed: {error}. Look at the job with `show` and correct the command.", file=sys.stderr)
+        print(f"REFUSED: {error}. Run `show`, then correct the command or the job and try again.", file=sys.stderr)
         return 1
     print(answer)
     return 0

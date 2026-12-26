@@ -12,7 +12,7 @@ FILES, UPLOADS = "/remote.php/dav/files/walle/", "/remote.php/dav/uploads/walle/
 SHARES = "/ocs/v2.php/apps/files_sharing/api/v1/shares"
 MAILBOX, ORDERS, RESULTS = "walle/postfach/an-robots", "walle/podcast/render/auftraege", "walle/podcast/render/ergebnisse"
 PREVIEWS, OPERATOR = "Podcast", "kevinveenbirkenbach"
-BLOCK = 6 * 1024 * 1024
+BLOCK = 2 * 1024 * 1024
 MOST_BYTES = 4_000_000_000
 DONE, FAILED, SUMS = "FERTIG", "FEHLER.txt", "SHA256SUMS"
 JSON = {"OCS-APIRequest": "true", "Accept": "application/json"}
@@ -52,20 +52,36 @@ def is_same(js, path: Path, name: str) -> bool:
     return True
 
 
-def put_large(js, path: Path, name: str) -> None:
-    folder = f"{UPLOADS}{uuid.uuid4().hex}"
-    target = {"Destination": ORIGIN + FILES + quote(name)}
-    page.need(ask(js, "MKCOL", folder, headers=target), 201)
+def sent_parts(js, folder: str) -> set[int]:
+    """Returns:
+        The numbers of the parts of a large file that arrived whole. The last one is sent again when it is shorter.
+    """
+    answer = page.need(ask(js, "PROPFIND", folder, headers={"Depth": "1"}), 207)
+    found = re.findall(rb"/(\d{5})</d:href>.*?<d:getcontentlength>(\d+)<", answer["body"], re.DOTALL)
+    return {int(number) for number, size in found if int(size) == BLOCK}
+
+
+def put_large(js, path: Path, name: str, until: float) -> None:
+    """Send a large file in parts. The next call goes on with the parts that are missing."""
+    with path.open("rb") as file:
+        mark = hashlib.file_digest(file, "sha256").hexdigest()[:32]
+    folder, target = f"{UPLOADS}walle-{mark}", {"Destination": ORIGIN + FILES + quote(name)}
+    page.need(ask(js, "MKCOL", folder, headers=target), 201, 405)
+    done = sent_parts(js, folder)
     for number, data in enumerate(blocks(path), 1):
-        page.need(ask(js, "PUT", f"{folder}/{number:05}", headers=target, data=data), 201, 204)
+        if number not in done:
+            page.in_time(until)
+            page.need(ask(js, "PUT", f"{folder}/{number:05}", headers=target, data=data), 201, 204)
     page.need(ask(js, "MOVE", f"{folder}/.file", headers=target | {"Overwrite": "F"}), 201)
 
 
-def put(js, path: Path, name: str) -> None:
+def put(js, path: Path, name: str, until: float) -> None:
     """Put a file into the cloud. The same file is left alone, another file of this name is never replaced."""
+    page.in_time(until)
     if there(js, name) is None:
         if path.stat().st_size > BLOCK:
-            put_large(js, path, name)
+            put_large(js, path, name, until)
+            page.in_time(until)
         else:
             new = {"If-None-Match": "*", "Content-Type": "application/octet-stream"}
             page.need(ask(js, "PUT", FILES + quote(name), headers=new, data=path.read_bytes()), 201, 204)
@@ -83,7 +99,7 @@ def send_letter(js, path: str) -> str:
         Where the letter lies. That proves the delivery, not that Robots has read it.
     """
     name = f"{MAILBOX}/{Path(path).name}"
-    put(js, Path(path), name)
+    put(js, Path(path), name, page.deadline())
     return name
 
 
@@ -95,7 +111,7 @@ def send_order(js, path: str) -> str:
     Returns:
         Where the order lies, with its mark FERTIG, which is set after every other file was compared.
     """
-    folder = Path(path)
+    folder, until = Path(path), page.deadline()
     base = f"{ORDERS}/{folder.name}"
     if there(js, ORDERS) is None:
         raise page.PageError("the folder of the film station is missing")
@@ -107,21 +123,24 @@ def send_order(js, path: str) -> str:
     make_folders(js, ORDERS, {folder.name})
     make_folders(js, base, parents)
     for file, name in names.items():
-        put(js, file, f"{base}/{name}")
+        put(js, file, f"{base}/{name}", until)
     page.need(ask(js, "PUT", FILES + quote(f"{base}/{DONE}"), headers={"If-None-Match": "*"}, data=b""), 201, 204)
     return base
 
 
-def get(js, name: str, path: Path) -> None:
+def get(js, name: str, path: Path, until: float) -> None:
+    """Fetch a file in parts. The next call goes on behind the part that is there."""
     size = there(js, name)
     if size is None or size > MOST_BYTES:
         raise page.PageError(f"{name} is missing or too large")
     draft = path.with_suffix(".part")
-    with draft.open("wb") as file:
-        for start in range(0, size, BLOCK):
+    with draft.open("ab") as file:
+        for start in range(file.tell(), size, BLOCK):
+            page.in_time(until)
             span = {"Range": f"bytes={start}-{min(start + BLOCK, size) - 1}"}
             file.write(page.need(ask(js, "GET", FILES + quote(name), headers=span), 200, 206)["body"])
     if draft.stat().st_size != size:
+        draft.unlink()
         raise page.PageError(f"{name} came incomplete")
     draft.replace(path)
 
@@ -134,14 +153,15 @@ def fetch_result(js, path: str) -> str:
     Returns:
         fetched, failed or pending.
     """
-    folder = Path(path)
+    folder, until = Path(path), page.deadline()
     base = f"{RESULTS}/{folder.name}"
     is_failed = there(js, f"{base}/{FAILED}") is not None
     if not is_failed and there(js, f"{base}/{DONE}") is None:
         return "pending"
     folder.mkdir(parents=True, exist_ok=True)
     for name in (FAILED,) if is_failed else (SUMS, "protokoll.json", "bilder.mp4"):
-        get(js, f"{base}/{name}", folder / name)
+        if not (folder / name).exists():
+            get(js, f"{base}/{name}", folder / name, until)
     if is_failed:
         return "failed"
     (folder / DONE).touch()
@@ -169,7 +189,7 @@ def preview(js, path: str) -> str:
         A link that only the operator can open. He may read the file and not change it.
     """
     name = f"{PREVIEWS}/{Path(path).name}"
-    put(js, Path(path), name)
+    put(js, Path(path), name, page.deadline())
     if not shares(js, name):
         wish = urlencode({"path": f"/{name}", "shareType": 0, "shareWith": OPERATOR, "permissions": 1}).encode()
         kind = {"Content-Type": "application/x-www-form-urlencoded"}

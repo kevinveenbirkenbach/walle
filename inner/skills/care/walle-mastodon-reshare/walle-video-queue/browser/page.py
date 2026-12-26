@@ -1,12 +1,32 @@
 import base64
 import json
+import time
 from pathlib import Path
 
 CODE = Path(__file__).with_name("request.js")
 
 
+SECONDS = 75
+
+
 class PageError(Exception):
     pass
+
+
+class Unfinished(PageError):
+    pass
+
+
+def deadline() -> float:
+    """Returns:
+        When this call must end. Hermes closes a browser that got no new call for about two minutes.
+    """
+    return time.monotonic() + SECONDS
+
+
+def in_time(until: float) -> None:
+    if time.monotonic() > until:
+        raise Unfinished("the time of this call is over; run the same call again, it goes on where it stopped")
 
 
 def coded(data: bytes) -> str:

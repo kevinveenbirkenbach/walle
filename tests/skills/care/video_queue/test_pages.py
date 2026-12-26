@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import unittest
+from unittest.mock import patch
 from urllib.parse import unquote
 
 import cloud_page
@@ -36,7 +37,17 @@ class Cloud:
             return self.answer(200, json.dumps({"ocs": {"data": self.shares}}).encode())
         return getattr(self, sent["method"].lower())(sent, unquote(sent["path"]).removeprefix(cloud_page.FILES))
 
-    def propfind(self, _sent, name):
+    def move(self, sent, name):
+        folder = name.removesuffix("/.file")
+        parts = sorted(part for part in self.files if part.startswith(f"{folder}/"))
+        target = unquote(sent["headers"]["Destination"]).removeprefix(cloud_page.ORIGIN + cloud_page.FILES)
+        self.files[target] = b"".join(self.files.pop(part) for part in parts)
+        return self.answer(201)
+
+    def propfind(self, sent, name):
+        if sent["headers"]["Depth"] == "1":
+            rows = [f"<d:href>{part}</d:href><d:getcontentlength>{len(data)}<" for part, data in self.files.items() if part.startswith(f"{name}/")]
+            return self.answer(207, "".join(rows).encode())
         if name not in self.files:
             return self.answer(404)
         return self.answer(207, f"<d:getcontentlength>{len(self.files[name])}</d:getcontentlength><oc:fileid>7</oc:fileid>".encode())
@@ -84,6 +95,25 @@ class CloudTest(QueueCase):
         with self.assertRaises(page.PageError):
             cloud_page.send_letter(self.cloud, str(letter))
         self.assertNotIn("PUT", self.cloud.calls)
+
+    def test_a_large_file_goes_on_after_a_break(self):
+        film, parts = self.home / "f.mp4", []
+        film.write_bytes(b"0123456789")
+
+        def in_time(_until):
+            parts.append(1)
+            if len(parts) == 4:
+                raise page.Unfinished("later")
+
+        with patch.object(cloud_page, "BLOCK", 4):
+            with patch.object(page, "in_time", in_time), self.assertRaises(page.Unfinished):
+                cloud_page.put(self.cloud, film, "f", 0)
+            self.assertNotIn("f", self.cloud.files)
+            cloud_page.put(self.cloud, film, "f", page.deadline())
+            self.assertEqual((self.cloud.files["f"], self.cloud.calls.count("PUT")), (b"0123456789", 3))
+            (self.home / "g.part").write_bytes(b"0123")
+            cloud_page.get(self.cloud, "f", self.home / "g.x", page.deadline())
+        self.assertEqual((self.home / "g.x").read_bytes(), b"0123456789")
 
     def test_a_result_is_fetched_only_when_it_is_complete(self):
         base = f"{cloud_page.RESULTS}/o"
