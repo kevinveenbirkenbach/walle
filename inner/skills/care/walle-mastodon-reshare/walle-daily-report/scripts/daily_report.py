@@ -7,6 +7,9 @@ import urllib.request
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-login/scripts")
+sys.path.append("/opt/data/skills/charter/care/walle-mastodon-reshare/walle-daily-post/scripts")
+
 ZONE = ZoneInfo("Europe/Berlin")
 OPERATOR = "@kevinveenbirkenbach@microblog.veen.world"
 PEERTUBE = "https://video.veen.world/api/v1"
