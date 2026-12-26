@@ -1,0 +1,166 @@
+"""Yesterday's activity on every tracked channel, without a model: stdout for Matrix, a direct post for Mastodon."""
+
+import importlib
+import json
+import re
+import sqlite3
+import sys
+import urllib.request
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+ZONE = ZoneInfo("Europe/Berlin")
+OPERATOR = "@kevinveenbirkenbach@microblog.veen.world"
+PEERTUBE = "https://video.veen.world/api/v1"
+CHANNELS = ("strom_und_seele", "walle_channel")
+GITHUB = "https://api.github.com/users/wallededomo/events/public?per_page=100"
+DATABASE = "file:/opt/data/state.db?mode=ro"
+TITLE = "Tagesbericht"
+LIMIT = 500
+ROOMS = "/opt/data/private/report-rooms.json"
+UNTRACKED = "Nicht erfasst: Mail, Mastodon-Benachrichtigungen und fremde DMs, Pixelfed-Kommentare."
+
+
+def period(day: str) -> tuple[float, float]:
+    start = datetime.combine(datetime.fromisoformat(day).date(), time(), ZONE)
+    return start.timestamp(), (start + timedelta(days=1)).timestamp()
+
+
+def inside(stamp: str, span: tuple[float, float]) -> bool:
+    return span[0] <= datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < span[1]
+
+
+def fetch(url: str):
+    request = urllib.request.Request(url, headers={"User-Agent": "walle"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read(3_000_000))
+
+
+def names(found) -> str:
+    return ", ".join(sorted(set(found))) or "niemand"
+
+
+def mastodon(span) -> list[str]:
+    client = importlib.import_module("mastodon_login").connect()
+    me = client.get("v1/accounts/lookup", acct="walle")["id"]
+    recent = client.get(f"v1/accounts/{me}/statuses", limit=40)
+    mine = [s for s in recent if inside(s["created_at"], span) and TITLE not in s["content"]]
+    posts = [s for s in mine if not s["reblog"] and not s["in_reply_to_id"]]
+    replies = [s for s in mine if s["in_reply_to_id"]]
+    boosts = [s for s in mine if s["reblog"]]
+    told = [mention["acct"] for s in replies for mention in s["mentions"]]
+    incoming = []
+    for status in recent:
+        if status["replies_count"] and not status["reblog"]:
+            context = client.get(f"v1/statuses/{status['id']}/context")["descendants"]
+            incoming += [
+                r["account"]["acct"] for r in context if r["account"]["id"] != me and inside(r["created_at"], span)
+            ]
+    return [
+        f"Mastodon: {len(posts)} Beiträge, {len(replies)} Antworten an {names(told)}, {len(boosts)} geteilt",
+        f"Antworten an mich: {len(incoming)} von {names(incoming)}",
+    ]
+
+
+def pixelfed(span) -> list[str]:
+    recent = importlib.import_module("pixelfed_api").connect().recent()
+    return [f"Pixelfed: {sum(inside(s['created_at'], span) for s in recent)} Beiträge"]
+
+
+def peertube(span) -> list[str]:
+    films, comments = [], []
+    for channel in CHANNELS:
+        for video in fetch(f"{PEERTUBE}/video-channels/{channel}/videos?count=100")["data"]:
+            if inside(video["publishedAt"], span):
+                films.append(video["name"])
+            for comment in fetch(f"{PEERTUBE}/videos/{video['uuid']}/comment-threads?count=50")["data"]:
+                if comment.get("account") and inside(comment["createdAt"], span):
+                    comments.append(f"{comment['account']['name']}@{comment['account']['host']}")
+    lines = [f"PeerTube: {len(films)} neue Videos, {len(comments)} Kommentare von {names(comments)}"]
+    return lines + [f"  • {name}" for name in films]
+
+
+def github(span) -> list[str]:
+    found = {}
+    for event in fetch(GITHUB):
+        if not inside(event["created_at"], span):
+            continue
+        payload = event["payload"]
+        item = payload.get("pull_request") or payload.get("issue") or {}
+        label = event["repo"]["name"].split("/")[-1] + (f"#{item['number']}" if "number" in item else "")
+        kind = event["type"].removesuffix("Event")
+        found.setdefault(kind, set()).add(label)
+    parts = [f"{kind}: {', '.join(sorted(labels))}" for kind, labels in sorted(found.items())]
+    return ["GitHub (öffentlich):"] + [f"  • {part}" for part in parts or ["nichts"]]
+
+
+def rooms() -> dict:
+    try:
+        with open(ROOMS, encoding="utf-8") as file:
+            return json.load(file)
+    except OSError:
+        return {}
+
+
+def chats(span) -> list[str]:
+    known = rooms()
+    with sqlite3.connect(DATABASE, uri=True) as database:
+        rows = database.execute(
+            "select s.source, coalesce(s.display_name, s.user_id, s.chat_id, ''), count(*) from messages m "
+            "join sessions s on s.id = m.session_id where s.source in ('matrix', 'api_server') "
+            "and m.role = 'assistant' and length(m.content) > 0 and m.tool_calls is null "
+            "and m.timestamp >= ? and m.timestamp < ? group by 1, 2 order by 3 desc",
+            span,
+        ).fetchall()
+    lines = [f"  • {'API' if source == 'api_server' else known.get(name, name)}: {count} Antworten" for source, name, count in rows]
+    return ["Gespräche:"] + (lines or ["  • keine"])
+
+
+SOURCES = (chats, mastodon, pixelfed, peertube, github)
+
+
+def report(day: str) -> str:
+    span = period(day)
+    lines = [f"📋 {TITLE} {day}"]
+    for source in SOURCES:
+        try:
+            lines += source(span)
+        except Exception as error:  # one broken channel must not hide the others
+            lines.append(f"{source.__name__}: nicht erreichbar ({type(error).__name__})")
+    return "\n".join(lines + [UNTRACKED])
+
+
+def direct_posts(text: str) -> list[str]:
+    """Returns:
+        The report as posts for the operator only. Other handles lose their @, or Mastodon would send it to them too.
+    """
+    body = re.sub(r"@(?=\w)", "(at)", text)
+    head, parts = OPERATOR + " ", [""]
+    for line in body.split("\n"):
+        line = line[: LIMIT - len(head) - 1]
+        if len(head) + len(parts[-1]) + len(line) + 1 > LIMIT:
+            parts.append("")
+        parts[-1] += line + "\n"
+    return [head + part.rstrip() for part in parts]
+
+
+def send(day: str, text: str) -> None:
+    client = importlib.import_module("mastodon_login").connect()
+    previous = None
+    for number, part in enumerate(direct_posts(text)):
+        body = {"status": part, "visibility": "direct", "language": "de", "in_reply_to_id": previous}
+        previous = client.post("v1/statuses", f"walle-report-{day}-{number}", body)["id"]
+
+
+def main(arguments: list[str]) -> int:
+    day = next((a for a in arguments if a != "--dry-run"), None)
+    day = day or (datetime.now(ZONE).date() - timedelta(days=1)).isoformat()
+    text = report(day)
+    print(text)
+    if "--dry-run" not in arguments:
+        send(day, text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
