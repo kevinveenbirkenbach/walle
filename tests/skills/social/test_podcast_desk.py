@@ -27,6 +27,24 @@ def public(total):
 
 
 class QueueTest(unittest.TestCase):
+    def test_missing_language_stops_legacy_entries_before_network_access(self):
+        state = queue(1)
+        item = state["episodes"]["0"]
+        del item["language"]
+        with self.assertRaisesRegex(MODULE.Refused, "set the guest language code"):
+            MODULE.describe(item)
+        with self.assertRaisesRegex(MODULE.Refused, "set the guest language code"):
+            MODULE.ask(Mock(), state, "0", "guest", "question")
+        with self.assertRaisesRegex(MODULE.Refused, "set the guest language code"):
+            MODULE.published(state, "0", "video", DAY)
+
+    def test_channel_includes_later_pages_and_skips_current_video(self):
+        videos = [{"uuid": str(i), "name": f"Title {i}"} for i in range(101)]
+        pages = [{"total": 101, "data": videos[:100]}, {"total": 101, "data": videos[100:]}]
+        with patch.object(MODULE, "fetch", side_effect=pages) as fetch:
+            self.assertEqual(MODULE.channel_titles("0"), [v["name"] for v in videos[1:]])
+            self.assertIn("start=100", fetch.call_args.args[0])
+
     def test_one_episode_a_day(self):
         state = queue(3)
         self.assertEqual(MODULE.due(state, DAY), ["0"])

@@ -60,7 +60,14 @@ def channel_titles(skip: str = "") -> list[str]:
     """Returns:
         The titles of the public videos of the channel, without the one with the uuid `skip`.
     """
-    videos = fetch(f"video-channels/{CHANNEL}/videos?count=100")["data"]
+    videos = []
+    while True:
+        page = fetch(f"video-channels/{CHANNEL}/videos?count=100&start={len(videos)}")
+        videos.extend(page["data"])
+        if len(videos) >= page["total"]:
+            break
+        if not page["data"]:
+            raise Refused("the channel listing is incomplete")
     return [video["name"] for video in videos if video["uuid"] != skip]
 
 
@@ -97,6 +104,13 @@ def due(state: dict, day: str) -> list[str]:
     return topical + others[: max(0, limit - done - len(topical))]
 
 
+def guest_language(item: dict) -> str:
+    code = item.get("language")
+    if not isinstance(code, str) or not re.fullmatch(r"[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", code):
+        raise Refused("set the guest language code")
+    return code
+
+
 def add(state: dict, name: str, facts: dict) -> None:
     """Args:
         state: the queue.
@@ -105,8 +119,7 @@ def add(state: dict, name: str, facts: dict) -> None:
     """
     if name in state["episodes"]:
         raise Refused(f"episode {name} exists")
-    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", facts["language"]):
-        raise Refused("set the guest language code")
+    guest_language(facts)
     date.fromisoformat(facts["recorded"])
     state["episodes"][name] = {**facts, "file": "", "consent": "", "published": "", "url": ""}
 
@@ -121,19 +134,21 @@ def ready(state: dict, name: str, file: str, consent: str) -> None:
 
 def published(state: dict, name: str, url: str, day: str) -> None:
     item = episode(state, name)
+    language = guest_language(item)
     video = fetch("videos/" + url.rstrip("/").rsplit("/", 1)[-1])
     if (video["channel"]["name"], video["privacy"]["id"], video["state"]["id"]) != (CHANNEL, 1, 1):
         raise Refused("the video is not public on the channel")
-    if not video.get("language") or video["language"]["id"] != item["language"]:
+    if not video.get("language") or video["language"]["id"] != language:
         raise Refused("the video language differs from the guest language")
     check_title(video["name"], channel_titles(skip=video["uuid"]))
     item.update(url=url, published=day)
 
 
 def describe(item: dict) -> str:
+    language = guest_language(item)
     if item.get("description"):
         return item["description"]
-    if item["language"] != "de":
+    if language != "de":
         raise Refused("supply a reviewed description in the guest language")
     recorded = date.fromisoformat(item["recorded"]).strftime("%d.%m.%Y")
     return (
@@ -170,7 +185,7 @@ def reachable(account: dict) -> bool:
 
 
 def ask(client, state: dict, name: str, address: str, question: str) -> None:
-    if episode(state, name)["language"] != "de":
+    if guest_language(episode(state, name)) != "de":
         raise Refused("use a localized public call instead of the German invitation")
     account = client.get("v1/accounts/lookup", acct=address.lstrip("@"))
     if not reachable(account):
