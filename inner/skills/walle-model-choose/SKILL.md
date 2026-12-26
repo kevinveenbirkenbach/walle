@@ -16,6 +16,8 @@ description: Pick the model for a task and stay within the model budget; handle 
 
 ## Schedule work across the Pi and approved workers
 
+This scheduling policy takes effect once the dispatcher is installed. Until then, keep existing schedules, check available capacity before starting work and defer blocked jobs. Do not schedule a model to poll every minute.
+
 Use a deterministic script for each arrival, completion and minute tick. Never invoke a model for the scheduling decision. Consider ready jobs by class: household safety and interaction, due commitments, new interviews, then backfills. Promote waiting batch jobs one batch class after six hours, never over safety. Break ties by deadline, then oldest first. Skip a blocked job without blocking unrelated work. Keep one durable record per input version and segment, with class, deadline, consent, eligible workers, peak memory, output size, quality floor and last checkpoint. Claim a slot atomically. Reconcile expired leases before retrying; an unacknowledged remote job is not a free slot.
 
 1. Filter by permissions, privacy, budget and capabilities first. Never send raw recordings, biometrics or secrets outside. Script fixed notices, counting and reports. Only send cleared picture assets to the isolated renderer; sound and assembly stay local. Keep one distinct render per worker. No paid fallback without approval.
