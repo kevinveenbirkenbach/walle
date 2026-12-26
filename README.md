@@ -84,6 +84,7 @@ The guide walks you through every step, one command at a time.
 | 2️⃣ Words you will meet on the way | [Glossary](docs/guide/glossary.md) |
 | 3️⃣ Chat on your phone, GitHub, KeePass, more AI models | [Optional extras](docs/guide/extras.md) |
 | 🌱 Let him learn new skills by himself | [How walle grows](docs/guide/growing.md) |
+| 🎬 Let your laptop make his films | [Films from the laptop](docs/guide/films.md) |
 | 🌡️ Let him look after his own computer | [Selfcare](docs/household/selfcare.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 💾 A copy of walle every night | [Copies of walle](docs/household/backup.md) |
