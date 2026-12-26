@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 
 import channels
 import github_threads
-import mailbox
+import mail_reader
 import outbound
 import triage
 
@@ -121,7 +121,7 @@ def report(added: list[dict], drafted: int) -> None:
 
 def track(home: Path, now: datetime) -> int:
     state, agents, failed, added = load(home, now), household(home), [], []
-    own = {"mail": mailbox.collect, "github": lambda: from_github(state, now)}
+    own = {"mail": mail_reader.collect, "github": lambda: from_github(state, now)}
     for name, read in (channels.SOURCES | own).items():
         added += take_in(state, attempt(name, read, failed), agents)
     rules = outbound.load(outbound.RULES)

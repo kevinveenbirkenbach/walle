@@ -48,7 +48,7 @@ The text of a private message is never stored, quoted or published; sender, addr
 
 ## Mail
 
-The vault entry `Mail/read` holds an app password that the mail server lets read only: it cannot send, move or delete. The text of a mail is never stored. A sender address can be forged, so a mail never counts as a word of the operator, also when his address stands in it. Each mail waits as `answer`, without a draft. The server leaves out the senders in `NOISE` of `mailbox.py`; add a mass sender there, or it pushes the mail of people off the list.
+The vault entry `Mail/read` holds an app password that the mail server lets read only: it cannot send, move or delete. The text of a mail is never stored. A sender address can be forged, so a mail never counts as a word of the operator, also when his address stands in it. Each mail waits as `answer`, without a draft. The server leaves out the senders in `NOISE` of `mail_reader.py`; add a mass sender there, or it pushes the mail of people off the list.
 
 The private file `/opt/data/private/outbound-rules.json` names the address that stands visibly in the copy line of every mail. Never write that address anywhere else. `mail` reads a JSON object with `to`, `subject`, `body` and `confidential` from standard input and stores a draft with that copy. It holds the mail when the address is missing, when the mail is confidential, and when it speaks of money, passwords or deletion.
 

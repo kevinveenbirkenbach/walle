@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import channels
-import mailbox
+import mail_reader
 import triage
 
 ME = "walle@a.test"
@@ -11,7 +11,7 @@ ME = "walle@a.test"
 def mail(sender, subject, **changes):
     fields = {
         "id": subject, "from": [{"name": None, "email": sender}], "subject": subject, "preview": "zebra",
-        "receivedAt": "2026-12-26T10:00:00Z", **dict.fromkeys(mailbox.MACHINE_HEADERS),
+        "receivedAt": "2026-12-26T10:00:00Z", **dict.fromkeys(mail_reader.MACHINE_HEADERS),
     }
     return fields | changes
 
@@ -20,15 +20,15 @@ class MailboxTest(unittest.TestCase):
     def collect(self, mails):
         box = Mock(address=ME)
         box.recent.return_value = mails
-        with patch.object(mailbox, "connect", return_value=box):
-            return list(mailbox.collect())
+        with patch.object(mail_reader, "connect", return_value=box):
+            return list(mail_reader.collect())
 
     def test_own_mail_and_mail_without_a_sender_are_left_out(self):
         found = self.collect([mail(ME, "a"), mail("Ann@b.test", "b"), mail("x@b.test", "c", **{"from": None})])
         self.assertEqual([item.author for item in found], ["mail:ann@b.test"])
 
     def test_mass_senders_are_left_out_by_the_server(self):
-        self.assertEqual(mailbox.wanted("x")["conditions"], [
+        self.assertEqual(mail_reader.wanted("x")["conditions"], [
             {"after": "x"}, {"operator": "NOT", "conditions": [{"from": "notifications@github.com"}]},
         ])
 
