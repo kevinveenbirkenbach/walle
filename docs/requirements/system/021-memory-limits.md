@@ -20,7 +20,7 @@ As the owner I want to see for each program how much it may take and how much it
 | 2 | How is it switched on? | One line in the start options of the Pi, written by the program that sets up the Pi, and a check after the start whether it works | A second start option in another file would be forgotten. |
 | 3 | Where do the numbers stand? | One table in this repository: program, most it may take, how important it is | One place to look and to change. |
 | 4 | Where do the numbers come from? | Measured for a week, then the highest value plus a quarter | A guess is either too small, and the program dies, or too large, and it helps nobody. |
-| 5 | What if all of them take the most at the same time? | What the Pi itself, the programs marked "always" (the smart home and the voice are two of them) and walle's box may take fits into the memory together. The rest may share | The sum of all limits may be larger than 8 GB, the sum of these may not. |
+| 5 | What if all of them take the most at the same time? | What the Pi itself, the programs marked "always" (the smart home and the voice are two of them) and walle's box may take fits into the memory together. All other programs share what is left, under one common limit | The single limits of the others may add up to more than that, their common limit may not. So they can never take the room of the important ones. |
 | 6 | What about the programs inside walle's box? | The roles of core bring their limits themselves. The box as a whole has a limit too: 6 GiB today, less when the programs marked "always" need the room | One rule in one place. |
 
 ## Approach
@@ -55,6 +55,7 @@ flowchart TD
 - [ ] One table names each service and each box that this repository installs on the Pi. A test is red when one of them is missing in it.
 - [ ] Each of them runs with exactly the limit of the table. A test reads it from the running system, not from a file.
 - [ ] The limits of the programs marked "always", the limit of walle's box and 1 GB for the Pi itself fit together into the memory the Pi really has. A test adds them up.
+- [ ] All other programs run in one group, and the limit of this group is not larger than what is left then. While the important ones take all they may, a test lets another program grow: only programs of this group are stopped, never an important one.
 - [ ] The box for the restore test starts only when its limit is free at that moment. Otherwise the test waits and says so.
 
 ### When one wants too much
@@ -62,7 +63,8 @@ flowchart TD
 - [ ] A test program that eats memory without an end is stopped at its limit. The program beside it does not notice.
 - [ ] The program that was stopped starts anew by itself after the first and the second time in one hour. After the third time it stays off.
 - [ ] The owner gets one sentence with the name of the program and what does not work meanwhile, after the first time and when it stays off, and none in between.
-- [ ] A program whose highest value of a day was above nine tenths of its limit is named in walle's weekly look, before it fails.
+- [ ] When a program takes more than nine tenths of its limit, the owner hears it within ten minutes, once a day at most for each program. A program that jumps to its limit faster gets no such warning; the sentences after a stop, as above, name it.
+- [ ] walle's weekly look names all programs that were above nine tenths in this week.
 
 ### Seeing it
 

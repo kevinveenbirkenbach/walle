@@ -120,7 +120,8 @@ Checked on the branch `feature/walle` of core at `24c8a19b`. The inventory templ
 
 ### Films
 
-- [x] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites, also not when two run at the same time. A second run copies nothing. It says `OK` only when the films are on the disk and not just in the memory of the Pi, and the comparison reads them from there.
+- [x] `make media-copy` can be stopped and continued, compares checksums, never deletes and never overwrites, also not when two run at the same time. A second run copies nothing.
+- [ ] It says `OK` only when the films are on the disk and not just in the memory of the Pi, and the comparison surely reads them from there.
 - [x] The docs say which formats play directly on phones, browsers and the projector.
 
 ## Tests

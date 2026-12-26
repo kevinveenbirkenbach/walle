@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ SKILL = (
     / "walle-name-protect"
 )
 GUARD = SKILL / "scripts" / "private_words.py"
-WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n"
+WORDS = "Rumpelstilz\nTim\n\nJörgen\nMain Street 5\n𐐀𐐁\n"
 HARMLESS = {
     "name": "note.md",
     "text": "hello\n",
@@ -77,6 +78,11 @@ class GuardCase(unittest.TestCase):
     def new_clone(self, name):
         self.git(self.clones, "clone", "--quiet", str(self.home / "remote.git"), name)
         return self.clones / name
+
+    def use_older_hook(self):
+        hook = self.clone / ".git" / "hooks" / "pre-push"
+        text = hook.read_text(encoding="utf-8")
+        hook.write_text(text.replace('push "$2"', 'push "$1"'), encoding="utf-8")
 
     def commit(self, **changed):
         made = HARMLESS | changed
@@ -163,6 +169,47 @@ class TestPush(GuardCase):
         done = self.push(MAIN)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_only_the_place_the_push_goes_to_counts_as_public(self):
+        self.commit(text="for Rumpelstilz\n")
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        self.git(self.home, "init", "--quiet", "--bare", "public.git")
+        public = str(self.home / "public.git")
+        self.git(self.clone, "remote", "set-url", "--push", "origin", public)
+        self.commit(text="for somebody\n")
+        for older in (False, True):
+            with self.subTest(older_hook=older):
+                if older:
+                    self.use_older_hook()
+                done = self.push(MAIN)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("word 1", done.stderr)
+                self.assertEqual(self.git(self.home / "public.git", "for-each-ref"), "")
+
+    def test_an_older_hook_reads_for_each_of_several_places(self):
+        self.commit(text="for Rumpelstilz\n")
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        self.git(self.home, "init", "--quiet", "--bare", "public.git")
+        for place in ("remote.git", "public.git"):
+            self.git(self.clone, "remote", "set-url", "--push", "--add", "origin", str(self.home / place))
+        self.commit(text="for somebody\n")
+        self.use_older_hook()
+        self.assertIn("word 1", self.push(MAIN).stderr)
+        self.assertEqual(self.git(self.home / "public.git", "for-each-ref"), "")
+
+    def test_a_push_to_a_place_that_moved_on_stops_until_the_next_fetch(self):
+        self.commit(text="for Rumpelstilz\n")
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        first, self.clone = self.clone, self.new_clone("second")
+        self.git(self.clone, "checkout", "--quiet", "-B", "main", "origin/main")
+        self.commit(text="for somebody\n")
+        self.assertEqual(self.push(MAIN).returncode, 0)
+        self.clone = first
+        self.commit(name="other.md")
+        self.assertIn("word 1", self.push("HEAD:refs/heads/other").stderr)
+        self.git(self.clone, "fetch", "--quiet", "origin")
+        done = self.push("HEAD:refs/heads/other")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_other_spellings_are_found(self):
         spellings = {
             "Tim's room": 2,
@@ -172,6 +219,10 @@ class TestPush(GuardCase):
             '"text": "J\\u00f6rgen"': 4,
             "Jo\u0308rgen": 4,
             "main  street 5": 5,
+            "Hello\\nTim": 2,
+            "Hello\\tTim": 2,
+            "C:\\tim": 2,
+            "\\ud801\\udc00\\ud801\\udc01": 6,
         }
         for text, word in spellings.items():
             with self.subTest(text):
@@ -233,6 +284,51 @@ class TestInstall(GuardCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn(str(hook), done.stderr)
         self.assertEqual(hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
+
+    def test_a_shared_folder_for_hooks_is_guarded(self):
+        shared = self.home / "shared"
+        self.git(self.home, "config", "--global", "core.hooksPath", str(shared))
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for clone in (self.clone, self.new_clone("second")):
+            with self.subTest(clone.name):
+                self.clone = clone
+                self.commit(text="for Rumpelstilz\n")
+                self.assert_stopped(self.push(MAIN), 1)
+
+    def test_a_clone_with_hooks_among_its_own_files_is_named(self):
+        self.git(self.clone, "config", "core.hooksPath", ".githooks")
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f"{self.clone} is not guarded", done.stderr)
+        self.assertFalse((self.clone / ".githooks").exists())
+
+    def test_a_hook_that_was_joined_by_hand_stays(self):
+        self.assertEqual(self.guard("install", self.clones).returncode, 0)
+        hook = self.clone / ".git" / "hooks" / "pre-push"
+        joined = hook.read_text(encoding="utf-8").replace("exec ", "check-size\n")
+        hook.write_text(joined, encoding="utf-8")
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("still calls the guard", done.stderr)
+        self.assertEqual(hook.read_text(encoding="utf-8"), joined)
+
+    def test_a_folder_that_takes_no_hook_is_named_and_the_others_are_guarded(self):
+        hooks = self.clone / ".git" / "hooks"
+        shutil.rmtree(hooks)
+        hooks.write_text("no folder", encoding="utf-8")
+        second = self.new_clone("second")
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f"{self.clone} is not guarded", done.stderr)
+        self.assertIn(f"guarded: {second}", done.stdout)
+
+    def test_a_second_working_folder_is_guarded_too(self):
+        self.commit()
+        self.git(self.clone, "worktree", "add", "--quiet", str(self.clones / "beside"))
+        done = self.guard("install", self.clones)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"guarded: {self.clones / 'beside'}", done.stdout)
 
     def test_it_can_run_again(self):
         for _ in range(2):

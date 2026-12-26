@@ -327,6 +327,17 @@ class TestSpokenThings(ProgramCase):
         self.lands("milk")
         self.assertEqual(["7 milk"], self.cloud.titles())
 
+    def test_a_clock_that_is_set_back_opens_nothing_and_shuts_nothing_for_long(self):
+        now = time.time()
+        clock = self.enterContext(unittest.mock.patch.object(orders.time, "time", return_value=now))
+        for _ in range(5):
+            self.lands("milk")
+        clock.return_value = now - 3600
+        self.refused(wish("milk"))
+        clock.return_value = now - 3600 + 601
+        self.lands("milk")
+        self.assertEqual(["6 milk"], self.cloud.titles())
+
     def test_things_at_the_same_moment_all_count(self):
         running = [self.start() for _ in range(4)]
         for _process, here in running:

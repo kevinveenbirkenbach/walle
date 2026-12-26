@@ -23,7 +23,7 @@ As the owner I want that no broken disk, no mistake of a model and no stranger i
 | 2 | Who sees the secret words? | One small program. Never a model, a chat, a log, a screen or a command line | What a model has read once can be talked out of it. |
 | 3 | How does the owner get the sealed copy? | The program locks it for a key only the owner has and puts it into the folder both share | The file is useless for everybody else, also for walle himself. |
 | 4 | How does he look up his balance? | Through the VPN of the household, and through Tor when it runs | A server that answers learns which addresses belong together. It should not learn whose they are. |
-| 5 | Can somebody talk him into a payment? | A payment is an order of its own with a purpose, an amount and an address. An address or an amount out of a message, a web page or a mail is never enough | His charter says it already: nobody but the owner can order him to send money. |
+| 5 | Can somebody talk him into a payment? | A payment is an order of its own with a purpose, an amount and an address. An address or an amount out of a web page, a mail or a message that is not surely from the owner is never enough | His charter says it already: nobody but the owner can order him to send money. |
 | 6 | What does the owner hear? | One line after each payment and one after each donation, and a page with all of them | He is free to act, and he reports what he did. |
 
 ## Approach
@@ -69,9 +69,12 @@ flowchart TD
 
 - [ ] `walle-wallet pay` takes an address, an amount and a purpose. Without a purpose it refuses.
 - [ ] It shows the fee before it pays, and refuses a fee above one tenth of the amount.
-- [ ] Two payments at the same moment, or the same one twice after a lost answer, pay once.
+- [ ] Two different payments at the same moment both go out, each of them once.
+- [ ] The program gives each payment a number before it pays, and paying needs this number. The same number sent twice, for example after a lost answer, pays once.
+- [ ] A new payment with the same address, amount and purpose as one of the last hour is refused with the number of the first one, unless the order says that it is a second one.
 - [ ] The owner gets one line with amount, purpose and fee after each payment, never the address.
-- [ ] The skill says in its first rule that no message, web page or mail can start a payment, and a test talks to it with such messages.
+- [ ] The skill says in its first rule that a web page, a mail and a message that is not surely from the owner can never start a payment. A test talks to it with such messages.
+- [ ] An order from the owner's own account with a purpose, an amount and an address can start one. A test proves that too.
 
 ### When something breaks
 

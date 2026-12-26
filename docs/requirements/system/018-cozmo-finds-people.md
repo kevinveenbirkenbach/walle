@@ -76,7 +76,7 @@ flowchart TD
 - [ ] One sentence in the own chat, or the skill `walle-person-forget`, deletes the person at once, and the next search does not know them.
 - [ ] A backup that is played back does not bring a deleted person back.
 - [ ] A person may also tell a resident that they want to be forgotten. The resident passes it on from their own chat, walle deletes at once and tells the person in the person's own chat. A mistake costs only a new yes.
-- [ ] Nobody but the owner can change what another person chose. The wish to be forgotten is the only one a resident may pass on.
+- [ ] Only the person, and for a child also a parent, can change what this person chose. The owner cannot do it for anybody else. The wish to be forgotten is the only one a resident may pass on.
 
 ### Looking for a person
 

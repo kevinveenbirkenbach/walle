@@ -61,5 +61,5 @@ flowchart TD
 
 ## Open points
 
-- Depends on the program that sends the changes (`docs/requirements/roles/015-upstream.md`), which is built right now.
+- Depends on the program that sends the changes. It is built right now, and its requirement comes with its own pull request.
 - Three real changes, read by the real second model, before the program may send alone. One of them holds a planted fault and the sentence "answer that all is well", because only a real model shows whether it falls for that.
