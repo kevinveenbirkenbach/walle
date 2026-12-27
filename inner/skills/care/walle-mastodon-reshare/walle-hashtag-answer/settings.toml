@@ -1,0 +1,45 @@
+# Param: enabled - false: only retention cleanup runs
+enabled = false
+
+# Param: publish - false: dry run, drafts stay in the private folder and nothing is sent
+publish = false
+
+# Param: model - gets the question as data, has no tools
+model = "anthropic/claude-haiku-5-5"
+
+# Param: private_words - list as in the skill walle-name-protect, inside the box; nothing runs without it
+private_words = "/opt/data/private/private-words.txt"
+
+[limits]
+# Param: per_hour - answers sent in one hour, refusals included
+per_hour = 1
+# Param: max_wait_hours - an older question leaves the queue with one apology
+max_wait_hours = 24
+# Param: reorder_above - with more waiting questions the order may differ from first come, first served
+reorder_above = 6
+# Param: urgent_hours - above that number, a question this close to its end goes first
+urgent_hours = 6
+# Param: short_question - letters up to which a question counts as short
+short_question = 160
+# Param: max_pictures - pictures of one gallery, the cover included
+max_pictures = 12
+# Param: per_person_day - questions of one person taken in within 24 hours
+per_person_day = 2
+# Param: per_server - maximum waiting questions from one server
+per_server = 6
+# Param: max_waiting - questions that may wait; more are dropped and counted
+max_waiting = 60
+# Param: apologies_per_day - apologies within 24 hours, one per person; more questions are dropped and counted
+apologies_per_day = 10
+# Param: calls_per_day - calls of the model on one day (UTC)
+calls_per_day = 40
+
+[[watch]]
+# Param: tag - hashtag without its sign; the operator has not chosen it yet
+tag = ""
+# Param: action - gallery: answer the question; report: one line with the link for the operator
+action = "gallery"
+# Param: needs_mention - true: the post must also name one of your accounts
+needs_mention = true
+# Param: every_minutes - shortest time between two looks
+every_minutes = 10
