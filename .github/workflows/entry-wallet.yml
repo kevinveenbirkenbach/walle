@@ -1,0 +1,51 @@
+name: 🪙 wallet
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/entry-wallet.yml
+      - inner/skills/walle-account-manage/walle-wallet-use/**
+      - scripts/household/wallet/**
+      - tests/skills/wallet/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/entry-wallet.yml
+      - inner/skills/walle-account-manage/walle-wallet-use/**
+      - scripts/household/wallet/**
+      - tests/skills/wallet/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  practice:
+    name: 🪙 practice with play money (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - words way
+          - bitcoin
+          - lightning.Everyday lightning.OldCopy
+          - lightning.Lost
+          - handshake
+          - without
+    steps:
+      - name: 📥 Check out the change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🧪 Build the box and play this part
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          read -ra parts <<<"$PART"
+          bash tests/skills/wallet/practice/run.sh "${parts[@]}"

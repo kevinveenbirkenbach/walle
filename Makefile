@@ -114,4 +114,4 @@ tunnel:
 unlock:
 	bash scripts/pi/unlock.sh
 
-include $(wildcard make/*.mk)
+include $(wildcard make/*.mk make/*/*.mk)

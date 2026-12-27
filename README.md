@@ -31,6 +31,7 @@ It can even send the toy robot Cozmo across the table with a message ([Cozmo](do
 - 🔑 **Yours**: this repository holds **no passwords or keys**. You add your own, and they stay on your computers.
 - 💡 **Handy at home**: lamps, sockets, smoke and water alarms, once you connect them ([smart home](docs/household/smart-home.md)).
 - 🔄 **Easy to update**: one command keeps everything current, done by [Infinito.Nexus](https://github.com/infinito-nexus/core).
+- 🪙 **His own small wallet**, if you want: walle takes donations and pays for what he needs, first with play money ([wallet](docs/guide/wallet.md)).
 - 🎮 **Fun in the evening**: your own old games on the projector, played with a gamepad ([games](docs/household/tv-games.md)).
 
 ## 💬 How do I talk to walle?

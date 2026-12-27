@@ -1,0 +1,10 @@
+[Unit]
+Description=tell walle's box every minute that the VPN of the household runs
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

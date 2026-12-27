@@ -1,0 +1,9 @@
+walle holds small parts of the work of others. Their licences lie beside the files or behind the links.
+
+scripts/household/wallet/walle_wallet/engine/invoice.py
+    The check of the letters follows the reference program of BIP 173, https://github.com/sipa/bech32
+    Copyright (c) 2017 Pieter Wuille, MIT licence, invoice.LICENSE.txt
+
+tests/skills/wallet/test_invoice.py
+    The example invoice comes unchanged from BOLT 11 of the Lightning Network specifications, https://github.com/lightning/bolts
+    CC BY 4.0, https://creativecommons.org/licenses/by/4.0/

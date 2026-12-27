@@ -1,0 +1,8 @@
+[Unit]
+Description=walle looks into his wallet and tells the owner about new donations
+After=docker.service
+
+[Service]
+Type=oneshot
+KillMode=mixed
+ExecStart=/usr/local/bin/walle-wallet look

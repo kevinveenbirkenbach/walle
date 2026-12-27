@@ -1,0 +1,32 @@
+---
+- name: "Let the Pi tell walle's box whether the VPN runs"
+  hosts: "{{ lookup('ansible.builtin.env', 'PI_HOST') }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: "Copy the program and its timer"
+      ansible.builtin.copy:
+        src: "{{ item.from }}"
+        dest: "{{ item.to }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {from: way.sh, to: /usr/local/lib/walle-wallet-way.sh}
+        - {from: way.service, to: /etc/systemd/system/walle-wallet-way.service}
+        - {from: way.timer, to: /etc/systemd/system/walle-wallet-way.timer}
+
+    - name: "Name the box"
+      ansible.builtin.copy:
+        content: "BOX={{ lookup('ansible.builtin.env', 'INSTANCE_HOST') }}\nPROJECT={{ lookup('ansible.builtin.env', 'INCUS_PROJECT') }}\n"
+        dest: /etc/walle-wallet-way.env
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "Start the timer"
+      ansible.builtin.systemd_service:
+        name: walle-wallet-way.timer
+        enabled: true
+        state: started
+        daemon_reload: true
