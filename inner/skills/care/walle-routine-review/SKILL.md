@@ -20,8 +20,8 @@ Drop a candidate at once when it wants more access than the task needs, sends pr
 Compare what is left, and building it yourself, by what one accepted result costs:
 
 - Quality, and what people corrected or praised.
-- Failed tries and repeats, which count as cost.
-- Running time and load on the Pi, tokens and energy.
+- Speed, which weighs heavily: how long a person waits for the first useful result, with failed tries counted in.
+- Load on the Pi, tokens and energy.
 - How well it works alone and offline, and the care it needs later.
 
 Take the smallest one that is good enough, and improve it rather than build a second one. Compare with facts you already have and with scripts first. A small approved model such as Haiku may help only when it costs less than doing it yourself and is good enough for the question; give it no private data. Look again after a complaint or when results get worse.
@@ -62,6 +62,7 @@ For a longer look back, run the same command with `--days 7 --least 4`.
 
 The nightly job stays the only one; add no second job for this. Run the command from "Set up once" again with `--days 8`. In `models`, take the numbers of the last day away from those of the eight days and divide by seven: that is a usual day of the week before, and it moves along every night.
 
+- Compare p50 and p90 of the waiting time where you measured them, and count how often a way out was needed and whether it worked.
 - Compare tokens and requests per session for the same model and kind of session, because a busy day is not a worse day.
 - `targets`, `chains`, `skills` and `failures` show only the top entries. One that is missing there is `unknown`, not zero.
 - The report does not know quality, corrections or accepted results. Take them from what people said and from the checks of your pull requests, else write `unknown`.
@@ -73,7 +74,10 @@ The nightly job stays the only one; add no second job for this. Run the command 
 1. No model at all is the best choice: a check that a script can do gets a script.
 2. Otherwise take the cheapest model that passes. Try it on three real, harmless examples of the task and compare the results with those of the present model.
 3. Compare cost per finished task, not per token. A cheap model that needs three tries is not cheap.
-4. Propose the change with these numbers. The operator decides about the main model, new providers and anything that costs more.
+4. Weigh speed heavily among the models that are good enough. Measure the time to the first useful result and to the accepted one, each with its repeats: the middle value (p50) and the slow end (p90). A model with a good middle and a bad slow end is a poor choice while somebody waits. `/opt/data/logs/agent.log` has the `latency` of each finished call, but neither failed calls nor the first useful result; what you did not measure is `unknown`.
+5. Do not let a person wait for a slow model. Set a time limit before you start, give a useful part early, and go on with the next approved model when the limit is over. Work that nobody waits for may take the slower, cheaper way.
+6. Plan a local model as the way out for every task that uses a model, also for the case that the internet is gone. Check that it is installed, fits into the free memory and passes the same three examples, and note its speed on the Pi. When none passes, say so and plan what happens instead: a script, a shorter answer or waiting. `walle-model-choose` says when a local model may start and that a scheduled job takes no paid way out without approval.
+7. Propose the change with these numbers. The operator decides about the main model, new providers and anything that costs more.
 
 ## Limits
 
