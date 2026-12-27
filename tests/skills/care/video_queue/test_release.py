@@ -46,13 +46,17 @@ class ReleaseTest(QueueCase):
         close = datetime.fromisoformat("2026-12-28T14:57:00+00:00").timestamp()
         self.assertEqual(releases.free_moment(self.board, False, close), "2026-12-29T15:00:00Z")
 
-    def test_an_open_condition_gives_no_date(self):
+    def uploaded_without_a_day(self, **facts):
         self.desk()
         self.digest()
-        job = self.paper_job("a", gates=[{"gate": "public", "text": "yes of the guest"}])
+        job = self.paper_job("a", **facts)
         self.assertNotIn("scheduleUpdate[updateAt]", releases.sheet(self.board, "a", NOW)["fields"])
         releases.note_upload(self.board, "a", UUID, "")
         releases.step(self.board, NOW)
+        return job
+
+    def test_an_open_condition_gives_no_date(self):
+        job = self.uploaded_without_a_day(gates=[{"gate": "public", "text": "yes of the guest"}])
         self.assertEqual((job["state"], job["date"]), ("uploaded-private", ""))
         with self.assertRaises(boards.Refused):
             video_queue.scheduled(self.board, "a", [""], NOW)
@@ -61,12 +65,7 @@ class ReleaseTest(QueueCase):
         self.assertTrue(any(line.startswith("SCHEDULE a") for line in steps.wanted(self.board, NOW)))
 
     def test_a_topical_film_gets_its_moment_after_the_upload(self):
-        self.desk()
-        self.digest()
-        job = self.paper_job("a", topical=True)
-        self.assertNotIn("scheduleUpdate[updateAt]", releases.sheet(self.board, "a", NOW)["fields"])
-        releases.note_upload(self.board, "a", UUID, "")
-        releases.step(self.board, NOW)
+        job = self.uploaded_without_a_day(topical=True)
         self.assertEqual((job["state"], job["date"]), ("uploaded-private", "2026-12-26T13:00:00Z"))
         self.assertTrue(any(line.startswith("SCHEDULE a") for line in steps.wanted(self.board, NOW)))
 
