@@ -1,3 +1,4 @@
+import fcntl
 import json
 import unittest
 import urllib.error
@@ -42,19 +43,30 @@ class ReleaseTest(QueueCase):
         self.board["jobs"].clear()
         late = datetime.fromisoformat("2026-12-28T15:00:01+00:00").timestamp()
         self.assertEqual(releases.free_moment(self.board, False, late), "2026-12-29T15:00:00Z")
+        close = datetime.fromisoformat("2026-12-28T14:57:00+00:00").timestamp()
+        self.assertEqual(releases.free_moment(self.board, False, close), "2026-12-29T15:00:00Z")
 
-    def test_an_open_condition_gives_no_date(self):
+    def uploaded_without_a_day(self, **facts):
         self.desk()
         self.digest()
-        job = self.paper_job("a", gates=[{"gate": "public", "text": "yes of the guest"}])
+        job = self.paper_job("a", **facts)
         self.assertNotIn("scheduleUpdate[updateAt]", releases.sheet(self.board, "a", NOW)["fields"])
         releases.note_upload(self.board, "a", UUID, "")
         releases.step(self.board, NOW)
+        return job
+
+    def test_an_open_condition_gives_no_date(self):
+        job = self.uploaded_without_a_day(gates=[{"gate": "public", "text": "yes of the guest"}])
         self.assertEqual((job["state"], job["date"]), ("uploaded-private", ""))
         with self.assertRaises(boards.Refused):
             video_queue.scheduled(self.board, "a", [""], NOW)
         boards.open_gate(self.board, "a", "yes of the guest", "letter")
         releases.step(self.board, NOW)
+        self.assertTrue(any(line.startswith("SCHEDULE a") for line in steps.wanted(self.board, NOW)))
+
+    def test_a_topical_film_gets_its_moment_after_the_upload(self):
+        job = self.uploaded_without_a_day(topical=True)
+        self.assertEqual((job["state"], job["date"]), ("uploaded-private", "2026-12-26T13:00:00Z"))
         self.assertTrue(any(line.startswith("SCHEDULE a") for line in steps.wanted(self.board, NOW)))
 
     def test_no_upload_of_an_unchecked_changed_or_double_film(self):
@@ -96,6 +108,23 @@ class ReleaseTest(QueueCase):
         ):
             releases.step(self.board, after)
         self.assertEqual((job["state"], state["episodes"]["a"]["url"]), ("public", job["url"]))
+
+    def test_the_list_of_the_desk_is_locked_while_a_public_film_is_written_into_it(self):
+        state = self.desk()
+        job = self.paper_job("a", state="scheduled", date=DAY, uuid=UUID)
+
+        def noted(queue, name, url, day):
+            with (self.home / "desk.lock").open("w") as other, self.assertRaises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            queue["episodes"][name].update(url=url, published=day)
+
+        with (
+            patch.object(releases.desk, "fetch", return_value=video(job)),
+            patch.object(releases.desk, "ready"),
+            patch.object(releases.desk, "published", side_effect=noted) as published,
+        ):
+            releases.step(self.board, datetime.fromisoformat(DAY).timestamp() + 60)
+        self.assertEqual((published.call_count, state["episodes"]["a"]["url"]), (1, job["url"]))
 
     def test_a_replacement_must_be_the_new_file(self):
         job = self.paper_job("a", replaces="https://video.veen.world/w/s")

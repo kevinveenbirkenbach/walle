@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import board as boards
@@ -11,6 +12,8 @@ import checks
 LEAST_MEMORY = 2000
 MOST_ATTEMPTS = 3
 HEAVY = ("ffmpeg", "podprep.py", "blender", "piper")
+MAY_WAIT = ("piper",)
+WATCH, BUSY = 1.0, 0.1
 PROGRAM = Path(__file__).with_name("video_queue.py")
 
 
@@ -19,18 +22,37 @@ def free_memory() -> int:
         return next(int(line.split()[1]) // 1024 for line in lines if line.startswith("MemAvailable"))
 
 
+def used_time(process: Path) -> int:
+    """Returns:
+        The processor time the process has used so far in clock ticks, 0 when it has ended.
+    """
+    try:
+        fields = (process / "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()
+    except OSError:
+        return 0
+    return int(fields[11]) + int(fields[12])
+
+
 def heavy_work() -> list[str]:
     """Returns:
-        The heavy programs that run now, whoever started them.
+        The heavy programs that work now, whoever started them. A program that a voice service keeps
+        running counts only while it uses the processor.
     """
-    found = []
+    found, waiting = [], []
     for path in Path("/proc").glob("[0-9]*/cmdline"):
         try:
             words = path.read_bytes().split(b"\0")[:3]
         except OSError:
             continue
-        found += [name for word in words if (name := os.path.basename(word.decode("utf-8", "replace"))) in HEAVY]
-    return found
+        for name in (os.path.basename(word.decode("utf-8", "replace")) for word in words):
+            if name in MAY_WAIT:
+                waiting.append((name, path.parent, used_time(path.parent)))
+            elif name in HEAVY:
+                found.append(name)
+    if waiting:
+        time.sleep(WATCH)
+    least = BUSY * WATCH * os.sysconf("SC_CLK_TCK")
+    return found + [name for name, process, before in waiting if used_time(process) - before >= least]
 
 
 def claim(home: Path):

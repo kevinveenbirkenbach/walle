@@ -1,4 +1,5 @@
 import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -84,6 +85,14 @@ class PictureTest(unittest.TestCase):
             with self.assertRaises(free_picture.NoPicture):
                 free_picture.run("space", SUNDAY + timedelta(days=21), client)
         client.publish.assert_called_once()
+
+    def test_a_post_whose_history_cannot_be_saved_is_still_named(self):
+        with space_feed() as (_, _, client), patch.object(free_picture, "SHOWN", free_picture.SHOWN / "no-folder" / "shown.json"):
+            client.recent.return_value = []
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                address = free_picture.run("space", SUNDAY, client)
+        self.assertEqual(address, "posted")
+        self.assertIn("posted", said.getvalue())
 
     def test_other_hosts_are_refused(self):
         for url in ("http://esahubble.org/a", "https://example.org/a.jpg"):

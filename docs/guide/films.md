@@ -15,7 +15,7 @@ walle lets your laptop make his films. He puts an order into a folder of your cl
 make films-on FOLDER=/path/to/your/cloud/walle/podcast/render
 ```
 
-The first time takes a few minutes. After that the laptop looks for new orders every 5 minutes, by day and by night, and makes one film at a time. It has to stay switched on and awake.
+The first time takes a few minutes. After that the laptop looks for new orders every 5 minutes, by day and by night, and makes one film at a time. It has to stay switched on and awake. When a clean-up of Docker removed the image of the station, the next film builds it again.
 
 | You want | Type |
 | --- | --- |

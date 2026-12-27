@@ -12,4 +12,4 @@ import re
 import shlex
 import sys
 
-print(json.dumps({"_raw_params": re.sub(r"\{(?=[{%#])", "{''", shlex.join(sys.argv[1:]))}))
+print(json.dumps({"_raw_params": re.sub(r"\{(?=[{%#])", "{''", shlex.join(sys.argv[1:])), "executable": "/bin/bash"}))

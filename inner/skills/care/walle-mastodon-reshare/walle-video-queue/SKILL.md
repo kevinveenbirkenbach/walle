@@ -34,9 +34,11 @@ There are two places, and both work at the same time: `pi` renders whole films w
 ## Rules the program enforces
 
 - No render before every file in `needs`, the sound, and figure and voice of each agent in `agents` are there. Each agent keeps the figure and voice of `agenten/identities.json`, and no voice is given twice.
-- On the Pi one heavy program at a time and 2,000 MB of free memory.
+- On the Pi one heavy program at a time and 2,000 MB of free memory. A `piper` that only waits, as in a voice service, does not count.
+- The name of a job is made of small letters, digits and hyphens. The title of an uploaded film does not change any more.
+- When the release moment of an upload passed before the film is there, the upload starts again with a new day from `sheet`.
 - No upload without a check of the whole file, title, language, day, consent, description, captions and cover. A changed file, a title that exists or a wrong episode number stops it.
-- Every film is uploaded as private. PeerTube makes it public itself on its day, one a day at 16:00 in Berlin, two when more than 14 wait, a topical one after an hour.
+- Every film is uploaded as private. PeerTube makes it public itself on its day, one a day at 16:00 in Berlin, two when more than 14 wait, a topical one an hour after its upload.
 - A gate is a condition in words before `render`, `upload` or `public`. It opens only with evidence. Put the terms of a guest and of third persons there: a general yes of the operator does not replace them.
 
 ## Commands

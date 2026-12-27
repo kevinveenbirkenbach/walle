@@ -33,6 +33,18 @@ class SwitchTest(unittest.TestCase):
     def left(self):
         return {path.name for path in self.home.iterdir()} - {"programs", "calls"}
 
+    def calls_that_name_the_image_of_the_station(self):
+        calls = (self.home / "calls").read_text(encoding="utf-8").splitlines()
+        return [
+            call for call in calls
+            if call.split()[:4] == ["docker", "build", "--tag", "walle-films"]
+            or (call.split()[:2] == ["docker", "tag"] and call.split()[-1] == "walle-films")
+        ]
+
+    def test_a_new_image_that_cannot_use_the_card_never_gets_the_name_of_the_station(self):
+        self.assertNotEqual(self.films_on("").returncode, 0)
+        self.assertEqual(self.calls_that_name_the_image_of_the_station(), [])
+
     def test_a_docker_without_the_graphics_card_switches_nothing_on(self):
         done = self.films_on("")
         self.assertNotEqual(done.returncode, 0)
@@ -44,6 +56,8 @@ class SwitchTest(unittest.TestCase):
         done = self.films_on("yes")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("systemctl --user enable --now walle-films.timer", (self.home / "calls").read_text(encoding="utf-8"))
+        self.assertEqual(len(self.calls_that_name_the_image_of_the_station()), 1)
+        self.assertTrue((self.home / ".local/share/walle-films/box/Dockerfile").is_file())
 
 
 if __name__ == "__main__":

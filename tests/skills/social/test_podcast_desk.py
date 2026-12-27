@@ -1,4 +1,9 @@
+import argparse
+import contextlib
 import importlib.util
+import io
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -24,6 +29,37 @@ def queue(count, topical=()):
 
 def public(total):
     return patch.object(MODULE, "fetch", return_value={"total": total})
+
+
+class TwoAtOnceTest(unittest.TestCase):
+    def test_two_acknowledgments_at_the_same_moment_are_both_kept(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        both = threading.Barrier(2, timeout=0.5)
+
+        def acknowledge(state, name, url, day):
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both.wait()
+            state["episodes"][name].update(url=url, published=day)
+
+        def asked(_words):
+            name = threading.current_thread().name
+            return argparse.Namespace(command="published", name=name, url=f"video-{name}")
+
+        with (
+            patch.object(MODULE, "STATE", Path(folder.name) / "queue.json"),
+            patch.object(MODULE, "published", acknowledge),
+            patch.object(MODULE, "parse", asked),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            MODULE.save(queue(2))
+            threads = [threading.Thread(target=MODULE.main, name=name) for name in ("0", "1")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10)
+            kept = MODULE.load()["episodes"]
+        self.assertEqual([kept[name]["url"] for name in ("0", "1")], ["video-0", "video-1"])
 
 
 class QueueTest(unittest.TestCase):

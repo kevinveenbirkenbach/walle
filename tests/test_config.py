@@ -48,6 +48,11 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config["INCUS_REMOTE"], "other")
         self.assertIn("other", config["BOOT_HOST_ALIAS"])
 
+    def test_environment_value_wins_for_a_setting_of_a_later_step(self):
+        given = {"HOME_HOST": "other", "BACKUP_DIR": "/elsewhere"}
+        config = load_config(given)
+        self.assertEqual({name: config[name] for name in given}, given)
+
     def test_environment_value_wins_over_derived_line(self):
         config = load_config({"INCUS_REMOTE": "fixed"})
         self.assertEqual(config["INCUS_REMOTE"], "fixed")

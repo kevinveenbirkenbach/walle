@@ -41,6 +41,15 @@ class Run(ControlHost):
                 said = (self.root / "said").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(said, ["walle-robot", "home-walle-robot", *arguments])
 
+    def test_a_script_runs_when_the_disk_of_the_pi_takes_nothing(self):
+        home = self.root / "home-on-the-pi"
+        home.mkdir()
+        (home / ".ansible").write_text("")
+        self.settings["PI_HOME"] = str(home)
+        done = self.call("pi/run", "say_back", "off")
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual((self.root / "said").read_text(encoding="utf-8").splitlines(), ["walle-robot", "home-walle-robot", "off"])
+
 
 if __name__ == "__main__":
     unittest.main()

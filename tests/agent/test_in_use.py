@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.agent._bench import NAMESPACE, BenchCase
+from tests.agent._bench import NAMESPACE, BenchCase, _family
 
 ODD_NAMES = ("a b", "a[b]c", "a*b", "a?b", "a\nb", "a|b", "back\\slash", "bad\udcff", " (deleted)")
 
@@ -29,6 +29,13 @@ class InUseCase(BenchCase):
                 return
             time.sleep(0.05)
         self.fail(f"{path} did not appear")
+
+
+class TestBench(InUseCase):
+    def test_a_process_whose_name_is_not_utf8_does_not_end_the_bench(self):
+        program = self.root / "odd\udcff"
+        shutil.copy(shutil.which("sleep"), program)
+        self.assertIn(str(self.hold(program, "60").pid), _family())
 
 
 class TestOpenEntries(InUseCase):

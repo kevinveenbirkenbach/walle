@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -13,6 +14,7 @@ import peertube_page
 from ._support import QueueCase
 
 UUID = "00000000-0000-4000-8000-000000000001"
+SOON, PAST = "2999-01-01T15:00:00Z", "2020-01-01T15:00:00Z"
 
 
 def sent_by(code):
@@ -170,7 +172,7 @@ class TubeTest(QueueCase):
         super().setUp()
         for name in ("output", "captions", "cover"):
             (self.home / name).write_bytes(b"film")
-        fields = {"name": "T", "privacy": 3, "waitTranscoding": True, "tags": ["a"], "scheduleUpdate[updateAt]": "M"}
+        fields = {"name": "T", "privacy": 3, "waitTranscoding": True, "tags": ["a"], "scheduleUpdate[updateAt]": SOON}
         self.sheet = {"channel": "c", "language": "de", "fields": fields}
         self.sheet |= {name: str(self.home / name) for name in ("output", "captions", "cover")}
         self.kept = str(self.home / "uploads/a.json")
@@ -178,9 +180,24 @@ class TubeTest(QueueCase):
 
     def test_an_upload_goes_on_and_ends_private(self):
         self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])
-        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, "M"])
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, SOON])
         self.assertEqual((self.tube.form["privacy"], self.tube.form["tags[0]"], self.tube.form["channelId"]), ("3", "a", "5"))
         self.assertEqual(self.tube.got, b"film")
+
+    def test_an_upload_that_went_on_too_late_asks_for_a_new_day(self):
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])
+        memory = Path(self.kept)
+        memory.write_text(json.dumps(json.loads(memory.read_text(encoding="utf-8")) | {"moment": PAST}), encoding="utf-8")
+        with self.assertRaisesRegex(page.PageError, "new day"):
+            peertube_page.upload(self.tube, self.sheet, self.kept, 80)
+        self.assertEqual(self.tube.got, b"")
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, SOON])
+
+    def test_a_film_is_not_sent_with_a_day_that_passed(self):
+        self.sheet["fields"]["scheduleUpdate[updateAt]"] = PAST
+        with self.assertRaisesRegex(page.PageError, "new day"):
+            peertube_page.upload(self.tube, self.sheet, self.kept, 80)
+        self.assertEqual(self.tube.got, b"")
 
     def test_a_title_that_exists_is_not_uploaded_again(self):
         self.tube.videos = [{"name": "T"}]

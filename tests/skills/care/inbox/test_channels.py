@@ -128,6 +128,20 @@ class GithubTest(unittest.TestCase):
         self.assertEqual({key for keys in seen[3:] for key in keys}, set("01234567"))
         self.assertEqual(cursor, "2026-12-26T11:50:00Z")
 
+    def test_threads_behind_the_first_page_of_github_are_read(self):
+        second = "2026-12-26T11:00:00Z"
+        threads = [{"id": number, "updated_at": second} for number in range(105)]
+
+        def read(url):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            size = min(int(query["per_page"][0]), 100)
+            start = size * (int(query["page"][0]) - 1) if "page" in query else 0
+            return {"items": threads[start:start + size]}
+
+        with patch.object(channels.comments, "read", side_effect=read):
+            found, cursor = github_threads.pending(" ".join([second, *map(str, range(102))]))
+        self.assertEqual(([thread["id"] for thread in found], cursor), ([102, 103, 104], ""))
+
     def test_a_full_page_goes_on_where_it_ended(self):
         thread = post("wallededomo", "Mine", comments_url="https://c.test", updated_at="2026-12-26T11:00:00Z")
         old = post("bob", "Old", created_at="2026-12-01T00:00:00Z")

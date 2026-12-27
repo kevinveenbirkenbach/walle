@@ -19,6 +19,7 @@ DAY = 86400
 QUIET_DAY = 15
 GIT_CONFIG = (
     '[user]\n\tname = bench\n\temail = bench\n[init]\n\tdefaultBranch = main\n[protocol "file"]\n\tallow = always\n'
+    "[maintenance]\n\tauto = false\n"
 )
 
 
@@ -64,7 +65,7 @@ def _parent(pid):
         The process that started it, or "" when it has ended meanwhile.
     """
     try:
-        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rpartition(")")[2].split()[1]
+        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()[1]
     except OSError:
         return ""
 

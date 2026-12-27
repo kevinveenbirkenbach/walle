@@ -5,7 +5,6 @@ import os
 import pathlib
 import stat
 import subprocess
-import sys
 import threading
 import time
 from unittest import mock, skipUnless
@@ -18,7 +17,6 @@ from .stubs import _cloud as cloud
 from .test_guest import RESIDENT, GuestCase
 
 NOBODY = 65534
-OPEN = "import sys; open(sys.argv[1])"
 WRITE = """
 import mmap, os, sys
 target = open(sys.argv[1], "r+b")
@@ -77,7 +75,7 @@ class TestDevices(DeviceFiles, KeeperCase):
         self.camera.chmod(0o666)
         for folder in (self.root, self.camera.parent):
             folder.chmod(0o755)
-        command = [sys.executable, "-c", OPEN, str(self.camera)]
+        command = ["head", "-c", "0", str(self.camera)]
         self.assertEqual(0, subprocess.run(command, user=NOBODY, check=False).returncode)
         self.works("on")
         self.assertNotEqual(0, subprocess.run(command, user=NOBODY, stderr=subprocess.DEVNULL, check=False).returncode)

@@ -1,7 +1,9 @@
 import subprocess
 import tempfile
+from pathlib import Path
 
 NAME = "walle-films"
+RECIPE = Path(__file__).resolve().parents[1] / "box"
 LOCKED = (
     "--rm",
     "--init",
@@ -40,6 +42,11 @@ def is_there():
     return not subprocess.run(["docker", "image", "inspect", NAME], capture_output=True, check=False).returncode
 
 
+def build():
+    if not is_there() and subprocess.run(["docker", "build", "--tag", NAME, str(RECIPE)], check=False).returncode:
+        raise LaptopFailed("the box is missing and could not be built")
+
+
 def judge(code, said):
     """Args:
         code: the exit code of the box.
@@ -59,6 +66,7 @@ def run(words, target, most):
         target: file that gets what the box writes; it is there only when all went well.
         most: how many bytes it may write.
     """
+    build()
     draft = target.with_suffix(".part")
     with tempfile.TemporaryFile() as said, draft.open("wb") as film:
         box = subprocess.Popen(

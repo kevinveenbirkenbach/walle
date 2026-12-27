@@ -17,4 +17,4 @@ find "$LOG_DIR" -maxdepth 1 -type f '(' -name 'pi-*.log' -o -name ask.log ')' -m
 exec > >(tee "$log") 2>&1
 say "$(basename "$remote") as root on $PI_HOST for $INSTANCE_HOST; log $log"
 words="$("$PYTHON_BIN" "$WALLE_ROOT/scripts/pi/words.py" "$remote" "$INSTANCE_HOST" "$INCUS_PROJECT" "$@")"
-ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script -a "$words"
+ANSIBLE_REMOTE_TEMP=/dev/shm ANSIBLE_STDOUT_CALLBACK=ansible.builtin.minimal ansible_pi -m ansible.builtin.script -a "$words"

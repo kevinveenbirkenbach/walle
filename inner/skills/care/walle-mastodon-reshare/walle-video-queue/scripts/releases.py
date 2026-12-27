@@ -17,6 +17,7 @@ PAPERS = ("title", "language", "recorded", "channel", "consent", "description", 
 FILES = ("description", "captions", "cover")
 PUBLIC, PRIVATE = 1, 3
 LATE = 3 * 3600
+LEAD = timedelta(minutes=10)
 
 
 def missing_papers(job: dict) -> list[str]:
@@ -45,7 +46,8 @@ def utc(moment: datetime) -> str:
 
 def free_moment(board: dict, topical: bool, now: float) -> str:
     """Returns:
-        The first release hour with room: one film a day, two when the queue is too full, a topical one in an hour.
+        The first release hour with room that is not about to pass: one film a day, two when the queue is
+        too full, a topical one in an hour.
     """
     start = berlin(now)
     if topical:
@@ -53,7 +55,8 @@ def free_moment(board: dict, topical: bool, now: float) -> str:
     taken = [day_of(job["date"]) for job in on_the_way(board) if job["date"]]
     taken += [item["published"] for item in desk.load()["episodes"].values()]
     limit = 2 if len(on_the_way(board)) > desk.FULL_QUEUE else 1
-    day = start.date() + timedelta(days=start.timetz() >= HOUR)
+    soonest = start + LEAD
+    day = soonest.date() + timedelta(days=soonest.timetz() >= HOUR)
     while taken.count(day.isoformat()) >= limit:
         day += timedelta(days=1)
     return utc(datetime.combine(day, HOUR))
@@ -84,7 +87,7 @@ def check_upload(board: dict, name: str) -> dict:
 def sheet(board: dict, name: str, now: float) -> dict:
     """Returns:
         All that the upload page needs. The video is private; when nothing is open, PeerTube itself makes it public
-        at the given moment.
+        at the given moment. A topical one gets its moment after the upload, which may take longer than its hour.
     """
     job = check_upload(board, name)
     moment = free_moment(board, job["topical"], now)
@@ -94,7 +97,7 @@ def sheet(board: dict, name: str, now: float) -> dict:
         "commentsPolicy": 1, "downloadEnabled": True, "originallyPublishedAt": f"{job['recorded']}T12:00:00.000Z",
         "filename": Path(job["output"]).name,
     }
-    if not boards.closed(job, "public"):
+    if not job["topical"] and not boards.closed(job, "public"):
         fields |= {"scheduleUpdate[updateAt]": moment, "scheduleUpdate[privacy]": PUBLIC}
     files = {key: job[key] for key in ("output", "captions", "cover")}
     return {"moment": moment, "channel": job["channel"], "fields": fields, "language": job["language"], **files}
@@ -129,14 +132,15 @@ def note_replacement(board: dict, name: str, url: str, now: float) -> None:
 
 def take_over(name: str, job: dict, url: str, day: str) -> None:
     """Write a public episode into the list of the podcast desk, which numbers and counts them."""
-    state = desk.load()
-    if name not in state["episodes"]:
-        facts = {field: job[field] for field in ("title", "recorded", "guest", "topical", "language")}
-        desk.add(state, name, facts | {"description": Path(job["description"]).read_text(encoding="utf-8")})
-        desk.ready(state, name, job["output"], job["consent"])
-    if not state["episodes"][name]["url"]:
-        desk.published(state, name, url, day)
-        desk.save(state)
+    with desk.locked():
+        state = desk.load()
+        if name not in state["episodes"]:
+            facts = {field: job[field] for field in ("title", "recorded", "guest", "topical", "language")}
+            desk.add(state, name, facts | {"description": Path(job["description"]).read_text(encoding="utf-8")})
+            desk.ready(state, name, job["output"], job["consent"])
+        if not state["episodes"][name]["url"]:
+            desk.published(state, name, url, day)
+            desk.save(state)
 
 
 def look_up(board: dict, name: str, now: float) -> None:

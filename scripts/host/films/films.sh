@@ -25,11 +25,13 @@ on() {
   [ -d "$(dirname "$cloud")" ] || fail "$(dirname "$cloud") does not exist"
   need docker
   need nvidia-smi
-  docker build --tag walle-films "$HERE/box"
-  docker run --rm --network=none --gpus=all --entrypoint true walle-films ||
+  docker build --tag walle-films:next "$HERE/box"
+  docker run --rm --network=none --gpus=all --entrypoint true walle-films:next ||
     fail "Docker cannot use the graphics card, so nothing is switched on; install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
-  mkdir -p "$cloud/auftraege" "$cloud/ergebnisse" "$PROGRAM/walle_films" "$SETTINGS" "$UNITS"
+  docker tag walle-films:next walle-films
+  mkdir -p "$cloud/auftraege" "$cloud/ergebnisse" "$PROGRAM/walle_films" "$PROGRAM/box" "$SETTINGS" "$UNITS"
   install -m 0644 "$HERE"/walle_films/*.py "$PROGRAM/walle_films/"
+  install -m 0644 "$HERE/box/Dockerfile" "$HERE"/box/*.py "$PROGRAM/box/"
   install -m 0644 "$HERE/units/make.service" "$UNITS/walle-films.service"
   install -m 0644 "$HERE/units/look.timer" "$UNITS/walle-films.timer"
   printf 'CLOUD=%s\n' "$cloud" >"$SETTINGS/folder.env"

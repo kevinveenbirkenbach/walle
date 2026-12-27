@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -69,6 +70,31 @@ class SlotTest(QueueCase):
         self.result("a", proof=PROOF, run="0")
         pi_slot.step(self.board, self.home, NOW + 1)
         self.assertEqual((job["state"], job["proof"]), ("running", {}))
+
+
+class HeavyWorkTest(QueueCase):
+    def setUp(self):
+        super().setUp()
+        self.processes = self.home / "proc"
+        self.processes.mkdir()
+        patcher = patch.object(pi_slot, "Path", return_value=self.processes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_as_piper(self, target):
+        link = self.home / f"{len(list(self.home.iterdir()))}" / "piper"
+        link.parent.mkdir()
+        target(link)
+        process = subprocess.Popen(["cat", str(link)], stdout=subprocess.DEVNULL)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        (self.processes / str(process.pid)).symlink_to(f"/proc/{process.pid}")
+
+    def test_a_voice_service_that_waits_is_no_heavy_work(self):
+        self.run_as_piper(os.mkfifo)
+        self.assertEqual(pi_slot.heavy_work(), [])
+        self.run_as_piper(lambda link: link.symlink_to("/dev/zero"))
+        self.assertEqual(pi_slot.heavy_work(), ["piper"])
 
 
 class WorkTest(QueueCase):

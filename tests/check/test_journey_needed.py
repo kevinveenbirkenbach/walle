@@ -29,6 +29,7 @@ class LongTest(unittest.TestCase):
         shutil.copytree(ROOT / "scripts" / "check", self.origin / "scripts" / "check")
         shutil.copytree(ROOT / "tests" / "pi" / "grow" / "journey", self.origin / "tests" / "pi" / "grow" / "journey")
         self.first = self.commit("README.md")
+        self.before = self.first
 
     def git(self, *words, where=None):
         around = os.environ | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
@@ -53,7 +54,7 @@ class LongTest(unittest.TestCase):
     def needed(self, event):
         self.git("clone", "--quiet", "--depth=2", self.origin.as_uri(), str(self.checkout), where=self.origin.parent)
         step = journey_step()
-        values = {BEFORE_OF_THE_PUSH: self.first}
+        values = {BEFORE_OF_THE_PUSH: self.before}
         given = {name: values[value] for name, value in step["env"].items()} if "env" in step else {}
         output = self.origin.parent / "output"
         around = os.environ | given | {"GITHUB_EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
@@ -77,6 +78,11 @@ class LongTest(unittest.TestCase):
 
     def test_a_push_of_a_merged_pull_request(self):
         self.merged(GROWING, PAGE)
+        self.assertEqual(self.needed("push"), "needed=true")
+
+    def test_a_push_that_makes_the_branch_runs_the_long_test(self):
+        self.commit(PAGE)
+        self.before = "0" * 40
         self.assertEqual(self.needed("push"), "needed=true")
 
     def test_a_pull_request_is_compared_with_the_main_it_is_merged_into(self):
