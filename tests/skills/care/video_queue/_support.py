@@ -37,6 +37,9 @@ class QueueCase(TestCase):
 
     def desk(self, titles=(), episodes=None):
         state = {"episodes": episodes or {}, "requests": []}
+        place = patch.object(releases.desk, "STATE", self.home / "desk.json")
+        place.start()
+        self.addCleanup(place.stop)
         for name, value in (("load", state), ("channel_titles", list(titles)), ("save", None)):
             patcher = patch.object(releases.desk, name, return_value=value)
             patcher.start()

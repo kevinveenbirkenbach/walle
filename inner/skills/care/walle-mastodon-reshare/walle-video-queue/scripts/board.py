@@ -1,6 +1,7 @@
 import fcntl
 import json
 import os
+import re
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 HOME = Path("/opt/data/private/podcast/video-queue")
 RANKS = ("operator", "new", "upgrade")
 KINDS = ("film", "piece")
+NAME = "[a-z0-9-]+"
 PLACES = ("pi", "station")
 GATES = ("render", "upload", "public")
 STATES = (
@@ -111,8 +113,10 @@ def add(board: dict, name: str, facts: dict) -> None:
         facts: fields of BLANK; a gate is a dict with gate and text.
 
     Raises:
-        Refused: the job, its title or its output file is on the board already.
+        Refused: the name has another character, or the job, its title or its output file is on the board already.
     """
+    if not re.fullmatch(NAME, name):
+        raise Refused("a job name is made of small letters, digits and hyphens only")
     check_facts(facts)
     others = board["jobs"]
     if name in others:
@@ -134,13 +138,15 @@ def close(entry: dict) -> dict:
 
 def change(board: dict, name: str, facts: dict) -> None:
     """Raises:
-        Refused: the film was started already, and the change concerns what it is made of.
+        Refused: the change concerns what a started film is made of, or the title of an uploaded one.
     """
     check_facts(facts)
     job = find(board, name)
     made_of = {"command", "folder", "output", "sound", "source", "picture", "place", "kind", "gates"}
     if job["state"] not in ("needs-assets", "ready", "failed") and made_of & facts.keys():
         raise Refused(f"{name} is {job['state']}, its making cannot change any more")
+    if job["state"] in ("uploaded-private", "scheduled", "public") and "title" in facts:
+        raise Refused(f"{name} is uploaded, PeerTube has its title, so it cannot change here")
     if "gates" in facts:
         raise Refused("open a gate with evidence instead of replacing it")
     job.update(facts)

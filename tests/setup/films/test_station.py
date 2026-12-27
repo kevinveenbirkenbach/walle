@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import tempfile
 import unittest
 import unittest.mock
@@ -10,6 +12,7 @@ from walle_films.station import MOST, Station
 from tests.setup.films._cloud import NAME, CloudCase, seal
 
 FREE = ""
+STAND_IN = Path(__file__).with_name("programs") / "computer.sh"
 
 
 class TestStation(CloudCase):
@@ -175,6 +178,21 @@ class TestJudge(unittest.TestCase):
         for code, blamed in ((3, box.PageFailed), (1, box.PageFailed), (124, box.PageFailed), (137, box.PageFailed), (125, box.LaptopFailed)):
             with self.subTest(code), self.assertRaises(blamed):
                 box.judge(code, "words")
+
+
+class TestBox(unittest.TestCase):
+    def test_a_box_that_a_clean_up_removed_is_built_before_the_next_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            shutil.copy(STAND_IN, place / "docker")
+            (place / "docker").chmod(0o755)
+            search = f"{place}{os.pathsep}{os.environ['PATH']}"
+            with unittest.mock.patch.dict(os.environ, {"PATH": search, "CALLS": str(place / "calls"), "HAS_GPU": "yes"}):
+                box.run(["x"], place / "film.bin", 10)
+                box.run(["x"], place / "film.bin", 10)
+            calls = [line.split() for line in (place / "calls").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([words[1] for words in calls], ["image", "build", "run", "image", "run"])
+        self.assertEqual(calls[1][-1], str(Path(box.__file__).resolve().parents[1] / "box"))
 
 
 class TestLaptop(unittest.TestCase):

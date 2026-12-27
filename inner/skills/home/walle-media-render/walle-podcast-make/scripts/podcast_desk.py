@@ -1,8 +1,10 @@
 import argparse
+import fcntl
 import json
 import re
 import sys
 import urllib.request
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,6 +30,18 @@ NUMBER = re.compile(r"(?:\bFolge |\bEpisode |#)([1-9][0-9]*)$")
 
 class Refused(Exception):
     pass
+
+
+@contextmanager
+def locked():
+    """Yields:
+        Nothing. Until the block ends, no other command of the desk or of the video queue gets this lock,
+        so what is loaded inside it is still true when it is saved.
+    """
+    STATE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with STATE.with_suffix(".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def load() -> dict:
@@ -310,7 +324,9 @@ def run(given: argparse.Namespace, state: dict, day: str) -> str:
 
 def main() -> int:
     try:
-        answer = run(parse(sys.argv[1:]), load(), today())
+        given = parse(sys.argv[1:])
+        with locked():
+            answer = run(given, load(), today())
     except (Refused, OSError, ValueError) as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 1

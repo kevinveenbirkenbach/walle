@@ -138,10 +138,29 @@ class PairingTest(unittest.TestCase):
             lamp | {"key": one, "switch": f"light.{one}", "label": f"Front door {one}", "maker": f"relay {one}", "aliases": [one]}
             for one in ("one", "two")
         ]
+        self.assertIn("rule alone.", self.name_the_first_channel(hub)[-1])
+
+    def name_the_first_channel(self, hub):
         owner = Owner("yes", "1", "hall", "lamp")
         pairing.Pairing(owner.terminal(), hub, self.book).introduce(hub._units[0])
         self.assertEqual(owner.left, [])
-        self.assertIn("rule alone.", owner.lines[-1])
+        return owner.lines
+
+    def test_a_channel_that_is_switched_off_meanwhile_gets_a_sentence(self):
+        lamp = RECORDED["lamp"]["units"][0]
+        hub = Playback()
+        hub._units = [lamp | {"key": one, "switch": f"light.{one}", "aliases": [one]} for one in ("one", "two")]
+        ask = hub.ask
+
+        def switched_off(kind: str, **values: str) -> object:
+            answer = ask(kind, **values)
+            if kind == ENTITY:
+                hub._units = [one for one in hub._units if one["key"] != "one"]
+            return answer
+
+        hub.ask = switched_off
+        self.assertIn("Saved: lamp in hall", " ".join(self.name_the_first_channel(hub)))
+        self.assertEqual(self.book.open().devices["one"].name, "lamp")
 
     def test_a_lamp_that_does_not_answer_stays_on_ask(self):
         hub = Playback("lamp")

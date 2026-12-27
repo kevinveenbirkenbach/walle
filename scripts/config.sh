@@ -19,7 +19,7 @@ for walle_key in "${WALLE_CONFIG_KEYS[@]}"; do
 done
 if [ -f "$WALLE_CONFIG_FILE" ]; then
   # shellcheck source=/dev/null
-  . <(WALLE_SKIP="${walle_environment[*]}" awk 'BEGIN { n = split(ENVIRON["WALLE_SKIP"], k, " "); for (i = 1; i <= n; i++) s[k[i]] } { v = $0; sub(/=.*/, "", v) } !(v in s)' "$WALLE_CONFIG_FILE")
+  . <(WALLE_SKIP="${walle_environment[*]} $(compgen -e)" awk 'BEGIN { n = split(ENVIRON["WALLE_SKIP"], k, " "); for (i = 1; i <= n; i++) s[k[i]] } { v = $0; sub(/=.*/, "", v) } !(v in s)' "$WALLE_CONFIG_FILE")
 fi
 for walle_key in "${WALLE_CONFIG_KEYS[@]}"; do
   if [[ ! -v $walle_key || -z ${!walle_key} ]]; then

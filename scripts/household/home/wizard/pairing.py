@@ -162,10 +162,21 @@ class Pairing:
         self._hub.save("policy.yml", self._book.text)
         if unit["device_id"] is not None:
             self._show(unit, place, len(halves) > 1)
-        rule = self._real_rule(self._renamed(unit, place["name"], gets_name))
-        self._terminal.tell(f"Saved: {place['name']} in {place['room']}, rule {rule}.")
+        self._report(self._renamed(unit, place["name"], gets_name), place)
 
-    def _renamed(self, unit: dict[str, Any], name: str, whole: bool) -> dict[str, Any]:
+    def _report(self, unit: dict[str, Any] | None, place: dict[str, str]) -> None:
+        saved = f"Saved: {place['name']} in {place['room']}"
+        if unit is None:
+            self._terminal.tell(
+                f"{saved}. Home Assistant does not show this channel any more,",
+                "so I cannot say its rule. Add the device again once it is there to see it.",
+            )
+            return
+        self._terminal.tell(f"{saved}, rule {self._real_rule(unit)}.")
+
+    def _renamed(
+        self, unit: dict[str, Any], name: str, whole: bool
+    ) -> dict[str, Any] | None:
         """
         Args:
             unit: the device as it was before it got its name.
@@ -173,12 +184,13 @@ class Pairing:
             whole: Home Assistant calls the whole device by that name.
 
         Returns:
-            The device as walle sees it from now on.
+            The device as walle sees it from now on, or None when Home
+            Assistant does not show it any more.
         """
         if whole:
             return unit | {"label": name}
         now = self._hub.ask("walle_home/units")
-        return next(one for one in now if one["key"] == unit["key"])
+        return next((one for one in now if one["key"] == unit["key"]), None)
 
     def _saved(self, unit: dict[str, Any]) -> list[rulebook.Entry]:
         """

@@ -142,7 +142,10 @@ def run(kind: str, day: date, client) -> str:
         return "skip: posted before"
     address = client.publish(fetch(found["file"]), found["alt"], found["text"], f"walle-{kind}-{day}")["url"]
     if kind == "space":
-        remember(found["link"])
+        try:
+            remember(found["link"])
+        except OSError as error:
+            print(f"🖼️ Der Bildbeitrag ({kind}) ist online: {address}. Nur der Verlauf fehlt: {type(error).__name__}: {error}")
     return address
 
 

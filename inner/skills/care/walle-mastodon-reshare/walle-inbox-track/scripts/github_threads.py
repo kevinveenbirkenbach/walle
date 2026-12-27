@@ -9,6 +9,7 @@ ME = "wallededomo"
 THREADS_PER_RUN = 4
 WINDOW = timedelta(days=7)
 INDEX_DELAY = timedelta(minutes=10)
+PAGE_SIZE = 100
 
 
 def stamp(moment: datetime) -> str:
@@ -16,8 +17,14 @@ def stamp(moment: datetime) -> str:
 
 
 def search(since: str, size: int) -> list[dict]:
-    query = {"q": f"involves:{ME} updated:>={since}", "sort": "updated", "order": "asc", "per_page": size}
-    return channels.comments.read(f"{API}/search/issues?{urllib.parse.urlencode(query)}")["items"]
+    query = {"q": f"involves:{ME} updated:>={since}", "sort": "updated", "order": "asc", "per_page": min(size, PAGE_SIZE)}
+    found, page = [], 1
+    while True:
+        items = channels.comments.read(f"{API}/search/issues?{urllib.parse.urlencode(query | {'page': page})}")["items"]
+        found += items
+        if len(items) < query["per_page"] or len(found) >= size:
+            return found[:size]
+        page += 1
 
 
 def posts(thread: dict, since: str):

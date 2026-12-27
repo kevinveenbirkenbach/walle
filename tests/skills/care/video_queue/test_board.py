@@ -34,6 +34,20 @@ class BoardTest(QueueCase):
             boards.change(self.board, "a", {"command": ["true"]})
         boards.change(self.board, "a", {"title": "New"})
 
+    def test_a_name_that_could_not_be_part_of_a_file_name_is_refused(self):
+        for name in ("../a", "a b", "Folge", "a_b", ""):
+            with self.subTest(name), self.assertRaisesRegex(boards.Refused, "small letters, digits and hyphens"):
+                self.job(name)
+        self.assertEqual(self.board["jobs"], {})
+
+    def test_an_uploaded_film_keeps_its_title(self):
+        for state in ("uploaded-private", "scheduled", "public"):
+            job = self.job(state, title=f"Old {state}", state=state)
+            with self.subTest(state), self.assertRaises(boards.Refused):
+                boards.change(self.board, state, {"title": "New"})
+            self.assertEqual(job["title"], f"Old {state}")
+        boards.change(self.board, "public", {"cards": []})
+
     def test_a_gate_needs_evidence_and_cannot_be_overwritten(self):
         job = self.job("a", gates=[{"gate": "public", "text": "yes of the guest"}])
         with self.assertRaises(boards.Refused):
