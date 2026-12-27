@@ -22,7 +22,7 @@ The first time takes a few minutes. After that the laptop looks for new orders e
 | See what it does | `make films-status` |
 | Stop all of it | `make films-off` |
 
-When the laptop is hot or busy with your work, the film waits. A simple film of 600 pictures in 1280 x 720 took 21 seconds on a GeForce RTX 3080 Ti, measured on 26 December 2026.
+When the laptop is hot or busy with your work, the film waits. A film of three minutes in 1920 x 1080, 4290 pictures, took 19 minutes on a GeForce RTX 3080 Ti, measured on 26 December 2026 while the laptop was busy with other work.
 
 ## Is that safe?
 
@@ -42,7 +42,7 @@ render/auftraege/2026-12-26_name/
 
 - `auftrag.json` names `seite` (the page below `quelle/`), `erstes_bild`, `letztes_bild`, `bilder_pro_sekunde`, `breite` and `hoehe`.
 - The page gives `window.frame(n)`: picture `n` as a PNG data URL, counted from 1. `window.ready` is a promise that ends when everything is loaded.
-- The same number must always give the same picture, without chance and without a memory of the picture before. Each piece of 500 pictures starts with a fresh page, and the film would jump there.
+- The same number must always give the same picture, without chance and without a memory of the picture before. Each piece of 500 pictures starts with a fresh page, and the film would jump there. The laptop draws every picture twice and stops the film when a part is missing in one of the two.
 - `SHA256SUMS` names every file but itself and `FERTIG`. `FERTIG` is empty and comes last.
 
 The answer lies in `render/ergebnisse/` under the same name: `bilder.mp4` without sound, `protokoll.json`, `SHA256SUMS` and `FERTIG`. When it did not work, `FEHLER.txt` says why. An order whose files are not all there gets three hours before that, because the cloud may still be copying. Order it again under a new name.
