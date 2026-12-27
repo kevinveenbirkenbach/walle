@@ -1,11 +1,30 @@
 ---
 name: walle-routine-review
-description: Turn work you repeat into tested scripts and skills, and pick the cheapest model that is good enough. Use when the nightly job walle-routine-review wakes you, or when the operator asks what you could automate or how to save tokens.
+description: Before every task, look briefly for a skill or program that already does it. Turn work you repeat into tested scripts and skills, and pick the cheapest model that is good enough. Use when you are about to build or install something, when the nightly job walle-routine-review wakes you, or when the operator asks what you could automate or how to save tokens.
 ---
 
 # Routine review
 
 `scripts/routine_review.py` reads your own session store, read-only, and prints one JSON report without a model. After a day without work it prints `{"wakeAgent": false}`, Hermes does not wake you, and the night costs no tokens.
+
+## Reuse first
+
+Before every task, look briefly for something that already does it. Keep the look small: for a small task a glance at your list of skills is enough. Stop at the first place that has a good answer:
+
+1. Your skills and the programs already installed.
+2. The operator's repositories, with their open pull requests.
+3. Reviewed programs that somebody still maintains.
+
+Drop a candidate at once when it wants more access than the task needs, sends private data out, has no licence that fits, or nobody has reviewed its code. Never run such code, not even to try it. A new program, account or cost still needs the operator's yes.
+
+Compare what is left, and building it yourself, by what one accepted result costs:
+
+- Quality, and what people corrected or praised.
+- Failed tries and repeats, which count as cost.
+- Running time and load on the Pi, tokens and energy.
+- How well it works alone and offline, and the care it needs later.
+
+Take the smallest one that is good enough, and improve it rather than build a second one. Compare with facts you already have and with scripts first. A small approved model such as Haiku may help only when it costs less than doing it yourself and is good enough for the question; give it no private data. Look again after a complaint or when results get worse.
 
 ## Set up once
 
@@ -32,12 +51,22 @@ For a longer look back, run the same command with `--days 7 --least 4`.
 
 ## One improvement per night
 
-1. Rank repeatable improvements by the nightly review below and pick at most one. Work that needs judgement stays with you.
-2. Look for it first: in your skills, in the `main` branch and in the open pull requests of this repository, whoever opened them. If it exists, use it or improve it there. Never build it a second time.
+1. Compare with the week before, as the next section says, and look at your previous change first. Did it make something worse? Then mending it or taking it back is the one change of this night. Otherwise rank repeatable improvements by the nightly review below and pick at most one that is easy to take back. Work that needs judgement stays with you.
+2. Look for it first, as "Reuse first" says, also in the `main` branch and in the open pull requests of this repository, whoever opened them. If it exists, use it or improve it there. Never build it a second time.
 3. Prefer the smallest step: correct a skill, then add a script to an existing skill, and only then write a new skill.
 4. Write the test first, in a form CI runs too. Then check, push and open the pull request in the order `walle-skill-grow` gives, on one branch: it also says who opens it. You never merge.
 5. While a pull request from this job is still open, begin nothing new. Finish that one or stop. Two kinds do not count: one you have already, because its skill lies in `/opt/data/skills/charter`, and one for which the command in `walle-skill-grow` under "Why is it not live?" prints "waits for the owner".
 6. Found nothing worth the effort? Answer `[SILENT]`. That is a good night, not a failed one.
+
+## Compare with the week before
+
+The nightly job stays the only one; add no second job for this. Run the command from "Set up once" again with `--days 8`. In `models`, take the numbers of the last day away from those of the eight days and divide by seven: that is a usual day of the week before, and it moves along every night.
+
+- Compare tokens and requests per session for the same model and kind of session, because a busy day is not a worse day.
+- `targets`, `chains`, `skills` and `failures` show only the top entries. One that is missing there is `unknown`, not zero.
+- The report does not know quality, corrections or accepted results. Take them from what people said and from the checks of your pull requests, else write `unknown`.
+- One bad day is a hint. Call it worse when it lasts several nights or when you find the cause.
+- Keep the numbers and the date of your previous change in your private notes, so that a later night can check it.
 
 ## Choose a model
 
