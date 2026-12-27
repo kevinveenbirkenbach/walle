@@ -69,18 +69,21 @@ class Ledger:
             told[key] = now
             self.lines.append(text)
 
-    def tidy(self, now: int) -> None:
-        state = self.state
-        state["seen"] = {key: moment for key, moment in state["seen"].items() if now - moment < KEEP}
-        state["told"] = {key: moment for key, moment in state["told"].items() if now - moment < KEEP}
-        state["days"] = dict(sorted(state["days"].items())[-7:])
-        state["items"] = {
-            key: entry for key, entry in state["items"].items() if entry["status"] in OPEN or now - entry["noticed"] < KEEP
-        }
+    def drop_folders(self) -> None:
         kept = {entry["id"] for entry in self.entries(*WITH_DRAFT)}
         for folder in (self.home / "drafts").glob("*"):
             if folder.name not in kept:
                 shutil.rmtree(folder)
+
+    def tidy(self, now: int) -> None:
+        state = self.state
+        for name in ("seen", "told"):
+            state[name] = {key: moment for key, moment in state[name].items() if now - moment < KEEP}
+        state["days"] = dict(sorted(state["days"].items())[-7:])
+        state["items"] = {
+            key: entry for key, entry in state["items"].items() if entry["status"] in OPEN or now - entry["noticed"] < KEEP
+        }
+        self.drop_folders()
 
 
 @contextmanager

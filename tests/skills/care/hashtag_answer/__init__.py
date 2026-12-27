@@ -2,11 +2,11 @@ import sys
 from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[4] / "inner/skills"
-RESHARE = SKILLS / "care/walle-mastodon-reshare"
-sys.path[:0] = [
-    str(SKILLS / "care/walle-mastodon-login/scripts"),
-    str(SKILLS / "care/walle-comment-reply/scripts"),
-    str(SKILLS / "walle-matrix-login"),
-    str(RESHARE / "walle-daily-post/scripts"),
-    str(RESHARE / "walle-hashtag-answer/scripts"),
-]
+FOLDERS = (
+    "care/walle-mastodon-login/scripts",
+    "care/walle-comment-reply/scripts",
+    "walle-matrix-login",
+    "care/walle-mastodon-reshare/walle-daily-post/scripts",
+    "care/walle-mastodon-reshare/walle-hashtag-answer/scripts",
+)
+sys.path[:0] = [str(SKILLS / folder) for folder in FOLDERS]

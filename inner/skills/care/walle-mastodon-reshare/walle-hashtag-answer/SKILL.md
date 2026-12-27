@@ -33,7 +33,7 @@ python3 /opt/data/skills/charter/care/walle-mastodon-reshare/walle-hashtag-answe
 3. More than six: questions with at most 6 hours left by age, then the first question of each person before a second one, then those up to 160 letters, then by age.
 4. After 24 hours a question leaves the queue with one fixed apology: one per person and 24 hours, ten in all, one per run. Beyond that it is dropped and counted.
 
-Every question either gets an answer, an apology or a place in the count `dropped`. One answer per hour means 24 a day; more questions than that lead to apologies.
+Every question either gets an answer, an apology or a place in the count `dropped`. One answer per hour means at most 24 a day; more questions than that lead to apologies.
 
 ## Why it is safe
 
