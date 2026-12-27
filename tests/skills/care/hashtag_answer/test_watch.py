@@ -1,7 +1,6 @@
 import contextlib
 import io
 import json
-
 from unittest.mock import patch
 
 import hashtag_watch
