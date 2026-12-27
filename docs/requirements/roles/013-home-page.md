@@ -48,7 +48,7 @@ As the owner I let walle build and care for these parts himself, and I know that
 3. **The internet stays out in two places.** The router forwards nothing, and the Pi takes ports 80 and 443 only from the home network. The box cannot check this itself, because every visitor reaches it through the Pi.
 4. **One login.** The box has no login server. Each role brings one generated password, and the browser remembers it. A login server comes only when a third person needs an account of their own.
 5. **walle's own page is two folders.** What he puts into `public` is there a moment later, what he puts into `private` needs the login. No build, no deploy. Films play there as plain files until Jellyfin runs.
-6. **Every role has a repository of its own,** `infinito-nexus/i8-role-<name>`, because core takes one role per repository. walle forks it, works in the fork, and his inventory names fork and commit. A script without AI sends his changes back as pull requests. An old way in this repository stays until its role runs on the Pi.
+6. **Every role has a repository of its own,** `i8-role-<name>`, because core takes one role per repository. What only walle needs lies in his own account, what guards him at Infinito.Nexus ([024](024-walle-owns-his-roles.md)). His inventory names the repository and one commit. For a role that is not his he works in a fork, and a script without AI sends his changes back as pull requests. An old way in this repository stays until its role runs on the Pi.
 7. **walle works alone, but not without a check.** Tests on GitHub have to be green before a release. The owner's word is needed for money, accounts, deleting, and for loosening a safety limit.
 
 ### Driving Cozmo

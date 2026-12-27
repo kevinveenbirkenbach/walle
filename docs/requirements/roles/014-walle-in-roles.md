@@ -14,8 +14,8 @@ As walle I want one page that tells me what to build, in which order, by which r
 | Question | Decision |
 | --- | --- |
 | Who builds the roles? | Agents in the cloud build the first version of each and hand it in as a package. The repositories are created from the packages. |
-| Who goes on with them? | walle. He forks them, works in his forks under his own GitHub account, and maintains them. |
-| Where? | Each role is a normal role of Infinito.Nexus with a repository of its own. walle works in his fork of it, his inventory points to the fork, and his changes go back by pull request. |
+| Who goes on with them? | walle maintains them under his own GitHub account. |
+| Where? | Changed on 27 December 2026: a role that only walle needs belongs to him and lies in his account. What guards him stays at Infinito.Nexus, and there he works in a fork, his inventory points to the fork, and his changes go back by pull request. [024](024-walle-owns-his-roles.md#who-owns-what) says which role is which. |
 | Where do they run? | In walle's box. |
 | For whom? | Public. Everybody gets what walle improves, and walle never waits for anybody. |
 | How? | As modules, with [Quality](https://github.com/infinito-nexus/quality), and as many parts as possible as a role. walle sets the example. |
@@ -61,6 +61,8 @@ Ten rules. A role that breaks one of them is not finished.
 Code that two roles need becomes a small Python package with its own tests in one of them, reached through a door. It is never copied. When a third role needs it, it becomes a role or a package of its own.
 
 ## Where a role lives
+
+A role of walle lives in his account, and his inventory names it and one exact commit. There is no fork and no way back. The picture and the four points below hold for everything that belongs to somebody else: the roles that stay at Infinito.Nexus, the skills collection and core. The table in [024](024-walle-owns-his-roles.md#who-owns-what) says who owns what.
 
 ```mermaid
 flowchart LR
