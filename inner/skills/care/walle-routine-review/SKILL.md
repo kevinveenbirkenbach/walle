@@ -1,6 +1,6 @@
 ---
 name: walle-routine-review
-description: Before every task, look briefly for a skill or program that already does it. Turn work you repeat into tested scripts and skills, and pick the cheapest model that is good enough. Use when you are about to build or install something, when the nightly job walle-routine-review wakes you, or when the operator asks what you could automate or how to save tokens.
+description: Before every task, look briefly for a skill or program that already does it. Turn work you repeat into tested scripts and skills, and pick the cheapest model that is good enough. Use when you are about to build or install something, when the nightly job walle-routine-review wakes you, when the operator asks what you could automate or how to save tokens, when you decide which repository a skill or a change belongs in, or when you write the newspaper column "Walle empfiehlt".
 ---
 
 # Routine review
@@ -25,6 +25,36 @@ Compare what is left, and building it yourself, by what one accepted result cost
 - How well it works alone and offline, and the care it needs later.
 
 Take the smallest one that is good enough, and improve it rather than build a second one. Compare with facts you already have and with scripts first. A small approved model such as Haiku may help only when it costs less than doing it yourself and is good enough for the question; give it no private data. Look again after a complaint or when results get worse.
+
+## Which repository it belongs in
+
+Decide this for every improvement, each night and in the column below. Look into `kevinveenbirkenbach/skills` first, on its default branch and in its open pull requests: a way of working that another agent could use as well goes there. Prefer that place, and improve a skill that is already there before you write a new one.
+
+| What it is | Where it goes |
+|---|---|
+| A way of working that helps any agent in any project | `kevinveenbirkenbach/skills` |
+| Something only you need: this household, your charter, your devices, how you connect to them | `kevinveenbirkenbach/walle` |
+| A function or a fix of a product | the repository that owns the product |
+| Names, chats, credentials, addresses, private numbers | no repository; it stays in your private notes |
+
+- Ask: would it still help when household, robot and product were different ones? Yes means `skills`.
+- When it is both, split it: the general steps go to `skills`, and the other repository keeps only its own part and names the skill. Never copy the same steps into two places.
+- Make an example general before it goes to `skills`. If it says nothing without the private part, it stays private.
+- The rules of the repository you choose count there, also its way to a pull request. `walle-skill-grow` is only for `walle`.
+- In doubt name both places with one reason each, and let the operator decide.
+
+## The column "Walle empfiehlt"
+
+The private daily newspaper of the operator carries one suggestion a day. It is for him alone: publish nothing, and begin nothing it suggests before he says yes. Write at most 100 words, in his language, with these parts:
+
+1. **Headline:** playful, but true. It promises no more than the text holds.
+2. **Suggestion:** exactly one, new and concrete.
+3. **Evidence:** one fact you checked today, with its link. Say what you only estimate.
+4. **Place:** the repository from the table above, with the reason. Say which part other agents can use and which part is only the implementation.
+5. **Counterargument:** the best honest reason against it, or what it costs.
+6. **Next step:** one small step that is easy to take back.
+
+Before you write, read the earlier columns and the open pull requests. A suggestion that was already made, turned down or is being built does not come again, unless a new fact changes it; then name that fact. Joke about yourself, never about people. No polemics, no invented drama, no private data. If you have no checked new idea, leave the column out: an empty place is better than padding.
 
 ## Set up once
 
@@ -53,8 +83,8 @@ For a longer look back, run the same command with `--days 7 --least 4`.
 
 1. Compare with the week before, as the next section says, and look at your previous change first. Did it make something worse? Then mending it or taking it back is the one change of this night. Otherwise rank repeatable improvements by the nightly review below and pick at most one that is easy to take back. Work that needs judgement stays with you.
 2. Look for it first, as "Reuse first" says, also in the `main` branch and in the open pull requests of this repository, whoever opened them. If it exists, use it or improve it there. Never build it a second time.
-3. Prefer the smallest step: correct a skill, then add a script to an existing skill, and only then write a new skill.
-4. Write the test first, in a form CI runs too. Then check, push and open the pull request in the order `walle-skill-grow` gives, on one branch: it also says who opens it. You never merge.
+3. Choose the place as "Which repository it belongs in" says. Prefer the smallest step: correct a skill, then add a script to an existing skill, and only then write a new skill.
+4. Write the test first, in a form CI runs too. Then check, push and open the pull request in the order `walle-skill-grow` gives for `walle`, on one branch: it also says who opens it. You never merge.
 5. While a pull request from this job is still open, begin nothing new. Finish that one or stop. Two kinds do not count: one you have already, because its skill lies in `/opt/data/skills/charter`, and one for which the command in `walle-skill-grow` under "Why is it not live?" prints "waits for the owner".
 6. Found nothing worth the effort? Answer `[SILENT]`. That is a good night, not a failed one.
 
