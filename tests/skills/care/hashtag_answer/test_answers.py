@@ -16,6 +16,13 @@ class ValidatorTest(LedgerCase):
         for answer in (text, f"```json\n{text}\n```"):
             self.assertEqual(len(explainer.checked(answer, no_hits, 11)["cards"]), 11)
 
+    def test_domains_paths_and_long_numbers_are_not_card_text(self):
+        for text in ("demo-bank.app", "demo.co.uk", "demo.shop/login", "a/b", "01234567890",
+                     "(030) 0000000", "555-010-0000", "1.2 3(4)5-67"):
+            with self.subTest(text), self.assertRaises(explainer.Invalid):
+                explainer.line("head", text, no_hits)
+        self.assertEqual(explainer.line("head", "z.B. Regen", no_hits), "z.B. Regen")
+
     def test_bad_answers_are_refused(self):
         cards = {
             "link": {"text": "See https://a.test"}, "domain": {"text": "See example.com now"}, "mention": {"text": "Ask @ann"},
@@ -73,7 +80,7 @@ class AnswerTest(LedgerCase):
         self.put(question(2, text="?"))
         self.run_step("post", NOW)
         self.run_step("watch", NOW + HOUR)
-        self.assertEqual([self.entry(number)["reason"] for number in (1, 2)], ["private", "unclear"])
+        self.assertEqual([self.entry(number)["reason"] for number in (1, 2)], ["unclear", "unclear"])
         self.ask.assert_not_called()
 
     def test_three_bad_answers_end_in_a_refusal(self):
@@ -83,11 +90,14 @@ class AnswerTest(LedgerCase):
             self.run_step("watch", NOW + turn * 600)
         self.assertEqual((self.ask.call_count, self.entry(1)["kind"], self.entry(1)["reason"]), (3, "refusal", "failed"))
 
-    def test_a_silent_model_costs_no_try_and_is_told_once(self):
-        self.put(question(1))
+    def test_a_silent_model_cannot_block_the_queue(self):
+        self.put(question(1), question(2))
         self.ask.side_effect = OSError
         lines = [self.run_step("watch", NOW + turn * 600) for turn in range(4)]
-        self.assertEqual((list(map(len, lines)), self.entry(1)["tries"], self.entry(1)["status"]), ([1, 0, 0, 0], 0, "waiting"))
+        self.assertEqual((list(map(len, lines)), self.entry(1)["tries"], self.entry(1)["status"]), ([1, 0, 0, 0], 3, "ready"))
+        self.run_step("post", NOW + HOUR)
+        self.run_step("watch", NOW + 2 * HOUR)
+        self.assertEqual(self.entry(2)["tries"], 1)
 
 
 class LayoutTest(LedgerCase):

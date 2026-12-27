@@ -38,6 +38,10 @@ def start(note: dict | None, now: int, longest: int) -> str:
     return id_at(last - OVERLAP)
 
 
+def numbered(page: list) -> list[dict]:
+    return [post for post in page if isinstance(post, dict) and re.fullmatch(r"[0-9]{1,20}", str(post.get("id")))]
+
+
 def read(tag: str, after: str) -> tuple[list[dict], str]:
     """Args:
         tag: the hashtag without its sign.
@@ -50,10 +54,11 @@ def read(tag: str, after: str) -> tuple[list[dict], str]:
     for _ in range(PAGES):
         query = urllib.parse.urlencode({"limit": PAGE, "min_id": after})
         page = channels.comments.read(f"https://{HOST}/api/v1/timelines/tag/{urllib.parse.quote(tag)}?{query}")
-        found += page
-        if len(page) < PAGE:
+        valid = numbered(page)
+        found += valid
+        if len(page) < PAGE or not valid:
             return found, ""
-        after = str(max(int(status["id"]) for status in page))
+        after = str(max(int(status["id"]) for status in valid))
     return found, after
 
 
@@ -111,6 +116,20 @@ def key(status: dict) -> str:
     return hashlib.sha256(status["uri"].encode()).hexdigest()[:12]
 
 
+def collect(book, watch: dict, found: list, now: int) -> list[dict]:
+    fresh = []
+    for status in sorted(found, key=lambda each: int(each["id"])):
+        try:
+            identifier = key(status)
+            if identifier in book.state["seen"] or not is_wanted(status, watch):
+                continue
+            fresh.append(entry(status, watch, now))
+            book.state["seen"][identifier] = now
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError):
+            book.tell("invalid", "⚠️ Fragen-Galerie: Beitrag nicht lesbar.", now)
+    return fresh
+
+
 def look(book, watch: dict, longest: int, now: int) -> list[dict]:
     """Args:
         book: the ledger; it learns how far this hashtag is read and which posts are known.
@@ -127,10 +146,4 @@ def look(book, watch: dict, longest: int, now: int) -> list[dict]:
         return []
     found, resume = read(watch["tag"], start(note, now, longest))
     notes[name] = {"at": now, "resume": resume}
-    fresh = []
-    for status in sorted(found, key=lambda each: int(each["id"])):
-        if key(status) in book.state["seen"] or not is_wanted(status, watch):
-            continue
-        book.state["seen"][key(status)] = now
-        fresh.append(entry(status, watch, now))
-    return fresh
+    return collect(book, watch, found, now)

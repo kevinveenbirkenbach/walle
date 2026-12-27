@@ -2,6 +2,8 @@ import contextlib
 import io
 import json
 
+from unittest.mock import patch
+
 import hashtag_watch
 import observations
 
@@ -50,6 +52,13 @@ class WatchTest(LedgerCase):
         self.assertEqual(self.main("false", ""), (0, QUIET))
         self.read.assert_not_called()
         self.assertFalse(self.home.exists())
+
+    def test_disabled_watch_only_cleans_expired_data(self):
+        self.look(status(1, "Why rain?"))
+        with patch.object(hashtag_watch.time, "time", return_value=NOW + 73 * HOUR):
+            self.main("false", "")
+        self.assertFalse(self.state()["items"])
+        self.assertEqual(self.read.call_count, 1)
 
     def test_switched_on_without_a_hashtag_it_stops(self):
         with self.assertRaises(SystemExit):
@@ -113,3 +122,12 @@ class WatchTest(LedgerCase):
     def test_advertising_gets_no_answer(self):
         self.look(status(1, "Buy now, casino!"))
         self.assertEqual((self.state()["items"], self.state()["days"]["2026-12-27"]["dropped"]), ({}, 1))
+
+    def test_bad_post_does_not_hide_its_neighbours(self):
+        self.look(status(1, "How?"), status(2, "How?", created_at="bad"), status(3, "How?"))
+        self.assertEqual(self.authors(), ["p1@a.test", "p3@a.test"])
+
+    def test_report_counts_omitted_links(self):
+        lines = self.look(*(status(i, "How?") for i in range(8)), watch=[WATCH | {"action": "report"}])
+        self.assertEqual(len(lines), 6)
+        self.assertIn("3 weitere", lines[-1])

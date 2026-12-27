@@ -1,4 +1,4 @@
-# Param: enabled - false: nothing is read, stored, asked or sent
+# Param: enabled - false: only retention cleanup runs
 enabled = false
 
 # Param: publish - false: dry run, drafts stay in the private folder and nothing is sent
@@ -25,6 +25,8 @@ short_question = 160
 max_pictures = 12
 # Param: per_person_day - questions of one person taken in within 24 hours
 per_person_day = 2
+# Param: per_server - maximum waiting questions from one server
+per_server = 6
 # Param: max_waiting - questions that may wait; more are dropped and counted
 max_waiting = 60
 # Param: apologies_per_day - apologies within 24 hours, one per person; more questions are dropped and counted

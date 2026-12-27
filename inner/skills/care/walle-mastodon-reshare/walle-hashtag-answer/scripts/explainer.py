@@ -13,8 +13,7 @@ DRAWABLE = re.compile(
     "\u2010-\u2027\u2030-\u205e\u2070-\u209c\u20ac\u2190-\u21ff\u2200-\u22ff]+"
 )
 FORBIDDEN = re.compile(
-    r"https?:|www\.|[@<>]|#\w|\b[\w-]+\.(com|org|net|de|io|info|social|world|xyz|ru|cn)\b"
-    r"|\+\d{2}[\d /-]{6,}|\b0\d{2,4}[ /-]\d{4,}",
+    r"https?:|www\.|[@<>/\\]|#\w|\w\.[^\W\d_]{2,}|\d(?:[\s().\-\u2010-\u2015]*\d){6}",
     re.IGNORECASE,
 )
 FENCE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", re.DOTALL)

@@ -23,6 +23,7 @@ class DeliveryTest(LedgerCase):
         entry = question(number, status="ready", kind="gallery", text="", closed=NOW) | changes
         folder = self.home / "drafts" / entry["id"]
         if entry["kind"] == "gallery":
+            entry["visible"] = ["Title"]
             entry["cards"] = draw(folder, entry["id"], [{"alt": "a"}, {"alt": "b"}], "")
             (folder / "caption.txt").write_text("Title")
         self.put(entry)
@@ -107,3 +108,37 @@ class DeliveryTest(LedgerCase):
                 text = deliveries.reply(entry, texts)
                 self.assertLessEqual(len(text), 300)
                 self.assertRegex(text, "KI-Agent|AI agent|agent IA|agente de IA")
+
+    def test_no_delivery_without_a_working_list(self):
+        self.ready(1)
+        self.words.write_text("  ")
+        with self.assertRaises(SystemExit):
+            self.post(NOW)
+        self.words.unlink()
+        with self.assertRaises((OSError, SystemExit)):
+            self.post(NOW)
+        self.pixelfed.post.assert_not_called()
+        self.mastodon.post.assert_not_called()
+
+    def test_recheck_the_account_and_card_before_upload(self):
+        self.ready(1, author="zebrastein@a.test")
+        self.post(NOW)
+        self.ready(2)
+        self.words.write_text("Title")
+        self.post(NOW + HOUR)
+        self.pixelfed.post.assert_not_called()
+        self.mastodon.post.assert_not_called()
+
+    def test_dry_draft_stays_private_after_switch(self):
+        self.put(question(1))
+        self.run_step("watch", NOW)
+        self.post(NOW + 60)
+        self.assertEqual(self.entry(1)["status"], "shown")
+        self.pixelfed.post.assert_not_called()
+
+    def test_late_apologies_use_the_send_time(self):
+        self.ready(1, kind="apology", closed=NOW - 23 * HOUR)
+        self.post(NOW)
+        self.ready(2, kind="apology", author="p1@a.test", closed=NOW + 2 * HOUR)
+        self.post(NOW + 2 * HOUR)
+        self.assertEqual(self.mastodon.post.call_count, 1)

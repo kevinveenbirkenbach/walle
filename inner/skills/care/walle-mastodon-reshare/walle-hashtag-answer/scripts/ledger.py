@@ -24,7 +24,6 @@ comments = channels.comments
 HOME = Path("/opt/data/private/hashtag-answer")
 HOUR, DAY = 3600, 86400
 KEEP = 3 * DAY
-OPEN = ("waiting", "ready", "sending")
 WITH_DRAFT = ("ready", "sending", "held", "shown")
 
 
@@ -81,7 +80,7 @@ class Ledger:
             state[name] = {key: moment for key, moment in state[name].items() if now - moment < KEEP}
         state["days"] = dict(sorted(state["days"].items())[-7:])
         state["items"] = {
-            key: entry for key, entry in state["items"].items() if entry["status"] in OPEN or now - entry["noticed"] < KEEP
+            key: entry for key, entry in state["items"].items() if now - entry["noticed"] < KEEP
         }
         self.drop_folders()
 

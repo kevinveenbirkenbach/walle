@@ -73,9 +73,17 @@ class DoorTest(LedgerCase):
     def test_two_per_person_and_a_full_queue(self):
         with ledgers.opened(self.home) as book:
             mine = [turns.take_in(book, question(number, author="ann@a.test"), LIMITS, NOW) for number in range(3)]
-            others = [turns.take_in(book, question(number), LIMITS, NOW) for number in range(3, 63)]
+            others = [turns.take_in(book, question(number, author=f"p@{number}.test"), LIMITS, NOW) for number in range(3, 63)]
             self.assertEqual((mine, others.count(True)), ([True, True, False], 58))
             self.assertEqual(book.today(NOW)["dropped"], 3)
+
+            self.assertEqual(len(book.lines), 1)
+
+    def test_one_server_cannot_fill_the_queue(self):
+        with ledgers.opened(self.home) as book:
+            accepted = [turns.take_in(book, question(i), LIMITS, NOW) for i in range(8)]
+            self.assertEqual(accepted.count(True), 6)
+            self.assertTrue(turns.take_in(book, question(9, author="p@b.test"), LIMITS, NOW))
 
     def test_a_second_run_at_the_same_time_stays_out(self):
         with ledgers.opened(self.home), self.assertRaises(ledgers.Busy), ledgers.opened(self.home):

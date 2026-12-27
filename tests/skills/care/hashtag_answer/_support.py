@@ -15,7 +15,7 @@ NOW = int(datetime(2026, 12, 27, 12, tzinfo=timezone.utc).timestamp())
 HOUR = ledgers.HOUR
 LIMITS = {
     "per_hour": 1, "max_wait_hours": 24, "reorder_above": 6, "urgent_hours": 6, "short_question": 160, "max_pictures": 12,
-    "per_person_day": 2, "max_waiting": 60, "apologies_per_day": 10, "calls_per_day": 40,
+    "per_person_day": 2, "per_server": 6, "max_waiting": 60, "apologies_per_day": 10, "calls_per_day": 40,
 }
 WATCH = {"tag": "AskWalle", "action": "gallery", "needs_mention": True, "every_minutes": 10}
 CARD = {"head": "Light bends", "text": "Water drops bend the light of the sun.", "alt": "Card: water drops bend light."}
@@ -25,7 +25,7 @@ def question(number, **changes):
     fields = {
         "id": f"{number:012x}", "reply_to": str(number), "author": f"p{number}@a.test", "language": "en",
         "text": "How does a rainbow form?", "tag": "AskWalle", "noticed": NOW, "asked": NOW, "status": "waiting", "kind": "",
-        "reason": "", "tries": 0, "closed": 0, "answered": 0, "step": "", "cards": [], "url": "",
+        "publish": True, "reason": "", "tries": 0, "closed": 0, "answered": 0, "step": "", "cards": [], "url": "",
     }
     return fields | changes
 

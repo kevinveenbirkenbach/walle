@@ -12,10 +12,15 @@ def take_in(ledger, entry: dict, limits: dict, now: int) -> bool:
     """
     items = ledger.state["items"].values()
     mine = [each for each in items if each["author"] == entry["author"] and now - each["noticed"] < DAY]
-    if len(mine) >= limits["per_person_day"] or len(ledger.entries("waiting")) >= limits["max_waiting"]:
+    waiting = ledger.entries("waiting")
+    host = entry["author"].rsplit("@", 1)[-1].casefold()
+    same = sum(each["author"].casefold().endswith("@" + host) for each in waiting)
+    if len(mine) >= limits["per_person_day"] or len(waiting) >= limits["max_waiting"] or same >= limits["per_server"]:
         ledger.today(now)["dropped"] += 1
         return False
     ledger.state["items"][entry["id"]] = entry
+    if len(waiting) + 1 == limits["max_waiting"]:
+        ledger.tell("full", "⚠️ Fragen-Galerie: Die Warteschlange ist voll.", now)
     return True
 
 
@@ -64,8 +69,16 @@ def may_draft(ledger, limits: dict, now: int) -> bool:
 
 def may_apologise(ledger, author: str, limits: dict, now: int) -> bool:
     items = ledger.state["items"].values()
-    told = [entry["author"] for entry in items if entry["kind"] == "apology" and now - entry["closed"] < DAY]
+    told = [entry["author"] for entry in items if entry["kind"] == "apology" and (
+        entry["status"] == "ready" or now - entry["answered"] < DAY
+    )]
     return len(told) < limits["apologies_per_day"] and author not in told
+
+
+def can_send_apology(ledger, author: str, limits: dict, now: int) -> bool:
+    sent = [item["author"] for item in ledger.state["items"].values()
+            if item["kind"] == "apology" and now - item["answered"] < DAY]
+    return len(sent) < limits["apologies_per_day"] and author not in sent
 
 
 def expire(ledger, limits: dict, now: int) -> None:

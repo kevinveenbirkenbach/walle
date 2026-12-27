@@ -40,10 +40,13 @@ def private_hits(path: Path):
 
 
 class Hands:
-    def __init__(self, ledger, limits: dict, now: int) -> None:
+    def __init__(self, ledger, limits: dict, now: int, publish: bool) -> None:
+        self.publish = publish
+        self.omitted = 0
         self.ledger, self.limits, self.now = ledger, limits, now
 
     def gallery(self, entry: dict) -> None:
+        entry["publish"] = self.publish
         counts = self.ledger.today(self.now)
         if observations.triage.category(entry["text"]) == "spam":
             counts["dropped"] += 1
@@ -54,6 +57,8 @@ class Hands:
         self.ledger.today(self.now)["reports"] += 1
         if len(self.ledger.lines) < MOST_LINES:
             self.ledger.lines.append(f"#{entry['tag']}: https://{observations.HOST}/web/statuses/{entry['reply_to']}")
+        else:
+            self.omitted += 1
 
 
 ACTIONS = {"gallery": Hands.gallery, "report": Hands.report}
@@ -61,7 +66,7 @@ ACTIONS = {"gallery": Hands.gallery, "report": Hands.report}
 
 def observe(ledger, settings: dict, now: int) -> None:
     longest = settings["limits"]["max_wait_hours"] * ledgers.HOUR
-    hands = Hands(ledger, settings["limits"], now)
+    hands = Hands(ledger, settings["limits"], now, settings["publish"])
     for watch in settings["watch"]:
         try:
             found = observations.look(ledger, watch, longest, now)
@@ -71,6 +76,8 @@ def observe(ledger, settings: dict, now: int) -> None:
             continue
         for entry in found:
             ACTIONS[watch["action"]](hands, entry)
+    if hands.omitted:
+        ledger.lines.append(f"{hands.omitted} weitere Beiträge nicht angezeigt.")
 
 
 def refuse(ledger, entry: dict, reason: str, now: int) -> None:
@@ -96,13 +103,14 @@ def prepare(ledger, entry: dict, verdict: dict, texts: dict, now: int) -> None:
     cards = importlib.import_module("painter").draw(folder, entry["id"], [cover, *verdict["cards"]], spoken["sign"])
     (folder / "caption.txt").write_text(f"{title}\n\n{spoken['caption']}", encoding="utf-8")
     entry.update(kind="gallery", status="ready", text="", closed=now, cards=cards, language=verdict["language"])
+    entry["visible"] = [spoken["sign"], *(part for card in [cover, *verdict["cards"]] for part in card.values())]
     ledger.today(now)["galleries"] += 1
 
 
 def answer(ledger, entry: dict, settings: dict, texts: dict, now: int) -> None:
     hits = private_hits(Path(settings["private_words"]))
     if len(entry["text"]) < SHORTEST or hits(entry["text"]):
-        refuse(ledger, entry, "unclear" if len(entry["text"]) < SHORTEST else "private", now)
+        refuse(ledger, entry, "unclear", now)
         return
     if entry["tries"] >= MOST_TRIES:
         refuse(ledger, entry, "failed", now)
@@ -116,7 +124,6 @@ def answer(ledger, entry: dict, settings: dict, texts: dict, now: int) -> None:
     try:
         raw = explainer.ask(settings["model"], entry["text"], most)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
-        entry["tries"] -= 1
         ledger.tell("model", f"⚠️ Fragen-Galerie: Das Modell antwortet nicht ({type(error).__name__}).", now)
         return
     try:
@@ -131,6 +138,9 @@ def answer(ledger, entry: dict, settings: dict, texts: dict, now: int) -> None:
 
 def watch_step(ledger, settings: dict, texts: dict, now: int) -> None:
     observe(ledger, settings, now)
+    if not settings["publish"]:
+        for entry in ledger.entries("waiting", "ready"):
+            entry["publish"] = False
     turns.expire(ledger, settings["limits"], now)
     ledger.save()
     line = turns.ordered(ledger, settings["limits"], now)
@@ -140,7 +150,7 @@ def watch_step(ledger, settings: dict, texts: dict, now: int) -> None:
 
 def post_step(ledger, settings: dict, texts: dict, now: int) -> None:
     turns.expire(ledger, settings["limits"], now)
-    deliveries.step(ledger, settings, texts, now)
+    deliveries.step(ledger, settings, texts, now, private_hits(Path(settings["private_words"])))
 
 
 def show(ledger) -> None:
@@ -160,10 +170,21 @@ def run(command: str, settings: dict, home: Path, now: int) -> list[str]:
     """
     texts = read(SKILL / "texts.toml")
     with ledgers.opened(home) as ledger:
-        {"watch": watch_step, "post": post_step}[command](ledger, settings, texts, now)
+        ledger.tidy(now)
+        if settings["enabled"]:
+            {"watch": watch_step, "post": post_step}[command](ledger, settings, texts, now)
         ledger.tidy(now)
         ledger.save()
         return ledger.lines
+
+
+def active(settings: dict, home: Path) -> bool:
+    if not settings["enabled"]:
+        return (home / "state.json").exists()
+    wrong = faults(settings)
+    if wrong:
+        sys.exit("; ".join(wrong))
+    return True
 
 
 def main(argv: list[str], path: Path, home: Path) -> int:
@@ -175,10 +196,7 @@ def main(argv: list[str], path: Path, home: Path) -> int:
             with ledgers.opened(home) as ledger:
                 show(ledger)
             return 0
-        if settings["enabled"]:
-            wrong = faults(settings)
-            if wrong:
-                sys.exit("; ".join(wrong))
+        if active(settings, home):
             lines = run(command, settings, home, int(time.time()))
     except ledgers.Busy:
         lines = []
