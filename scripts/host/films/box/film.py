@@ -23,6 +23,9 @@ START, PNG = "data:image/png;base64,", b"\x89PNG\r\n\x1a\n"
 ENCODER = ("ffmpeg", "-nostdin", "-loglevel", "error")
 COLOURS = ("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")
 FILTER = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+ADDED = "format=rgb24,colorchannelmixer=1:1:1:0:1:1:1:0:1:1:1:0,format=gray"
+APART = f"blend=all_mode=difference,{ADDED},signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-"
+ROUNDING = 30
 
 
 class Pages(http.server.SimpleHTTPRequestHandler):
@@ -70,6 +73,41 @@ def picture(browser, number, size):
     return raw
 
 
+def gap(one, two):
+    """Args:
+        one: a picture as PNG.
+        two: another PNG of the same size.
+
+    Returns:
+        How far the most different point lies apart, red, green and blue added up, 255 at most.
+    """
+    with tempfile.TemporaryDirectory() as place:
+        files = [Path(place) / name for name in ("one.png", "two.png")]
+        for file, raw in zip(files, (one, two), strict=True):
+            file.write_bytes(raw)
+        words = [*ENCODER, "-i", str(files[0]), "-i", str(files[1]), "-filter_complex", APART, "-f", "null", "-"]
+        said = subprocess.run(words, capture_output=True, text=True, check=False).stdout
+    found = re.findall(r"YMAX=(\d+)$", said, re.MULTILINE)
+    if not found:
+        raise PageError("two pictures could not be compared")
+    return int(found[-1])
+
+
+def steady(browser, number, size):
+    """Args:
+        browser: with the page loaded.
+        number: of the picture, from 1.
+        size: width and height it must have.
+
+    Returns:
+        The picture, when a second drawing of it looks the same.
+    """
+    raw, again = picture(browser, number, size), picture(browser, number, size)
+    if raw != again and gap(raw, again) > ROUNDING:
+        raise PageError(f"window.frame({number}) gave two different pictures")
+    return raw
+
+
 def render(page, first, last, rate, *size):
     """Args:
         page: the file below the source folder.
@@ -87,7 +125,7 @@ def render(page, first, last, rate, *size):
     ]
     with subprocess.Popen(words, stdin=subprocess.PIPE) as encoder:
         for number in range(first, last + 1):
-            encoder.stdin.write(picture(browser, number, size))
+            encoder.stdin.write(steady(browser, number, size))
     browser.close()
     if encoder.returncode:
         raise PageError("the pictures did not become a film")

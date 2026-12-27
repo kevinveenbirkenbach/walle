@@ -22,6 +22,28 @@ class TestPicture(unittest.TestCase):
             with self.subTest(answer), self.assertRaises(PageError):
                 film.picture(page, 1, (1280, 720))
 
+    def test_a_part_that_is_missing_in_one_of_two_drawings_stops_the_film_but_rounding_does_not(self):
+        page = unittest.mock.Mock()
+        first, second = png(1280, 720), png(1280, 720) + "AAAA"
+        for drawings, apart, good in (([first, first], 255, True), ([first, second], 2, True), ([first, second], 90, False), ([second, first], 90, False)):
+            page.ask.side_effect = drawings
+            with self.subTest(drawings=drawings, apart=apart), unittest.mock.patch.object(film, "gap", return_value=apart):
+                if good:
+                    self.assertTrue(film.steady(page, 1, (1280, 720)).startswith(film.PNG))
+                else:
+                    self.assertRaises(PageError, film.steady, page, 1, (1280, 720))
+
+
+class TestGap(unittest.TestCase):
+    def test_a_comparison_without_a_number_is_no_yes(self):
+        for said, apart in (("frame:0 pts:0\nlavfi.signalstats.YMAX=142\n", 142), ("lavfi.signalstats.YMAX=0\n", 0)):
+            with self.subTest(said), unittest.mock.patch.object(film.subprocess, "run") as run:
+                run.return_value.stdout = said
+                self.assertEqual(film.gap(b"one", b"two"), apart)
+        with unittest.mock.patch.object(film.subprocess, "run") as run, self.assertRaises(PageError):
+            run.return_value.stdout = ""
+            film.gap(b"one", b"two")
+
 
 class TestAsk(unittest.TestCase):
     def test_whatever_a_page_throws_becomes_a_sentence(self):

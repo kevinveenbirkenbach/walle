@@ -13,7 +13,7 @@ WORDS = (
     "--hide-scrollbars",
     "--force-color-profile=srgb",
     "--ignore-gpu-blocklist",
-    "--use-angle=gl-egl",
+    "--use-angle=vulkan",
     "--user-data-dir=/tmp/browser",
     "--remote-debugging-pipe",
 )
