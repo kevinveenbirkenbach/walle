@@ -37,7 +37,7 @@ class GoalsTest(unittest.TestCase):
 
     def test_direction_and_rhythm_are_known(self):
         self.assertEqual([], breaking(lambda result: result["better"] in {"higher", "lower"}))
-        self.assertEqual([], breaking(lambda result: result["review"] in {"weekly", "monthly"}))
+        self.assertEqual([], breaking(lambda result: result["review"] == "monthly"))
 
     def test_a_value_is_a_number_or_openly_missing(self):
         for field, missing in (("baseline", {None, "withheld"}), ("target", {None})):
