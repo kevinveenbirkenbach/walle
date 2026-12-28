@@ -17,10 +17,12 @@ Your projector shows your face. The face follows `/run/walle/state.json` on its 
 | `walle-screen show games` | the games page |
 | `walle-screen show photos` | the pictures of the photo folder, one after the other |
 | `walle-screen show off` | a black picture, and the projector switches off when it can |
-| `walle-screen say "<text>"` | a card with at most 120 characters, for some seconds |
+| `walle-screen say '<text>'` | a card with at most 120 characters, for some seconds |
 | `<program> \| walle-screen say -` | the same with the line a program prints; its words then stand in no list of processes and in no log |
 | `walle-screen run <unit>` | gives the screen to a listed program until it ends |
 | `walle-screen press <key> ...` | presses keys on the film page or the games page: `tab`, `back`, `enter`, `up`, `down`, `left`, `right`, `escape`, `space`, at most twenty at once |
+
+Words of people go between single quotes, as in the table. Leave out every `'` in them, so the shell runs nothing that somebody said.
 
 Exit code 0 means it took effect. Exit code 1 means it was refused, and the reason is on the error output. Tell the person the reason in one sentence. Try again once at most. After `run`, wait eight seconds and run `walle-screen`: only when it prints `run <unit>` does the program have the screen.
 

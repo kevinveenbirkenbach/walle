@@ -31,7 +31,7 @@ on() {
     fail "Docker cannot use the graphics card, so nothing is switched on; install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
   fi
   docker tag walle-films:next walle-films
-  docker image rm walle-films:next
+  docker image rm walle-films:next || echo "the trial image walle-films:next stays; remove it with: docker image rm walle-films:next" >&2
   mkdir -p "$cloud/auftraege" "$cloud/ergebnisse" "$PROGRAM/walle_films" "$PROGRAM/box" "$SETTINGS" "$UNITS"
   install -m 0644 "$HERE"/walle_films/*.py "$PROGRAM/walle_films/"
   install -m 0644 "$HERE/box/Dockerfile" "$HERE"/box/*.py "$PROGRAM/box/"

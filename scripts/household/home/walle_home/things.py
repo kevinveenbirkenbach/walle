@@ -17,7 +17,9 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-FORBIDDEN = frozenset({"lock", "alarm_control_panel", "climate", "water_heater"})
+FORBIDDEN = frozenset(
+    {"lock", "alarm_control_panel", "climate", "water_heater", "cover", "valve"}
+)
 KINDS = {"light": rulebook.LAMP, "switch": rulebook.SOCKET}
 HELPERS = frozenset({"group", "template", "switch_as_x"})
 NO_ROOM = "new"
@@ -124,15 +126,18 @@ def _untouchable(entities: list[entity_registry.RegistryEntry]) -> bool:
     )
 
 
+def _maker(name: str, switch: entity_registry.RegistryEntry) -> str:
+    return " ".join(filter(None, (name, switch.name, switch.original_name)))
+
+
 def _half(
     whole: Unit, names: tuple[str, str], switch: entity_registry.RegistryEntry
 ) -> Unit:
-    own = switch.name or switch.original_name
     return replace(
         whole,
         key=_own(switch),
-        label=f"{names[0]} {own}",
-        maker=f"{names[1]} {own}",
+        label=f"{names[0]} {switch.name or switch.original_name}",
+        maker=_maker(names[1], switch),
         kind=KINDS[switch.domain],
         switch=switch.entity_id,
         readings={},
@@ -163,8 +168,10 @@ def _units_of(
         return [replace(whole, kind=OTHER, forbidden=True, readings={})]
     switches = _switches(entities)
     if key is not None and len(switches) == 1:
-        kind, only = KINDS[switches[0].domain], switches[0].entity_id
-        return [replace(whole, kind=kind, switch=only, readings={})]
+        [one] = switches
+        maker = _maker(names[1], one)
+        kind, only = KINDS[one.domain], one.entity_id
+        return [replace(whole, maker=maker, kind=kind, switch=only, readings={})]
     if switches:
         return [_half(whole, names, one) for one in switches]
     return [whole] if whole.readings else []

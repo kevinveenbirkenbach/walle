@@ -60,12 +60,14 @@ Q="python3 -B /opt/data/skills/charter/care/walle-mastodon-reshare/walle-video-q
 $Q show
 $Q add NAME < job.json
 $Q set NAME < changes.json
-$Q gate NAME "TEXT OF THE CONDITION" "WHO AGREED, WHERE, WHEN"
+$Q gate NAME 'TEXT OF THE CONDITION' 'WHO AGREED, WHERE, WHEN'
 $Q retry NAME
 $Q drop NAME
 $Q letter TOPIC HOURS < letter.md
-$Q deliver NAME FILE "TEXT FOR THE OPERATOR"
+$Q deliver NAME FILE 'TEXT FOR THE OPERATOR'
 ```
+
+Words of people go between single quotes, as above. Leave out every `'` in them, so the shell runs nothing that somebody said.
 
 A job is a JSON object with the fields of `BLANK` in `scripts/board.py`. The important ones:
 

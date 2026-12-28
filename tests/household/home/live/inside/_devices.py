@@ -17,7 +17,7 @@ class Devices(Inside):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         entry = SimpleNamespace(
-            entry_id="1", subentries={}, domain="flat", disabled_by=None
+            entry_id="1", title="flat", subentries={}, domain="flat", disabled_by=None
         )
         config = SimpleNamespace(async_get_entry=lambda _id: entry)
         self.hass.config_entries = config
@@ -275,6 +275,34 @@ class Devices(Inside):
             with self.subTest(makers=makers, name=line.name):
                 found = [one.rule for one in things.things(self.hass, whole)]
                 self.assertEqual(found, [rule])
+
+    async def test_the_name_of_the_only_switch_counts_as_well(self) -> None:
+        relay = self.add("left")
+        line = policy.Entry("radio", "hall", policy.ALONE, "radio", False, None)
+        whole = policy.Policy({}, None, ("", ""), {"flat:box": line})
+        for name, given, rule in (
+            (None, "Switch", policy.ALONE),
+            ("Garage door", "Switch", policy.NEVER),
+            ("Left", "Garage door", policy.NEVER),
+        ):
+            entity_registry.async_get(self.hass).async_update_entity(
+                relay, name=name, original_name=given
+            )
+            with self.subTest(name=name, given=given):
+                found = [one.rule for one in things.things(self.hass, whole)]
+                self.assertEqual(found, [rule])
+
+    async def test_a_relay_that_moves_a_door_or_a_valve_is_never(self) -> None:
+        self.add("left")
+        line = policy.Entry("radio", "hall", policy.ALONE, "radio", False, None)
+        for domain in ("cover", "valve"):
+            part = self.part(domain, domain, None)
+            for one in things.things(
+                self.hass, policy.Policy({}, None, ("", ""), {"flat:box": line})
+            ):
+                with self.subTest(domain):
+                    self.assertEqual((one.rule, one.unit.switch), (policy.NEVER, None))
+            entity_registry.async_get(self.hass).async_remove(part)
 
     async def test_a_device_that_fails_in_a_new_way_is_not_done(self) -> None:
         async def broken(_call: object) -> None:
