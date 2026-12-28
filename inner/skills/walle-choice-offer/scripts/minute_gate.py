@@ -84,7 +84,7 @@ def main(route, home):
     try:
         print(json.dumps(gate(home, route), ensure_ascii=False))
     except notebook.Refused as error:
-        print(f"FAIL: {error}. Start it as that account.", file=sys.stderr)
+        print(f"FAIL: {error}. Correct this, then run the same command again.", file=sys.stderr)
         return 1
     return 0
 
