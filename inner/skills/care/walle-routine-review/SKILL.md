@@ -96,6 +96,7 @@ The nightly job stays the only one; add no second job for this. Run the command 
 - Compare tokens and requests per session for the same model and kind of session, because a busy day is not a worse day.
 - `targets`, `chains`, `skills` and `failures` show only the top entries. One that is missing there is `unknown`, not zero.
 - The report does not know quality, corrections or accepted results. Take them from what people said and from the checks of your pull requests, else write `unknown`.
+- Read how often the Pi was hot or short of memory, and which local model was loaded then, with the command under "Read the track" in `walle-model-choose`. When one model comes back there, a smaller one or none at all is a candidate for tonight.
 - One bad day is a hint. Call it worse when it lasts several nights or when you find the cause.
 - Keep the numbers and the date of your previous change in your private notes, so that a later night can check it.
 
