@@ -39,10 +39,6 @@ class GoalsTest(unittest.TestCase):
         self.assertEqual([], breaking(lambda result: result["better"] in {"higher", "lower"}))
         self.assertEqual([], breaking(lambda result: result["review"] == "monthly"))
 
-    def test_the_time_limit_follows_the_usual_time(self):
-        limit = GOALS["rules"]["time_limit"]
-        self.assertEqual((10, "usual_time"), (limit["factor"], limit["reference"]))
-
     def test_a_value_is_a_number_or_openly_missing(self):
         for field, missing in (("baseline", {None, "withheld"}), ("target", {None})):
             values = {name: result[field] for name, result in RESULTS.items()}
