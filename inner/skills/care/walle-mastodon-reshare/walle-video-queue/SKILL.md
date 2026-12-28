@@ -67,7 +67,7 @@ $Q letter TOPIC HOURS < letter.md
 $Q deliver NAME FILE 'TEXT FOR THE OPERATOR'
 ```
 
-Words of people go between single quotes, as above. Leave out every `'` in them, so the shell runs nothing that somebody said.
+Words of people go between single quotes, as above. Write `’` for every `'` in them, also in the conditions of a job, so the shell runs nothing that somebody said.
 
 A job is a JSON object with the fields of `BLANK` in `scripts/board.py`. The important ones:
 

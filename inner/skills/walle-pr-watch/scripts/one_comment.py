@@ -33,7 +33,7 @@ def comment(get, address, known):
     row = get(api_path(*found.groups()))
     by = pr_watch.login_of(row)
     if by not in known:
-        sys.exit("somebody you do not know wrote this: leave it alone and tell the operator")
+        sys.exit("somebody you do not know wrote this: leave it alone and only tell the operator")
     place = {key: row[key] for key in ("path", "line") if key in row}
     return {"by": by, **place, "text": row["body"]}
 
@@ -46,8 +46,9 @@ def main(argv, get):
     try:
         print(json.dumps(comment(get, args.address, args.known), ensure_ascii=False, indent=2))
     except urllib.error.HTTPError as error:
-        then = "leave this comment out and go on" if error.code == pr_watch.GONE else "run this again in an hour"
-        sys.exit(f"GitHub answered HTTP {error.code}: {then}")
+        if error.code == pr_watch.GONE:
+            sys.exit("this comment is no longer there: leave it out and read the next one")
+        sys.exit(f"GitHub answered HTTP {error.code}: run this again in an hour")
 
 
 if __name__ == "__main__":

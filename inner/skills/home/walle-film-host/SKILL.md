@@ -10,7 +10,7 @@ Every step that is missing is skipped with one short sentence, and the evening g
 ## 1. Vote
 
 1. Take two to five titles from the people in the room. One title only: no vote, go to step 2.
-2. `sudo daily-life vote start film '<title>' '<title>'`. Say the titles with their numbers. Words of people and titles go between single quotes, as in the examples. Leave out every `'` in them, so the shell runs nothing that somebody said.
+2. `sudo daily-life vote start film '<title>' '<title>'`. Say the titles with their numbers. Words of people and titles go between single quotes, as in the examples. Write `’` for every `'` in them, so the shell runs nothing that somebody said.
 3. Every vote gets a file of its own, because two people may vote at the same moment. Run `mktemp ~/ballot.XXXXXX`; it prints the path of a new, empty file. Write the vote into it with your file tool: the nickname in the first line, the number in the second. Then run `sudo daily-life vote add < '<path>'; rm -f '<path>'`. Never put a nickname and a vote into a command: commands are logged.
    - One vote per person; a second one replaces the first. Use the same nickname in every chat of the same person. Somebody without a chat account tells their vote to a person who has one. A guest without a name is "guest 1", "guest 2".
 4. `sudo daily-life vote count` when somebody asks. It gives numbers, never who voted for what; do not tell either.

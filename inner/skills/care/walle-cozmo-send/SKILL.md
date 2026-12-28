@@ -20,7 +20,7 @@ Cozmo is a small toy robot with a face, a voice and a camera. It lives on a tabl
 | `walle-cozmo go-home` | it looks for its charger with its camera and drives onto it |
 | `walle-cozmo stop` | everything ends at once; works at any time |
 
-Words of people go between single quotes, as in the table. Leave out every `'` in them, so the shell runs nothing that somebody said.
+Words of people go between single quotes, as in the table. Write `’` for every `'` in them, so the shell runs nothing that somebody said.
 
 Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a fault to work around: read the sentence, tell it to the person if it matters, and choose another way.
 

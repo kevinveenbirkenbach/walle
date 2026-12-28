@@ -22,7 +22,7 @@ Your projector shows your face. The face follows `/run/walle/state.json` on its 
 | `walle-screen run <unit>` | gives the screen to a listed program until it ends |
 | `walle-screen press <key> ...` | presses keys on the film page or the games page: `tab`, `back`, `enter`, `up`, `down`, `left`, `right`, `escape`, `space`, at most twenty at once |
 
-Words of people go between single quotes, as in the table. Leave out every `'` in them, so the shell runs nothing that somebody said.
+Words of people go between single quotes, as in the table. Write `’` for every `'` in them, so the shell runs nothing that somebody said.
 
 Exit code 0 means it took effect. Exit code 1 means it was refused, and the reason is on the error output. Tell the person the reason in one sentence. Try again once at most. After `run`, wait eight seconds and run `walle-screen`: only when it prints `run <unit>` does the program have the screen.
 

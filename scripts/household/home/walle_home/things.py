@@ -17,9 +17,8 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-FORBIDDEN = frozenset(
-    {"lock", "alarm_control_panel", "climate", "water_heater", "cover", "valve"}
-)
+FORBIDDEN = frozenset({"lock", "alarm_control_panel", "climate", "water_heater"})
+MOVES = frozenset({"cover", "valve"})
 KINDS = {"light": rulebook.LAMP, "switch": rulebook.SOCKET}
 HELPERS = frozenset({"group", "template", "switch_as_x"})
 NO_ROOM = "new"
@@ -119,29 +118,58 @@ def _switches(
     ]
 
 
-def _untouchable(entities: list[entity_registry.RegistryEntry]) -> bool:
+def _has(
+    entities: list[entity_registry.RegistryEntry], domains: frozenset[str]
+) -> bool:
     return any(
-        entity.entity_category is None and entity.domain in {"siren", *FORBIDDEN}
+        entity.entity_category is None and entity.domain in domains
         for entity in entities
     )
 
 
-def _maker(name: str, switch: entity_registry.RegistryEntry) -> str:
+def _maker(name: str, plain: str, switch: entity_registry.RegistryEntry) -> str:
+    """
+    Args:
+        name: what the maker calls the device.
+        plain: the name that is judged first.
+        switch: its lamp or socket.
+
+    Returns:
+        The plain name when it already names something dangerous, else every
+        name together, so that no further name lifts a ban.
+    """
+    if rulebook.sounds(KINDS[switch.domain], plain):
+        return plain
     return " ".join(filter(None, (name, switch.name, switch.original_name)))
 
 
 def _half(
     whole: Unit, names: tuple[str, str], switch: entity_registry.RegistryEntry
 ) -> Unit:
+    own = switch.name or switch.original_name
     return replace(
         whole,
         key=_own(switch),
-        label=f"{names[0]} {switch.name or switch.original_name}",
-        maker=_maker(names[1], switch),
+        label=f"{names[0]} {own}",
+        maker=_maker(names[1], f"{names[1]} {own}", switch),
         kind=KINDS[switch.domain],
         switch=switch.entity_id,
         readings={},
     )
+
+
+def _switched(
+    whole: Unit,
+    names: tuple[str, str],
+    key: str | None,
+    switches: list[entity_registry.RegistryEntry],
+) -> list[Unit]:
+    if key is None or len(switches) > 1:
+        return [_half(whole, names, one) for one in switches]
+    [one] = switches
+    maker = _maker(names[1], names[1], one)
+    kind, only = KINDS[one.domain], one.entity_id
+    return [replace(whole, maker=maker, kind=kind, switch=only, readings={})]
 
 
 def _units_of(
@@ -164,16 +192,12 @@ def _units_of(
     )
     if dangers(whole.readings):
         return [whole]
-    if _untouchable(entities):
+    switches, moves = _switches(entities), _has(entities, MOVES)
+    if _has(entities, FORBIDDEN | {"siren"}) or (moves and not switches):
         return [replace(whole, kind=OTHER, forbidden=True, readings={})]
-    switches = _switches(entities)
-    if key is not None and len(switches) == 1:
-        [one] = switches
-        maker = _maker(names[1], one)
-        kind, only = KINDS[one.domain], one.entity_id
-        return [replace(whole, maker=maker, kind=kind, switch=only, readings={})]
+    whole = replace(whole, forbidden=moves)
     if switches:
-        return [_half(whole, names, one) for one in switches]
+        return _switched(whole, names, key, switches)
     return [whole] if whole.readings else []
 
 

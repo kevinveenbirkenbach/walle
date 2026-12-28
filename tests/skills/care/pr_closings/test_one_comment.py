@@ -46,7 +46,7 @@ class OneCommentTest(unittest.TestCase):
             self.assertNotIn("GREEN", str(stop.exception))
 
     def test_only_a_comment_that_is_gone_is_left_out(self):
-        for code, words in ((429, "in an hour"), (502, "in an hour"), (404, "go on")):
+        for code, words in ((429, "in an hour"), (502, "in an hour"), (404, "the next one")):
             refuse = unittest.mock.Mock(side_effect=urllib.error.HTTPError(PULL, code, "", {}, None))
             with self.subTest(code), self.assertRaisesRegex(SystemExit, words):
                 one_comment.main([f"{PULL}#issuecomment-1", "--known", "operator"], refuse)

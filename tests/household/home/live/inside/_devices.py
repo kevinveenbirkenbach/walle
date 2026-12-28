@@ -301,8 +301,56 @@ class Devices(Inside):
                 self.hass, policy.Policy({}, None, ("", ""), {"flat:box": line})
             ):
                 with self.subTest(domain):
-                    self.assertEqual((one.rule, one.unit.switch), (policy.NEVER, None))
+                    self.assertEqual(one.rule, policy.NEVER)
             entity_registry.async_get(self.hass).async_remove(part)
+
+    async def test_a_relay_beside_a_door_stays_watched(self) -> None:
+        relay = self.add("left")
+        self.part("cover", "cover", None)
+        line = policy.Entry("pump", "hall", policy.ASK, "pump", False, policy.MUST_BE_ON)
+        people = self.home._last_good.chat
+        self.home.policy = self.home._last_good = policy.Policy(
+            {"lamps": True, "sockets": True}, people, ("0", "0"), {"flat:box": line}
+        )
+        self.assertEqual([one.switch for one in things.units(self.hass)], [relay])
+        self.assertEqual(self.home.visible(), [])
+        for state, count in (("on", 0), ("off", 1)):
+            self.hass.states.async_set(relay, state)
+            facts = self.home._guard._sockets.kept_on(
+                self.home.kept_on(),
+                things.units(self.hass),
+                self.home.hidden(),
+                time.time(),
+            )
+            with self.subTest(state):
+                self.assertEqual(len(facts), count)
+
+    async def test_a_door_without_a_relay_stays_hidden_with_its_battery(self) -> None:
+        self.part("binary_sensor", "open", "garage_door")
+        cell = self.part("sensor", "cell", "battery")
+        for domain in ("cover", "valve"):
+            part = self.part(domain, domain, None)
+            with self.subTest(domain):
+                self.assertEqual(self.rules(), {"flat:box": "never"})
+                [door] = things.units(self.hass)
+                self.assertEqual((door.readings, door.battery), ({}, cell))
+            entity_registry.async_get(self.hass).async_remove(part)
+
+    async def test_the_name_of_a_lamp_lifts_no_ban_of_its_maker(self) -> None:
+        registry = entity_registry.async_get(self.hass)
+        lamp = registry.async_get_or_create(
+            "light", "flat", "lamp", device_id=self.device
+        ).entity_id
+        for makers, name, given in (
+            ("Oven", None, "Light"),
+            ("Garage Door Opener", "Light", None),
+        ):
+            device_registry.async_get(self.hass).async_update_device(
+                self.device, name=makers, name_by_user="bertha"
+            )
+            registry.async_update_entity(lamp, name=name, original_name=given)
+            with self.subTest(makers):
+                self.assertEqual(self.rules(), {"flat:box": "never"})
 
     async def test_a_device_that_fails_in_a_new_way_is_not_done(self) -> None:
         async def broken(_call: object) -> None:
