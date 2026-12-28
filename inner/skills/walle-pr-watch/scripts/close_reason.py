@@ -43,6 +43,19 @@ def references(timeline, url):
     return [address for address in dict.fromkeys(found) if address.startswith(repository)][-SHOWN:]
 
 
+def weighed(said, author, closed_by):
+    others = [each for each in said if each["by"] != author]
+    heard = [each for each in others if each["role"] in MAINTAINERS]
+    own = [each for each in said if each["by"] == author] if closed_by == author else []
+    shown = sorted(heard + own, key=lambda each: each["at"])
+    return {
+        "reason": "read the statements" if shown else "unknown",
+        "statements": shown[-SHOWN:],
+        "earlier_statements": len(shown[:-SHOWN]),
+        "comments_of_strangers": len(others) - len(heard),
+    }
+
+
 def evidence(get, url):
     _, path, issue = pr_watch.api_paths(url)
     pull = get(path)
@@ -52,18 +65,10 @@ def evidence(get, url):
     timeline = pr_watch.every_row(get, f"{issue}/timeline", list)
     said = statements(timeline, pr_watch.every_row(get, f"{path}/comments", list))
     author, closed_by = pr_watch.login_of(pull), closer(timeline)
-    others = [each for each in said if each["by"] != author]
-    heard = [each for each in others if each["role"] in MAINTAINERS]
-    own = [each for each in said if each["by"] == author] if closed_by == author else []
-    shown = sorted(heard + own, key=lambda each: each["at"])
-    return facts | {
+    return facts | weighed(said, author, closed_by) | {
         "closed_at": pull["closed_at"],
         "closed_by": closed_by,
         "closed_by_author": closed_by == author,
-        "reason": "read the statements" if shown else "unknown",
-        "statements": shown[-SHOWN:],
-        "earlier_statements": len(shown[:-SHOWN]),
-        "comments_of_strangers": len(others) - len(heard),
         "references": references(timeline, url),
     }
 
@@ -77,7 +82,7 @@ def main(argv, get):
     try:
         print(json.dumps(evidence(get, args.pull), ensure_ascii=False, indent=2))
     except urllib.error.HTTPError as error:
-        sys.exit(f"not readable: HTTP {error.code}, so the reason is unknown")
+        sys.exit(f"GitHub answered HTTP {error.code}: call the reason unknown, or run this again in an hour")
 
 
 if __name__ == "__main__":
