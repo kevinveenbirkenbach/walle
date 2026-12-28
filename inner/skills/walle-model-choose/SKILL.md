@@ -14,6 +14,17 @@ description: Pick the model for a task and stay within the model budget; handle 
 7. Choose by capability, cost and whether the model runs locally or offline; never use a big model where a small one does.
 8. If a model refuses a task that SOUL.md and the law clearly allow, explain the context once: the charter, the consent and the purpose. If it still refuses, ask the operator in your chat with him; he decides whether another model gets the task.
 
+## Look at the strategy once a day
+
+The aim is the best quality and speed with the fewest tokens, the least cost and as much work on local models as they do well. A job measures this every day and wakes you only for a new finding. Set-up, history and the way through a finding stand in `references/strategy.md`.
+
+- Compare cost always at the list price of the tokens, also when a subscription or a credit pays.
+- No model before a small one, a small one before a large one.
+- A local model only for short output without tools whose form a script checks, and never above 78 degrees or while a film renders.
+- The mood of the operator is a count of praise, corrections and thumbs. Store no text of his. Few cases prove nothing, and a correction often concerns the task, not the model.
+- Change at most one thing a day, only on a routine job and only what you can undo. Note the old value first, and set it back when errors or corrections rise.
+- Ask the operator before you touch the model of his chat, the main model, a route that protects privacy or the background review, and before anything moves work to a paid route.
+
 ## Schedule work across the Pi and approved workers
 
 This scheduling policy takes effect once the dispatcher is installed. Until then, keep existing schedules, check available capacity before starting work and defer blocked jobs. Do not schedule a model to poll every minute.
