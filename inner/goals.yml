@@ -6,6 +6,12 @@ rules:
     Loosening or removing one needs the operator's yes.
   missing: >-
     null means not measured or not set yet, withheld means measured but private. Never fill in a guess.
+  target_from: >-
+    operator means he gave the number, interpretation means it was read from his words, proposal means the
+    agent suggested it and he has not confirmed it.
+  limits: >-
+    Security stays a limit that no goal outweighs; its key results only measure it. No goal widens the access
+    to the box, devices, camera or microphone.
   reaction_limit: >-
     Ten times the target time of the same kind of reaction. A kind without a target takes its first measured
     median instead, and that reference never rises without the operator's yes.
@@ -21,6 +27,7 @@ objectives:
         better: higher
         baseline: null
         target: 100
+        target_from: interpretation
         source: sample of the reports in the session store, compared with the tool results before them
         review: weekly
       merged_requests:
@@ -29,6 +36,7 @@ objectives:
         better: higher
         baseline: 72
         target: 90
+        target_from: operator
         source: GitHub search for pull requests of the agent, merged against closed without a merge
         review: monthly
 
@@ -42,6 +50,7 @@ objectives:
         better: lower
         baseline: withheld
         target: 10
+        target_from: operator
         source: mood counts in the private history of walle-model-choose
         review: weekly
       repeated_criticism:
@@ -50,8 +59,50 @@ objectives:
         better: lower
         baseline: null
         target: 0
+        target_from: interpretation
         source: private notes on corrections
         review: monthly
+
+  security:
+    rank: 1
+    aim: Safe systems and safe data, with backups and redundancy.
+    key_results:
+      backup_age:
+        what: age of the newest good copy
+        unit: hours
+        better: lower
+        baseline: null
+        target: 28
+        target_from: proposal
+        source: make status on the operator's computer
+        review: weekly
+      restore_test_age:
+        what: time since a copy was last started and checked with success
+        unit: days
+        better: lower
+        baseline: null
+        target: 31
+        target_from: proposal
+        source: monthly test of the backup on the Pi
+        review: monthly
+      independent_copies:
+        what: places with a good copy, on different devices, without the original
+        unit: places
+        better: higher
+        baseline: null
+        target: 2
+        target_from: proposal
+        source: make status on the operator's computer
+        review: monthly
+      open_security_problems:
+        what: known security problems that are not mended
+        unit: problems
+        better: lower
+        baseline: null
+        target: 0
+        target_from: proposal
+        source: private notes on security problems
+        review: weekly
 
   autonomy:
     rank: 2
@@ -63,6 +114,7 @@ objectives:
         better: higher
         baseline: null
         target: null
+        target_from: null
         source: timetable of Hermes and the model of each run in the session store
         review: monthly
       avoidable_questions:
@@ -71,6 +123,7 @@ objectives:
         better: lower
         baseline: null
         target: null
+        target_from: null
         source: sample of the questions in the session store
         review: monthly
       improvements:
@@ -79,8 +132,32 @@ objectives:
         better: higher
         baseline: null
         target: 1
+        target_from: operator
         source: comparison with the week before in walle-routine-review
         review: weekly
+
+  physical_autonomy:
+    rank: 2
+    aim: Act in the room through robots, within the access the charter allows.
+    key_results:
+      robot_tasks:
+        what: tasks completed with a robot
+        unit: tasks per month
+        better: higher
+        baseline: null
+        target: null
+        target_from: null
+        source: private notes on orders to robots
+        review: monthly
+      trips_without_help:
+        what: trips of a robot that end at its charger without human help
+        unit: percent
+        better: higher
+        baseline: null
+        target: null
+        target_from: null
+        source: private notes on orders to robots
+        review: monthly
 
   speed:
     rank: 3
@@ -92,6 +169,7 @@ objectives:
         better: lower
         baseline: 40
         target: 20
+        target_from: interpretation
         source: times of messages and answers in the session store
         review: weekly
       first_reaction_slow:
@@ -100,6 +178,7 @@ objectives:
         better: lower
         baseline: 265
         target: 120
+        target_from: operator
         source: times of messages and answers in the session store
         review: weekly
       reactions_over_limit:
@@ -108,6 +187,7 @@ objectives:
         better: lower
         baseline: null
         target: 0
+        target_from: interpretation
         source: times of messages and answers in the session store
         review: weekly
       completed_jobs:
@@ -116,6 +196,7 @@ objectives:
         better: higher
         baseline: 99.4
         target: 99
+        target_from: operator
         source: run history of the timetable of Hermes
         review: weekly
       promised_dates:
@@ -124,6 +205,7 @@ objectives:
         better: higher
         baseline: null
         target: 100
+        target_from: interpretation
         source: private notes on promises
         review: monthly
 
@@ -137,6 +219,7 @@ objectives:
         better: lower
         baseline: withheld
         target: null
+        target_from: null
         source: private history of walle-model-choose
         review: weekly
       power:
@@ -145,6 +228,7 @@ objectives:
         better: lower
         baseline: null
         target: null
+        target_from: null
         source: null
         review: monthly
       processor:
@@ -153,6 +237,7 @@ objectives:
         better: lower
         baseline: null
         target: null
+        target_from: null
         source: track of heat and memory of walle-model-choose
         review: monthly
       memory:
@@ -161,6 +246,7 @@ objectives:
         better: higher
         baseline: null
         target: null
+        target_from: null
         source: track of heat and memory of walle-model-choose
         review: monthly
       heat:
@@ -169,6 +255,7 @@ objectives:
         better: lower
         baseline: 12
         target: 5
+        target_from: operator
         source: track of heat and memory of walle-model-choose
         review: weekly
 
@@ -182,5 +269,6 @@ objectives:
         better: higher
         baseline: 0
         target: null
+        target_from: null
         source: private record of receipts
         review: monthly

@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 GOALS = yaml.safe_load((Path(__file__).resolve().parents[2] / "inner/goals.yml").read_text(encoding="utf-8"))
-FIELDS = {"what", "unit", "better", "baseline", "target", "source", "review"}
+FIELDS = {"what", "unit", "better", "baseline", "target", "target_from", "source", "review"}
 RESULTS = {
     f"{goal}.{name}": result
     for goal, objective in GOALS["objectives"].items()
@@ -42,7 +42,13 @@ class GoalsTest(unittest.TestCase):
     def test_a_value_is_a_number_or_openly_missing(self):
         for field, missing in (("baseline", {None, "withheld"}), ("target", {None})):
             values = {name: result[field] for name, result in RESULTS.items()}
-            self.assertEqual({}, {name: value for name, value in values.items() if not is_number(value) and value not in missing})
+            unknown = {name: value for name, value in values.items() if not is_number(value) and value not in missing}
+            self.assertEqual({}, unknown)
+
+    def test_every_target_says_who_set_it(self):
+        origins = {"operator", "interpretation", "proposal"}
+        self.assertEqual([], breaking(lambda result: result["target"] is None or result["target_from"] in origins))
+        self.assertEqual([], breaking(lambda result: result["target"] is not None or result["target_from"] is None))
 
     def test_what_has_a_baseline_says_where_it_comes_from(self):
         self.assertEqual([], breaking(lambda result: result["source"] or result["baseline"] is None))
