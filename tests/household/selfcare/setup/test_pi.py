@@ -1,4 +1,6 @@
+import os
 import shutil
+from pathlib import Path
 
 from .. import PROGRAM, ROOT
 from ._rig import Machine
@@ -107,8 +109,23 @@ class SomethingIsMissing(Pi):
     def test_the_token_of_the_chat(self):
         self.assert_names(self.bring() / "token", self.root / ETC)
 
+    def hide(self, name):
+        """Args:
+            name: program that no folder of the search path holds any more.
+        """
+        (self.root / "bin" / name).unlink()
+        folders = os.environ["PATH"].split(os.pathsep)
+        for number, folder in enumerate(folders):
+            if Path(folder, name).exists():
+                folders[number] = str(self.root / f"without-{number}")
+                Path(folders[number]).mkdir()
+                for program in Path(folder).iterdir():
+                    if program.name != name:
+                        Path(folders[number], program.name).symlink_to(program)
+        self.enter({"PATH": os.pathsep.join(folders)})
+
     def test_a_program_on_the_pi(self):
-        (self.root / "bin/vcgencmd").unlink()
+        self.hide("vcgencmd")
         done = self.set_up()
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("vcgencmd is not installed on the Pi", done.stdout)

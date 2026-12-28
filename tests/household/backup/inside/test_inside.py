@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 
 from scripts.household.backup.pi.in_box import inside
-from tests.household.backup import _sync_list
+from tests.household.backup.inside import _sync_list
 
 HERE = Path(__file__).parent
 QUESTION = Path(inside.__file__).with_name("messages.sql").read_text(encoding="utf-8")
@@ -74,7 +74,8 @@ class InsideTest(unittest.TestCase):
     def test_an_index_with_a_function_of_another_program_hides_no_damaged_page(self):
         path = self.data / ".sync_6d4bee4d9df5.db"
         _sync_list.fill(path)
-        self.assertEqual(CHATS(str(self.data)), ("2 files intact, 3 chat messages", 3))
+        said = "2 files intact (1 without a look at the indexes), 3 chat messages"
+        self.assertEqual(CHATS(str(self.data)), (said, 3))
         content = bytearray(path.read_bytes())
         content[12288:16384] = b"\xff" * 4096
         path.write_bytes(content)

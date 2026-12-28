@@ -27,7 +27,7 @@ on() {
   need nvidia-smi
   docker build --tag walle-films:next "$HERE/box"
   if ! docker run --rm --network=none --gpus=all --entrypoint true walle-films:next; then
-    docker image rm walle-films:next
+    docker image rm walle-films:next || echo "the trial image walle-films:next stays; remove it with: docker image rm walle-films:next" >&2
     fail "Docker cannot use the graphics card, so nothing is switched on; install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
   fi
   docker tag walle-films:next walle-films

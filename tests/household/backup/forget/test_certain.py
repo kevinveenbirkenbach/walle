@@ -14,6 +14,16 @@ from tests.household.backup.forget._bench import (
 )
 
 
+def contents(folder):
+    """Args:
+        folder: where to look.
+
+    Returns:
+        Every path below it, with the bytes of each file.
+    """
+    return {path: path.read_bytes() if path.is_file() else None for path in folder.rglob("*")}
+
+
 class CertainTest(ForgetTest):
     def test_what_names_the_person_goes_and_the_others_stay(self):
         memory = self.write(
@@ -120,17 +130,17 @@ class CertainTest(ForgetTest):
                 place = self.data / name
                 real = place.rename(Path(outside, "real"))
                 place.symlink_to(real)
-                before = sorted(real.rglob("*"))
+                before = contents(real)
                 for args, stdin in ((("withdraw", QUILLON), ""), (("apply", "-"), f"{QUILLON},2026-10-01\n")):
                     done = self.run_script(*args, stdin=stdin)
                     self.assertNotEqual(done.returncode, 0)
                     self.assertIn("is a link", done.stderr)
-                self.assertEqual(sorted(real.rglob("*")), before)
+                self.assertEqual(contents(real), before)
                 place.unlink()
                 real.rename(place)
 
     def test_wrong_input_changes_nothing_and_fails(self):
-        before = sorted(self.data.rglob("*"))
+        before = contents(self.data)
         for args, stdin in (
             (("withdraw", "20200101T000000Z"), ""),
             (("withdraw", "../../etc"), ""),
@@ -139,7 +149,7 @@ class CertainTest(ForgetTest):
         ):
             with self.subTest(args):
                 self.assertNotEqual(self.run_script(*args, stdin=stdin).returncode, 0)
-                self.assertEqual(sorted(self.data.rglob("*")), before)
+                self.assertEqual(contents(self.data), before)
 
     def test_a_wrong_record_stops_before_anything_is_deleted(self):
         text = "a cat\n§\nQuillon Testmann is here"

@@ -97,7 +97,7 @@ A ticked line is proven in a container: a real Home Assistant with virtual devic
 - [x] Smoke and water sound the siren within five seconds while walle's box is off and the network is cut.
 - [x] The siren sounds before any message is sent, and a message that could not be sent is sent once the network is back.
 - [x] The siren sounds even when Home Assistant cannot tell the name of the sensor or cannot read another device (`_alarms.py`, `_devices.py` in `tests/household/home/live/inside/`).
-- [x] Each detector and each siren that cannot be reached for ten minutes is told, also while other sirens still work (`_alarms.py`, `_stick.py` in `tests/household/home/live/inside/`).
+- [x] Each detector and each siren that cannot be reached for ten minutes is told, also while other sirens still work; a whole stick or hub that is gone sends one message for all of them (decision 16) (`_alarms.py`, `_stick.py` in `tests/household/home/live/inside/`).
 - [x] An open fridge, a low sensor battery and a sensor silent for a day chirp once and then send a message.
 - [x] A resident silences a running alarm in the chat; walle and a stranger cannot.
 - [x] A sensor that dies during its alarm does not make the sirens ring for ever.

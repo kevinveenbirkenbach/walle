@@ -2,7 +2,7 @@ import time
 from types import SimpleNamespace
 from unittest import mock
 
-from _common import MINUTE, Inside
+from _common import MINUTE, SIREN, Inside
 from homeassistant.helpers import device_registry, entity_registry
 from walle_home import guard, policy, things
 
@@ -189,6 +189,13 @@ class Devices(Inside):
         self.beside()
         smoke = self.part("binary_sensor", "smoke", "smoke")
         self.hass.states.async_set(self.part("sensor", "cell", "battery"), "5")
+        self.hass.states.async_set(SIREN, "off")
+        rung: list[str] = []
+
+        async def ring(call: object) -> None:
+            rung.append(call.service)
+
+        self.hass.services.async_register("siren", "turn_on", ring)
         real = things._units_of
 
         def broken(names: tuple[str, str], *rest: object) -> list[things.Unit]:
@@ -201,8 +208,12 @@ class Devices(Inside):
             self.assertEqual(seen, ["flat:box"])
             await self.home._guard._check(None)
             self.assertTrue(any("battery" in line for line in self.written()))
+            await self.hass.async_block_till_done()
+            rung.clear()
             self.hass.states.async_set(smoke, "on")
             self.home._guard._look(smoke)
+            await self.hass.async_block_till_done()
+        self.assertEqual(rung, ["turn_on"])
         self.assertTrue(self.home._guard.rings)
         self.assertIn("SMOKE", self.written()[-1])
 

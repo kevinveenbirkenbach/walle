@@ -18,6 +18,7 @@ APART = re.compile(r"[_.-]+")
 SQLITE = b"SQLite format 3\x00"
 SIDES = ("wal", "shm", "journal")
 SYNC_LIST = re.compile(r"\.sync_[0-9a-f]+\.db")
+SYNC_COLUMNS = {"phash", "path"}
 GZIP = b"\x1f\x8b"
 HEAD = 8192
 MOST = 32 << 20
@@ -141,6 +142,28 @@ def beside_database(path: Path) -> bool:
     return kind in SIDES and (path.parent / base).is_file()
 
 
+def syncs(address: str) -> bool:
+    with contextlib.closing(sqlite3.connect(address, timeout=BUSY, uri=True)) as db:
+        return SYNC_COLUMNS <= set(columns_of(db, "metadata"))
+
+
+def is_sync_list(path: Path) -> bool:
+    """Args:
+        path: a database.
+
+    Returns:
+        Whether it is the list in which the client of Nextcloud keeps what it synced, and not only named like it. The
+        client locks its list while it works, so the first look takes no lock.
+    """
+    if not SYNC_LIST.fullmatch(path.name):
+        return False
+    address = path.absolute().as_uri()
+    with contextlib.suppress(sqlite3.Error):
+        if syncs(f"{address}?immutable=1"):
+            return True
+    return syncs(address)
+
+
 def clean_file(path: Path, search: Search) -> None:
     """Args:
         path: a file.
@@ -149,10 +172,8 @@ def clean_file(path: Path, search: Search) -> None:
     """
     with path.open("rb") as source:
         head = source.read(HEAD)
-    if SYNC_LIST.fullmatch(path.name):
-        note(search, search.synced)
-    elif head.startswith(SQLITE):
-        clean_database(path, search)
+    if head.startswith(SQLITE):
+        note(search, search.synced) if is_sync_list(path) else clean_database(path, search)
     elif head.startswith(GZIP):
         clean_packed(path, search)
     elif b"\0" not in head:

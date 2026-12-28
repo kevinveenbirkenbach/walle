@@ -207,7 +207,7 @@ def stop_at_failed(search: Search, consent: str) -> None:
     if search.failed:
         raise Refused(
             f"{consent} is not gone yet, because these files could not be searched: {', '.join(search.failed)}; "
-            "repair or delete them and run this step again"
+            "wait until no program uses them, or repair them, and run this step again"
         )
 
 

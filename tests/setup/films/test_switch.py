@@ -23,7 +23,7 @@ class SwitchTest(unittest.TestCase):
     def make(self, *words, **more):
         """Args:
             words: for make.
-            more: further variables, HAS_GPU and RUNNING for the stand-in.
+            more: further variables, HAS_GPU, STUCK and RUNNING for the stand-in.
         """
         environment = os.environ | {
             "HOME": str(self.home), "CALLS": str(self.home / "calls"), "HAS_GPU": "",
@@ -113,6 +113,12 @@ class SwitchTest(unittest.TestCase):
         self.assertIn("install the NVIDIA Container Toolkit", done.stderr)
         self.assertEqual(self.left(), set())
         self.assertNotIn("systemctl", (self.home / "calls").read_text(encoding="utf-8"))
+
+    def test_an_image_that_cannot_be_removed_hides_no_advice(self):
+        done = self.make("films-on", f"FOLDER={self.home}/render", STUCK="yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("install the NVIDIA Container Toolkit", done.stderr)
+        self.assertIn("docker image rm walle-films:next", done.stderr)
 
     def test_a_docker_with_the_graphics_card_switches_the_station_on(self):
         done = self.films_on("yes")
