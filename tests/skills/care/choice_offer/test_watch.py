@@ -1,24 +1,32 @@
+import io
 import json
+import shlex
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 import choice_offer
 import matrix_room
+import minute_gate
+import notebook
 
-from ._support import ANN, BOB, ME, NOW, ONE, TWO, WORDS, ChoiceCase
+from ._support import ANN, BOB, ME, ONE, ROUTE, TWO, WORDS, ChoiceCase
+
+UNREADABLE = {"wakeAgent": True, "incident": "answers_unreadable"}
 
 
 class VoteTest(ChoiceCase):
     def test_own_emojis_and_those_of_others_never_wake(self):
         question = self.asked()
         self.server.react(BOB, question, ONE)
-        self.assertEqual([self.watch(), self.watch()], [choice_offer.QUIET] * 2)
+        self.assertEqual([self.watch(), self.watch()], [minute_gate.QUIET] * 2)
 
     def test_an_answer_wakes_once(self):
         question = self.asked()
         self.server.react(ANN, question, "2\u20e3")
         report = self.watch()
         self.assertEqual((report["answers"][0]["emojis"], report["answers"][0]["lines"]), ([TWO], [f"{TWO} Black"]))
-        self.assertEqual(self.watch(), choice_offer.QUIET)
+        self.assertEqual(self.watch(), minute_gate.QUIET)
 
     def test_an_answer_on_a_later_page_counts(self):
         question = self.asked()
@@ -68,11 +76,16 @@ class VoteTest(ChoiceCase):
 
 
 class GateTest(ChoiceCase):
-    def test_without_a_question_nothing_is_read(self):
-        with patch.object(matrix_room, "key_from") as key:
-            self.assertEqual(self.watch(), choice_offer.QUIET)
-        key.assert_not_called()
-        self.assertEqual(self.server.reads, [])
+    def test_without_a_question_the_route_is_not_used(self):
+        self.assertEqual(self.watch(), minute_gate.QUIET)
+        self.assertEqual((self.commands, self.server.reads), ([], []))
+
+    def test_the_route_gets_one_fixed_command_without_the_key(self):
+        self.asked()
+        self.watch()
+        self.assertEqual(self.commands, [[*ROUTE, minute_gate.LOOK]])
+        *_, program, word = shlex.split(minute_gate.LOOK)
+        self.assertEqual((Path(program).name, word), (Path(choice_offer.__file__).name, "watch"))
 
     def test_a_closed_question_is_not_followed(self):
         question = self.asked()
@@ -83,9 +96,8 @@ class GateTest(ChoiceCase):
 
     def test_an_old_question_ends(self):
         self.asked()
-        later = NOW + 8 * choice_offer.DAY
-        self.assertEqual(choice_offer.watch(self.home, later)["answers"][0]["status"], "expired")
-        self.assertEqual(choice_offer.watch(self.home, later), choice_offer.QUIET)
+        self.now += 8 * choice_offer.DAY
+        self.assertEqual([self.told(), self.told()], [[("expired", [])], []])
 
     def test_a_list_that_does_not_end_is_no_answer(self):
         self.server.react(ANN, self.asked(), ONE)
@@ -94,34 +106,79 @@ class GateTest(ChoiceCase):
         self.server.is_endless = False
         self.assertEqual(self.told(), [("chosen", [ONE])])
 
-    def test_a_server_that_is_down_is_told_once_and_loses_no_answer(self):
+    def test_a_connection_lost_after_the_look_loses_and_repeats_no_answer(self):
         self.server.react(ANN, self.asked(), ONE)
-        self.server.is_down = True
-        self.assertEqual([self.told() for _ in range(9)], [[]] * 9)
-        with self.assertRaises(SystemExit):
-            self.watch()
-        self.assertEqual(self.told(), [])
-        self.server.is_down = False
-        self.assertEqual(self.told(), [("chosen", [ONE])])
+        self.is_cut = True
+        self.assertEqual([self.told(), self.told()], [[("chosen", [ONE])], []])
 
-    def test_the_vault_gives_the_key_when_the_timetable_took_it_away(self):
-        with patch.object(matrix_room.login, "load_store") as store, patch.object(matrix_room.login, "VaultAccess") as access:
-            access.return_value.token.return_value = "stored"
-            self.assertEqual(matrix_room.key_from({}), "stored")
-            store.side_effect = OSError
-            with self.assertRaises(matrix_room.MatrixError):
-                matrix_room.key_from({})
+    def test_an_answer_of_a_look_that_ended_late_is_told_once(self):
+        self.server.react(ANN, self.asked(), ONE)
+        choice_offer.watch(self.home, self.now)
+        self.is_refused = True
+        self.assertEqual([self.told(), self.told()], [[("chosen", [ONE])], []])
 
-    def test_the_check_does_not_trust_the_key_of_the_environment(self):
-        with patch.object(matrix_room.login, "load_store"), patch.object(matrix_room.login, "VaultAccess") as access:
-            access.return_value.token.side_effect = ["stored", None]
-            self.assertEqual(choice_offer.check(), {"status": "ready"})
-            with self.assertRaises(matrix_room.MatrixError):
-                choice_offer.check()
 
-    def test_the_book_is_private_and_holds_no_key(self):
+class FailureTest(ChoiceCase):
+    def test_a_long_failure_is_told_once_and_loses_no_answer(self):
+        self.server.react(ANN, self.asked(), ONE)
+        for name in ("is_refused", "is_down"):
+            with self.subTest(name):
+                place = self if name == "is_refused" else self.server
+                setattr(place, name, True)
+                quiet = minute_gate.QUIET
+                self.assertEqual([self.watch() for _ in range(5)], [quiet, quiet, UNREADABLE, quiet, quiet])
+                setattr(place, name, False)
+                self.assertEqual(self.told(), [("chosen", [ONE])] if name == "is_refused" else [])
+
+    def test_the_rest_after_failures_grows_to_a_quarter_of_an_hour(self):
         self.asked()
+        self.is_refused = True
+        rests = []
+        for _ in range(6):
+            self.watch()
+            with notebook.opened(self.home) as book:
+                rests.append(book["retry"] - self.now)
+        self.assertEqual(rests, [60, 120, 240, 480, 900, 900])
+        self.now += 899
+        minute_gate.gate(self.home, ROUTE)
+        self.assertEqual(len(self.commands), 6)
+
+    def test_a_good_exit_without_a_look_is_a_failure(self):
+        self.asked()
+        with patch.object(minute_gate.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.watch()
+        with notebook.opened(self.home) as book:
+            self.assertEqual(book["failures"], 1)
+
+    def test_a_damaged_book_is_put_aside_and_told_once(self):
+        self.asked()
+        (self.home / "questions.json").write_text("{", encoding="utf-8")
+        self.assertEqual([self.watch(), self.watch()], [{"wakeAgent": True, "incident": "book_damaged"}, minute_gate.QUIET])
+        self.assertTrue((self.home / "questions.damaged").exists())
+
+
+class PrivateTest(ChoiceCase):
+    def test_the_environment_gives_the_key_and_the_vault_is_not_asked(self):
+        with patch.object(matrix_room.login, "load_store") as store:
+            self.assertEqual(choice_offer.check(), {"status": "ready"})
+            with patch.dict(choice_offer.os.environ, {matrix_room.KEY_NAME: ""}), self.assertRaises(matrix_room.MatrixError):
+                choice_offer.check()
+        store.assert_not_called()
+
+    def test_state_and_output_are_private_and_hold_no_key(self):
+        self.server.react(ANN, self.asked(), ONE)
+        self.now += 1
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(minute_gate.main(ROUTE, self.home), 0)
         path = self.home / "questions.json"
         self.assertEqual((path.stat().st_mode & 0o777, self.home.stat().st_mode & 0o777), (0o600, 0o700))
-        record = next(iter(json.loads(path.read_text(encoding="utf-8"))["questions"].values()))
-        self.assertNotIn("invented", list(map(str, record.values())))
+        self.assertTrue(json.loads(output.getvalue())["wakeAgent"])
+        for text in (output.getvalue(), path.read_text(encoding="utf-8"), str(self.commands)):
+            self.assertNotIn("invented", text)
+
+    def test_another_account_leaves_nothing_behind(self):
+        with patch.object(notebook.os, "geteuid", return_value=-1), self.assertRaises(notebook.Refused):
+            choice_offer.show(self.home)
+        self.assertFalse(self.home.exists())

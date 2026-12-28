@@ -1,47 +1,30 @@
-import fcntl
 import hashlib
 import json
 import os
+import signal
 import sys
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
 import ballot
 import matrix_room
+import notebook
 
 HOME = Path("/opt/data/private/choice-offer")
 DAY = 86400
 WATCH_DAYS = 7
-FAILURES = 10
+LONGEST_WATCH = 40
 OPEN = {"status": "open", "emojis": []}
 UNSETTLED = ("open", "conflict")
 ENDED = ("edited", "gone", "expired")
-QUIET = {"wakeAgent": False}
 USAGE = "Usage: choice_offer.py attach ROOM MESSAGE RESPONDENT | check | watch | show | close ID"
 
 
-@contextmanager
-def opened(home):
-    """Args:
-        home: the private folder of the skill.
-
-    Returns:
-        The book of open questions. It is saved when the block ends without an error.
+def connected():
+    """Returns:
+        A client with the server and the key that Hermes itself uses.
     """
-    os.umask(0o077)
-    home.mkdir(parents=True, exist_ok=True)
-    path = home / "questions.json"
-    with (home / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
-        book = json.loads(text) if text else {"questions": {}, "failures": 0, "alarmed": 0}
-        yield book
-        changed = json.dumps(book, ensure_ascii=False, indent=1)
-        if changed != text:
-            fresh = path.with_suffix(".new")
-            fresh.write_text(changed, encoding="utf-8")
-            fresh.replace(path)
+    return matrix_room.Client(matrix_room.login.gateway_homeserver(os.environ), matrix_room.key_from(os.environ))
 
 
 def name_of(room, event):
@@ -58,18 +41,17 @@ def attach(home, room, event, respondent):
     Returns:
         The ID of the question and its emojis. From now on the watch follows it.
     """
-    server = matrix_room.login.gateway_homeserver(os.environ)
-    client = matrix_room.Client(server, matrix_room.key_from(os.environ))
+    client = connected()
     me = client.whoami()
     if respondent == me or not client.is_member(room, respondent):
         raise ballot.Unfit("the respondent has to be somebody else in this room")
     offered = ballot.attach(client, room, event, me)
     record = {
-        "server": server, "room": room, "event": event, "me": me, "respondent": respondent, "offers": offered,
-        "asked": time.time(), "told": OPEN, "seen": OPEN,
+        "room": room, "event": event, "me": me, "respondent": respondent, "offers": offered, "asked": time.time(),
+        "told": OPEN, "seen": OPEN,
     }
     name = name_of(room, event)
-    with opened(home) as book:
+    with notebook.opened(home) as book:
         kept = book["questions"].setdefault(name, record)
         if kept["respondent"] != respondent:
             raise ballot.Unfit("this question already waits for somebody else")
@@ -93,10 +75,10 @@ def is_news(record, found):
     return True
 
 
-def look(record, key, now):
+def look(client, record, now):
     if now - record["asked"] > WATCH_DAYS * DAY:
         return {"status": "expired", "emojis": []}
-    return ballot.answer(matrix_room.Client(record["server"], key), record)
+    return ballot.answer(client, record)
 
 
 def shown(name, record):
@@ -104,34 +86,27 @@ def shown(name, record):
     return {"id": name, "room": record["room"], "event": record["event"], **record["told"], "lines": lines}
 
 
-def look_at_all(book, now):
+def look_at_all(book, client, now):
     """Args:
-        book: the book of open questions.
+        book: the book. A new answer waits in it until the gate has told it.
+        client: the matrix_room.Client.
         now: the time of this look.
 
     Returns:
-        The new answers, and whether every question could be read.
+        Whether every question could be read.
     """
-    news, is_whole, key = [], True, matrix_room.key_from(os.environ)
+    is_whole = True
     for name, record in list(book["questions"].items()):
         try:
-            found = look(record, key, now)
+            found = look(client, record, now)
         except (matrix_room.MatrixError, AttributeError, KeyError, TypeError):
             is_whole = False
             continue
         if is_news(record, found):
-            news.append(shown(name, record))
+            book["pending"][name] = shown(name, record)
         if found["status"] in ENDED:
             del book["questions"][name]
-    return news, is_whole
-
-
-def is_alarm(book, is_whole, now):
-    book["failures"] = 0 if is_whole else book["failures"] + 1
-    if book["failures"] < FAILURES or now - book["alarmed"] < DAY:
-        return False
-    book["alarmed"] = now
-    return True
+    return is_whole
 
 
 def watch(home, now):
@@ -140,43 +115,36 @@ def watch(home, now):
         now: the time of this look.
 
     Returns:
-        The report for the timetable. Without an open question nothing is read, neither the vault nor the server.
+        That everything was read. The answers stay in the book, so a lost connection loses none.
 
     Raises:
-        SystemExit: the answers were unreadable ten times in a row; told once a day.
+        MatrixError: a question could not be read; the answers to the others are kept.
     """
-    with opened(home) as book:
-        if not book["questions"]:
-            return QUIET
-        try:
-            news, is_whole = look_at_all(book, now)
-        except matrix_room.MatrixError:
-            news, is_whole = [], False
-        has_alarm = not news and is_alarm(book, is_whole, now)
-    if has_alarm:
-        raise SystemExit("FAIL: the answers to your questions could not be read ten times in a row")
-    return {"wakeAgent": True, "answers": news} if news else QUIET
+    with notebook.opened(home) as book:
+        is_whole = not book["questions"] or look_at_all(book, connected(), now)
+        if is_whole:
+            book["checked"] = now
+    if not is_whole:
+        raise matrix_room.MatrixError("a question could not be read")
+    return {"status": "looked"}
 
 
 def show(home):
-    with opened(home) as book:
+    with notebook.opened(home) as book:
         return {"questions": [shown(name, record) for name, record in book["questions"].items()]}
 
 
 def close(home, name):
-    with opened(home) as book:
+    with notebook.opened(home) as book:
         if name not in book["questions"]:
             raise ballot.Unfit("no open question has this ID")
         del book["questions"][name]
+        book["pending"].pop(name, None)
     return {"id": name, "status": "closed"}
 
 
 def check():
-    """Returns:
-        That the job can read answers, with nothing but the key from the vault, as the timetable starts it.
-    """
-    key = matrix_room.key_from(matrix_room.login.vault_environment(os.environ))
-    matrix_room.Client(matrix_room.login.gateway_homeserver(os.environ), key).whoami()
+    connected().whoami()
     return {"status": "ready"}
 
 
@@ -187,6 +155,7 @@ def run(arguments, home):
         case ["check"]:
             return check()
         case ["watch"]:
+            signal.alarm(LONGEST_WATCH)
             return watch(home, time.time())
         case ["show"]:
             return show(home)
@@ -198,7 +167,7 @@ def run(arguments, home):
 def main(arguments, home):
     try:
         print(json.dumps(run(arguments, home), ensure_ascii=False))
-    except (ballot.Unfit, matrix_room.MatrixError, matrix_room.sso_core.LoginError) as error:
+    except (ballot.Unfit, notebook.Refused, matrix_room.MatrixError, matrix_room.sso_core.LoginError) as error:
         print(f"FAIL: {error}. Correct this, then run the same command again.", file=sys.stderr)
         return 1
     return 0

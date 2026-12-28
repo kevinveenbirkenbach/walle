@@ -11,7 +11,6 @@ login = importlib.import_module("login")
 sso_core = importlib.import_module("sso_core")
 
 KEY_NAME = "MATRIX_ACCESS_TOKEN"
-KEY_ENTRY = "Matrix"
 BUSY = 429
 TRIES = 4
 PAUSE = 5
@@ -25,25 +24,17 @@ class MatrixError(Exception):
 
 def key_from(environ):
     """Args:
-        environ: the process environment. The timetable takes the Matrix key out of it, so then the vault gives it.
+        environ: the process environment. Hermes has the Matrix key in it, a job script has not.
 
     Returns:
         The access key. Never print it.
 
     Raises:
-        MatrixError: there is none; the message holds no detail.
+        MatrixError: there is none.
     """
-    if environ.get(KEY_NAME):
-        return environ[KEY_NAME]
-    try:
-        store = login.load_store(login.PLUGIN_DIR)
-        vault = store.Vault(store.Settings(login.vault_environment(environ)))
-        key = login.VaultAccess(vault, store.VaultError).token(KEY_ENTRY)
-    except Exception as error:
-        raise MatrixError(f"the vault gives no key: {type(error).__name__}") from None
-    if not key:
-        raise MatrixError(f"the vault entry {KEY_ENTRY} gives no key")
-    return key
+    if not environ.get(KEY_NAME):
+        raise MatrixError(f"unset: {KEY_NAME}; start this in the container of Hermes, not as a job script")
+    return environ[KEY_NAME]
 
 
 def pause_after(answer):

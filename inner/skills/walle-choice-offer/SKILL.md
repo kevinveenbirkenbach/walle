@@ -49,24 +49,42 @@ The job `walle-choice-watch` looks every minute, without a model, and wakes you 
 
 When the matter is done, or the answer came in words, end it with the same program and `close <id>`. Until then a change of mind wakes you again. `show` lists what is still open.
 
+The report can also hold an `incident`, told once: `answers_unreadable` after three failed looks in a row (tell the operator that taps are not seen at the moment; it goes on alone when the way is free again) and `book_damaged` (attach the questions that are still open again).
+
 ## Set the watch up once
 
-1. Hermes keeps the Matrix key from job scripts, so the job reads it from the vault entry `Matrix`. See whether that works:
+Hermes keeps the Matrix key from job scripts, and that stays so. The job goes the way you already take into the box, and the look runs in the container of Hermes, where the key is, as with `attach`. It needs no new sign-in, no vault entry and no copy of the key.
+
+1. See whether the look has what it needs. Without `ready` do not create the job:
 
    ```sh
    sudo docker exec --user hermes hermes python3 -B /opt/data/skills/charter/walle-choice-offer/scripts/choice_offer.py check
    ```
 
-   Without `ready` do not create the job. When the entry is missing, ask the operator whether you may sign in once more with the skill `walle-matrix-login`, which fills it. Never copy the key into a file or a script.
-2. Save this as `/opt/data/scripts/walle-choice-watch.sh`, the only folder Hermes starts job scripts from:
+2. Save this as `/opt/data/scripts/walle-choice-watch.sh`, the only folder Hermes starts job scripts from, as the account `hermes` and with mode `600`:
 
    ```sh
-   exec python3 -B /opt/data/skills/charter/walle-choice-offer/scripts/choice_offer.py watch
+   exec python3 -B /opt/data/skills/charter/walle-choice-offer/scripts/minute_gate.py <route>
    ```
 
-3. Create one job with an agent: schedule `every 1m`, script `walle-choice-watch.sh`, skill `walle-choice-offer`, prompt "Act on the answers of the script as the skill says." Deliver it to the private chat of the operator. Let no second job watch the same questions.
+   `<route>` stands for the SSH command into the box that the operator has already approved, up to and with the host: batch mode, strict check of the host key, only the approved identity, a short time to connect. It stays in this file and never goes into a repository. The gate adds the one fixed command itself. Is there no approved route? Then ask with `walle-access-request` and build none.
+3. Create one job with an agent: schedule `every 1m`, script `walle-choice-watch.sh`, skill `walle-choice-offer`, prompt "Act on the answers of the script as the skill says." Deliver it to the private chat of the operator.
 
-Without an open question it reads neither the vault nor the server. With one it opens the vault at every look, which takes some seconds, so close what is done. Nothing new means `{"wakeAgent": false}` and no tokens. It keeps quiet when the server is away for a moment and fails after ten bad looks in a row, once a day.
+### Take over from an earlier watcher
+
+Two watchers tell every answer twice, so never let both run.
+
+1. Do step 1 and 2 above, but create no job yet.
+2. Pause the job of the earlier watcher and wait until its last run is over. Keep its script and its state.
+3. Run `attach` for each question that still waits for an answer. Emojis that are there stay as they are, and a tap from the time in between is found. Leave out what is answered already, else you are woken for it again.
+4. Create the new job and look at its first runs. Something is wrong? Pause it and let the earlier one go on.
+
+### What it keeps and how it fails
+
+- `/opt/data/private/choice-offer` belongs to `hermes` alone (folder `700`, files `600`) and holds the open questions and the answers not told yet, never the key. Another account, root too, is turned away. Do not edit it.
+- A new answer waits there until the gate takes it, so a lost connection loses none and the next run tells it. The gate takes it out before it tells it, so nothing comes twice. When a run dies just then, `show` still has the answer of a question that is open.
+- Without an open question the route is not used. A look ends after 40 seconds and the route after 44. After a failure it rests 1, 2, 4, 8 and then 15 minutes, and a good look ends that. What the route prints goes nowhere.
+- Nothing new means `{"wakeAgent": false}` and no tokens.
 
 ## Where a choice does not decide
 

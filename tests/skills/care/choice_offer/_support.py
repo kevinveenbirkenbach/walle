@@ -1,12 +1,17 @@
+import contextlib
+import io
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import choice_offer
 import matrix_room
+import minute_gate
 
 SERVER = "https://matrix.example.org"
 ROOM = "!room:example.org"
@@ -14,6 +19,8 @@ ME, ANN, BOB = "@walle:example.org", "@ann:example.org", "@bob:example.org"
 ONE, TWO, WORDS = "1\ufe0f\u20e3", "2\ufe0f\u20e3", "\U0001f4ac"
 BODY = f"Which tea?\n\n{ONE} Mint (recommended)\n{TWO} Black\n{WORDS} Or answer in your own words"
 NOW = 1_800_000_000
+LATER = 1000
+ROUTE = ["approved-route", "box"]
 PAGE = 2
 
 
@@ -92,11 +99,14 @@ class ChoiceCase(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name) / "home"
-        self.server = Server()
+        self.server, self.now, self.commands = Server(), NOW, []
+        self.is_cut = self.is_refused = False
         self.addCleanup(os.umask, os.umask(0o077))
         self.swap(patch.object(matrix_room.sso_core, "request", self.server.request))
         self.pause = self.swap(patch.object(matrix_room.time, "sleep"))
-        self.swap(patch.object(choice_offer.time, "time", return_value=NOW))
+        self.swap(patch.object(choice_offer.time, "time", side_effect=lambda: self.now))
+        self.swap(patch.object(choice_offer.signal, "alarm"))
+        self.swap(patch.object(minute_gate.subprocess, "run", self.use_route))
         self.swap(patch.dict(os.environ, {"MATRIX_HOMESERVER": SERVER, matrix_room.KEY_NAME: "invented"}))
 
     def swap(self, patched):
@@ -111,9 +121,20 @@ class ChoiceCase(unittest.TestCase):
         self.offer(question)
         return question
 
+    def use_route(self, command, **_options):
+        self.commands.append(command)
+        if self.is_refused:
+            return SimpleNamespace(returncode=255)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            code = choice_offer.main(["watch"], self.home)
+        if self.is_cut:
+            raise subprocess.TimeoutExpired("route", 1)
+        return SimpleNamespace(returncode=code)
+
     def watch(self):
-        return choice_offer.watch(self.home, NOW)
+        self.now += LATER
+        return minute_gate.gate(self.home, ROUTE)
 
     def told(self):
         report = self.watch()
-        return [(each["status"], each["emojis"]) for each in report["answers"]] if report["wakeAgent"] else []
+        return [(each["status"], each["emojis"]) for each in report["answers"]] if "answers" in report else []
