@@ -9,6 +9,7 @@ api = channels.mastodon_login.api
 SERVER = "https://mail.veen.world"
 WEBMAIL = "https://webmail.veen.world/"
 ENTRY = "Mail/read"
+ABSENT = "Could not find entry"
 WINDOW = timedelta(days=7)
 NEWEST = 100
 TIMEOUT = 10
@@ -80,10 +81,34 @@ class Mailbox:
         return answer["list"]
 
 
+def stored_key(access) -> str:
+    """Args:
+        access: the vault; it is only read here.
+
+    Returns:
+        The value of ENTRY.
+
+    Raises:
+        ApiError: the vault was read and holds no such entry, or an empty one.
+        LoginError: the vault could not be read. The message leaves out the address of the vault.
+    """
+    try:
+        value = access.vault.secret(ENTRY)
+    except access.vault_error as error:
+        reason = str(error).rpartition(": ")[2]
+        if reason.startswith(ABSENT):
+            raise api.ApiError(f"no vault entry {ENTRY}") from None
+        raise api.sso_core.LoginError(f"cannot read the vault: {reason}") from None
+    except OSError as error:
+        raise api.sso_core.LoginError(f"cannot read the vault: {type(error).__name__}") from None
+    if not value:
+        raise api.ApiError(f"empty vault entry {ENTRY}")
+    return value
+
+
 def connect() -> Mailbox:
-    value = api.vault_access().token(ENTRY)
-    if value is None:
-        raise api.ApiError(f"no vault entry {ENTRY}")
+    access = api.vault_access()
+    value = patiently(lambda: stored_key(access))
     return Mailbox(json.loads(value), api.sso_core.make_opener())
 
 
