@@ -22,7 +22,7 @@ class MoodTest(Bench):
         self.assertEqual(self.day()["mood"], expected)
 
     def test_only_his_own_words_are_read_and_each_message_once(self):
-        self.say(100, "[OUT-OF-BAND USER MESSAGE — invented]\n> zitiert\nMein Wort\n[/OUT-OF-BAND USER MESSAGE]")
+        self.say(100, "[OUT-OF-BAND USER MESSAGE, invented]\n> zitiert\nMein Wort\n[/OUT-OF-BAND USER MESSAGE]")
         self.say(90, "Noch einmal")
         self.say(90, "Noch einmal")
         self.say(80, "Noch einmal")

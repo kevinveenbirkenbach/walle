@@ -121,7 +121,7 @@ def measured(settings, chat, now):
 def private_chat(home):
     path = home / "chat.toml"
     if not path.exists():
-        raise SystemExit(f"{path} is missing. Write room and operator into it, as references/strategy.md says.")
+        raise SystemExit(f"{path} is missing. Create it with room and operator, see references/strategy.md.")
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
