@@ -1,6 +1,6 @@
 ---
 name: walle-model-choose
-description: Pick the model for a task and stay within the model budget; handle a model that refuses or fails. Use before heavy reasoning, code or long tasks, when a budget warning comes, when a model fails, or when a model refuses a task.
+description: Pick the model for a task and stay within the model budget; handle a model that refuses or fails. Use before heavy reasoning, code or long tasks, when a budget warning comes, when a model fails, when a model refuses a task, before you start a local model, or when memory is short or the Pi is hot because of one.
 ---
 
 # Model choice
@@ -25,3 +25,43 @@ Use a deterministic script for each arrival, completion and minute tick. Never i
 3. Quality is a gate, not a price discount. For low-risk classification require at least 95 percent precision for that category on at least 100 held-out predictions and no critical misses; otherwise abstain. Never let a model authorize an action. For renders require the target dimensions, frame count, timing, clean decode and visual review. Reject failed output and retain the original. Unknown quality means draft or preview only.
 4. Among qualifying routes meeting the deadline, use deterministic code first, then local compute, then approved remote capacity. Compare measured queue delay plus transfer and processing time, cost per accepted result including retries, and quality. Use the small approved model for routine text and capable approved models for code. If none qualifies, wait and flag a threatened deadline rather than lower the floor. When the Pi is occupied, a second independent, eligible picture job can use the remote slot.
 5. Log only job IDs, route, reason, wait time, quality results and resource estimates vs actuals. Review weekly by task type. Do not retain private messages as training data.
+
+## Steer every request
+
+1. No model first: what a script can do gets a script.
+2. Otherwise take the smallest model that is good enough.
+3. Keep the context small. Start long work in a fresh session or a subagent and give it only what it needs. A conversation of 700000 tokens makes each call expensive, and when its model fails, no small model can take it over.
+4. Start no local model while a film renders, above 78 degrees, or when it does not fit into the free memory.
+5. Unload a local model after use: `sudo docker exec ollama ollama stop <model>`. Never stop one that still answers: its caller asks again and heats the Pi a second time.
+
+## Unload idle models by a job
+
+`idle_unload.py` runs in the box without a model. It compares the CPU time of the local model servers with its last look and unloads the models only when none of the servers did anything. Each look adds temperature, free memory, load and models to `/opt/data/model-unload/track.jsonl`, which keeps about one week.
+
+1. Save this as `/opt/data/scripts/model-unload.sh`, the only folder Hermes starts job scripts from, as the account `hermes` and with mode `600`:
+
+   ```sh
+   exec python3 -B /opt/data/skills/charter/walle-model-choose/scripts/unload_gate.py <route>
+   ```
+
+   `<route>` stands for the SSH command into the box that the operator has already approved, up to and with the host. It stays in this file and never goes into a repository. Is there no approved route? Then ask with `walle-access-request` and build none.
+2. Does an earlier unload job run? Pause it first; two of them spoil each other's comparison.
+3. Create one job without an agent: schedule `every 5m`, script `model-unload.sh`. It is silent and reports only the third failure in a row.
+
+## Read the track
+
+In the box:
+
+```sh
+python3 -B ~/.hermes/skills/charter/walle-model-choose/scripts/heat_report.py --track /opt/data/model-unload/track.jsonl --days 1
+```
+
+| Key | Meaning |
+| --- | --- |
+| `readings` | Looks in this time. Far fewer than 288 a day means gaps; what happened in them is unknown. |
+| `hot` | From 78 degrees until below 73. |
+| `short_of_memory` | From 1000 MB free memory down until above 1500 MB. |
+| `spells`, `worst` | How often it began, and the worst single value. The middle of three looks decides, so one outlier begins nothing. |
+| `models` | How many looks of these spells had each model loaded. `none` means that something else was the cause. A loaded model is a hint, not a proof. |
+
+The track is private: never copy it into a pull request, an issue or a chat with others.
