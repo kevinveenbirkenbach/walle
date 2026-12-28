@@ -1,10 +1,12 @@
 import argparse
+import fcntl
 import json
 import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 API = "https://api.github.com"
@@ -13,6 +15,7 @@ PAGE_SIZE = 100
 RETRY_PAUSES = (5, 20)
 LIMITED = {403, 429}
 GONE = 404
+MERGED = "MERGED "
 GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
 UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
 
@@ -137,14 +140,35 @@ def save(path, state):
     os.replace(draft, path)
 
 
+@contextmanager
+def spooled(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        waiting = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        yield waiting
+        save(path, waiting)
+
+
+def set_aside(path, lines):
+    merged = [line.removeprefix(MERGED) for line in lines if line.startswith(MERGED)]
+    if merged:
+        with spooled(path) as waiting:
+            waiting.extend(url for url in merged if url not in waiting)
+    return [line for line in lines if not line.startswith(MERGED)]
+
+
 def main(argv, get):
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--author", required=True)
     parser.add_argument("--known", action="append", required=True)
+    parser.add_argument("--merged", type=Path)
     args = parser.parse_args(argv)
     state = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {}
     lines, state = check(get, state, (args.author, args.known))
+    if args.merged:
+        lines = set_aside(args.merged, lines)
     if lines:
         print("\n".join(lines))
     save(args.state, state)
