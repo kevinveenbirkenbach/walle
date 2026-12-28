@@ -6,20 +6,10 @@ BACKUP_SETTINGS=(
   BACKUP_DIR BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY BACKUP_KEEP_MONTHLY BACKUP_SECOND BACKUP_SECOND_PORT
   BACKUP_NEWS BACKUP_NEWS_SERVER BACKUP_NEWS_TO BACKUP_AGENT_DATA BACKUP_DATABASE_CONTAINER
 )
-declare -A backup_environment=()
-for backup_key in "${BACKUP_SETTINGS[@]}"; do
-  if [[ -v $backup_key ]]; then
-    backup_environment[$backup_key]="${!backup_key}"
-  fi
-done
 # shellcheck source=/dev/null
 . "$BACKUP_HERE/../../config.sh"
 # shellcheck source=/dev/null
 . "$BACKUP_HERE/../../lib.sh"
-for backup_key in "${!backup_environment[@]}"; do
-  printf -v "$backup_key" '%s' "${backup_environment[$backup_key]}"
-done
-unset backup_environment backup_key
 
 require_backup_config() {
   local key

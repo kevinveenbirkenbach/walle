@@ -1,8 +1,11 @@
 import contextlib
+import email.message
 import io
 import json
 import tempfile
 import unittest
+import urllib.request
+import urllib.response
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -45,6 +48,54 @@ def space_feed():
     with tempfile.TemporaryDirectory() as folder, patch.object(free_picture, "fetch", side_effect=pages):
         with patch.object(free_picture, "SHOWN", Path(folder) / "shown.json", create=True):
             yield older, newer, client
+
+
+@contextlib.contextmanager
+def internet(pages):
+    """Args:
+        pages: by address, the text of a page, or a tuple with the address it leads on to.
+
+    Yields:
+        The addresses that were asked for, in their order.
+    """
+    asked = []
+
+    def answered(_handler, request):
+        asked.append(request.full_url)
+        page = pages[request.full_url]
+        headers = email.message.Message()
+        if isinstance(page, tuple):
+            headers["Location"] = page[0]
+        text = b"" if isinstance(page, tuple) else page.encode()
+        response = urllib.response.addinfourl(io.BytesIO(text), headers, request.full_url, 302 if isinstance(page, tuple) else 200)
+        response.msg = "stand-in"
+        return response
+
+    with patch.object(urllib.request.HTTPSHandler, "https_open", answered), patch.object(urllib.request.HTTPHandler, "http_open", answered), \
+         patch.object(urllib.request, "getproxies", return_value={}):
+        yield asked
+
+
+class FetchTest(unittest.TestCase):
+    first = "https://upload.wikimedia.org/a.jpg"
+
+    def test_no_redirect_leads_out_of_the_list(self):
+        for target in ("https://elsewhere.test/a.jpg", "http://upload.wikimedia.org/a.jpg", "https://upload.wikimedia.org.elsewhere.test/a.jpg"):
+            with self.subTest(target), internet({self.first: (target,), target: "taken"}) as asked:
+                with self.assertRaises(free_picture.NoPicture):
+                    free_picture.fetch(self.first)
+                self.assertEqual(asked, [self.first])
+
+    def test_every_hop_is_checked_and_not_only_the_first(self):
+        second, third = "https://thumb.wikimedia.org/a.jpg", "https://elsewhere.test/a.jpg"
+        with internet({self.first: (second,), second: (third,), third: "taken"}) as asked, self.assertRaises(free_picture.NoPicture):
+            free_picture.fetch(self.first)
+        self.assertEqual(asked, [self.first, second])
+
+    def test_a_redirect_within_the_list_brings_the_picture(self):
+        second = "https://thumb.wikimedia.org/a.jpg"
+        with internet({self.first: (second,), second: "picture"}):
+            self.assertEqual(free_picture.fetch(self.first), b"picture")
 
 
 class PictureTest(unittest.TestCase):

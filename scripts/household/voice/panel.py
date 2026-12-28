@@ -30,6 +30,7 @@ class Button(threading.Thread):
         self.pressed = pressed
         self.log = log
         self.watcher: subprocess.Popen[str] | None = None
+        self.lock = threading.Lock()
         self.ended = threading.Event()
 
     def run(self) -> None:
@@ -50,16 +51,20 @@ class Button(threading.Thread):
     def _watch(self) -> None:
         command = ["stdbuf", "-oL", "gpiomon", "--chip", self.panel.chip, "--bias", "pull-up", "--edges", "falling"]
         command += ["--debounce-period", "50ms", "--format", "%e", str(self.panel.button)]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as watcher:
-            self.watcher = watcher
+        with self.lock:
+            if self.ended.is_set():
+                return
+            self.watcher = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        with self.watcher as watcher:
             assert watcher.stdout is not None
             for _ in watcher.stdout:
                 self.pressed()
 
     def end(self) -> None:
-        self.ended.set()
-        if self.watcher is not None:
-            self.watcher.kill()
+        with self.lock:
+            self.ended.set()
+            if self.watcher is not None:
+                self.watcher.kill()
 
 
 class Unwatched(Exception):

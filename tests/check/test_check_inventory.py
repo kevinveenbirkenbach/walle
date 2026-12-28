@@ -69,6 +69,7 @@ PI = {
         "svc-virt-incus": {
             "services": {
                 "incus": {
+                    "storage_pool": {"size": "20GiB"},
                     "instances": {
                         HOST: {
                             "type": "container",
@@ -187,6 +188,15 @@ class CheckInventoryTest(unittest.TestCase):
         code, out, _ = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("limits.memory", out)
+
+    def test_a_pool_that_cannot_hold_the_box_blocks(self):
+        pool = self.pi["applications"]["svc-virt-incus"]["services"]["incus"]["storage_pool"]
+        for size, code in (("16GiB", 0), ("15GiB", 1), ("plenty", 1), (None, 0)):
+            with self.subTest(size):
+                pool["size"] = size
+                found, out, _ = self.run_check()
+                self.assertEqual(found, code, out)
+                self.assertEqual("storage_pool.size" in out, size != "16GiB")
 
     def test_second_instance_on_box_ipv4_blocks(self):
         incus = self.pi["applications"]["svc-virt-incus"]["services"]["incus"]

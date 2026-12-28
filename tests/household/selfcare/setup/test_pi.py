@@ -1,4 +1,6 @@
+import os
 import shutil
+from pathlib import Path
 
 from .. import PROGRAM, ROOT
 from ._rig import Machine
@@ -32,15 +34,28 @@ class Pi(Machine):
         script = (ROOT / "scripts/pi/remote/household/selfcare/install.sh").read_text("utf-8")
         self.write("install.sh", self.moved(script))
 
-    def set_up(self):
+    def bring(self):
         """Returns:
-            The finished setup of the Pi.
+            Folder with everything the Pi got from the computer of the owner.
         """
         stage = self.root / f"{LIB}.new"
         self.make_stage(stage, "pi.toml", self.config)
         shutil.copytree(PROGRAM / "boot", stage / "boot")
         self.write(f"{LIB}.new/token", "made-up\n")
+        return stage
+
+    def install(self):
+        """Returns:
+            The finished setup of the Pi.
+        """
         return self.start("bash", str(self.root / "install.sh"), "walle", "default")
+
+    def set_up(self):
+        """Returns:
+            The finished setup of the Pi, after it got everything.
+        """
+        self.bring()
+        return self.install()
 
     def old_version(self, running):
         """Args:
@@ -73,6 +88,66 @@ class FirstTime(Pi):
                 self.write("fails", "")
                 there = [name for name in (LIB, *UNITS) if (self.root / name).exists()]
                 self.assertEqual((there, self.on(), self.changed([])), ([], [], []))
+
+
+class SomethingIsMissing(Pi):
+    def assert_names(self, missing, folder):
+        """Args:
+            missing: file that is taken away before the setup.
+            folder: place of that file in the message.
+        """
+        missing.unlink()
+        done = self.install()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"FAIL: {folder / missing.name} is missing", done.stdout)
+        self.assertEqual((self.on(), (self.root / LIB).exists()), ([], False))
+
+    def test_the_settings_on_the_pi(self):
+        stage = self.bring()
+        self.assert_names(stage / "pi.toml", stage)
+
+    def test_the_token_of_the_chat(self):
+        self.assert_names(self.bring() / "token", self.root / ETC)
+
+    def hide(self, name):
+        """Args:
+            name: program that no folder of the search path holds any more.
+        """
+        (self.root / "bin" / name).unlink()
+        folders = os.environ["PATH"].split(os.pathsep)
+        for number, folder in enumerate(folders):
+            if Path(folder, name).exists():
+                folders[number] = str(self.root / f"without-{number}")
+                Path(folders[number]).mkdir()
+                for program in Path(folder).iterdir():
+                    if program.name != name:
+                        Path(folders[number], program.name).symlink_to(program)
+        self.enter({"PATH": os.pathsep.join(folders)})
+
+    def test_a_program_on_the_pi(self):
+        self.hide("vcgencmd")
+        done = self.set_up()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("vcgencmd is not installed on the Pi", done.stdout)
+        self.assertEqual((self.on(), (self.root / LIB).exists()), ([], False))
+
+    def test_the_settings_on_the_computer_of_the_owner(self):
+        walle = self.root / "walle"
+        for name in ("scripts/config.sh", "scripts/lib.sh"):
+            self.write(f"walle/{name}", (ROOT / name).read_text("utf-8"))
+        shutil.copytree(PROGRAM, walle / PROGRAM.relative_to(ROOT))
+        shutil.copy(ROOT / "inventory/config.env.example", walle / "config.env")
+        settings = self.root / "inventory/selfcare/pi.toml"
+        self.enter(
+            {
+                "HOME": str(self.root),
+                "XDG_RUNTIME_DIR": str(self.root),
+                "INVENTORY_DIR": str(settings.parents[1]),
+            }
+        )
+        done = self.start("bash", str(walle / PROGRAM.relative_to(ROOT) / "pi.sh"))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"FAIL: {settings} is missing", done.stderr)
 
 
 class Upgrade(Pi):

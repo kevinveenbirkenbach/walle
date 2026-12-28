@@ -2,6 +2,7 @@ import argparse
 import ipaddress
 import sys
 
+from box_limits import check_pool, compare_limits
 from inventory_values import (
     PLACEHOLDER,
     InventoryError,
@@ -11,7 +12,6 @@ from inventory_values import (
     dig,
     entries,
     load,
-    parse_size,
     policy,
     rules,
 )
@@ -99,27 +99,6 @@ def compare_wifi(report, where, granted, allowed):
         report.warn(f"{where} names no adapter, access.yml allows one")
 
 
-def compare_limits(report, where, limits, allowed):
-    limits = limits if isinstance(limits, dict) else {}
-    for name in ("cpu", "memory", "disk"):
-        key = f"{where}.limits.{name}"
-        ceiling = parse_size(allowed.get(name))
-        if name not in limits or limits[name] is None:
-            report.block(
-                f"{key} is not set, so unlimited; access.yml caps it at {allowed.get(name)}"
-            )
-            continue
-        value = parse_size(limits[name])
-        if value is None or ceiling is None:
-            report.block(f"{key} cannot be compared with access.yml")
-        elif value > ceiling:
-            report.block(
-                f"{key} {limits[name]} is above access.yml {allowed.get(name)}"
-            )
-        elif value < ceiling:
-            report.warn(f"{key} {limits[name]} is below access.yml {allowed.get(name)}")
-
-
 INSTANCES = ["applications", "svc-virt-incus", "services", "incus", "instances"]
 
 
@@ -132,6 +111,9 @@ def check_pi(report, access, data, source, instance_host):
     for key in sorted(set(instance) - KNOWN_INSTANCE_KEYS):
         report.warn(f"{where}.{key} is unknown to this check")
     check_box(report, where, instance, access["box"])
+    limits = instance.get("limits")
+    disk = limits.get("disk") if isinstance(limits, dict) else None
+    check_pool(report, source, dig(data, path[:-2], source), disk)
     devices = instance.get("devices") or {}
     if not isinstance(devices, dict):
         raise InventoryError(f"{source} has no mapping at {'.'.join(path)}.devices")

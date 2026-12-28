@@ -1,6 +1,8 @@
 import json
 import os
 import subprocess
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -88,13 +90,37 @@ class HeavyWorkTest(QueueCase):
         process = subprocess.Popen(["cat", str(link)], stdout=subprocess.DEVNULL)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
-        (self.processes / str(process.pid)).symlink_to(f"/proc/{process.pid}")
+        entry = self.processes / str(process.pid)
+        entry.symlink_to(f"/proc/{process.pid}")
+        self.until(lambda: b"piper" in (entry / "cmdline").read_bytes())
+        return entry
+
+    def until(self, is_so):
+        end, pause = time.monotonic() + 30, threading.Event()
+        while not is_so():
+            self.assertLess(time.monotonic(), end, "the process does not get so far")
+            pause.wait(0.01)
+
+    def until_it_worked(self, entry):
+        """Args:
+            entry: a process.
+
+        Returns:
+            A stand-in for sleep. It ends when the process has used as much time as one processor gives in that
+            while, however many other programs share it.
+        """
+        def wait(seconds):
+            before = pi_slot.used_time(entry)
+            self.until(lambda: pi_slot.used_time(entry) - before >= seconds * os.sysconf("SC_CLK_TCK"))
+
+        return wait
 
     def test_a_voice_service_that_waits_is_no_heavy_work(self):
         self.run_as_piper(os.mkfifo)
         self.assertEqual(pi_slot.heavy_work(), [])
-        self.run_as_piper(lambda link: link.symlink_to("/dev/zero"))
-        self.assertEqual(pi_slot.heavy_work(), ["piper"])
+        busy = self.run_as_piper(lambda link: link.symlink_to("/dev/zero"))
+        with patch.object(pi_slot.time, "sleep", self.until_it_worked(busy)):
+            self.assertEqual(pi_slot.heavy_work(), ["piper"])
 
 
 class WorkTest(QueueCase):

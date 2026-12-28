@@ -93,15 +93,32 @@ def sqlite_files(data: str) -> list[str]:
     return found
 
 
+def health(db: sqlite3.Connection) -> tuple[str, bool]:
+    """Args:
+        db: a database.
+
+    Returns:
+        ok or its first damage, and whether its indexes were checked too. An index can need a function that only the program of the database knows, such as
+        parent_hash in the sync list of Nextcloud; then every page is checked, but not the indexes against the tables.
+    """
+    try:
+        return db.execute("PRAGMA integrity_check").fetchone()[0], True
+    except sqlite3.OperationalError as error:
+        if not str(error).startswith("unknown function"):
+            raise
+        return db.execute("PRAGMA quick_check").fetchone()[0], False
+
+
 def chats(data: str, question: str) -> tuple[str, int]:
-    messages = 0
+    messages = partly = 0
     files = sqlite_files(data)
     if os.path.join(data, CHAT) not in files:
         raise Wrong(f"the copy holds no chat database {CHAT}")
     for path in files:
         db = sqlite3.connect(path)
         try:
-            answer = db.execute("PRAGMA integrity_check").fetchone()[0]
+            answer, whole = health(db)
+            partly += not whole
             if answer != "ok":
                 raise Wrong(f"{os.path.relpath(path, data)} is damaged: {answer[:120]}")
             if os.path.relpath(path, data) == CHAT:
@@ -110,7 +127,8 @@ def chats(data: str, question: str) -> tuple[str, int]:
             raise Wrong(f"{os.path.relpath(path, data)} cannot be read: {error}") from error
         finally:
             db.close()
-    return f"{len(files)} files intact, {messages} chat messages", messages
+    note = f" ({partly} without a look at the indexes)" if partly else ""
+    return f"{len(files)} files intact{note}, {messages} chat messages", messages
 
 
 def memory(data: str) -> tuple[str, int]:

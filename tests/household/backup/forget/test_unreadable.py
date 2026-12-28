@@ -1,4 +1,6 @@
+import contextlib
 import gzip
+import sqlite3
 import sys
 import unittest.mock
 
@@ -10,6 +12,7 @@ from tests.household.backup.forget._bench import (
     ForgetTest,
     forget,
 )
+from tests.household.backup.inside import _sync_list
 
 
 class UnreadableTest(ForgetTest):
@@ -33,6 +36,36 @@ class UnreadableTest(ForgetTest):
             self.assertTrue(path.exists())
         self.assertNotIn("node.bin", said)
         self.assertNotIn("consent.ogg", said)
+
+    def test_the_sync_list_of_nextcloud_is_named_and_stays_as_it_is(self):
+        path = self.write("nextcloud/.sync_6d4bee4d9df5.db", b"")
+        _sync_list.fill(path)
+        before = path.read_bytes()
+        for number in range(9):
+            self.write(f"nextcloud/{number}.pdf", b"%PDF\x00")
+        forget.rehearse(self.data, "")
+        said = self.withdraw()
+        self.assert_gone(said)
+        self.assertIn(str(path.relative_to(self.data)), "\n".join(said))
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_the_sync_list_is_known_while_the_client_holds_it(self):
+        path = self.write("nextcloud/.sync_6d4bee4d9df5.db", b"")
+        _sync_list.fill(path)
+        with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as client:
+            client.execute("BEGIN EXCLUSIVE")
+            said = self.withdraw()
+        self.assert_gone(said)
+        self.assertIn(str(path.relative_to(self.data)), "\n".join(said))
+
+    def test_a_file_that_is_only_named_like_the_sync_list_loses_the_name(self):
+        text = self.write("notes/.sync_6d4bee4d9df5.db", "Quillon Testmann wrote\nbins\n")
+        rows = self.table(".sync_0a1b2c3d4e5f.db", "body TEXT", ["Quillon Testmann wrote", "bins"])
+        said = self.withdraw()
+        self.assert_gone(said)
+        self.assertNotIn(".sync_", "\n".join(said))
+        self.assertEqual(text.read_text(encoding="utf-8"), "bins\n")
+        self.assertNotIn("Quillon", str(rows()))
 
     def test_a_long_file_is_named_and_not_looked_through(self):
         name = "Quillon Testmann wrote\n"

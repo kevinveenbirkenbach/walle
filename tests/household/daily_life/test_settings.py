@@ -19,15 +19,27 @@ ACCESS = HOME.parents[2] / "access.yml"
 HARMLESS = ("/dev/cec*", "/dev/gpiochip*", "/dev/snd/controlC*", "/dev/snd/pcmC*D*p", "/dev/snd/timer")
 
 
+def granted_devices():
+    """
+    Returns:
+        Path of every device file the box gets.
+    """
+    granted = yaml.safe_load(ACCESS.read_text(encoding="utf-8"))["devices"]
+    plain = [device["path"] for device in granted["unix_char"]]
+    raw = [f"/dev/bus/usb/001/{number:03}" for number, _device in enumerate(granted["usb"], 2)]
+    return [*plain, *raw]
+
+
+def is_harmless(path):
+    return any(fnmatch.fnmatchcase(path, kind) for kind in HARMLESS)
+
+
 def recorders():
     """
     Returns:
         Path of every device file the box gets, apart from the kinds known to take neither picture nor sound; so a new kind counts until somebody looked at it.
     """
-    granted = yaml.safe_load(ACCESS.read_text(encoding="utf-8"))["devices"]
-    plain = [device["path"] for device in granted["unix_char"]]
-    raw = [f"/dev/bus/usb/001/{number:03}" for number, _device in enumerate(granted["usb"], 2)]
-    return [path for path in [*plain, *raw] if not any(fnmatch.fnmatchcase(path, kind) for kind in HARMLESS)]
+    return [path for path in granted_devices() if not is_harmless(path)]
 
 
 class TestSettings(ProgramCase):
@@ -89,11 +101,28 @@ class TestTemplate(KeeperCase):
         lines = self.config.read_text(encoding="utf-8").splitlines()
         moved = json.dumps([f"{self.root}{pattern}" for pattern in patterns])
         self.config.write_text("\n".join(f"devices = {moved}" if line.startswith("devices") else line for line in lines), encoding="utf-8")
-        self.nodes = [pathlib.Path(f"{self.root}{path}") for path in recorders()]
-        for node in self.nodes:
+        self.nodes = self.plugged(recorders())
+
+    def plugged(self, paths):
+        """
+        Args:
+            paths: device files as the box sees them.
+
+        Returns:
+            Their stand-ins below the root of this test, open for the group.
+        """
+        nodes = [pathlib.Path(f"{self.root}{path}") for path in paths]
+        for node in nodes:
             node.parent.mkdir(parents=True, exist_ok=True)
             node.write_text("sound", encoding="utf-8")
             node.chmod(0o660)
+        return nodes
+
+    def test_every_other_device_of_the_box_stays_open(self):
+        others = self.plugged(filter(is_harmless, granted_devices()))
+        self.assertTrue(others)
+        self.works("on")
+        self.assertEqual([0o660] * len(others), list(map(rights, others)))
 
     def test_everything_in_the_box_that_records_closes_and_opens_again(self):
         self.works("on")

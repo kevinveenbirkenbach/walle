@@ -10,7 +10,7 @@ Tick each box before you start. Plan about two hours for the first build.
 
 - [ ] Raspberry Pi 5 with 8 GB RAM (16 GB if you want to run AI models on the Pi itself)
 - [ ] The official 27 W USB-C power supply and the active cooler
-- [ ] An SSD with at least 256 GB, on an M.2 HAT (NVMe) or over USB. **Not** an SD card: it is too slow and wears out.
+- [ ] An SSD with at least 512 GB, on an M.2 HAT (NVMe) or over USB. **Not** an SD card: it is too slow and wears out.
 - [ ] A network cable from the Pi to your router
 - [ ] A screen with a micro HDMI cable and a USB keyboard for the Pi, only once, in step 3.2
 - [ ] Optional: sensors, servos or a camera for the agent
@@ -146,7 +146,7 @@ The Pi's disk is locked after every power-on. You unlock it from your computer.
    3. Answer `yes` **only** if all three fingerprints (`make unlock`, the Pi's screen, the `ssh` question) are identical. Otherwise answer `no` and stop. After `yes` your terminal is on the Pi (it shows `<PI_ADMIN_USER>@<PI_HOST>`): type `exit` to come back to your own computer.
 
 3. From then on, `make hostkey-verify` checks the fingerprint on every run. It never accepts a changed fingerprint. A changed fingerprint means: stop and find out why.
-4. The Pi needs at least `MIN_FREE_GB` (default 150 GB) of free disk space; step 5 checks it for you. `make deploy-pi` checks it again every time. Once walle's own storage takes up that room, write a smaller number into `config.env`.
+4. The Pi needs at least `MIN_FREE_GB` (default 320 GB) of free disk space; step 5 checks it for you. `make deploy-pi` checks it again every time. Once walle's own storage takes up that room, write a smaller number into `config.env`.
 
 ## 4. Create the configuration
 

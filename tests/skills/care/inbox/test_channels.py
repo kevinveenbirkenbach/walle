@@ -1,4 +1,5 @@
 import unittest
+import urllib.error
 import urllib.parse
 from datetime import datetime, timezone
 from unittest.mock import Mock, patch
@@ -141,6 +142,25 @@ class GithubTest(unittest.TestCase):
         with patch.object(channels.comments, "read", side_effect=read):
             found, cursor = github_threads.pending(" ".join([second, *map(str, range(102))]))
         self.assertEqual(([thread["id"] for thread in found], cursor), ([102, 103, 104], ""))
+
+    def test_a_second_with_more_threads_than_github_serves_does_not_stop_the_inbox(self):
+        second, later = "2026-12-26T11:00:00Z", "2026-12-26T11:30:00Z"
+        threads = [{"id": number, "updated_at": second} for number in range(1100)] + [{"id": 1100, "updated_at": later}]
+
+        def read(url):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+            size, page = int(query["per_page"][0]), int(query["page"][0])
+            if size * page > 1000:
+                raise urllib.error.HTTPError(url, 422, "Only the first 1000 search results are available", None, None)
+            since = query["q"][0].partition("updated:>=")[2]
+            return {"items": [thread for thread in threads if thread["updated_at"] >= since][size * (page - 1):size * page]}
+
+        cursor, seen = " ".join([second, *map(str, range(994))]), []
+        with patch.object(channels.comments, "read", side_effect=read):
+            while cursor:
+                found, cursor = github_threads.pending(cursor)
+                seen += [thread["id"] for thread in found]
+        self.assertEqual(seen, [*range(994, 1000), 1100])
 
     def test_a_full_page_goes_on_where_it_ended(self):
         thread = post("wallededomo", "Mine", comments_url="https://c.test", updated_at="2026-12-26T11:00:00Z")

@@ -43,18 +43,18 @@ flowchart TD
 
 ## Acceptance criteria
 
-- [ ] An order without `FERTIG` is left alone. An order with an answer is never made again.
-- [ ] A link or a value out of its limits ends the order with one sentence, before anything of it runs.
-- [ ] A wrong sum, a missing or an additional file lets the order wait, because the cloud may still be copying. After three hours it ends with one sentence.
-- [ ] An order that fails, whatever it holds, never keeps the next one from its film.
-- [ ] An order that was changed under the same name starts from the beginning.
-- [ ] The page finds no network, no file of the laptop besides its own order, and no place to write that stays.
-- [ ] The film has exactly the ordered number of pictures, else it is not handed over.
-- [ ] A film that was interrupted goes on after its last piece.
-- [ ] A fault of the laptop, such as a missing program, is never written down as a fault of the order.
-- [ ] A page that hangs is ended after 30 minutes.
-- [ ] `make films-off` ends all of it. `make films-status` shows the next look and the last lines.
-- [ ] The time a film takes stands in the guide, measured.
+- [x] An order without `FERTIG` is left alone. An order with an answer is never made again (`test_station.py`).
+- [x] A link or a value out of its limits ends the order with one sentence, before anything of it runs (`test_order.py`, `test_station.py`).
+- [x] A wrong sum, a missing or an additional file lets the order wait, because the cloud may still be copying. After three hours it ends with one sentence (`test_order.py`, `test_station.py`).
+- [x] An order that fails, whatever it holds, never keeps the next one from its film (`test_station.py`).
+- [x] An order that was changed under the same name starts from the beginning (`test_station.py`).
+- [x] The page finds no network, no file of the laptop besides its own order, and no place to write that stays (`test_lock.py`, in a real container; without the graphics card, for which the toolkit of NVIDIA adds the files of its driver).
+- [x] The film has exactly the ordered number of pictures, else it is not handed over (`test_page.py`, `test_station.py`).
+- [x] A film that was interrupted goes on after its last piece (`test_station.py`).
+- [x] A fault of the laptop, such as a missing program, is never written down as a fault of the order (`test_station.py`).
+- [x] A page that hangs is ended after 30 minutes (`test_lock.py`).
+- [x] `make films-off` ends all of it. `make films-status` shows the next look and the last lines (`test_switch.py`).
+- [x] The time a film takes stands in the guide, measured ([Films from the laptop](../../guide/films.md)).
 
 ## Tests
 

@@ -309,6 +309,15 @@ class Orders(Room):
             Household(self.house.path, time.monotonic).welcome()
         self.assertLess(time.monotonic() - start, 2)
 
+    def test_a_yes_after_twenty_seconds_comes_too_late(self):
+        self.house.hold.clear()
+        late = threading.Timer(3, self.house.hold.set)
+        self.addCleanup(late.cancel)
+        late.start()
+        clock = iter((0.0, 19.9))
+        with self.assertRaises(Unsure):
+            Household(self.house.path, lambda: next(clock)).welcome()
+
     def test_the_sixth_thing_in_ten_minutes_has_to_be_written(self):
         now = [0.0]
         household = Household(self.house.path, lambda: now[0])

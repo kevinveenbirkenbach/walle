@@ -1,10 +1,18 @@
 import base64
+import contextlib
+import io
+import os
+import shutil
 import struct
+import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 import film
 from browser import Browser, PageError
+
+ENCODER = Path(__file__).with_name("programs") / "encoder.sh"
 
 
 def png(width, height):
@@ -43,6 +51,43 @@ class TestGap(unittest.TestCase):
         with unittest.mock.patch.object(film.subprocess, "run") as run, self.assertRaises(PageError):
             run.return_value.stdout = ""
             film.gap(b"one", b"two")
+
+
+class TestJoin(unittest.TestCase):
+    def join(self, pictures, pieces):
+        """Args:
+            pictures: how many were ordered.
+            pieces: how many pictures each piece holds.
+
+        Returns:
+            The exit code of the program in the box, and the film it gave.
+        """
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            shutil.copy(ENCODER, place / "ffmpeg")
+            (place / "ffmpeg").chmod(0o755)
+            (place / "pieces").mkdir()
+            for number, amount in enumerate(pieces):
+                (place / f"pieces/{number:07}.h264").write_text(f"{number}\n" * amount, encoding="utf-8")
+            with (place / "film").open("wb") as out, contextlib.redirect_stderr(io.StringIO()), \
+                 unittest.mock.patch.dict(os.environ, {"PATH": f"{place}{os.pathsep}{os.environ['PATH']}"}), \
+                 unittest.mock.patch.multiple(film, PIECES=place / "pieces", COUNT=place / "count"):
+                own = os.dup(1)
+                os.dup2(out.fileno(), 1)
+                try:
+                    code = film.main(["join", str(pictures), "24"])
+                finally:
+                    os.dup2(own, 1)
+                    os.close(own)
+            return code, (place / "film").read_text(encoding="utf-8")
+
+    def test_the_pieces_become_one_film_in_their_order(self):
+        self.assertEqual(self.join(5, [2, 2, 1]), (0, "0\n0\n1\n1\n2\n"))
+
+    def test_a_film_with_another_number_of_pictures_is_a_failure(self):
+        for pieces in ([2, 2], [2, 2, 2]):
+            with self.subTest(pieces):
+                self.assertEqual(self.join(5, pieces)[0], 3)
 
 
 class TestAsk(unittest.TestCase):

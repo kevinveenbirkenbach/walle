@@ -10,10 +10,16 @@ THREADS_PER_RUN = 4
 WINDOW = timedelta(days=7)
 INDEX_DELAY = timedelta(minutes=10)
 PAGE_SIZE = 100
+MOST_RESULTS = 1000
+SECOND = timedelta(seconds=1)
 
 
 def stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def second_after(mark: str) -> str:
+    return stamp(datetime.fromisoformat(mark) + SECOND)
 
 
 def search(since: str, size: int) -> list[dict]:
@@ -65,23 +71,40 @@ def is_for_me(post: dict, own: bool, since: str) -> bool:
     return own or f"@{ME}" in post["body"].lower()
 
 
+def behind(threads: list[dict], mark: str, done: list[str]) -> str:
+    """Args:
+        threads: those read last, the oldest first.
+        mark: the second the reading began in.
+        done: the ids of the threads of that second that were read before.
+
+    Returns:
+        The cursor that goes on after these threads.
+    """
+    last = threads[-1]["updated_at"]
+    return " ".join([mark, *done, *(str(thread["id"]) for thread in threads)]) if last == mark else last
+
+
 def pending(cursor: str) -> tuple[list[dict], str]:
     """Args:
         cursor: threads that changed since then are read, the oldest first. When more threads than
         one run reads changed in that second, the ids of those already read follow the time.
 
     Returns:
-        The threads to read now and the cursor behind them, empty when no thread is left.
+        The threads to read now and the cursor behind them, empty when no thread is left. GitHub shows only
+        the first threads of a very full second, so the cursor leaves that second when all of these are read.
     """
     mark, *done = cursor.split()
-    size = THREADS_PER_RUN + len(done)
+    size = min(THREADS_PER_RUN + len(done), MOST_RESULTS)
     listed = search(mark, size)
     unread = [thread for thread in listed if thread["updated_at"] != mark or str(thread["id"]) not in done]
     threads = unread[:THREADS_PER_RUN]
-    if len(listed) < size and threads == unread:
+    if len(unread) > THREADS_PER_RUN:
+        return threads, behind(threads, mark, done)
+    if len(listed) < size:
         return threads, ""
-    last = (threads or listed)[-1]["updated_at"]
-    return threads, " ".join([mark, *done, *(str(thread["id"]) for thread in threads)]) if last == mark else last
+    if len(listed) == MOST_RESULTS and listed[-1]["updated_at"] == mark:
+        return threads, second_after(mark)
+    return threads, behind(threads or listed, mark, done)
 
 
 def collect(cursor: str, now: datetime) -> tuple[list[channels.Item], str]:
