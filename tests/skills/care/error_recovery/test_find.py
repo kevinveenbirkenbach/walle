@@ -1,6 +1,17 @@
 import json
 
-from ._support import JOB, NOW, OTHER, QUIET, SCAN, SCRIPT_ERROR, Bench, agent_text, iso, script_text
+from ._support import (
+    JOB,
+    NOW,
+    OTHER,
+    QUIET,
+    SCAN,
+    SCRIPT_ERROR,
+    Bench,
+    agent_text,
+    iso,
+    script_text,
+)
 
 
 class FindTest(Bench):

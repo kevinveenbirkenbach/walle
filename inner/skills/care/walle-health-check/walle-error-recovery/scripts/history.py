@@ -155,9 +155,13 @@ def archive_run(file, since, false_ok):
     return Run(file.parent.name, state.st_mtime, state.st_mtime, what) if what else None
 
 
-def read_archives(path, since, history, false_ok):
+def archives(path):
     folders = [each for each in path.iterdir() if JOB.fullmatch(each.name) and not each.is_symlink()]
-    for file in sorted(file for folder in folders for file in folder.glob("*.md") if not file.is_symlink()):
+    return sorted(file for folder in folders for file in folder.glob("*.md") if not file.is_symlink())
+
+
+def read_archives(path, since, history, false_ok):
+    for file in archives(path):
         try:
             run = archive_run(file, since, false_ok)
         except FileNotFoundError:
