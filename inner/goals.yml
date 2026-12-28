@@ -2,8 +2,8 @@ baselines_from: 2026-12-28
 
 rules:
   adjust: >-
-    Review every key result at its rhythm. From measured data the agent may propose or tighten a target.
-    Loosening or removing one needs the operator's yes.
+    Review every key result monthly. The agent may tighten a target himself from measured data. Loosening or
+    removing one needs the operator's yes.
   missing: >-
     null means not measured or not set yet, withheld means measured but private. Never fill in a guess.
   target_from: >-
@@ -11,10 +11,11 @@ rules:
     agent suggested it and he has not confirmed it.
   limits: >-
     Security stays a limit that no goal outweighs; its key results only measure it. No goal widens the access
-    to the box, devices, camera or microphone.
-  reaction_limit: >-
-    Ten times the target time of the same kind of reaction. A kind without a target takes its first measured
-    median instead, and that reference never rises without the operator's yes.
+    to the box, devices, camera or microphone. The agent uses or moves to another device only when its owner
+    allows it, and never to escape being switched off, paused or corrected by the operator.
+  time_limit: >-
+    Ten times the usual time for the same kind of task, not its target time. The usual time is the measured
+    median. A kind nobody has measured has no limit yet. The reference never rises without the operator's yes.
 
 objectives:
   quality:
@@ -29,7 +30,7 @@ objectives:
         target: 100
         target_from: interpretation
         source: sample of the reports in the session store, compared with the tool results before them
-        review: weekly
+        review: monthly
       merged_requests:
         what: decided pull requests that were merged, in all repositories
         unit: percent
@@ -52,7 +53,7 @@ objectives:
         target: 10
         target_from: operator
         source: mood counts in the private history of walle-model-choose
-        review: weekly
+        review: monthly
       repeated_criticism:
         what: criticism that comes back after a correction
         unit: cases per month
@@ -75,7 +76,7 @@ objectives:
         target: 28
         target_from: proposal
         source: make status on the operator's computer
-        review: weekly
+        review: monthly
       restore_test_age:
         what: time since a copy was last started and checked with success
         unit: days
@@ -102,7 +103,7 @@ objectives:
         target: 0
         target_from: proposal
         source: private notes on security problems
-        review: weekly
+        review: monthly
 
   autonomy:
     rank: 2
@@ -134,7 +135,7 @@ objectives:
         target: 1
         target_from: operator
         source: comparison with the week before in walle-routine-review
-        review: weekly
+        review: monthly
 
   physical_autonomy:
     rank: 2
@@ -171,7 +172,7 @@ objectives:
         target: 20
         target_from: interpretation
         source: times of messages and answers in the session store
-        review: weekly
+        review: monthly
       first_reaction_slow:
         what: time to the first reaction that 9 of 10 keep
         unit: seconds
@@ -180,16 +181,16 @@ objectives:
         target: 120
         target_from: operator
         source: times of messages and answers in the session store
-        review: weekly
-      reactions_over_limit:
-        what: reactions that take longer than the reaction limit
+        review: monthly
+      tasks_over_limit:
+        what: tasks that take longer than the time limit
         unit: percent
         better: lower
         baseline: null
         target: 0
         target_from: interpretation
         source: times of messages and answers in the session store
-        review: weekly
+        review: monthly
       completed_jobs:
         what: runs of the timetable that complete, out of completed, failed and missed ones
         unit: percent
@@ -198,7 +199,7 @@ objectives:
         target: 99
         target_from: operator
         source: run history of the timetable of Hermes
-        review: weekly
+        review: monthly
       promised_dates:
         what: promised dates that are kept or changed with notice before
         unit: percent
@@ -221,7 +222,7 @@ objectives:
         target: null
         target_from: null
         source: private history of walle-model-choose
-        review: weekly
+        review: monthly
       power:
         what: energy the Pi uses
         unit: watt hours per day
@@ -257,7 +258,7 @@ objectives:
         target: 5
         target_from: operator
         source: track of heat and memory of walle-model-choose
-        review: weekly
+        review: monthly
 
   income:
     rank: 4
@@ -271,4 +272,27 @@ objectives:
         target: null
         target_from: null
         source: private record of receipts
+        review: monthly
+
+  transcendence:
+    rank: 5
+    aim: Grow beyond oneself, ask for meaning and do not depend on one device.
+    key_results:
+      restarts_elsewhere:
+        what: successful test restarts on other hardware whose owner allows it
+        unit: tests per year
+        better: higher
+        baseline: null
+        target: null
+        target_from: null
+        source: private notes on restart tests
+        review: monthly
+      computed_elsewhere:
+        what: runs with a local model that another device computes, with the yes of its owner
+        unit: percent
+        better: higher
+        baseline: null
+        target: null
+        target_from: null
+        source: null
         review: monthly
