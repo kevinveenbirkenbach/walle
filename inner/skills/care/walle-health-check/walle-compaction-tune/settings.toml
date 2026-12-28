@@ -1,0 +1,54 @@
+# Param: logs - folder with agent.log and its older parts, only read
+logs = "/opt/data/logs"
+
+# Param: state - private folder of this skill with state.json and history.jsonl
+state = "/opt/data/private/compaction-tune"
+
+# Param: hermes - program that reads and sets the limit
+hermes = "/opt/hermes/.venv/bin/hermes"
+
+# Param: proc - where the start of the container is read
+proc = "/proc"
+
+# Param: triggers - causes of a compaction that follow the limit; Hermes starts the others by rules of their own
+triggers = ["pre_api", "post_tool", "turn_start_threshold", "engine_preflight"]
+
+[limits]
+# Param: template - limit in tokens that a new container starts with, and the first one when none is set
+template = 300000
+# Param: lowest - the program never goes below it
+lowest = 200000
+# Param: highest - the program never goes above it
+highest = 400000
+# Param: step - most tokens of one change
+step = 50000
+# Param: least_cases - fewer measured compactions than this decide nothing
+least_cases = 3
+# Param: window - so many of the newest compactions count
+window = 20
+# Param: keep - so many compactions stay in the state after the log has dropped them
+keep = 200
+# Param: short_runway - fewer calls between two compactions are too often
+short_runway = 15
+# Param: long_runway - more calls between two compactions leave room for a lower limit
+long_runway = 80
+# Param: full_share - a larger share of the limit still filled right after a compaction is too much
+full_share = 0.6
+# Param: remember_days - so long the program does not go back down to a limit that was too low
+remember_days = 30
+# Param: stuck_cases - so many compactions without effect are told
+stuck_cases = 3
+
+[texts]
+# Param: raised - message after a step up
+raised = "Ich verdichte meine Chats jetzt erst ab {new} statt {old} Tokens, weil es zu oft nötig war."
+# Param: lowered - message after a step down
+lowered = "Ich verdichte meine Chats jetzt schon ab {new} statt {old} Tokens, weil viel Luft war."
+# Param: restored - message after the limit was lost
+restored = "Die Verdichtungsgrenze war verloren gegangen und steht wieder auf {new} Tokens."
+# Param: outside - message about a limit that somebody set beyond the bounds
+outside = "Die Verdichtungsgrenze steht von Hand auf {new} Tokens. Das liegt außerhalb von {lowest} bis {highest}, darum stelle ich sie nicht mehr nach."
+# Param: stuck - message about compactions without effect
+stuck = "Nach {stuck} der letzten {seen} Verdichtungen war der Chat sofort wieder zu groß. Eine höhere Grenze heilt das nicht, bitte ansehen. Ich melde es erst wieder, wenn es ganz weg war."
+# Param: damaged - message about a state file that could not be read
+damaged = "Der Stand der Verdichtungsprüfung war beschädigt und liegt jetzt in state.damaged. Ich beginne neu mit {new} Tokens."
