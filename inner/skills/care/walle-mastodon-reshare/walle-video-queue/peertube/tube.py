@@ -16,6 +16,7 @@ video_queue = importlib.import_module("video_queue")
 SECONDS = 480
 AGAIN = "UNFINISHED: run the same command again, it goes on where it stopped"
 CONVERTING = "UNFINISHED: PeerTube still converts the film, run the same command again in some minutes"
+NEXT = "Run `video_queue.py show`, correct the cause and try again. When the sign-in was refused, tell the operator instead."
 ON_PEERTUBE = ("uploaded-private", "scheduled", "public")
 
 
@@ -37,7 +38,7 @@ def upload(home: Path, name: str) -> str:
 
 
 def schedule(home: Path, name: str) -> str:
-    """Give a private video its date. The board refuses first, and keeps the note only when PeerTube took the date."""
+    """Give a private video its date, and note it only when PeerTube took it."""
     with boards.opened(home) as board:
         job = boards.find(board, name)
         video_queue.scheduled(board, name, [job["date"]], time.time())
@@ -95,10 +96,10 @@ def main(argv: list[str]) -> int:
     try:
         print(COMMANDS[args.command](boards.HOME, args.name))
     except EXPECTED as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {error}. {NEXT}", file=sys.stderr)
         return 1
     except Exception as error:
-        print(f"FAIL: unexpected {type(error).__name__}; no detail is printed", file=sys.stderr)
+        print(f"FAIL: unexpected {type(error).__name__}; no detail is printed. {NEXT}", file=sys.stderr)
         return 1
     return 0
 
