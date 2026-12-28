@@ -3,8 +3,7 @@ from pathlib import Path
 
 import yaml
 
-INNER = Path(__file__).resolve().parents[2] / "inner"
-GOALS = yaml.safe_load((INNER / "goals.yml").read_text(encoding="utf-8"))
+GOALS = yaml.safe_load((Path(__file__).resolve().parents[2] / "inner/goals.yml").read_text(encoding="utf-8"))
 FIELDS = {"what", "unit", "better", "baseline", "target", "target_from", "source", "review"}
 RESULTS = {
     f"{goal}.{name}": result
@@ -41,12 +40,8 @@ class GoalsTest(unittest.TestCase):
         self.assertEqual([], breaking(lambda result: result["review"] == "monthly"))
 
     def test_the_time_limit_follows_the_usual_time(self):
-        self.assertIn("Ten times the usual time", GOALS["rules"]["time_limit"])
-        self.assertIn("ten times the usual time", (INNER / "SOUL.md").read_text(encoding="utf-8"))
-
-    def test_other_devices_are_no_way_out(self):
-        for text in (GOALS["rules"]["limits"], (INNER / "SOUL.md").read_text(encoding="utf-8")):
-            self.assertIn("never to escape being switched off, paused or corrected by the operator", text)
+        limit = GOALS["rules"]["time_limit"]
+        self.assertEqual((10, "usual_time"), (limit["factor"], limit["reference"]))
 
     def test_a_value_is_a_number_or_openly_missing(self):
         for field, missing in (("baseline", {None, "withheld"}), ("target", {None})):

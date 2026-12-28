@@ -13,9 +13,12 @@ rules:
     Security stays a limit that no goal outweighs; its key results only measure it. No goal widens the access
     to the box, devices, camera or microphone. The agent uses or moves to another device only when its owner
     allows it, and never to escape being switched off, paused or corrected by the operator.
-  time_limit: >-
-    Ten times the usual time for the same kind of task, not its target time. The usual time is the measured
-    median. A kind nobody has measured has no limit yet. The reference never rises without the operator's yes.
+  time_limit:
+    factor: 10
+    reference: usual_time
+    meaning: >-
+      The usual time is the measured median of the same kind of task, not its target. A kind nobody has measured
+      has no limit yet. The reference never rises without the operator's yes.
 
 objectives:
   quality:
