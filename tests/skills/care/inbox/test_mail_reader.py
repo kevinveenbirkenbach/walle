@@ -55,6 +55,35 @@ class PatienceTest(unittest.TestCase):
         self.assertEqual(ask.call_count, mail_reader.TRIES)
 
 
+class VaultError(Exception):
+    pass
+
+
+class VaultTest(unittest.TestCase):
+    def connect(self, answers):
+        access = Mock(vault_error=VaultError)
+        access.vault.secret.side_effect = answers
+        with patch.object(mail_reader.api, "vault_access", return_value=access):
+            try:
+                return mail_reader.connect().address, access.vault.secret.call_count
+            except (mail_reader.api.ApiError, mail_reader.api.sso_core.LoginError) as error:
+                return str(error), access.vault.secret.call_count
+
+    def test_a_vault_that_hangs_is_read_again(self):
+        slow = VaultError("GET https://cloud.test/vault.kdbx failed: timed out")
+        key = '{"username": "walle@a.test", "password": "x"}'
+        self.assertEqual(self.connect([slow, TimeoutError(), key]), (ME, 3))
+
+    def test_an_unreadable_vault_is_not_called_a_missing_entry(self):
+        slow = VaultError("GET https://cloud.test/vault.kdbx failed: timed out")
+        self.assertEqual(self.connect([slow] * 3), ("cannot read the vault: timed out", mail_reader.TRIES))
+
+    def test_a_missing_or_empty_entry_is_told_at_once(self):
+        absent = VaultError("keepassxc-cli show failed with exit code 1: Could not find entry with path Mail/read.")
+        self.assertEqual(self.connect([absent]), ("no vault entry Mail/read", 1))
+        self.assertEqual(self.connect([""]), ("empty vault entry Mail/read", 1))
+
+
 class MentionTest(unittest.TestCase):
     def test_only_open_public_mentions_are_collected(self):
         def status(number, account, **changes):
