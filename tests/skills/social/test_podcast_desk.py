@@ -221,6 +221,15 @@ class RequestTest(unittest.TestCase):
         self.assertIn("KI-Agent", body["status"])
         self.assertEqual(state["requests"][0]["status"], "9")
 
+    def test_only_the_person_who_was_asked_answers(self):
+        replies = [{"account": {"id": who, "acct": who}, "content": who} for who in ("7", "8")]
+        answers = {"v1/statuses/9/context": {"descendants": replies}, "v1/statuses/9": {"mentions": [{"id": "7"}]}}
+        client = Mock()
+        client.get.side_effect = answers.get
+        state = queue(1)
+        state["requests"].append({"address": "a@example.org", "episode": "0", "day": DAY, "status": "9"})
+        self.assertEqual(MODULE.answers(client, state, "0"), [{"from": "7", "html": "7"}])
+
     def test_an_account_that_wants_no_bots_is_left_alone(self):
         client = Mock()
         client.get.return_value = {"id": "7", "acct": "a@example.org", "bot": False, "note": "<p>#NoBot</p>"}

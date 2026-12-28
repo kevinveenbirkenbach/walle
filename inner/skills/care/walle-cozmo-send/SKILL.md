@@ -13,12 +13,14 @@ Cozmo is a small toy robot with a face, a voice and a camera. It lives on a tabl
 | --- | --- |
 | `walle-cozmo status` | is it awake, where is it, how full is its battery, when did somebody last lift it |
 | `walle-cozmo face <name>` | `neutral`, `happy`, `laughing`, `love`, `wink`, `surprised`, `sad`, `sleepy`, `confused` or `dinner` |
-| `walle-cozmo say "<text>"` | it says the text, at most 300 characters; the voice speaks English only for now |
+| `walle-cozmo say '<text>'` | it says the text, at most 300 characters; the voice speaks English only for now |
 | `walle-cozmo drive <mm>` | ahead, at most 500; a number below 0 goes back, at most 60, over ground it has just driven over |
 | `walle-cozmo turn <degrees>` | to the left, at most 180; a number below 0 turns to the right |
 | `walle-cozmo look` | one picture on stdout; see below |
 | `walle-cozmo go-home` | it looks for its charger with its camera and drives onto it |
 | `walle-cozmo stop` | everything ends at once; works at any time |
+
+Words of people go between single quotes, as in the table. Write `’` for every `'` in them, so the shell runs nothing that somebody said.
 
 Each order ends with exit code 0 or 1 and one sentence. A 1 is an answer, not a fault to work around: read the sentence, tell it to the person if it matters, and choose another way.
 

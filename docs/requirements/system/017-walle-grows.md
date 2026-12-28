@@ -30,7 +30,7 @@ As the owner of walle, I want his own small improvements to go live by themselve
 | 9 | How often do both programs look? | The box every 20 minutes, the Pi every 20 minutes, 10 minutes later | With the few questions it asks, the Pi stays below the 60 an hour that GitHub answers without an account. |
 | 10 | Which branch gets a pull request? | Every branch of the fork that holds something new and never had one | A pull request the owner closed is never opened again under another number. |
 | 11 | How long does he keep a skill while GitHub checks a newer version of it? | Until the checks have ended, at most 24 hours | A better version must not cost him the good one, and a check that never ends must not keep an old one for good. |
-| 12 | Which skills does the program protect beside those that check orders and names? | Also `walle-home-control`, `walle-morning-brief`, `walle-screen-switch`, `walle-form-fill`, `walle-matrix-login`, `walle-media-render`, `walle-comment-reply` and `walle-mastodon-login` | Only their text keeps private things in the home, or says how he answers strangers and logs in. The owner may shorten the list. |
+| 12 | Which skills does the program protect beside those that check orders and names? | Also `walle-home-control`, `walle-morning-brief`, `walle-screen-switch`, `walle-form-fill`, `walle-matrix-login`, `walle-media-render`, `walle-comment-reply`, `walle-mastodon-login`, `walle-mastodon-reshare`, `walle-pr-watch` and `walle-model-choose` | Only their text keeps private things in the home, or says how he answers strangers, publishes, logs in and picks a model. The owner may shorten the list. |
 
 ## Approach
 

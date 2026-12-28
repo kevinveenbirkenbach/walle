@@ -4,7 +4,7 @@ You have a new Pi and an empty disk, and you want walle back with everything he 
 
 You need:
 
-- a new Pi with an empty SSD of at least 256 GB, as in [Build your own walle](../guide/setup.md),
+- a new Pi with an empty SSD of at least 512 GB, as in [Build your own walle](../guide/setup.md),
 - a data disk: the old one with its copies, or a new one and the server that holds the second copies,
 - your own computer with the folder `walle`, its `config.env` and its `inventory/live`,
 - from your password manager: the disk passphrase, the sudo password and the vault password,

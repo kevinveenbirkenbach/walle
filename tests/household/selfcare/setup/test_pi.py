@@ -121,7 +121,7 @@ class SomethingIsMissing(Pi):
                 Path(folders[number]).mkdir()
                 for program in Path(folder).iterdir():
                     if program.name != name:
-                        Path(folders[number], program.name).symlink_to(program)
+                        Path(folders[number], program.name).symlink_to(program.absolute())
         self.enter({"PATH": os.pathsep.join(folders)})
 
     def test_a_program_on_the_pi(self):
