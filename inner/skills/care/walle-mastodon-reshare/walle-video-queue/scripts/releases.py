@@ -62,26 +62,57 @@ def free_moment(board: dict, topical: bool, now: float) -> str:
     return utc(datetime.combine(day, HOUR))
 
 
+def check_film(board: dict, name: str) -> dict:
+    """Returns:
+        The job, when its film may go to PeerTube.
+
+    Raises:
+        Refused: the file is not the checked one, or a paper or a yes is missing.
+    """
+    job = boards.find(board, name)
+    if job["kind"] != "film" or job["state"] != "verified":
+        raise boards.Refused(f"{name} is no checked film")
+    if missing_papers(job) or boards.closed(job, "upload"):
+        raise boards.Refused(f"{name} lacks: {missing_papers(job) + boards.closed(job, 'upload')}")
+    if checks.digest(Path(job["output"])) != job["proof"]["sha256"]:
+        raise boards.Refused(f"the file of {name} changed after its check")
+    return job
+
+
 def check_upload(board: dict, name: str) -> dict:
     """Returns:
         The job, when it may be uploaded now.
 
     Raises:
-        Refused: the file is not the checked one, a paper or a yes is missing, or the title or its number is taken.
+        Refused: check_film refuses it, it belongs to a public video, or the title or its number is taken.
     """
-    job = boards.find(board, name)
-    if job["kind"] != "film" or job["state"] != "verified" or job["replaces"]:
-        raise boards.Refused(f"{name} is no checked new film")
-    if missing_papers(job) or boards.closed(job, "upload"):
-        raise boards.Refused(f"{name} lacks: {missing_papers(job) + boards.closed(job, 'upload')}")
-    if checks.digest(Path(job["output"])) != job["proof"]["sha256"]:
-        raise boards.Refused(f"the file of {name} changed after its check")
+    job = check_film(board, name)
+    if job["replaces"]:
+        raise boards.Refused(f"{name} replaces a public film")
     waiting = [other["title"] for other in on_the_way(board)]
     if job["title"] in waiting:
         raise boards.Refused("a video of this title is uploaded already")
     if job["channel"] == desk.CHANNEL:
         desk.check_title(job["title"], desk.channel_titles() + waiting)
     return job
+
+
+def check_replacement(board: dict, name: str) -> dict:
+    """Returns:
+        The job, when its film may go under the address of a public video, where everybody sees it at once.
+    """
+    job = check_film(board, name)
+    if not job["replaces"] or boards.closed(job, "public"):
+        raise boards.Refused(f"{name} may not replace a public film: {boards.closed(job, 'public')}")
+    return job
+
+
+def papers_of(job: dict) -> dict:
+    """Returns:
+        The description as text, the language, and the paths of captions and cover.
+    """
+    text = Path(job["description"]).read_text(encoding="utf-8")
+    return {"description": text, **{key: job[key] for key in ("language", "captions", "cover")}}
 
 
 def sheet(board: dict, name: str, now: float) -> dict:
@@ -113,6 +144,18 @@ def note_upload(board: dict, name: str, uuid: str, moment: str) -> None:
     if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", uuid):
         raise boards.Refused("this is no uuid")
     check_upload(board, name).update(uuid=uuid, date=moment, state="scheduled" if moment else "uploaded-private")
+
+
+def note_publication(board: dict, name: str, now: float) -> None:
+    """Note a release that happens now. `watch` looks for the public video, as after a date.
+
+    Raises:
+        Refused: the video is not on PeerTube yet, public already, or a yes is missing.
+    """
+    job = boards.find(board, name)
+    if job["state"] not in ("uploaded-private", "scheduled") or boards.closed(job, "public"):
+        raise boards.Refused(f"{name} may not become public now")
+    job.update(date=utc(berlin(now)), state="scheduled")
 
 
 def note_replacement(board: dict, name: str, url: str, now: float) -> None:

@@ -27,11 +27,12 @@ def station_step(name: str, job: dict, now: float) -> str | None:
 
 def release_step(name: str, job: dict) -> str | None:
     if job["state"] == "verified" and job["kind"] == "film" and not releases.missing_papers(job) and not boards.closed(job, "upload"):
-        if job["replaces"]:
-            return f"REPLACE {name}: look at samples of the film, then put {job['output']} under {job['replaces']}, then `mark {name} replaced {job['replaces']}`"
-        return f"UPLOAD {name}: look at samples of the film, then `sheet {name}`, peertube_page.upload, then `mark {name} uploaded UUID MOMENT`"
+        if not job["replaces"]:
+            return f"UPLOAD {name}: look at samples of {job['output']}, then `tube.py upload {name}`"
+        if not boards.closed(job, "public"):
+            return f"REPLACE {name}: look at samples of {job['output']}, then `tube.py replace {name}` for {job['replaces']}"
     if job["state"] == "uploaded-private" and job["date"] and not boards.closed(job, "public"):
-        return f"SCHEDULE {name}: peertube_page.schedule {job['uuid']} {job['date']}, then `mark {name} scheduled {job['date']}`"
+        return f"SCHEDULE {name}: `tube.py schedule {name}` for {job['date']}"
     return None
 
 

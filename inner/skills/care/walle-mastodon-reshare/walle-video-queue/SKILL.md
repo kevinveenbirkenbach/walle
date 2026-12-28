@@ -81,9 +81,35 @@ A job is a JSON object with the fields of `BLANK` in `scripts/board.py`. The imp
 
 A render command must keep finished pieces and go on after a break, must write its output only when it is whole, and must end with an error when it fails. Read `references/rendering.md` before you write one.
 
+## PeerTube over the API
+
+Always take the API first, for PeerTube and for every other service that has one. A browser session is only the way out when the API or its sign-in fails.
+
+```sh
+T="python3 -B /opt/data/skills/charter/care/walle-mastodon-reshare/walle-video-queue/peertube/tube.py"
+$T upload NAME
+$T schedule NAME
+$T publish NAME
+$T replace NAME
+$T papers NAME
+```
+
+| Command | Does |
+| --- | --- |
+| `upload` | sends the checked film as private, with cover and captions. It gets its day at once, unless a gate is closed or it is topical |
+| `schedule` | gives a private video the day from the board |
+| `publish` | makes an uploaded video public now. Only on an order of the operator, else `schedule` |
+| `replace` | puts the film with description, captions and cover under the address in `replaces`. Everybody sees it at once and the old file is gone, so it needs an order and open `upload` and `public` gates |
+| `papers` | sends description, captions and cover again, after you corrected them |
+
+- Each command asks the board first, signs in, works, reads the result back and notes it on the board. Run no `mark` after it.
+- Give the terminal a timeout of 600 seconds. `UNFINISHED` means: run the same command again. A film goes on where it stopped.
+- It signs in with the vault entry `Wall-E` through `walle-mastodon-login` and `walle-matrix-login`, stores no key and ends its access afterwards.
+- `FAIL` from the sign-in: do not try again and again, a locked account is a decision of the operator. Tell him.
+
 ## The steps of `next`
 
-Run them in `browser_exec`, with paths below the folder of the queue. Use its default session, because `browser_vault` signs in only there. When another run uses that session, end and leave the step for the next time; never reload it. Put `browser/` of this skill on `sys.path`; `js` is the helper of that tool. Sign in as `nextcloud-files-and-sharing` and `walle-podcast-make` say. A call ends itself after about 75 seconds, because Hermes closes the browser soon after. `Unfinished` means: run the same call again at once, it goes on where it stopped. Do only the step that was printed, and run its `mark` only after the function returned.
+`UPLOAD`, `SCHEDULE` and `REPLACE` are commands of `tube.py` and need no browser. Run the steps with a `_page` function in `browser_exec`, with paths below the folder of the queue. Use its default session, because `browser_vault` signs in only there. When another run uses that session, end and leave the step for the next time; never reload it. Put `browser/` of this skill on `sys.path`; `js` is the helper of that tool. Sign in as `nextcloud-files-and-sharing` and `walle-podcast-make` say. A call ends itself after about 75 seconds, because Hermes closes the browser soon after. `Unfinished` means: run the same call again at once, it goes on where it stopped. Do only the step that was printed, and run its `mark` only after the function returned.
 
 | Step | Function |
 | --- | --- |
@@ -91,9 +117,9 @@ Run them in `browser_exec`, with paths below the folder of the queue. Use its de
 | `SEND` | `cloud_page.send_order(js, path)` |
 | `FETCH` | `cloud_page.fetch_result(js, path)`: `fetched`, `failed` or `pending`, no `mark` |
 | `PREVIEW`, `DELIVER` | `cloud_page.preview(js, path)` gives the link. Only the operator can open it |
-| `UPLOAD` | `peertube_page.upload(js, sheet, kept, 80)` with the answer of `sheet NAME`, `uploads/NAME.json` and the seconds one call may send. Call it again until it returns the values for `mark` |
-| `SCHEDULE` | `peertube_page.schedule(js, uuid, moment)` |
-| `REPLACE` | follow `peertube-replace-file.md` of `presentation-video` |
+| `UPLOAD` | look at the samples, then `$T upload NAME`. Only when the API fails: `peertube_page.upload(js, sheet, kept, 80)` with the answer of `sheet NAME`, `uploads/NAME.json` and the seconds one call may send, again until it returns the values for `mark NAME uploaded` |
+| `SCHEDULE` | `$T schedule NAME`. Only when the API fails: `peertube_page.schedule(js, uuid, moment)`, then `mark NAME scheduled MOMENT` |
+| `REPLACE` | look at the samples, then `$T replace NAME`. Only when the API fails: `peertube-replace-file.md` of `presentation-video`, then `mark NAME replaced URL` |
 | `PAPERS` | write the missing texts, check them with `private_words.py`, look at the cover |
 | `BOOST` | boost the unlisted gallery by hand, for this series only |
 
