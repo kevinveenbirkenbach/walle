@@ -16,7 +16,6 @@ video_queue = importlib.import_module("video_queue")
 SECONDS = 480
 AGAIN = "UNFINISHED: run the same command again, it goes on where it stopped"
 CONVERTING = "UNFINISHED: PeerTube still converts the film, run the same command again in some minutes"
-NEXT = "Run `video_queue.py show`, correct the cause and try again. When the sign-in was refused, tell the operator instead."
 ON_PEERTUBE = ("uploaded-private", "scheduled", "public")
 
 
@@ -96,12 +95,13 @@ def main(argv: list[str]) -> int:
     try:
         print(COMMANDS[args.command](boards.HOME, args.name))
     except EXPECTED as error:
-        print(f"FAIL: {error}. {NEXT}", file=sys.stderr)
-        return 1
+        reason = str(error)
     except Exception as error:
-        print(f"FAIL: unexpected {type(error).__name__}; no detail is printed. {NEXT}", file=sys.stderr)
-        return 1
-    return 0
+        reason = f"unexpected {type(error).__name__}, no detail is printed"
+    else:
+        return 0
+    print(f"FAIL: {reason}. Run `video_queue.py show` and correct the cause. Was the sign-in refused? Tell the operator instead.", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

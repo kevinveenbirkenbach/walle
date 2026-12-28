@@ -155,4 +155,4 @@ def signed_in():
         yield door
     finally:
         if not core.is_ended(lambda: door("POST", f"{films.API}users/revoke-token", data=b"")["status"]):
-            print("WARN: PeerTube did not end the access. Tell the operator, then end this session in the account settings of PeerTube.", file=sys.stderr)
+            print("WARN: PeerTube did not end the access. Open the account settings there, end this session and tell the operator.", file=sys.stderr)
