@@ -13,6 +13,7 @@ import peertube_page
 
 from ._support import QueueCase
 
+films = peertube_page.films
 UUID = "00000000-0000-4000-8000-000000000001"
 SOON, PAST = "2999-01-01T15:00:00Z", "2020-01-01T15:00:00Z"
 
@@ -149,14 +150,14 @@ class Tube:
 
     def __call__(self, code):
         sent = sent_by(code)
-        path = sent["path"].removeprefix(peertube_page.API)
+        path = sent["path"].removeprefix(films.API)
         if path.startswith("users/me/videos"):
             return self.answer(200, {"data": self.videos, "total": len(self.videos)})
         if path == "users/me":
             return self.answer(200, {"username": "walle", "videoChannels": [{"id": 5, "name": "c"}]})
         if sent["method"] == "POST":
             self.form = dict(sent["form"]["fields"])
-            return self.answer(201, location=f"//video.veen.world{peertube_page.START}?upload_id=1")
+            return self.answer(201, location=f"//video.veen.world{films.START}?upload_id=1")
         if path.startswith("videos/upload-resumable"):
             self.got += sent["data"]
             if len(self.got) < 4:
@@ -188,20 +189,20 @@ class TubeTest(QueueCase):
         self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])
         memory = Path(self.kept)
         memory.write_text(json.dumps(json.loads(memory.read_text(encoding="utf-8")) | {"moment": PAST}), encoding="utf-8")
-        with self.assertRaisesRegex(page.PageError, "new day"):
+        with self.assertRaisesRegex(films.Problem, "new day"):
             peertube_page.upload(self.tube, self.sheet, self.kept, 80)
         self.assertEqual(self.tube.got, b"")
         self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, SOON])
 
     def test_a_film_is_not_sent_with_a_day_that_passed(self):
         self.sheet["fields"]["scheduleUpdate[updateAt]"] = PAST
-        with self.assertRaisesRegex(page.PageError, "new day"):
+        with self.assertRaisesRegex(films.Problem, "new day"):
             peertube_page.upload(self.tube, self.sheet, self.kept, 80)
         self.assertEqual(self.tube.got, b"")
 
     def test_a_title_that_exists_is_not_uploaded_again(self):
         self.tube.videos = [{"name": "T"}]
-        with self.assertRaises(page.PageError):
+        with self.assertRaises(films.Problem):
             peertube_page.upload(self.tube, self.sheet, self.kept, 80)
 
 

@@ -33,6 +33,12 @@ def coded(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
+def coded_form(form: dict | None) -> dict | None:
+    if form is None:
+        return None
+    return form | {"files": [file | {"data": coded(file["data"])} for file in form["files"]]}
+
+
 def ask(js, origin: str, method: str, path: str, **more) -> dict:
     """Args:
         js: the helper of the tool browser_exec that runs a script in the open page.
@@ -49,7 +55,7 @@ def ask(js, origin: str, method: str, path: str, **more) -> dict:
     """
     data = more.get("data")
     sent = {
-        "origin": origin, "method": method, "path": path, "headers": more.get("headers", {}), "form": more.get("form"),
+        "origin": origin, "method": method, "path": path, "headers": more.get("headers", {}), "form": coded_form(more.get("form")),
         "data": None if data is None else coded(data), "digest": more.get("digest", False),
     }
     answer = js(f"({CODE.read_text(encoding='utf-8')})({json.dumps(sent)})")
