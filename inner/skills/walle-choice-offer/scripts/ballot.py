@@ -104,7 +104,7 @@ def attach(client, room, question, me):
     there = marks(client, room, question)
     missing = [emoji for emoji in offered if (me, plain(emoji)) not in there]
     if missing:
-        raise MatrixError(f"{len(missing)} emojis are not on the question; run the same command again")
+        raise MatrixError(f"{len(missing)} emojis are not on the question")
     return offered
 
 

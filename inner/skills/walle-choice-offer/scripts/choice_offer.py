@@ -18,7 +18,7 @@ OPEN = {"status": "open", "emojis": []}
 UNSETTLED = ("open", "conflict")
 ENDED = ("edited", "gone", "expired")
 QUIET = {"wakeAgent": False}
-USAGE = "Usage: choice_offer.py attach ROOM MESSAGE RESPONDENT | watch | show | close ID"
+USAGE = "Usage: choice_offer.py attach ROOM MESSAGE RESPONDENT | check | watch | show | close ID"
 
 
 @contextmanager
@@ -171,10 +171,21 @@ def close(home, name):
     return {"id": name, "status": "closed"}
 
 
+def check():
+    """Returns:
+        That the job can read answers, with nothing but the key from the vault, as the timetable starts it.
+    """
+    key = matrix_room.key_from(matrix_room.login.vault_environment(os.environ))
+    matrix_room.Client(matrix_room.login.gateway_homeserver(os.environ), key).whoami()
+    return {"status": "ready"}
+
+
 def run(arguments, home):
     match arguments:
         case ["attach", room, event, respondent]:
             return attach(home, room, event, respondent)
+        case ["check"]:
+            return check()
         case ["watch"]:
             return watch(home, time.time())
         case ["show"]:
@@ -188,7 +199,7 @@ def main(arguments, home):
     try:
         print(json.dumps(run(arguments, home), ensure_ascii=False))
     except (ballot.Unfit, matrix_room.MatrixError, matrix_room.sso_core.LoginError) as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {error}. Correct this, then run the same command again.", file=sys.stderr)
         return 1
     return 0
 

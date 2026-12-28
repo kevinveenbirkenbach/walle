@@ -51,15 +51,22 @@ When the matter is done, or the answer came in words, end it with the same progr
 
 ## Set the watch up once
 
-1. Save this as `/opt/data/scripts/walle-choice-watch.sh`, the only folder Hermes starts job scripts from:
+1. Hermes keeps the Matrix key from job scripts, so the job reads it from the vault entry `Matrix`. See whether that works:
+
+   ```sh
+   sudo docker exec --user hermes hermes python3 -B /opt/data/skills/charter/walle-choice-offer/scripts/choice_offer.py check
+   ```
+
+   Without `ready` do not create the job. When the entry is missing, ask the operator whether you may sign in once more with the skill `walle-matrix-login`, which fills it. Never copy the key into a file or a script.
+2. Save this as `/opt/data/scripts/walle-choice-watch.sh`, the only folder Hermes starts job scripts from:
 
    ```sh
    exec python3 -B /opt/data/skills/charter/walle-choice-offer/scripts/choice_offer.py watch
    ```
 
-2. Create one job with an agent: schedule `every 1m`, script `walle-choice-watch.sh`, skill `walle-choice-offer`, prompt "Act on the answers of the script as the skill says." Deliver it to the private chat of the operator. Let no second job watch the same questions.
+3. Create one job with an agent: schedule `every 1m`, script `walle-choice-watch.sh`, skill `walle-choice-offer`, prompt "Act on the answers of the script as the skill says." Deliver it to the private chat of the operator. Let no second job watch the same questions.
 
-Without an open question it reads neither the vault nor the server. With one it takes the Matrix key from the vault entry `Matrix`, because Hermes keeps the key from job scripts; do not hand it over another way. Nothing new means `{"wakeAgent": false}` and no tokens. It keeps quiet when the server is away for a moment and fails after ten bad looks in a row, once a day.
+Without an open question it reads neither the vault nor the server. With one it opens the vault at every look, which takes some seconds, so close what is done. Nothing new means `{"wakeAgent": false}` and no tokens. It keeps quiet when the server is away for a moment and fails after ten bad looks in a row, once a day.
 
 ## Where a choice does not decide
 

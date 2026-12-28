@@ -112,6 +112,13 @@ class GateTest(ChoiceCase):
             with self.assertRaises(matrix_room.MatrixError):
                 matrix_room.key_from({})
 
+    def test_the_check_does_not_trust_the_key_of_the_environment(self):
+        with patch.object(matrix_room.login, "load_store"), patch.object(matrix_room.login, "VaultAccess") as access:
+            access.return_value.token.side_effect = ["stored", None]
+            self.assertEqual(choice_offer.check(), {"status": "ready"})
+            with self.assertRaises(matrix_room.MatrixError):
+                choice_offer.check()
+
     def test_the_book_is_private_and_holds_no_key(self):
         self.asked()
         path = self.home / "questions.json"
