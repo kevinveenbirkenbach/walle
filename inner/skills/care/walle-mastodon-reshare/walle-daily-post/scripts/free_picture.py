@@ -29,11 +29,24 @@ class NoPicture(Exception):
     pass
 
 
-def fetch(url: str) -> bytes:
+def check_address(url: str) -> None:
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or parts.hostname not in HOSTS:
-        raise NoPicture(f"unexpected address {parts.hostname}")
-    with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=40) as response:
+        raise NoPicture(f"unexpected address {parts.scheme}://{parts.hostname}")
+
+
+class EachAddress(urllib.request.BaseHandler):
+    def https_request(self, request: urllib.request.Request) -> urllib.request.Request:
+        check_address(request.full_url)
+        return request
+
+    http_request = ftp_request = https_request
+
+
+def fetch(url: str) -> bytes:
+    check_address(url)
+    opener = urllib.request.build_opener(EachAddress)
+    with opener.open(urllib.request.Request(url, headers=AGENT), timeout=40) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise NoPicture("the picture is too large")

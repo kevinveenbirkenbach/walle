@@ -47,6 +47,8 @@ When the full names and contacts of one person stand in more than a twentieth of
 
 The script searches your data folder and nothing else. Do you keep notes, lists, tables or whiteboards in your own Nextcloud account? Search there for the full name, the first name and every contact: file names, the text inside, the calendar and the address book. Then delete what is about the person, also from the trash and from the older versions of a file. In a folder that somebody shares with you, ask them first.
 
+One line of the answer names a file such as `nextcloud/.sync_1a2b3c.db`. That is the list of file names the Nextcloud client keeps. Never change or delete it: the client would bring deleted files back. Let the client sync once after the deletion, then the names of the deleted files leave the list.
+
 ## The database server
 
 The database server PostgreSQL belongs to LiteLLM, the gateway to your language models. It keeps there which model answered when and what it cost, but by its settings no question and no answer. So a name stands there only by accident, for example in an error message, or when you installed another program that uses the same server.

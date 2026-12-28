@@ -2,6 +2,7 @@ import gzip
 import sys
 import unittest.mock
 
+from tests.household.backup import _sync_list
 from tests.household.backup.forget._bench import (
     ADD_MESSAGE,
     BRISA,
@@ -33,6 +34,18 @@ class UnreadableTest(ForgetTest):
             self.assertTrue(path.exists())
         self.assertNotIn("node.bin", said)
         self.assertNotIn("consent.ogg", said)
+
+    def test_the_sync_list_of_nextcloud_is_named_and_stays_as_it_is(self):
+        path = self.write("nextcloud/.sync_6d4bee4d9df5.db", b"")
+        _sync_list.fill(path)
+        before = path.read_bytes()
+        for number in range(9):
+            self.write(f"nextcloud/{number}.pdf", b"%PDF\x00")
+        forget.rehearse(self.data, "")
+        said = self.withdraw()
+        self.assert_gone(said)
+        self.assertIn(str(path.relative_to(self.data)), "\n".join(said))
+        self.assertEqual(path.read_bytes(), before)
 
     def test_a_long_file_is_named_and_not_looked_through(self):
         name = "Quillon Testmann wrote\n"

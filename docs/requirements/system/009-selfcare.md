@@ -63,7 +63,7 @@ A tick means: proven with stand-in sensors and commands, or on containers. Nothi
 
 ### Watcher
 
-- [ ] `make setup-selfcare` installs the program and its timers on the Pi and ends with an error that names the missing file, key or tool.
+- [x] `make setup-selfcare` installs the program and its timers on the Pi and ends with an error that names the missing file, key or tool (`FirstTime` and `SomethingIsMissing` in `tests/household/selfcare/setup/test_pi.py`).
 - [x] A setup that fails in the middle leaves the old version running, on the Pi and on the second machine.
 - [x] A warm day with stand-in sensors goes up and down through all three steps and leaves nothing paused.
 - [x] A temperature that jumps around a limit causes one action and one message.

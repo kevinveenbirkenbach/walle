@@ -93,6 +93,22 @@ def sqlite_files(data: str) -> list[str]:
     return found
 
 
+def health(db: sqlite3.Connection) -> str:
+    """Args:
+        db: a database.
+
+    Returns:
+        ok or its first damage. An index can need a function that only the program of the database knows, such as
+        parent_hash in the sync list of Nextcloud; then every page is checked, but not the indexes against the tables.
+    """
+    try:
+        return db.execute("PRAGMA integrity_check").fetchone()[0]
+    except sqlite3.OperationalError as error:
+        if not str(error).startswith("unknown function"):
+            raise
+        return db.execute("PRAGMA quick_check").fetchone()[0]
+
+
 def chats(data: str, question: str) -> tuple[str, int]:
     messages = 0
     files = sqlite_files(data)
@@ -101,7 +117,7 @@ def chats(data: str, question: str) -> tuple[str, int]:
     for path in files:
         db = sqlite3.connect(path)
         try:
-            answer = db.execute("PRAGMA integrity_check").fetchone()[0]
+            answer = health(db)
             if answer != "ok":
                 raise Wrong(f"{os.path.relpath(path, data)} is damaged: {answer[:120]}")
             if os.path.relpath(path, data) == CHAT:

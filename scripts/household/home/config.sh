@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
 HOME_CONFIG_KEYS=(HOME_HOST HOME_IPV4 HOME_APPS HOME_PI_RESERVE_MB)
 
-declare -A home_given=()
-for home_key in "${HOME_CONFIG_KEYS[@]}"; do
-  if [[ -v $home_key ]]; then
-    home_given[$home_key]="${!home_key}"
-  fi
-done
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../../config.sh"
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../../lib.sh"
-for home_key in "${!home_given[@]}"; do
-  printf -v "$home_key" '%s' "${home_given[$home_key]}"
-done
 for home_key in "${HOME_CONFIG_KEYS[@]}"; do
   [ -n "${!home_key:-}" ] || fail "$home_key is not set; copy its line from inventory/config.env.example to $WALLE_CONFIG_FILE"
   export "${home_key?}"
 done
-unset home_given home_key
+unset home_key
 
 [[ "$HOME_HOST" =~ ^[a-z][a-z0-9-]{0,30}$ ]] || fail "HOME_HOST '$HOME_HOST' must match ^[a-z][a-z0-9-]{0,30}\$"
 [[ "$HOME_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "HOME_IPV4 '$HOME_IPV4' is no IPv4 address"

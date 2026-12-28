@@ -1,12 +1,13 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import replace
 from unittest import main, mock
 
-from scripts.household.voice.panel import Display, Light, Unwatched
-from tests.household.voice._room import CAMERA, Room
+from scripts.household.voice.panel import Button, Display, Light, Unwatched
+from tests.household.voice._room import CAMERA, PATIENCE, Room
 
 ON, OFF = "27=1", "27=0"
 BURN = """
@@ -198,6 +199,24 @@ class ButtonTest(Room):
         self.finish()
         with self.assertRaises(ProcessLookupError):
             os.kill(self.button.watcher.pid, 0)
+
+    def test_an_end_while_the_program_still_starts_ends_it_too(self):
+        begun, start = threading.Event(), subprocess.Popen
+
+        def slow_start(*words, **more):
+            begun.set()
+            time.sleep(0.3)
+            return start(*words, **more)
+
+        button = Button(replace(self.config().panel, chip="gpiochip0", button=17), lambda: None, self.logs.append)
+        with mock.patch("scripts.household.voice.panel.subprocess.Popen", slow_start):
+            button.start()
+            self.assertTrue(begun.wait(PATIENCE))
+            button.end()
+            button.join(PATIENCE)
+        self.addCleanup(lambda: button.watcher.poll() is None and button.watcher.kill())
+        self.assertFalse(button.is_alive())
+        self.assertEqual(self.logs, [])
 
 
 if __name__ == "__main__":

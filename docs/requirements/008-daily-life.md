@@ -89,7 +89,7 @@ flowchart TD
 - [x] `off` ends with 1 for everybody who does not have the code from the own chat of a resident.
 - [x] `off` names a device that stays closed, and takes one that another service opens again for no error.
 - [x] With the mute button pressed, `off` starts no service.
-- [ ] Work that needs neither microphone nor camera goes on.
+- [x] Work that needs neither microphone nor camera goes on (`test_guest.py`, `test_settings.py`).
 
 ### By voice
 
@@ -98,7 +98,7 @@ flowchart TD
 - [x] The socket takes these two orders and nothing else: no unknown order, no second key, no order that is too long and no control character.
 - [x] The sixth thing in ten minutes is refused. The chat still takes it.
 - [x] This also holds after a restart and while the clock is set back.
-- [ ] It holds too when the clock is set back and forward again within the ten minutes.
+- [x] It holds too when the clock is set back and forward again within the ten minutes (`test_install.py`).
 - [x] Two orders at the same moment both count.
 - [x] A thing is text: what looks like a command stands on the list and runs nothing.
 - [x] The answer says that it worked only when guest mode is tight, or when the thing is on the list or waits for the cloud.

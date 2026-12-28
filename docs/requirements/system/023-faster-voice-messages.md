@@ -23,7 +23,7 @@ As somebody who visits I want that the microphone in the room never sends its so
 | 4 | When does walle ask? | Only when the work at home will probably take longer than two minutes. The program estimates that from the length of the recording and a factor measured on the Pi | Fewer questions. |
 | 5 | What happens at home meanwhile? | The work at home begins at once and goes on after a yes, until the text of the service is there. The first text wins | Nobody loses time by being asked, and a message is never lost. |
 | 6 | Which recordings are asked about? | Only a voice message recorded in the chat. A sound file that is attached and a message that is forwarded stay at home | They may hold the voice of somebody else, and only the owner can agree for the owner's own voice. |
-| 7 | Which model? | `openai/whisper-large-v3-turbo`, asked for with the setting that the provider keeps nothing (`zdr: true`). When no provider offers that, nothing is sent | Quick, and nothing is stored. |
+| 7 | Which model? | `openai/whisper-large-v3-turbo`, asked for with the setting that the provider keeps nothing (`zdr: true`). When no provider offers that, nothing is sent | Quick, and nothing is stored but the two exceptions under [Checked before the start](#checked-before-the-start). |
 | 8 | What may it cost? | A limit per month that the owner sets at the key itself, 1 dollar at first | A mistake in the program cannot become expensive. |
 | 9 | Where is the key? | In the vault of the owner's inventory, readable only for this one program and not for the AI model | walle needs the text, not the key. |
 | 10 | Does `speech.cloud` of [002](../002-voice.md) count here? | No. It is the switch for the microphone in the room alone and stays off. A recording in the chat needs its own yes, and that switch neither replaces nor hinders it | One switch for both would open the room as well. |
@@ -56,7 +56,7 @@ flowchart TD
 ### Asking
 
 - [ ] A voice message with an estimate below two minutes is written down at home, without a question.
-- [ ] For a longer one walle asks one question. It names the estimate, the service OpenRouter, that the recording may be processed outside the EU, and the word that says yes.
+- [ ] For a longer one walle asks one question. It names the estimate, the service OpenRouter, that the recording may be processed outside the EU, that OpenRouter may keep a recording it flags and, now and then, a sample without a name, and the word that says yes.
 - [ ] The question says that the yes is meant only for the owner's own voice, and asks for a no when other people can be heard.
 - [ ] The work at home has begun before the question is sent.
 - [ ] A yes counts for one recording. A second recording a minute later is asked for again.
@@ -76,7 +76,7 @@ flowchart TD
 ### Sending
 
 - [ ] Every request carries the setting that nothing is kept. A test reads the request that goes out.
-- [ ] Before the recording is sent, the program asks OpenRouter without the recording which providers can promise that. When there is none, or no answer, nothing is sent.
+- [ ] Before the recording is sent, the program asks OpenRouter without the recording which providers can promise that, with `safety_retention` set to `false`. When there is none, or no answer, nothing is sent.
 - [ ] The recording is sent without a file name, a chat name or an account name.
 - [ ] After an error, a reached limit or 60 seconds of silence the text comes from home, and walle says so in one sentence.
 
@@ -94,7 +94,20 @@ flowchart TD
 
 ## Open points
 
-- Before the start it is checked and written down here: whether the setting that keeps nothing works for sound at OpenRouter, which providers then remain, and that the log of inputs at OpenRouter itself is off.
-- The key, its limit and the entry in the vault are made by the owner, on a card of their own.
-- Where the program hooks into Hermes is decided at the start of the work: Hermes writes voice messages down by itself today, and its setting for the language is in work in [core 5076](https://github.com/infinito-nexus/core/pull/5076).
+- The table above waits for the owner. Nothing is built before.
+- The key, its limit, the entry in the vault and the choice "ZDR only" at OpenRouter are made by the owner, on a card of their own.
+- Before the start it is written down here which agreement on data protection OpenRouter offers for processing outside the EU, and whether a private household needs one.
+- **Where the check of the yes runs** (proposal): in a box of its own beside walle's, with an account of its own in the chat, as Home Assistant does it in [007](../007-smart-home.md). walle is root in his box. In there the AI model could read the key and write the yes itself. In walle's box only a small part stays that hands Hermes' voice message over and takes the text back. The Hermes that core installs has to offer a place for it; its setting for the language is in work in [core 5076](https://github.com/infinito-nexus/core/pull/5076).
 - The two minutes, the 1 dollar and the twelve months are first values. The owner may change them.
+
+## Checked before the start
+
+Read on 28 December 2026 in the documents and the public lists of OpenRouter. No recording was sent and no key was used.
+
+| Question | Answer |
+| --- | --- |
+| Does the setting that keeps nothing work for sound? | Yes. The address for sound takes `provider.zdr`, and then only providers that promise it get the request ([speech to text](https://openrouter.ai/docs/guides/overview/multimodal/stt)). |
+| Which providers remain for `openai/whisper-large-v3-turbo`? | DeepInfra, Groq and PrimeIntellect, all three that offer it. The [list](https://openrouter.ai/api/v1/endpoints/zdr) can be read without a key, so the program can ask it before each recording. |
+| Is `zdr: true` enough alone? | No. With an account of a single person it also allows providers that keep something against abuse, until the owner chooses "ZDR only" in the [privacy settings](https://openrouter.ai/docs/guides/features/zdr). The three above do not do that today: `safety_retention` is `false` in the list. The program has to look at that field too. |
+| Are there exceptions? | Two. OpenRouter screens every request for depictions of child sexual abuse and may keep what it flags for a check by people. And it takes [a small number of samples](https://openrouter.ai/docs/guides/privacy/data-collection) to sort requests by topic, stored without a name; whether sound and `zdr` are left out there is not written. So the question to the owner must not promise that never anything is kept. |
+| Is the log of inputs at OpenRouter off? | It is off [by default](https://openrouter.ai/docs/guides/privacy/data-collection). The owner looks at it once when the key is made. |

@@ -31,8 +31,8 @@ class BoardTest(QueueCase):
     def test_a_started_film_keeps_its_parts(self):
         self.job("a", state="running")
         with self.assertRaises(boards.Refused):
-            boards.change(self.board, "a", {"command": ["true"]})
-        boards.change(self.board, "a", {"title": "New"})
+            boards.change(self.board, self.home, "a", {"command": ["true"]})
+        boards.change(self.board, self.home, "a", {"title": "New"})
 
     def test_a_name_that_could_not_be_part_of_a_file_name_is_refused(self):
         for name in ("../a", "a b", "Folge", "a_b", ""):
@@ -44,16 +44,29 @@ class BoardTest(QueueCase):
         for state in ("uploaded-private", "scheduled", "public"):
             job = self.job(state, title=f"Old {state}", state=state)
             with self.subTest(state), self.assertRaises(boards.Refused):
-                boards.change(self.board, state, {"title": "New"})
+                boards.change(self.board, self.home, state, {"title": "New"})
             self.assertEqual(job["title"], f"Old {state}")
-        boards.change(self.board, "public", {"cards": []})
+        boards.change(self.board, self.home, "public", {"cards": []})
+
+    def test_a_film_keeps_its_title_while_its_upload_is_half_done(self):
+        job = self.job("a", title="Old", state="verified")
+        kept = self.home / "uploads/a.json"
+        kept.parent.mkdir()
+        kept.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(boards.Refused, "upload"):
+            boards.change(self.board, self.home, "a", {"title": "New", "cards": []})
+        self.assertEqual(job["title"], "Old")
+        boards.change(self.board, self.home, "a", {"cards": []})
+        kept.unlink()
+        boards.change(self.board, self.home, "a", {"title": "New"})
+        self.assertEqual(job["title"], "New")
 
     def test_a_gate_needs_evidence_and_cannot_be_overwritten(self):
         job = self.job("a", gates=[{"gate": "public", "text": "yes of the guest"}])
         with self.assertRaises(boards.Refused):
             boards.open_gate(self.board, "a", "yes of the guest", " ")
         with self.assertRaises(boards.Refused):
-            boards.change(self.board, "a", {"gates": []})
+            boards.change(self.board, self.home, "a", {"gates": []})
         self.assertEqual(boards.closed(job, "public"), ["yes of the guest"])
         boards.open_gate(self.board, "a", "yes of the guest", "letter of today")
         self.assertEqual(boards.closed(job, "public"), [])

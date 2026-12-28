@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ from tests.setup.films._cloud import NAME, CloudCase, seal
 
 FREE = ""
 STAND_IN = Path(__file__).with_name("programs") / "computer.sh"
+TIMER = Path(box.__file__).resolve().parents[1] / "units/look.timer"
 
 
 class TestStation(CloudCase):
@@ -68,6 +70,7 @@ class TestStation(CloudCase):
         self.station.turn()
         self.assertIn("breite", (self.answer(NAME) / "FEHLER.txt").read_text("utf-8"))
         self.assertTrue((self.answer("2026-12-27_good") / "FERTIG").is_file())
+        self.assertEqual(self.rendered, [(1, 500), (501, 1000), (1001, 1200)])
 
     def test_a_page_that_fails_is_given_up_after_its_last_try(self):
         self.put(NAME)
@@ -75,6 +78,15 @@ class TestStation(CloudCase):
         for turn in range(1, MOST["tries"] + 1):
             self.station.turn()
             self.assertEqual((self.answer(NAME) / "FEHLER.txt").exists(), turn == MOST["tries"])
+        self.station.turn()
+        self.assertEqual(box.render.call_count, MOST["tries"])
+
+    def test_a_film_with_too_few_pictures_is_never_handed_over(self):
+        self.put(NAME)
+        box.join.side_effect = box.PageFailed("the film has 1199 pictures instead of 1200")
+        for _ in range(MOST["tries"]):
+            self.station.turn()
+        self.assertEqual({file.name for file in self.answer(NAME).iterdir()}, {"FEHLER.txt"})
 
     def test_an_order_the_cloud_still_copies_gets_time(self):
         folder = self.put(NAME)
@@ -87,11 +99,12 @@ class TestStation(CloudCase):
         self.station.turn()
         self.assertTrue((self.answer(NAME) / "FERTIG").is_file())
 
-    def test_an_order_that_never_gets_complete_is_given_up(self):
+    def test_an_order_that_never_gets_complete_is_given_up_after_three_hours(self):
         (self.put(NAME) / "quelle/index.html").unlink()
-        for look in range(1, MOST["looks"] + 1):
+        pause, end = int(re.search(r"^OnCalendar=\*:0/(\d+)$", TIMER.read_text("utf-8"), re.MULTILINE)[1]), 3 * 60
+        for minute in range(pause, end + 1, pause):
             self.station.turn()
-            self.assertEqual((self.answer(NAME) / "FEHLER.txt").exists(), look == MOST["looks"])
+            self.assertEqual((self.answer(NAME) / "FEHLER.txt").exists(), minute == end)
 
     def test_looks_are_not_counted_as_tries(self):
         page = self.put(NAME) / "quelle/index.html"

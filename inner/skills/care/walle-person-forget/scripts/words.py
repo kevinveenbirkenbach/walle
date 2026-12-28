@@ -96,6 +96,7 @@ class Search:
         self.kept: set[Path] = set()
         self.closed: set[Path] = set()
         self.long: set[Path] = set()
+        self.synced: set[Path] = set()
         self.failed: list[str] = []
 
     def enter(self, file: Path, careful: bool) -> None:

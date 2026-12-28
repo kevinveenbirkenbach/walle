@@ -83,6 +83,7 @@ def advice(data: Path, consent: str, search: Search) -> list[str]:
         f"somebody else has {shared} names or contacts of {consent} too, so those entries stayed": shared,
         f"programs and settings lose only what is certain, and another name or number of the person stands there too: {tops}": tops,
         f"nobody can search these files for a name: {gathered(search.closed)}": search.closed,
+        f"the Nextcloud client drops the names of deleted files at its next sync; never change its list yourself: {gathered(search.synced)}": search.synced,
         f"not looked through, because they hold more than {MOST >> 20} MiB: {gathered(search.long)}": search.long,
     }
     return [*(f"look yourself: {line}" for line, true in lines.items() if true), OUTSIDE]
@@ -168,6 +169,22 @@ def add(data: Path) -> Path:
             time.sleep(1)
 
 
+def unlinked(data: Path, part: str) -> Path:
+    """Args:
+        data: the agent's data folder.
+        part: a folder in it.
+
+    Returns:
+        The path of the folder.
+
+    Raises:
+        Refused: when a link leads from there to another place, where nothing may be deleted.
+    """
+    if (data / part).resolve() != data.resolve() / part:
+        raise Refused(f"{data / part} is a link or lies behind one; put the real folder there and run this step again")
+    return data / part
+
+
 def folder_of(data: Path, consent: str) -> Path:
     """Args:
         data: the agent's data folder.
@@ -177,13 +194,13 @@ def folder_of(data: Path, consent: str) -> Path:
         The folder of the person.
 
     Raises:
-        Refused: when nobody consented at that time.
+        Refused: when nobody consented at that time, or the folder is a link.
     """
     if not CONSENT.match(consent):
         raise Refused(f"{consent} is no time of consent such as 20260814T193207Z")
     if not (data / PEOPLE / consent).is_dir():
         raise Refused(f"nobody in {data / PEOPLE} consented at {consent}")
-    return data / PEOPLE / consent
+    return unlinked(data, f"{PEOPLE}/{consent}")
 
 
 def stop_at_failed(search: Search, consent: str) -> None:
@@ -283,11 +300,14 @@ def apply(data: Path, text: str) -> list[str]:
     Returns:
         How many people of the list were in the copy and are gone now, who still waits for the owner, which files could
         not be searched, and what is left to look for.
+
+    Raises:
+        Refused: when the list is wrong, or the folder of somebody on it is a link. Nobody is deleted then.
     """
     entries = read_list(text)
-    (data / PEOPLE).mkdir(mode=0o700, exist_ok=True)
+    unlinked(data, PEOPLE).mkdir(mode=0o700, exist_ok=True)
     save_list(data, entries)
-    here = [consent for consent in listed(data) if (data / PEOPLE / consent).is_dir()]
+    here = [consent for consent in listed(data) if unlinked(data, f"{PEOPLE}/{consent}").is_dir()]
     gone, waiting, said = 0, [], []
     for consent in here:
         repair(data / PEOPLE / consent / RECORD)

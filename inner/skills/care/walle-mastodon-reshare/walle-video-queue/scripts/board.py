@@ -136,9 +136,15 @@ def close(entry: dict) -> dict:
     return {"gate": entry["gate"], "text": entry["text"], "evidence": ""}
 
 
-def change(board: dict, name: str, facts: dict) -> None:
-    """Raises:
-        Refused: the change concerns what a started film is made of, or the title of an uploaded one.
+def change(board: dict, home: Path, name: str, facts: dict) -> None:
+    """Args:
+        board: the board.
+        home: the private folder of the queue, which remembers each upload that is half done.
+        name: the job.
+        facts: the fields that get a new value.
+
+    Raises:
+        Refused: the change concerns what a started film is made of, or the title of one whose upload has begun.
     """
     check_facts(facts)
     job = find(board, name)
@@ -147,6 +153,8 @@ def change(board: dict, name: str, facts: dict) -> None:
         raise Refused(f"{name} is {job['state']}, its making cannot change any more")
     if job["state"] in ("uploaded-private", "scheduled", "public") and "title" in facts:
         raise Refused(f"{name} is uploaded, PeerTube has its title, so it cannot change here")
+    if "title" in facts and (home / "uploads" / f"{name}.json").exists():
+        raise Refused(f"the upload of {name} has begun with its title, so finish it before the title changes")
     if "gates" in facts:
         raise Refused("open a gate with evidence instead of replacing it")
     job.update(facts)

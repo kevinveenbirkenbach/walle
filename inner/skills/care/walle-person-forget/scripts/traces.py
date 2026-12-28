@@ -17,6 +17,7 @@ from words import Search
 APART = re.compile(r"[_.-]+")
 SQLITE = b"SQLite format 3\x00"
 SIDES = ("wal", "shm", "journal")
+SYNC_LIST = re.compile(r"\.sync_[0-9a-f]+\.db")
 GZIP = b"\x1f\x8b"
 HEAD = 8192
 MOST = 32 << 20
@@ -141,9 +142,16 @@ def beside_database(path: Path) -> bool:
 
 
 def clean_file(path: Path, search: Search) -> None:
+    """Args:
+        path: a file.
+        search: what finds the person. The sync list of Nextcloud is only named: a file name that is changed there makes
+            the client bring the deleted file back.
+    """
     with path.open("rb") as source:
         head = source.read(HEAD)
-    if head.startswith(SQLITE):
+    if SYNC_LIST.fullmatch(path.name):
+        note(search, search.synced)
+    elif head.startswith(SQLITE):
         clean_database(path, search)
     elif head.startswith(GZIP):
         clean_packed(path, search)

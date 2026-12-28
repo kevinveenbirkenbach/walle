@@ -89,20 +89,20 @@ A ticked line is proven in a container: a real Home Assistant with virtual devic
 - [x] A new device is `ask`. A socket without a word on what is plugged in is `ask`, even when the file says `alone`.
 - [x] Nothing hot, no door, no lock and no alarm can be raised above `never` by the policy file, also when it hangs on a relay.
 - [x] The wizard names the rule that really holds.
-- [ ] Switching off a projector asks a resident first, also when its rule is `alone`. It needs one more run of `make test-home`.
+- [x] Switching off a projector asks a resident first, also when its rule is `alone` (`_asking.py` in `tests/household/home/live/inside/`).
 - [x] A broken policy file closes everything for walle and leaves the alarms running.
 
 ### Alarms
 
 - [x] Smoke and water sound the siren within five seconds while walle's box is off and the network is cut.
 - [x] The siren sounds before any message is sent, and a message that could not be sent is sent once the network is back.
-- [ ] The siren sounds even when Home Assistant cannot tell the name of the sensor or cannot read another device. It needs one more run of `make test-home`.
-- [ ] Each detector and each siren that cannot be reached for ten minutes is told, also while other sirens still work. It needs one more run of `make test-home`.
+- [x] The siren sounds even when Home Assistant cannot tell the name of the sensor or cannot read another device (`_alarms.py`, `_devices.py` in `tests/household/home/live/inside/`).
+- [x] Each detector and each siren that cannot be reached for ten minutes is told, also while other sirens still work (`_alarms.py`, `_stick.py` in `tests/household/home/live/inside/`).
 - [x] An open fridge, a low sensor battery and a sensor silent for a day chirp once and then send a message.
 - [x] A resident silences a running alarm in the chat; walle and a stranger cannot.
 - [x] A sensor that dies during its alarm does not make the sirens ring for ever.
 - [ ] Every lamp and socket keeps working by hand; nothing switches it back. It needs a real lamp.
-- [ ] Neither time without power nor a clock that was set makes a sensor count as silent. It needs one more run of `make test-home`.
+- [x] Neither time without power nor a clock that was set makes a sensor count as silent (`_alarms.py`, `_stick.py` in `tests/household/home/live/inside/`).
 
 ### The home tells only what is true (proposal of an agent)
 

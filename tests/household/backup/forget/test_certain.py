@@ -114,6 +114,21 @@ class CertainTest(ForgetTest):
             self.assertEqual(target.read_text(encoding="utf-8"), "Quillon Testmann\n")
             self.assertTrue(film.is_file())
 
+    def test_a_person_whose_folder_is_a_link_deletes_nothing_behind_it(self):
+        for name in (f"people/{QUILLON}", "people"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as outside:
+                place = self.data / name
+                real = place.rename(Path(outside, "real"))
+                place.symlink_to(real)
+                before = sorted(real.rglob("*"))
+                for args, stdin in ((("withdraw", QUILLON), ""), (("apply", "-"), f"{QUILLON},2026-10-01\n")):
+                    done = self.run_script(*args, stdin=stdin)
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn("is a link", done.stderr)
+                self.assertEqual(sorted(real.rglob("*")), before)
+                place.unlink()
+                real.rename(place)
+
     def test_wrong_input_changes_nothing_and_fails(self):
         before = sorted(self.data.rglob("*"))
         for args, stdin in (

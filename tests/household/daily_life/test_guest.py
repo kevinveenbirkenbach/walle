@@ -170,6 +170,16 @@ class TestSwitch(GuestCase):
         self.assertEqual(rights, stat.S_IMODE((self.root / "memories").stat().st_mode))
         self.assertEqual([], list((self.root / "etc" / "systemd").iterdir()))
 
+    def test_work_without_microphone_and_camera_goes_on(self):
+        speaker = self.root / "dev" / "pcmC0D0p"
+        speaker.touch()
+        speaker.chmod(0o660)
+        self.works("on")
+        self.assertEqual((0, 0o660), tuple(stat.S_IMODE(device.stat().st_mode) for device in (self.camera, speaker)))
+        calls = [line.split() for line in (self.root / "systemctl-calls").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual({"ears.service"}, {name for order, *names in calls if order == "stop" for name in names})
+        self.assertEqual("guest", self.state())
+
     def test_a_service_that_was_off_before_stays_off(self):
         self.ears.unlink()
         self.works("on")

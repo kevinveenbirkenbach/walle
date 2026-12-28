@@ -4,7 +4,7 @@ box:
   limits:
     cpu: 4
     memory: 6GiB
-    disk: 120GiB
+    disk: 300GiB
   autostart: true
   nesting:
     enabled: true

@@ -152,7 +152,7 @@ def mark(args: argparse.Namespace, board: dict, now: float) -> None:
 
 CHANGES = {
     "add": lambda args, board, now: boards.add(board, args.name, json.load(sys.stdin)),
-    "set": lambda args, board, now: boards.change(board, args.name, json.load(sys.stdin)),
+    "set": lambda args, board, now: boards.change(board, boards.HOME, args.name, json.load(sys.stdin)),
     "gate": lambda args, board, now: boards.open_gate(board, args.name, args.text, args.evidence),
     "deliver": lambda args, board, now: deliver(board, args.name, args.file, args.text),
     "retry": lambda args, board, now: retry(board, args.name),
