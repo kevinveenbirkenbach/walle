@@ -86,7 +86,7 @@ def marked(run, limit):
 def names(row):
     if row["models"] is None:
         return ["unknown"]
-    return row["models"] or ["none"]
+    return row["models"] if row["models"] else ["none"]
 
 
 def summary(rows, limit):
