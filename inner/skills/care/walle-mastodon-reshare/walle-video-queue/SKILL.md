@@ -41,6 +41,18 @@ There are two places, and both work at the same time: `pi` renders whole films w
 - Every film is uploaded as private. PeerTube makes it public itself on its day, one a day at 16:00 in Berlin, two when more than 14 wait, a topical one an hour after its upload.
 - A gate is a condition in words before `render`, `upload` or `public`. It opens only with evidence. Put the terms of a guest and of third persons there: a general yes of the operator does not replace them.
 
+## A release ends on Mastodon
+
+A public film of the podcast is only half a release. Do these steps in the same run, also when you published by hand or through the API instead of the queue, and report the release as done only after the last one:
+
+1. Check without a login that the film is public, whole and has the right length.
+2. Post the Pixelfed gallery with `gallery.post`: cards checked against the final cut, alt texts, the film's address, the handles of the people named, at most 500 characters. It returns the earlier post when the film has a gallery already.
+3. Boost the gallery, then the PeerTube original, once each on Mastodon. Never upload a copy. A gallery of this series that arrives there as unlisted is boosted by hand, because the hourly job skips it.
+4. Read Walle's Mastodon profile back and find both boosts.
+5. Give the operator the links to film, gallery and profile.
+
+Do not leave steps 2 to 4 to `tick`: it waits for the date in the queue, so a film published earlier by hand stays without its gallery.
+
 ## Commands
 
 ```sh
