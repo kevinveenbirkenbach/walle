@@ -43,9 +43,9 @@ class Config:
             return int(said)
         if said == "null" or f"Config key not set: {KEY}" in answer.stderr:
             return None
-        raise SystemExit(f"Hermes gave no clear answer about {KEY}.")
+        raise SystemExit(f"Hermes gave no clear answer about {KEY}. Run `hermes config get {KEY}` and mend what it says.")
 
     def write(self, limit):
         self.ask("set", KEY, str(limit))
         if self.read() != limit:
-            raise SystemExit(f"Hermes did not take {limit} for {KEY}.")
+            raise SystemExit(f"Hermes did not take {limit}. Run `hermes config set {KEY} {limit}` and mend what it says.")
