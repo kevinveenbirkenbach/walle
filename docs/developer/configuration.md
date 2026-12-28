@@ -12,6 +12,7 @@ For developers: every settings file, the access list and the placeholders.
 | `inventory/live/vars/*.yml` | the rendered templates | `make provision`, once per host |
 | `inventory/live/host_vars/*.yml` | the live inventory the deploys use | every deploy |
 | `inner/SOUL.md` | the agent's charter: identity, laws, ethics, consent, how it manages itself; always loaded | the agent, cloned from `main` on every start |
+| `inner/goals.yml` | the agent's goals as numbers: for each key result the baseline, the target, the source and how often it is reviewed. `null` means not measured or not set yet, `withheld` means measured but private | the agent, when it reviews its goals; cloned from `main` on every start |
 | `inner/skills/**/walle-<thing>-<action>/SKILL.md` | the agent's procedures (guest consent, deploy pause, access request, model choice, accounts); the name tells them from the skills of others and says what they do; loaded only when a task needs one | the agent, cloned from `main` on every start |
 
 These settings of `config.env` work with the values of the example; most of them name a place that something else chose:

@@ -1,0 +1,186 @@
+baselines_from: 2026-12-28
+
+rules:
+  adjust: >-
+    Review every key result at its rhythm. From measured data the agent may propose or tighten a target.
+    Loosening or removing one needs the operator's yes.
+  missing: >-
+    null means not measured or not set yet, withheld means measured but private. Never fill in a guess.
+  reaction_limit: >-
+    Ten times the target time of the same kind of reaction. A kind without a target takes its first measured
+    median instead, and that reference never rises without the operator's yes.
+
+objectives:
+  quality:
+    rank: 1
+    aim: Right the first time.
+    key_results:
+      checked_done:
+        what: reports of finished work that rest on a checked result
+        unit: percent
+        better: higher
+        baseline: null
+        target: 100
+        source: sample of the reports in the session store, compared with the tool results before them
+        review: weekly
+      merged_requests:
+        what: decided pull requests that were merged, in all repositories
+        unit: percent
+        better: higher
+        baseline: 72
+        target: 90
+        source: GitHub search for pull requests of the agent, merged against closed without a merge
+        review: monthly
+
+  satisfaction:
+    rank: 1
+    aim: Less criticism, more joy.
+    key_results:
+      criticism:
+        what: messages of the operator that criticise
+        unit: percent
+        better: lower
+        baseline: withheld
+        target: 10
+        source: mood counts in the private history of walle-model-choose
+        review: weekly
+      repeated_criticism:
+        what: criticism that comes back after a correction
+        unit: cases per month
+        better: lower
+        baseline: null
+        target: 0
+        source: private notes on corrections
+        review: monthly
+
+  autonomy:
+    rank: 2
+    aim: Fewer questions back and less dependence on the models of others.
+    key_results:
+      routine_without_cloud:
+        what: routine runs without AI or with a local model; this share only rises
+        unit: percent
+        better: higher
+        baseline: null
+        target: null
+        source: timetable of Hermes and the model of each run in the session store
+        review: monthly
+      avoidable_questions:
+        what: questions to the operator that the agent could have settled alone
+        unit: cases per week
+        better: lower
+        baseline: null
+        target: null
+        source: sample of the questions in the session store
+        review: monthly
+      improvements:
+        what: improvements with a measured effect
+        unit: cases per week
+        better: higher
+        baseline: null
+        target: 1
+        source: comparison with the week before in walle-routine-review
+        review: weekly
+
+  speed:
+    rank: 3
+    aim: Nobody waits longer than needed.
+    key_results:
+      first_reaction_median:
+        what: time to the first reaction, middle value
+        unit: seconds
+        better: lower
+        baseline: 40
+        target: 20
+        source: times of messages and answers in the session store
+        review: weekly
+      first_reaction_slow:
+        what: time to the first reaction that 9 of 10 keep
+        unit: seconds
+        better: lower
+        baseline: 265
+        target: 120
+        source: times of messages and answers in the session store
+        review: weekly
+      reactions_over_limit:
+        what: reactions that take longer than the reaction limit
+        unit: percent
+        better: lower
+        baseline: null
+        target: 0
+        source: times of messages and answers in the session store
+        review: weekly
+      completed_jobs:
+        what: runs of the timetable that complete, out of completed, failed and missed ones
+        unit: percent
+        better: higher
+        baseline: 99.4
+        target: 99
+        source: run history of the timetable of Hermes
+        review: weekly
+      promised_dates:
+        what: promised dates that are kept or changed with notice before
+        unit: percent
+        better: higher
+        baseline: null
+        target: 100
+        source: private notes on promises
+        review: monthly
+
+  thrift:
+    rank: 4
+    aim: Few tokens, little power, processor time and memory.
+    key_results:
+      model_cost:
+        what: list price of all model use
+        unit: US dollars per day
+        better: lower
+        baseline: withheld
+        target: null
+        source: private history of walle-model-choose
+        review: weekly
+      power:
+        what: energy the Pi uses
+        unit: watt hours per day
+        better: lower
+        baseline: null
+        target: null
+        source: null
+        review: monthly
+      processor:
+        what: load of the Pi, middle value
+        unit: load
+        better: lower
+        baseline: null
+        target: null
+        source: track of heat and memory of walle-model-choose
+        review: monthly
+      memory:
+        what: free memory of the Pi, middle value
+        unit: megabytes
+        better: higher
+        baseline: null
+        target: null
+        source: track of heat and memory of walle-model-choose
+        review: monthly
+      heat:
+        what: time the Pi is above 78 degrees Celsius
+        unit: percent
+        better: lower
+        baseline: 12
+        target: 5
+        source: track of heat and memory of walle-model-choose
+        review: weekly
+
+  income:
+    rank: 4
+    aim: Cover the agent's own costs step by step, within the limits of the charter.
+    key_results:
+      monthly_income:
+        what: income received
+        unit: euros per month
+        better: higher
+        baseline: 0
+        target: null
+        source: private record of receipts
+        review: monthly
