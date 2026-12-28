@@ -1,0 +1,44 @@
+# Param: cron - the cron folder of Hermes, only read
+cron = "/opt/data/cron"
+
+# Param: state - private folder of this skill, the only place it writes to
+state = "/opt/data/private/error-recovery"
+
+[limits]
+# Param: lookback_hours - how far the first scan looks back; a later one begins where the last one ended, if that is longer ago
+lookback_hours = 48
+# Param: tries - most requests for one probe in one scan
+tries = 3
+# Param: checks - scans in which a network problem, a limit or an interrupted run may heal alone before it wakes you
+checks = 2
+# Param: relapses_a_day - so many new failures after clean runs within a day wake you, although each one healed
+relapses_a_day = 3
+# Param: answer_hours - an incident without your answer wakes you again after this time
+answer_hours = 6
+# Param: wakes - most times one incident wakes you without an answer
+wakes = 3
+# Param: quiet_hours - an incident that comes back does not wake you again before this time
+quiet_hours = 24
+# Param: incidents - most incidents in one report; the others wait for the next scan
+incidents = 5
+# Param: keep_days - how long the state remembers a failed run
+keep_days = 30
+
+[false_ok]
+# Param: longest - only answers up to this number of letters are compared with the patterns
+longest = 400
+# Param: patterns - answers of runs that ended well and did not do their work
+patterns = [
+  '(Browsersitzung|browser session)\W{0,3}social\b.{0,80}\b(nicht|not|unable)\b',
+  'Ordnerprüfung.{0,40}nicht möglich',
+]
+
+[probes]
+# Param: cloud - public status page of the Nextcloud
+cloud = "https://cloud.veen.world/status.php"
+# Param: microblog - public front page of the Mastodon server
+microblog = "https://microblog.veen.world/"
+# Param: video - public front page of the PeerTube server
+video = "https://video.veen.world/"
+# Param: github - public front page of GitHub, which does not use up the limit of its API
+github = "https://github.com/"
