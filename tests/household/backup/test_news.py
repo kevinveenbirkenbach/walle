@@ -1,7 +1,10 @@
 import contextlib
 import dataclasses
 import datetime
+import io
 import json
+import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -10,7 +13,7 @@ from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from scripts.household.backup.pi.walle_backup import cli, config, news, run
+from scripts.household.backup.pi.walle_backup import cli, config, news, repo, run
 from scripts.household.backup.pi.walle_backup.config import FIRST, Config
 from scripts.household.backup.pi.walle_backup.run import Failure
 from tests.household.backup._bench import Bench
@@ -281,6 +284,24 @@ class StateTest(Bench):
                 with contextlib.nullcontext() if there else self.assertRaises(Failure):
                     self.step("prepare")
                 self.assertEqual(place.is_dir(), there)
+
+    def test_a_restic_that_cannot_change_a_date_is_refused_before_there_are_settings(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.swap(sys, "argv", ["walle-backup", "fits"])
+        for said, taken in (
+            ("restic 0.16.4 compiled with go1.21.6 on linux/arm64\n", False),
+            ("restic 0.9.6\n", False),
+            ("command not found\n", False),
+            ("restic 0.17.0 compiled with go1.23.0 on linux/arm64\n", True),
+            ("restic 1.0.0\n", True),
+        ):
+            with self.subTest(said):
+                answer = self.swap(repo, "call", unittest.mock.Mock(return_value=said))
+                heard = io.StringIO()
+                with contextlib.redirect_stderr(heard), contextlib.nullcontext() if taken else self.assertRaises(SystemExit):
+                    cli.main()
+                self.assertEqual("needs restic 0.17" in heard.getvalue(), not taken)
+                self.assertEqual(answer.call_args.args[0], ["restic", "version"])
 
 
 del Bench

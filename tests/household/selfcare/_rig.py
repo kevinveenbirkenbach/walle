@@ -17,8 +17,7 @@ from walle_selfcare.pi import commands
 from walle_selfcare.pi.watch import Watch
 from walle_selfcare.store import NAME, SPARE, Store, beside, with_store
 
-from . import PROGRAM
-from ._machine import FILES
+from . import FILES, PROGRAM
 
 HERE = Path(__file__).resolve().parent
 PATH = os.environ["PATH"]
@@ -237,3 +236,9 @@ class Rig(unittest.TestCase):
             The state other services of the box see.
         """
         return json.loads(self.read("run/walle/state.json"))
+
+    def look_file(self):
+        """Returns:
+            The last values walle himself can read in his box.
+        """
+        return json.loads(self.read("run/walle/selfcare.json"))

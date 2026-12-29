@@ -50,6 +50,7 @@ flowchart TD
 - [x] An order that was changed under the same name starts from the beginning (`test_station.py`).
 - [x] The page finds no network, no file of the laptop besides its own order, and no place to write that stays (`test_lock.py`, in a real container; without the graphics card, for which the toolkit of NVIDIA adds the files of its driver).
 - [x] The film has exactly the ordered number of pictures, else it is not handed over (`test_page.py`, `test_station.py`).
+- [x] Two drawings of the same picture that differ in one point by more than the limit stop the film, up to the limit they do not (`test_page.py`, with the real ffmpeg).
 - [x] A film that was interrupted goes on after its last piece (`test_station.py`).
 - [x] A fault of the laptop, such as a missing program, is never written down as a fault of the order (`test_station.py`).
 - [x] A page that hangs is ended after 30 minutes (`test_lock.py`).

@@ -8,27 +8,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load(name, overrides):
+def start(name, overrides, more=""):
     """Args:
         name: the config.sh below scripts that is sourced.
         overrides: environment values set before it runs.
+        more: lines at the end of config.env.
 
     Returns:
-        The environment it exports, as a dict.
+        The finished process; its output is the environment it exports.
     """
     with tempfile.TemporaryDirectory() as root:
         for file in {"config.sh", "lib.sh", name}:
             copy = Path(root) / "scripts" / file
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / "scripts" / file, copy)
-        shutil.copy(ROOT / "inventory/config.env.example", Path(root) / "config.env")
+        example = (ROOT / "inventory/config.env.example").read_text(encoding="utf-8")
+        (Path(root) / "config.env").write_text(example + more, encoding="utf-8")
         environment = {
             "HOME": root,
             "PATH": os.environ["PATH"],
             "XDG_RUNTIME_DIR": root,
         }
         environment.update(overrides)
-        result = subprocess.run(
+        return subprocess.run(
             [
                 "bash",
                 str(ROOT / "tests" / "print_config.sh"),
@@ -36,8 +38,21 @@ def load(name, overrides):
             ],
             env=environment,
             capture_output=True,
-            check=True,
+            check=False,
         )
+
+
+def load(name, overrides, more=""):
+    """Args:
+        name: the config.sh below scripts that is sourced.
+        overrides: environment values set before it runs.
+        more: lines at the end of config.env.
+
+    Returns:
+        The environment it exports, as a dict.
+    """
+    result = start(name, overrides, more)
+    result.check_returncode()
     pairs = (
         line.split("=", 1) for line in result.stdout.decode().split("\0") if "=" in line
     )
@@ -73,6 +88,28 @@ class ConfigTest(unittest.TestCase):
         self.assertIn(f"HOME_IPV4={home['HOME_IPV4']}", example)
         copies = load("household/backup/config.sh", {"BACKUP_DIR": "/elsewhere"})
         self.assertEqual(copies["BACKUP_DIR"], "/elsewhere")
+
+    def test_environment_value_wins_over_a_line_that_exports(self):
+        for line in ("export HOME_HOST=written", "  export\tHOME_HOST=written", "  HOME_HOST=written"):
+            with self.subTest(line):
+                self.assertEqual(load("config.sh", {"HOME_HOST": "given"}, f"{line}\n")["HOME_HOST"], "given")
+        self.assertEqual(load("config.sh", {}, "export PI_HOST=written\n")["PI_HOST"], "written")
+
+    def test_a_line_that_would_win_over_the_environment_is_refused(self):
+        lines = ("declare -x HOME_HOST=written", "export -- HOME_HOST=written", "export A=1 HOME_HOST=written", "unset HOME_HOST")
+        for line in lines:
+            with self.subTest(line):
+                done = start("config.sh", {"HOME_HOST": "given"}, f"{line}\n")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(b"changes HOME_HOST, which is already set in the environment", done.stderr)
+                self.assertEqual(start("config.sh", {}, f"{line}\n").returncode, 0)
+
+    def test_a_line_that_changes_no_setting_of_walle_is_taken(self):
+        for line in ("PATH+=:/opt/x", "declare -x EDITOR=written", ": \"${EDITOR:=vi}\"", "cd /", ""):
+            with self.subTest(line):
+                given = {"EDITOR": "", "LINENO": "5", "RANDOM": "5", "SECONDS": "5"}
+                done = start("config.sh", given, f"{line}\n")
+                self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_environment_value_wins_over_derived_line(self):
         config = load_config({"INCUS_REMOTE": "fixed"})

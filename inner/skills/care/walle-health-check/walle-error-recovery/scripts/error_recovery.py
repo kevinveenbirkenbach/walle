@@ -33,9 +33,11 @@ def gathered(book, settings, now):
     what = Finding("source", None, "") if found.broken or found.unread else history.CLEAN
     found.runs.append(history.Run(history.SCANNER, now, now, what))
     failed = history.faults(found.runs)
+    clean = history.clean_times(found.runs, failed)
+    book.end_unanswered(clean, now)
     for fault in failed:
         book.take(fault)
-    book.settle(history.clean_times(found.runs, failed))
+    book.settle(clean)
     return found
 
 

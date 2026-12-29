@@ -41,10 +41,12 @@ The skill [walle-name-protect](../../../inner/skills/home/walle-name-protect/SKI
 - [x] A word that a later commit of the same push removes still stops it.
 - [x] A push that takes a word away which is already public goes through.
 - [x] What counts as already public is what the place has that the push goes to, not what another place has.
-- [x] Capitals, accents, a genitive s and a letter that JSON writes as `\u` with four signs do not hide a word; a longer word that only contains it does not stop the push.
+- [x] Capitals, accents, `ue` for `ü`, a genitive s, invisible signs and the escapes of JSON, YAML, HTML and web addresses, also one inside the other, do not hide a word, neither in a text nor in the list; a longer word that only contains it does not stop the push.
 - [x] No other JSON escape hides a word either: not a letter written as two escapes in a row, not `\n` or `\t` right before the word, and not `\/` or `\"` inside it.
-- [x] Without the list, or with an empty one, nothing is sent.
-- [x] A push with a file the guard cannot read stops until walle says for its commit that he opened it.
+- [x] The name of a new file is read as a whole, with every sign in it. A commit is read as it is stored, with every header, also when git shows another one in its place. A name or a commit in other letters than UTF-8 counts as a file the guard cannot read.
+- [x] A phrase is found when nothing, a line break, spaces, a dash or the sign of a comment stand between its words, also when a commit only adds the second half of it.
+- [x] Without the list, or with an empty or damaged one, nothing is sent.
+- [x] A push with a file the guard cannot read stops until walle says for its commit that he opened it. A pointer of Git LFS and a file that is no valid UTF-8 count as such a file.
 - [x] No message of the guard contains the word it found.
 - [x] A clone made after the set-up is guarded without a further step, as long as git takes its hooks from the usual folder.
 - [x] When git is told to take them from another folder (`core.hooksPath`), the set-up guards that folder, or says clearly that the clone is not guarded.

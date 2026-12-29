@@ -370,7 +370,7 @@ def last_heard(hass: HomeAssistant, unit: devices.Unit) -> float | None:
     platform, _, address = unit.key.partition(":")
     if platform == "zha":
         return _zigbee_last_seen(hass, address)
-    entities = [*unit.readings.values(), unit.battery]
+    entities = [*unit.readings.values(), *unit.watched, unit.battery]
     states = [hass.states.get(entity) for entity in entities if entity]
     return max(
         (

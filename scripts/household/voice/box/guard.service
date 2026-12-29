@@ -12,7 +12,6 @@ Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/local/bin/walle-voice guard
 Restart=always
 RestartSec=1
-MemoryMax=200M
 LimitCORE=0
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_KILL CAP_SYS_PTRACE

@@ -7,8 +7,7 @@ from unittest.mock import patch
 
 from walle_selfcare import lookout
 
-from . import PROGRAM
-from ._machine import FIRST, SECOND
+from . import FIRST, PROGRAM, SECOND
 from ._rig import Rig, example, toml
 
 HOME = "home.example.org"

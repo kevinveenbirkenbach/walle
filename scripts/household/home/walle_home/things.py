@@ -45,6 +45,7 @@ class Unit:
     battery: str | None
     device_id: str | None
     aliases: tuple[str, ...]
+    watched: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -189,12 +190,16 @@ def _units_of(
         battery=_battery(entities),
         device_id=entities[0].device_id,
         aliases=aliases,
+        watched=(),
     )
     if dangers(whole.readings):
         return [whole]
     switches, moves = _switches(entities), _has(entities, MOVES)
-    if _has(entities, FORBIDDEN | {"siren"}) or (moves and not switches):
-        return [replace(whole, kind=OTHER, forbidden=True, readings={})]
+    unseen = replace(whole, kind=OTHER, forbidden=True, readings={})
+    if _has(entities, FORBIDDEN | {"siren"}):
+        return [unseen]
+    if moves and not switches:
+        return [replace(unseen, watched=tuple(sorted(whole.readings.values())))]
     whole = replace(whole, forbidden=moves)
     if switches:
         return _switched(whole, names, key, switches)
@@ -264,6 +269,7 @@ def _unreadable(entity: entity_registry.RegistryEntry) -> Unit:
         battery=None,
         device_id=entity.device_id,
         aliases=(),
+        watched=(),
     )
 
 

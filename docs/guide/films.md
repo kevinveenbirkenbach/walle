@@ -42,7 +42,7 @@ render/auftraege/2026-12-26_name/
 
 - `auftrag.json` names `seite` (the page below `quelle/`), `erstes_bild`, `letztes_bild`, `bilder_pro_sekunde`, `breite` and `hoehe`.
 - The page gives `window.frame(n)`: picture `n` as a PNG data URL, counted from 1. `window.ready` is a promise that ends when everything is loaded.
-- The same number must always give the same picture, without chance and without a memory of the picture before. Each piece of 500 pictures starts with a fresh page, and the film would jump there. The laptop draws every picture twice and stops the film when a part is missing in one of the two.
+- The same number must always give the same picture, without chance and without a memory of the picture before. Each piece of 500 pictures starts with a fresh page, and the film would jump there. The laptop draws every picture twice and compares the two, point by point. It stops the film when one point differs by more than 30 steps, red, green and blue added up, each from 0 to 255. So it does not find a part that has nearly the colour of what lies behind it, and none that is missing in both drawings.
 - `SHA256SUMS` names every file but itself and `FERTIG`. `FERTIG` is empty and comes last.
 
 The answer lies in `render/ergebnisse/` under the same name: `bilder.mp4` without sound, `protokoll.json`, `SHA256SUMS` and `FERTIG`. When it did not work, `FEHLER.txt` says why. An order whose files are not all there gets three hours before that, because the cloud may still be copying. Order it again under a new name.

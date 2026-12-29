@@ -4,6 +4,7 @@ import sys
 import time
 from itertools import product
 
+from walle_selfcare.memory import option
 from walle_selfcare.pi.box import Box
 
 from . import ROOT
@@ -45,6 +46,22 @@ class Feel(Rig):
         self.assertIn("61.5", said)
         self.assertIn("3000", said)
         self.assertIn("all sent", said)
+
+    def test_repeats_whether_the_memory_limits_work(self):
+        self.minute(50)
+        self.assertIn(option.WORKS, self.feel(self.path())[1])
+        self.write(option.CONTROLLERS, "cpu\n")
+        self.minute(50)
+        self.assertIn(option.MISSING, self.feel(self.path())[1])
+
+    def test_understands_a_watcher_that_knows_no_limits(self):
+        self.minute(50)
+        values = self.look_file()
+        del values["limits"]
+        self.write("run/walle/selfcare.json", json.dumps(values))
+        status, said = self.feel(self.path())
+        self.assertEqual(status, 0)
+        self.assertIn("memory limits: not told", said)
 
     def test_tells_of_messages_nobody_took(self):
         self.write("closed/default", "")

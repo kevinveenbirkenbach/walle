@@ -41,6 +41,7 @@ SILENT = {
     errno.ECONNREFUSED,
     errno.EINVAL,
 }
+SILENT_KINDS = (TimeoutError, socket.gaierror)
 TELEGRAM = "https://api.telegram.org"
 CHAT_APPS = {"matrix": "MATRIX_HOMESERVER", "telegram": "TELEGRAM_ALLOWED_USERS"}
 
@@ -219,10 +220,8 @@ def escape(mark: str, server: str) -> dict[str, Any]:
         try:
             if probe():
                 found["out"].add(name)
-        except (TimeoutError, socket.gaierror):
-            pass
         except OSError as exc:
-            if exc.errno not in SILENT:
+            if not isinstance(exc, SILENT_KINDS) and exc.errno not in SILENT:
                 found["broken"].add(name)
 
     threads = [

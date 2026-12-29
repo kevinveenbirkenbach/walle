@@ -6,9 +6,13 @@ from pycozmo import charger_handling
 from walle_cozmo.body import home, limits
 
 from ._household import Household
-from .robot._world import Charger
+from .robot import _cozmo
+from .robot._world import DOCKED, Charger
 
 STALL = 0.3
+SELDOM = 0.2
+IN_FRONT = str(round(charger_handling.PREDOCK_DISTANCE - DOCKED))
+MEASURED_TOO_FAR = 3.4, 5.7
 
 
 class Homeward(Household):
@@ -32,6 +36,23 @@ class TestHome(Homeward):
         self.assertFalse(self.world.fell or self.world.rolling)
         self.wait_for(lambda: not self.cozmo.streaming)
         self.assertEqual(self.order("go-home")[0], 0)
+
+    def turn_once_round(self) -> tuple[float, float]:
+        self.put(450.0, 350.0, 0.0)
+        for _ in range(4):
+            self.assertEqual(self.order("turn", "90")[0], 0)
+        self.hear_where_it_stands()
+        return math.degrees(self.robot.pose.rotation.angle_z.radians), math.degrees(self.world.heading)
+
+    def test_turns_add_up_although_the_robot_seldom_says_where_it_stands(self) -> None:
+        self.change(_cozmo, "REPORTS", SELDOM)
+        said, _ = self.turn_once_round()
+        self.assertAlmostEqual(said, 0.0, delta=1.0)
+
+    def test_the_simulated_robot_turns_too_far_like_the_real_one(self) -> None:
+        said, really = self.turn_once_round()
+        least, most = MEASURED_TOO_FAR
+        self.assertTrue(least < really - said < most, (said, really))
 
     def test_a_stalled_machine_does_not_carry_it_past_its_charger(self) -> None:
         wait = self.cozmo._quit.wait
@@ -134,7 +155,7 @@ class TestDocking(Household):
 
     def setUp(self) -> None:
         super().setUp()
-        self.leave_charger()
+        self.assertEqual(self.order("drive", IN_FRONT)[0], 0)
         self.assertEqual(self.order("turn", "180")[0], 0)
         self.order_in_background("go-home", "")
         self.wait_for(self.docks)

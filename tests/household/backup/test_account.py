@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import pty
@@ -75,13 +76,11 @@ class AccountTest(unittest.TestCase):
         if child == 0:
             os.execvpe("bash", ["bash", str(ROOT / "scripts/household/backup" / command[0]), *command[1:]], environment)
         shown = b""
-        try:
+        with contextlib.suppress(OSError):
             while piece := os.read(terminal, 4096):
                 shown += piece
                 for question in [question for question in answers if question in shown]:
                     os.write(terminal, answers.pop(question).encode() + b"\n")
-        except OSError:
-            pass
         os.close(terminal)
         return os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), shown.decode()
 

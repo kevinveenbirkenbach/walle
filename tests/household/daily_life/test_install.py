@@ -355,14 +355,54 @@ class TestSpokenThings(ProgramCase):
 
     def test_the_limit_holds_across_a_restart_of_the_box_and_ends(self):
         clock, now = self.five_things()
-        other_boot = Path(self.enterContext(tempfile.TemporaryDirectory())) / "boot_id"
-        other_boot.write_text("another boot")
-        self.enterContext(unittest.mock.patch.object(orders, "BOOT", other_boot))
-        self.uptime.return_value = 30.0
+        self.boots("another boot", 30.0)
         clock.return_value = now - 3600
         self.refused(wish("milk"))
         clock.return_value, self.uptime.return_value = now - 3600 + 601, 30.0 + 601
         self.lands("milk")
+
+    def boots(self, name, uptime):
+        booted = Path(self.enterContext(tempfile.TemporaryDirectory())) / "boot_id"
+        booted.write_text(name)
+        self.enterContext(unittest.mock.patch.object(orders, "BOOT", booted))
+        self.uptime.return_value = uptime
+
+    def test_two_restarts_after_a_clock_that_was_set_back_do_not_begin_the_wait_anew(self):
+        clock, now = self.five_things()
+        clock.return_value = now - 3600
+        self.boots("second boot", 30.0)
+        self.refused(wish("milk"))
+        clock.return_value = now - 3600 + 480
+        self.boots("third boot", 30.0)
+        self.refused(wish("milk"))
+        clock.return_value, self.uptime.return_value = now - 3600 + 601, 30.0 + 121
+        self.lands("milk")
+
+    def test_a_clock_that_was_set_forward_frees_nothing_after_a_restart(self):
+        clock, now = self.five_things()
+        clock.return_value = now + 7200
+        self.refused(wish("milk"))
+        self.boots("second boot", 30.0)
+        clock.return_value = now + 7200 + 60
+        self.refused(wish("milk"))
+
+    def times_file(self):
+        return Path(orders.config.load(self.options.list).state_dir) / "voice.json"
+
+    def test_an_update_goes_on_with_the_things_the_older_version_counted(self):
+        self.lands("milk")
+        self.times_file().with_name("voice-times.json").unlink()
+        self.times_file().write_text(json.dumps([time.time() - 60 - number for number in range(5)]))
+        self.refused(wish("milk"))
+
+    def test_an_older_version_finds_the_things_of_this_one_and_the_other_way_round(self):
+        now = self.five_things()[1]
+        self.assertEqual([now] * 5, json.loads(self.times_file().read_text()))
+        self.uptime.return_value = self.since_boot + 601
+        orders.time.time.return_value = now + 601
+        self.times_file().write_text(json.dumps([now + 500 + number for number in range(4)]))
+        self.lands("milk")
+        self.refused(wish("milk"))
 
     def test_things_at_the_same_moment_all_count(self):
         running = [self.start() for _ in range(4)]

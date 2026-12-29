@@ -6,8 +6,7 @@ import time
 from walle_selfcare import config
 from walle_selfcare.store import COLUMNS, Store
 
-from . import PROGRAM
-from ._machine import FIRST
+from . import FIRST, PROGRAM
 from ._rig import Rig, example, toml
 
 WRITER = """

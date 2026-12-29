@@ -74,11 +74,13 @@ def lines(values):
     voltage = {None: UNKNOWN, True: "too low", False: "fine"}[values["low_voltage"]]
     network = NETWORK[values["network"]] if values["network"] else UNKNOWN
     waiting = values["waiting"]
+    limits = values["limits"] if "limits" in values else UNKNOWN
     return [
         f"temperature: {told(values['temperature'], '{} degrees')} ({values['step']})",
         f"fan: {told(values['fan'], '{} turns per minute')}",
         f"voltage: {voltage}",
         f"free memory: {told(values['memory_free'], '{} percent')}",
+        f"memory limits: {limits}",
         f"disk: {told(values['disk_used'], '{} percent full')}",
         f"disk errors: {told(values['disk_errors'], '{}')}",
         f"ill services: {listed(values['ill'])}",

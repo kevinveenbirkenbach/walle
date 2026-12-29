@@ -166,6 +166,8 @@ class Motion:
             heading = self._heading() + left
             send = partial(self._guard.point_turn, self._place(), heading, left)
             self._path(send, abs(left) / limits.TURN_SPEED)
+        self._robot.wait_for_report(POLL)
+        self._guard.check()
 
     def go_to(self, x: float, y: float, heading: float) -> None:
         """Args:

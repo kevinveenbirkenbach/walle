@@ -194,7 +194,7 @@ def systemctl(words):
     """
     verb = words[0]
     units = [word for word in words[1:] if word.startswith("walle-")]
-    if verb in ("list-units", "list-jobs"):
+    if verb in ("list-units", "list-jobs", "--version"):
         return real([f"{STAND}/bin/systemctl", *words])
     if verb in ("is-active", "is-enabled"):
         known = f"{STAND}/{verb.removeprefix('is-')}/{units[0]}"

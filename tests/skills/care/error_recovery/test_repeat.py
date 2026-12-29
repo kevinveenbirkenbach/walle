@@ -19,6 +19,57 @@ class RepeatTest(Bench):
         self.assertEqual([call["wakeAgent"] for call in calls], [True, True, False, False])
         self.assertEqual([call["incidents"][0]["last_call"] for call in calls[:2]], [False, True])
 
+    def called_three_times(self):
+        name = self.told()
+        for turn in range(1, 3):
+            self.assertEqual(self.only(self.scan(NOW + turn * 6 * HOUR))["id"], name)
+        return name
+
+    def test_a_failure_after_a_clean_run_wakes_again_although_no_call_got_an_answer(self):
+        name = self.called_three_times()
+        self.run_at(NOW + 19 * HOUR, None)
+        self.assertEqual(self.scan(NOW + 21 * HOUR), QUIET)
+        self.assertEqual(self.main(NOW + 21 * HOUR, "look")["incidents"], [])
+        self.run_at(NOW + 43 * HOUR, SCRIPT_ERROR)
+        again = self.only(self.scan(NOW + 45 * HOUR))
+        self.assertEqual((again["id"], again["runs"], again["last_call"]), (name, 1, False))
+
+    def test_a_clean_run_and_a_new_failure_between_two_scans_wake_again_too(self):
+        self.called_three_times()
+        self.run_at(NOW + 19 * HOUR, None)
+        self.run_at(NOW + 43 * HOUR, SCRIPT_ERROR)
+        self.assertEqual(self.only(self.scan(NOW + 45 * HOUR))["runs"], 1)
+
+    def relapsed(self):
+        name = self.called_three_times()
+        self.run_at(NOW + 12.5 * HOUR, None)
+        self.run_at(NOW + 14 * HOUR, SCRIPT_ERROR)
+        self.assertEqual(self.scan(NOW + 15 * HOUR), QUIET)
+        return name
+
+    def test_a_job_that_breaks_again_right_after_the_last_call_wakes_a_day_later(self):
+        name = self.relapsed()
+        self.assertEqual(self.scan(NOW + 19 * HOUR), QUIET)
+        again = self.only(self.scan(NOW + 37 * HOUR))
+        self.assertEqual((again["id"], again["runs"], again["last_call"]), (name, 2, False))
+
+    def test_an_answer_to_the_last_call_is_taken_although_the_job_broke_again(self):
+        name = self.relapsed()
+        self.assertEqual(self.main(NOW + 16 * HOUR, "close", name, "handed_over"), {"id": name, "status": "handed_over"})
+        self.assertEqual(self.scan(NOW + 60 * HOUR), QUIET)
+
+    def test_a_job_that_broke_again_and_healed_stays_quiet(self):
+        self.relapsed()
+        self.run_at(NOW + 17 * HOUR, None)
+        self.assertEqual(self.scan(NOW + 19 * HOUR), QUIET)
+        self.assertEqual(self.main(NOW + 19 * HOUR, "look")["incidents"], [])
+
+    def test_a_late_answer_to_the_last_call_is_taken_although_a_run_was_clean(self):
+        name = self.called_three_times()
+        self.run_at(NOW + 13 * HOUR, None)
+        self.assertEqual(self.scan(NOW + 15 * HOUR), QUIET)
+        self.assertEqual(self.main(NOW + 15 * HOUR, "close", name, "handed_over"), {"id": name, "status": "handed_over"})
+
     def test_a_fixed_one_needs_a_clean_run_to_be_over(self):
         name = self.told()
         self.assertEqual(self.main(NOW, "close", name, "fixed"), {"id": name, "status": "fixed"})

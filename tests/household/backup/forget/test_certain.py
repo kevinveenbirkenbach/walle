@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from tests.household.backup.forget._bench import (
@@ -172,6 +173,19 @@ class CertainTest(ForgetTest):
         said = self.withdraw()
         self.assert_gone(said)
         self.assertIn("names nobody", "\n".join(said))
+
+    def test_nobody_is_added_behind_a_folder_that_is_a_link(self):
+        people = self.data / "people"
+        people.rename(self.data / "real")
+        forever = unittest.mock.patch.object(forget.time, "sleep", side_effect=AssertionError("it would try for ever"))
+        for place in ("nowhere", "real"):
+            with self.subTest(place), forever:
+                people.symlink_to(self.data / place)
+                with self.assertRaisesRegex(forget.Refused, f"{people} is a link"):
+                    forget.add(self.data)
+                people.unlink()
+        self.assertFalse((self.data / "nowhere").exists())
+        self.assertEqual({path.name for path in (self.data / "real").iterdir()}, {QUILLON, BRISA})
 
     def test_two_people_never_share_a_time_of_consent(self):
         first, second = forget.add(self.data), forget.add(self.data)

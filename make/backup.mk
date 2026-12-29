@@ -22,7 +22,7 @@ backup-now:
 	bash scripts/household/backup/run.sh now
 
 backup-restore:
-	bash scripts/household/backup/restore.sh "$(DATE)" "$(SAVE)"
+	bash scripts/household/backup/restore.sh "$(DATE)" "$(SAVE)" "$(LINKS)"
 
 backup-second:
 	bash scripts/household/backup/second.sh "$(ADMIN)"

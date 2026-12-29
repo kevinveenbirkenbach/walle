@@ -63,17 +63,27 @@ case "$ME" in
     while [ "$1" != -- ]; do shift; done
     shift
     export IN_BOX=yes
-    if [ "$1" = bash ]; then
-      sed "s#^DIR=/run/walle#DIR=$STAND/run/walle#" | "$@"
-    else
-      "${@//\/run\/walle/$STAND/run/walle}"
-    fi
+    set -- "${@//\/usr\/local\/lib/$STAND/box/usr/local/lib}"
+    case "$1 $2" in
+      "bash -s") sed "s#^DIR=/run/walle#DIR=$STAND/run/walle#" | "$@" ;;
+      "find /run") "${@/#\/run/$STAND/box/run}" ;;
+      "docker "* | "systemctl "*) "$@" ;;
+      *) python3 "$(dirname "$(readlink -f "$0")")/memory/_shut.py" "${@//\/run\/walle/$STAND/run/walle}" ;;
+    esac
     ;;
   docker) docker_does "$@" ;;
   systemctl)
     case "$1" in
       list-units) cat "$STAND/backup${IN_BOX:+-box}" ;;
       list-jobs) cat "$STAND/jobs" ;;
+      --version) cat "$STAND/systemd" ;;
+      show)
+        file=began
+        for word in "$@"; do
+          case "$word" in --property=Restart* | --property=TriggeredBy) file="${word#--property=}" ;; esac
+        done
+        [ ! -e "$STAND/$file" ] || cat "$STAND/$file"
+        ;;
     esac
     ;;
   curl)

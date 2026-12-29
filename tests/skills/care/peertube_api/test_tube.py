@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -12,6 +13,8 @@ from ._server import UUID, VIDEO, ServerCase
 
 SOON = "2999-01-01T15:00:00Z"
 URL = f"{films.ORIGIN}/w/{UUID}"
+WHILE = 0.2
+NEW = "New | Folge 1"
 WAIT = [{"gate": "public", "text": "yes of the guest"}]
 
 
@@ -39,6 +42,58 @@ class TubeTest(ServerCase):
         self.assertEqual((self.server.got, self.server.count("POST", films.ORIGIN + films.START)), (b"0123456789", 1))
         self.assertEqual(self.server.count("PUT", f"{VIDEO}/captions/de"), 1)
         self.assertEqual((self.noted()["state"], self.noted()["uuid"]), ("scheduled", UUID))
+
+    def rename(self):
+        with tube.boards.opened(self.home) as board:
+            tube.boards.change(board, self.home, "a", {"title": NEW})
+
+    def renamed_while(self, name):
+        def late(*args):
+            other.start()
+            other.join(WHILE)
+            return real(*args)
+
+        def refused():
+            with contextlib.suppress(tube.boards.Refused):
+                self.rename()
+
+        other = threading.Thread(target=refused)
+        self.addCleanup(other.join)
+        real = getattr(films, name)
+        return patch.object(films, name, side_effect=late)
+
+    def test_a_title_changed_while_the_upload_begins_never_splits_the_film(self):
+        self.ordered()
+        with self.renamed_while("begin") as begun, patch.object(films, "PIECE", 4), patch.object(tube, "SECONDS", 0):
+            self.assertEqual(tube.upload(self.home, "a"), tube.AGAIN)
+        begun.assert_called_once()
+        tube.upload(self.home, "a")
+        self.assertEqual((self.noted()["state"], self.noted()["title"]), ("scheduled", self.server.video["name"]))
+
+    def test_a_title_changed_during_the_sign_in_starts_no_upload(self):
+        self.ordered()
+
+        @contextlib.contextmanager
+        def slow_sign_in():
+            self.rename()
+            with real() as ask:
+                yield ask
+
+        real = tube.access.signed_in
+        with patch.object(tube.access, "signed_in", slow_sign_in), self.assertRaisesRegex(tube.boards.Refused, "changed"):
+            tube.upload(self.home, "a")
+        self.assertEqual(self.server.count("POST", films.ORIGIN + films.START), 0)
+        self.server.video["name"] = NEW
+        tube.upload(self.home, "a")
+        self.assertEqual((self.noted()["state"], self.noted()["title"]), ("scheduled", NEW))
+
+    def test_the_title_is_free_after_an_upload_that_could_not_begin(self):
+        self.ordered()
+        refused = patch.object(tube.access, "signed_in", side_effect=tube.access.core.LoginError("closed"))
+        with refused, self.assertRaises(tube.access.core.LoginError):
+            tube.upload(self.home, "a")
+        self.rename()
+        self.assertEqual(self.noted()["title"], NEW)
 
     def test_a_date_is_noted_only_when_peertube_took_it(self):
         self.ordered(state="uploaded-private", uuid=UUID, date=SOON)

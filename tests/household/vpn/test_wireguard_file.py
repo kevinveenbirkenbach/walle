@@ -1,9 +1,12 @@
+import io
 import os
 import stat
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
+from typing import ClassVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "household" / "vpn"))
 
@@ -119,6 +122,14 @@ class ParseTest(unittest.TestCase):
                 self.refused(text)
 
 
+class Watched(io.FileIO):
+    modes: ClassVar[list] = []
+
+    def read(self, size):
+        self.modes.append(stat.S_IMODE(os.fstat(self.fileno()).st_mode))
+        return super().read(size)
+
+
 class ReadClosedTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -133,6 +144,21 @@ class ReadClosedTest(unittest.TestCase):
         self.path.chmod(0o644)
         self.assertEqual(read_closed(str(self.path)), ("text", True))
         self.assertEqual(self.mode(), 0o600)
+
+    def test_file_is_closed_before_its_first_byte_is_read(self):
+        self.path.write_text("text", encoding="utf-8")
+        self.path.chmod(0o644)
+        with unittest.mock.patch("wireguard_file.os.fdopen", Watched), unittest.mock.patch.object(Watched, "modes", []) as modes:
+            self.assertEqual(read_closed(str(self.path)), ("text", True))
+        self.assertEqual(set(modes), {0o600})
+
+    def test_file_that_cannot_be_closed_is_not_read(self):
+        self.path.write_text("text", encoding="utf-8")
+        self.path.chmod(0o644)
+        denied = unittest.mock.patch("wireguard_file.os.fchmod", side_effect=PermissionError)
+        with denied, unittest.mock.patch("wireguard_file.os.fdopen", Watched), unittest.mock.patch.object(Watched, "modes", []) as modes:
+            self.assertRaises(Refusal, read_closed, str(self.path))
+        self.assertEqual(modes, [])
 
     def test_private_file_keeps_its_mode(self):
         self.path.write_text("text", encoding="utf-8")

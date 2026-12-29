@@ -1,11 +1,26 @@
 import contextlib
 import datetime
+import subprocess
 import tempfile
 import unittest
 import unittest.mock
+import zipfile
 from pathlib import Path
 
 from scripts.household.backup.pi.walle_backup import config, night, repo, run, withdrawn
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def packed(folder: Path):
+    built = folder / "walle-backup.pyz"
+    subprocess.run(["bash", str(ROOT / "scripts/household/backup/build.sh"), str(built)], check=True)
+
+    def get_data(_package, name):
+        with zipfile.ZipFile(built) as files:
+            return files.read(f"walle_backup/{name}")
+
+    return get_data
 
 
 class FakeBox:
@@ -24,8 +39,18 @@ class FakeBox:
     def disk(self):
         return self.root
 
-    def run(self, *_words, **_options):
-        return self.listed
+    def run(self, *words, **_options):
+        return "[]" if withdrawn.LOOK in words else self.listed
+
+
+class Here:
+    name = "second"
+
+    def run(self, *words, timeout, stdin=None):
+        return run.call(words, stdin=stdin, timeout=timeout)
+
+    def incus(self, *_words):
+        return ""
 
 
 class FakeRepo:

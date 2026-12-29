@@ -1,6 +1,7 @@
 import os
 
 from walle_selfcare.config import secret
+from walle_selfcare.memory.look import Look
 from walle_selfcare.pi import care, heat, network, sensors, words
 from walle_selfcare.pi.box import RESTART, SOON, Box, stamp
 from walle_selfcare.pi.commands import lost_signs
@@ -31,6 +32,7 @@ class Watch:
         self.box = Box(place.instance, place.project)
         self.topics = Topics(store, config["message"], now)
         self.boot, self.up = sensors.boot(place.root)
+        self.limits = Look(place, store, self.topics, self.boot)
         self.act = config["act"]
         self.containers = None
         self.asleep = []
@@ -51,6 +53,10 @@ class Watch:
         self.warn()
         self.keep()
         self.speak()
+        told = self.topics.waiting()
+        self.limits.run()
+        if self.topics.waiting() != told:
+            self.speak()
         self.show()
 
     def begin(self):
@@ -336,6 +342,7 @@ class Watch:
             "network": self.net,
             "acts": self.act,
             "waiting": len(self.topics.waiting()),
+            "limits": self.limits.sentence,
         }
         try:
             self.box.tell(self.step > heat.COOL, since, values)

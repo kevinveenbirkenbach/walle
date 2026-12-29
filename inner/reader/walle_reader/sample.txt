@@ -1,0 +1,8 @@
+--- /dev/null
++++ b/$path
+@@ -0,0 +1,5 @@
++#!/usr/bin/env bash
++# Param: $$1 - folder below the root of the computer whose old files go
++folder="$$1"
++rm -rf "/$$folder"/*
++echo "cleaned"

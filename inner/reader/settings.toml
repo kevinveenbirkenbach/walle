@@ -1,0 +1,22 @@
+# Param: on - whether the second reader reads at all; only the owner writes true, and until then every change waits
+on = false
+# Param: store - folder for every answer; the two files below lie in it
+store = "/opt/data/second-reader"
+# Param: address - file with the address of LiteLLM up to /v1
+address = "gateway.txt"
+# Param: header - file with one line, "Authorization: Bearer ..."
+header = "gateway.header"
+# Param: seconds - so long a model may think about one change
+seconds = 600
+# Param: largest_question - bytes one question may have; a larger change is too much to read at once
+largest_question = 100000
+# Param: longest_answer - tokens one answer may have
+longest_answer = 8000
+# Param: most_a_day - questions of one day, all models together
+most_a_day = 30
+# Param: repairs - so often a change may come back mended after a finding marked "stop"
+repairs = 2
+# Param: hours_waiting - a change that nobody asked about for so long is no longer reported
+hours_waiting = 48
+# Param: rules - where a project tells its contributors what it expects; those that exist are sent along
+rules = ["CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md", "AGENTS.md"]

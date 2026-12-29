@@ -368,7 +368,7 @@ class Guard:
             return {}
         fridge = entry is not None and entry.guard == rules.FRIDGE
         begun = rules.begun(unit, fridge, self._hass.states, now)
-        if unit.kind == SENSOR:
+        if unit.kind == SENSOR or unit.watched:
             begun |= self._silence(unit, now)
         if danger:
             begun |= self._deaf(unit)
@@ -381,7 +381,8 @@ class Guard:
         elif heard is not None and now - self._started >= GRACE_SECONDS:
             self._heard[unit.key] = max(heard, self._heard[unit.key])
         paused = self._sticks.paused
-        waits = [paused[one] for one in unit.readings.values() if one in paused]
+        sensors = (*unit.readings.values(), *unit.watched)
+        waits = [paused[one] for one in sensors if one in paused]
         self._heard[unit.key] += max(waits, default=0.0)
         return {rules.SILENT: self._heard[unit.key]}
 

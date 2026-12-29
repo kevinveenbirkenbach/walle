@@ -19,7 +19,7 @@ need() {
 }
 
 on() {
-  local cloud="$1"
+  local cloud="$1" before
   [ -n "$cloud" ] || fail "name the folder: make films-on FOLDER=/path/to/the/cloud/folder/render"
   [[ "$cloud" =~ ^/[A-Za-z0-9_./-]+$ ]] || fail "the folder must be a whole path without spaces"
   [ -d "$(dirname "$cloud")" ] || fail "$(dirname "$cloud") does not exist"
@@ -30,8 +30,12 @@ on() {
     docker image rm walle-films:next || echo "the trial image walle-films:next stays; remove it with: docker image rm walle-films:next" >&2
     fail "Docker cannot use the graphics card, so nothing is switched on; install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
   fi
+  before="$(docker image ls --no-trunc --quiet walle-films:latest)"
   docker tag walle-films:next walle-films
   docker image rm walle-films:next || echo "the trial image walle-films:next stays; remove it with: docker image rm walle-films:next" >&2
+  if [ -n "$before" ] && docker image ls --filter dangling=true --no-trunc --quiet | grep -xF -- "$before" >/dev/null; then
+    docker image rm "$before" || echo "the image of the last version stays, perhaps a film is being made with it; remove it later with: docker image rm $before" >&2
+  fi
   mkdir -p "$cloud/auftraege" "$cloud/ergebnisse" "$PROGRAM/walle_films" "$PROGRAM/box" "$SETTINGS" "$UNITS"
   install -m 0644 "$HERE"/walle_films/*.py "$PROGRAM/walle_films/"
   install -m 0644 "$HERE/box/Dockerfile" "$HERE"/box/*.py "$PROGRAM/box/"

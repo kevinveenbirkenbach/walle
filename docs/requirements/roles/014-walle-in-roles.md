@@ -419,8 +419,8 @@ A new role that is always on needs a week of measuring before, and at least 1 GB
 ### Forks
 
 - [ ] walle's inventory points an official role to his fork, the deploy says so, and one changed line brings the original back.
-- [ ] `make upstream` run twice in a row does nothing the second time.
-- [ ] A change with a red check, with less than a day at home or with a private value in it opens no pull request.
+- [x] `make upstream` run twice in a row does nothing the second time (`tests/skills/care/upstream/test_whole_way.py`).
+- [x] A change with a red check, with less than a day at home or with a private value in it opens no pull request (`test_opening.py` and `test_private.py` there).
 - [ ] Every change walle needed is merged into the original or waits there as a pull request.
 
 ### Skills in daily life

@@ -72,6 +72,20 @@ class BoardTest(QueueCase):
         self.assertEqual(boards.closed(job, "public"), [])
 
 
+    def test_a_curly_apostrophe_opens_a_condition_that_was_kept_with_a_straight_one(self):
+        for kept, given in (("the guest's yes", "the guest\u2019s yes"), ("the guest\u2019s yes", "the guest's yes")):
+            with self.subTest(kept):
+                self.board["jobs"].clear()
+                job = self.job("a", gates=[{"gate": "public", "text": kept}])
+                for other in ("the guests yes", "the guest\u2019s no", "the guest\u2019s  yes"):
+                    with self.assertRaisesRegex(boards.Refused, "no such open condition"):
+                        boards.open_gate(self.board, "a", other, "letter of today")
+                boards.open_gate(self.board, "a", given, "letter of today")
+                self.assertEqual([(gate["text"], gate["evidence"]) for gate in job["gates"]], [(kept, "letter of today")])
+                with self.assertRaisesRegex(boards.Refused, "no such open condition"):
+                    boards.open_gate(self.board, "a", given, "another letter")
+
+
 class AssetTest(QueueCase):
     def setUp(self):
         super().setUp()

@@ -1,0 +1,20 @@
+# Param: original - address of the server where the repositories are made
+original = "https://github.com"
+
+# Param: interface - where that server lists the public repositories of an account
+interface = "https://api.github.com"
+
+# Param: account - every public repository of this account needs a copy, forks included
+account = "wallededomo"
+
+# Param: also - repositories of others that need a copy too, each with the name of its copy
+[also]
+"kevinveenbirkenbach/walle" = "walle-original"
+
+# Param: exceptions - repositories of the account without a copy, each with the reason
+[exceptions]
+
+# Param: harmless - names of files in a private settings repository that may lie in a public one too, each with the reason
+[harmless]
+".gitignore" = "names what stays out and holds nothing itself"
+LICENSE = "the same words in thousands of repositories"

@@ -4,7 +4,7 @@ from unittest import mock
 
 from _common import MINUTE, SIREN, Inside
 from homeassistant.helpers import device_registry, entity_registry
-from walle_home import guard, policy, things
+from walle_home import guard, policy, things, tools
 
 
 class Devices(Inside):
@@ -304,13 +304,21 @@ class Devices(Inside):
                     self.assertEqual(one.rule, policy.NEVER)
             entity_registry.async_get(self.hass).async_remove(part)
 
-    async def test_a_relay_beside_a_door_stays_watched(self) -> None:
-        relay = self.add("left")
-        self.part("cover", "cover", None)
-        line = policy.Entry("pump", "hall", policy.ASK, "pump", False, policy.MUST_BE_ON)
+    def knows(self, line: policy.Entry) -> None:
+        """
+        Args:
+            line: what the owner wrote about the device.
+        """
         people = self.home._last_good.chat
         self.home.policy = self.home._last_good = policy.Policy(
             {"lamps": True, "sockets": True}, people, ("0", "0"), {"flat:box": line}
+        )
+
+    async def test_a_relay_beside_a_door_stays_watched(self) -> None:
+        relay = self.add("left")
+        self.part("cover", "cover", None)
+        self.knows(
+            policy.Entry("pump", "hall", policy.ASK, "pump", False, policy.MUST_BE_ON)
         )
         self.assertEqual([one.switch for one in things.units(self.hass)], [relay])
         self.assertEqual(self.home.visible(), [])
@@ -335,6 +343,24 @@ class Devices(Inside):
                 [door] = things.units(self.hass)
                 self.assertEqual((door.readings, door.battery), ({}, cell))
             entity_registry.async_get(self.hass).async_remove(part)
+
+    async def test_a_valve_whose_sensor_is_silent_is_told_without_its_name(
+        self,
+    ) -> None:
+        self.part("valve", "valve", None)
+        flow = self.part("sensor", "flow", "volume_flow_rate")
+        self.knows(policy.Entry("safe", "cellar", policy.NEVER, "", None, None))
+        self.home._guard._started = self.clock.now
+        await self.shows(flow, "0")
+        self.assertEqual(await self.later(23 * 60), [])
+        await self.shows(flow, "0")
+        self.assertEqual(await self.later(23 * 60), [])
+        self.assertEqual(await self.later(2 * 60), [guard.HIDDEN])
+        listed = await tools.ListDevices(self.home).answer(self.home.policy, {})
+        self.assertEqual(listed, {"devices": []})
+        order = {"room": "cellar", "device": "safe", "action": "off"}
+        answer = await tools.SwitchDevice(self.home).answer(self.home.policy, order)
+        self.assertEqual(answer, {"result": "unknown device"})
 
     async def test_the_name_of_a_lamp_lifts_no_ban_of_its_maker(self) -> None:
         registry = entity_registry.async_get(self.hass)

@@ -5,7 +5,7 @@ import unittest
 from walle_selfcare.pi import heat
 from walle_selfcare.shell import CommandError
 
-from ._machine import ILL
+from . import ILL
 from ._rig import Rig, example
 
 POWER_OFF = "systemctl poweroff"

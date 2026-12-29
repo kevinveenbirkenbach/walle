@@ -80,6 +80,7 @@ flowchart LR
 | It finds | Answer |
 | --- | --- |
 | Same branches, tags and commits on both | green |
+| The copy is not up to date yet | "behind"; red after one day |
 | No copy | red |
 | The copy is older than one day | red |
 | A commit of yesterday is gone from the history | red, and the last good commit is named |
@@ -87,6 +88,16 @@ flowchart LR
 | One server does not answer | "unknown"; red after one day |
 
 walle's daily look at himself runs it. Red reaches the owner once, and again after a week when nothing changed.
+
+With `PRIVATE=<folder>` it also looks whether a file of a private settings repository lies in one of his public ones. It compares fingerprints and loads no content. Branches, tags and pull requests count, open ones and closed ones. A licence or a `.gitignore` looks the same everywhere, so `copies.toml` names them under `harmless`. Of a fork it looks at today's state only, because the whole history of core would be too much for the Pi every day.
+
+The history that is watched is the one of the main branch. A side branch or a tag may move or be deleted, its copy only has to follow, because a tag such as `latest` moves with every release. A repository that was given away or renamed counts as gone, although GitHub still leads its old address to the new place. After a wanted change of history the check takes the present state as good with `ACCEPT=<account>/<repository>`.
+
+### The guard of the two private repositories
+
+`make guard-settings REPO=<folder>` puts a look for secrets in front of every branch of that folder. No branch takes a commit before it was looked at, however the commit was made: by `commit`, `merge`, `rebase`, `cherry-pick`, `am` or `revert`, or by a branch that was fetched. The look refuses a value under `credentials` or with the name of a secret, such as `password` or `password_wifi`, that is not encrypted, everything that looks like a known key, also in the message of the commit, and every file nobody can read, except pictures. It names the place and never the value. `make check-settings REPO=<folder>` looks through all commits there are, so a history that began with something older is found.
+
+The guard belongs to one folder. Another clone, also on the same computer, has none until somebody sets it up there, and whoever wants to can switch the hooks of Git off. So it protects against a mistake and not against a will. After an update of this repository run `make guard-settings` once more, because the folder holds a copy of the look.
 
 ### When GitHub is gone
 
@@ -115,16 +126,16 @@ walle's daily look at himself runs it. Red reaches the owner once, and again aft
 ### Copies
 
 - [ ] A new public repository of walle has a copy on the Git server within one day, without anybody doing it by hand.
-- [ ] `make check-copies` is red for each red line of the table above, shown by a test with two invented servers.
-- [ ] A repository on the list of exceptions is printed with its reason.
-- [ ] The check needs no key of GitHub, and no key stands in its output.
+- [x] `make check-copies` is red for each red line of the table above, shown by a test with two invented servers.
+- [x] A repository on the list of exceptions is printed with its reason.
+- [x] The check needs no key of GitHub, and no key stands in its output.
 - [ ] One role was deployed from its copy while GitHub was out of reach.
 
 ### Settings and secrets
 
 - [ ] Both repositories are private. A visitor without login and a second account see neither of them.
 - [ ] walle can write into the one of the box and not into the one of the Pi. There he can only ask for a change.
-- [ ] A commit with a secret in plain text is refused before it is made, and the refusal does not print it.
+- [x] A commit with a secret in plain text is refused before it is made, and the refusal does not print it.
 - [ ] The history of both begins with the first encrypted state. Nothing older is taken over.
 - [ ] No file of either repository lies on GitHub. The check looks for it.
 - [ ] The box can be set up from the repository of the box and the password in the KeePass alone, shown once in a second box.
@@ -132,7 +143,13 @@ walle's daily look at himself runs it. Red reaches the owner once, and again aft
 
 ## Tests
 
-`tests/skills/care/repository/` with two invented servers for the check; `tests/check/` for the commit that is refused; `tests/on-pi/` for the first deploy from inside and for the day without GitHub.
+| Test | Shows |
+| --- | --- |
+| `tests/skills/protected/repository/test_check_copies.py` | every line of the table with two invented servers that hold real repositories, a repository that was given away, the exceptions, no key in any request, and that a half answer is no answer |
+| `tests/skills/protected/repository/test_news.py` | red is told once, again after a week, and neither a silent server nor a half copy ends it |
+| `tests/skills/protected/repository/test_private_files.py` | a private file in a public repository is red, also after it was deleted there or in a closed pull request, and no content is loaded or printed |
+| `tests/check/inventory/test_settings.py` | a plain secret, a value that only looks encrypted, a known key and an unreadable file stop the commit; eight ways to make a commit bring none; an old one is found in the history, and a look that broke off is not called clean |
+| `tests/on-pi/`, still to be written | the first deploy from inside and the day without GitHub |
 
 ## Open points
 

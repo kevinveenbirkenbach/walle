@@ -8,7 +8,7 @@ from pathlib import Path
 from daily_life import DailyError, config
 from daily_life.dav import Cloud
 from daily_life.shopping import Shopping
-from daily_life.store import locked
+from daily_life.store import locked, read, write
 from walle_common import Parser, Trouble, sentence
 from walle_guest import guest
 from walle_guest.settings import load
@@ -18,6 +18,7 @@ from . import MOST_BYTES, Refusal, understand
 SECONDS = 5
 WINDOW = 600
 MOST_THINGS = 5
+OLDER = "voice.json"
 BOOT = Path("/proc/sys/kernel/random/boot_id")
 
 
@@ -71,20 +72,37 @@ def age(entry, boot, since_boot, now):
     return since_boot - uptime if booted == boot else max(0, now - wall)
 
 
+def noted(things, times):
+    """
+    Args:
+        things: the entries of this version.
+        times: what the clock said at each thing; an older version knows nothing else.
+
+    Returns:
+        Every thing once, also one that only the older version counted.
+    """
+    known = {wall for _boot, _uptime, wall in things}
+    return [*things, *(["", 0, wall] for wall in times if wall not in known)]
+
+
 def count(settings):
     """
     Args:
-        settings: the Config of daily-life; the times stand in a file, so a restart forgets nothing.
+        settings: the Config of daily-life; the times stand in a file, so a restart forgets nothing, and in a second
+            one for an older version, so neither an update nor a step back does.
 
     Raises:
         Refusal: too many things came in the last minutes.
     """
     with locked(settings.state_dir, "voice-times", []) as (things, save):
         boot, since_boot, now = BOOT.read_text().strip(), time.clock_gettime(time.CLOCK_BOOTTIME), time.time()
-        aged = ((entry, age(entry, boot, since_boot, now)) for entry in things)
-        recent = [[boot, since_boot - old, entry[2]] for entry, old in aged if old < WINDOW]
+        older = Path(settings.state_dir) / OLDER
+        aged = (age(entry, boot, since_boot, now) for entry in noted(things, read(older, [])))
+        recent = [[boot, since_boot - old, now - old] for old in aged if old < WINDOW]
         full = len(recent) >= MOST_THINGS
-        save(recent if full else [*recent, [boot, since_boot, now]])
+        kept = recent if full else [*recent, [boot, since_boot, now]]
+        save(kept)
+        write(older, [wall for _boot, _uptime, wall in kept])
     if full:
         raise Refusal("Too many things came by voice in ten minutes.")
 

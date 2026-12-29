@@ -87,8 +87,11 @@ The guide walks you through every step, one command at a time.
 | 🌱 Let him learn new skills by himself | [How walle grows](docs/guide/growing.md) |
 | 🎬 Let your laptop make his films | [Films from the laptop](docs/guide/films.md) |
 | 🌡️ Let him look after his own computer | [Selfcare](docs/household/selfcare.md) |
+| 👀 A second AI reads his repairs before others get them | [The second pair of eyes](docs/guide/growing/second-reader.md) |
 | 🩺 Something does not work | [If something goes wrong](docs/guide/troubleshooting.md) |
 | 💾 A copy of walle every night | [Copies of walle](docs/household/backup.md) |
+| 🔁 What walle gives back to others, and the switch that stops it | [What walle sends back](docs/guide/growing/upstream.md) |
+| 🔎 What he keeps about you | [What stays, and for how long](docs/guide/your-data.md) |
 | 🚨 A password or key leaked | [Revoking credentials](docs/guide/revoking.md) |
 | 🧯 The Pi is broken or gone | [The Pi is broken](docs/household/pi-is-broken.md) |
 
@@ -109,6 +112,7 @@ The guide walks you through every step, one command at a time.
 | How his own changes go live, and who checks them | [Growing](scripts/pi/grow/README.md) |
 | Periodic cleanup of the agent host | [Housekeeping](docs/developer/housekeeping.md) |
 | How the copies are made, tested and brought back | [Backup](docs/developer/backup.md) |
+| How his changes go back to the original | [Upstream](inner/skills/care/walle-skill-grow/walle-upstream-send/README.md) |
 | Avatar, images and 3D model | [Look](docs/look/README.md) |
 | Toy robot Cozmo: service, limits, drive page, tests | [Cozmo](scripts/agent/cozmo/README.md) |
 | walle's own board: body, camera, beamer, limits | [Whiteboard](docs/whiteboard/README.md) |

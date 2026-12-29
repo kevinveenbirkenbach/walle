@@ -19,16 +19,15 @@ CONVERTING = "UNFINISHED: PeerTube still converts the film, run the same command
 ON_PEERTUBE = ("uploaded-private", "scheduled", "public")
 
 
-def kept(home: Path, name: str) -> str:
-    return str(home / "uploads" / f"{name}.json")
-
-
 def upload(home: Path, name: str) -> str:
     """Send a checked film as a private video and note it on the board."""
     with boards.opened(home) as board:
         sheet = releases.sheet(board, name, time.time())
+    kept = str(boards.upload_of(home, name))
     with access.signed_in() as ask:
-        values = films.upload(ask, sheet, kept(home, name), SECONDS)
+        with boards.held(home, name, sheet["fields"]["name"]):
+            films.resume(ask, sheet, kept)
+        values = films.upload(ask, sheet, kept, SECONDS)
     if not values:
         return AGAIN
     with boards.opened(home) as board:
@@ -59,7 +58,7 @@ def replace(home: Path, name: str) -> str:
     with boards.opened(home) as board:
         job = releases.check_replacement(board, name)
     with access.signed_in() as ask:
-        uuid = films.replace(ask, job, kept(home, name), SECONDS)
+        uuid = films.replace(ask, job, str(boards.upload_of(home, name)), SECONDS)
         if not uuid:
             return AGAIN
         films.set_papers(ask, uuid, releases.papers_of(job))

@@ -26,7 +26,7 @@ applications:
             image: "{{ access.box.image }}"
             limits:
               cpu: {{ access.box.limits.cpu | int }}
-              memory: "{{ access.box.limits.memory }}"
+              memory: "{{ BOX_MEMORY }}"
               disk: "{{ access.box.limits.disk }}"
             ipv4: "{{ INSTANCE_IPV4 }}"
             devices:

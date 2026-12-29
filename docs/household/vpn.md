@@ -31,6 +31,8 @@ make setup-vpn
 
 Buy the shortest plan, for example three days at AirVPN. Buy it only now, after steps 1 and 2: **the days start at once**, not with your first connection.
 
+The page of the company then shows until which day your plan runs. Nothing changes at home yet.
+
 ### 4. Download one file
 
 Open the page of your VPN company and make a WireGuard file for **one** server. The names on the page can change a little.
@@ -95,6 +97,8 @@ To go back:
 make vpn-off
 make deploy-pi
 ```
+
+The first command answers `OK: ...enabled is false in ...`, the second one ends with `OK: <PI_HOST> deployed, log ...` as before.
 
 After that walle uses the address of your home again. `make vpn-on` and `make deploy-pi` bring the VPN back. When you are done with a company for good, also delete the key or the device on its page.
 

@@ -10,7 +10,7 @@ You need walle already running ([Build your own walle](../guide/setup.md)), a Zi
 
 1. Open your `config.env` and copy the four lines that start with `HOME_` from [config.env.example](../../inventory/config.env.example) into it.
 2. Leave the stick unplugged and run `make setup-home`. It tells you when to plug the stick into the Pi, and then names it.
-3. Give the second box room: set `memory` of walle's box to `5GiB` in `inventory/live/host_vars/<PI_HOST>.yml`. The next step tells you when it does not fit.
+3. Give the second box room: set `memory` of walle's box to `3840MiB` in `inventory/live/host_vars/<PI_HOST>.yml`. The next step tells you when it does not fit.
 4. Run `make deploy-home`. It builds the box with Home Assistant. The first time takes a while.
 5. Show the password of Home Assistant. The name is `platformadmin`:
 
@@ -93,7 +93,7 @@ They run in Home Assistant alone, without walle.
 | the sensor dies during its alarm | the sirens go on for 10 minutes | when they stop |
 | fridge open for 3 minutes | one chirp, again every 30 minutes | after the chirp |
 | battery of a sensor low | one chirp, not at night | after the chirp |
-| sensor silent for a day | one chirp, not at night | after the chirp |
+| sensor silent for a day, also the one in a named door or valve that walle does not see | one chirp, not at night | after the chirp |
 | detector or siren cannot be reached for 10 minutes | one chirp, at night only in the morning | at once |
 | nothing answers any more over the Zigbee stick or a hub for 10 minutes | one chirp, at night only in the morning | one for all, with the number of deaf detectors, again every day |
 | a device that must be on is off or cannot be reached for 5 minutes | one chirp, at night only in the morning | once, also at night, and once more when it has been on again for 5 minutes |

@@ -35,7 +35,7 @@ def starts_of(git, main, head):
         The commits both come from. A pull request can live only when there is exactly one.
     """
     try:
-        return git.text("merge-base", "--all", main, head, limit=FOREIGN).splitlines()  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        return git.text("merge-base", "--all", main, head, limit=FOREIGN).splitlines()
     except SaidNo:
         return []
 
@@ -90,10 +90,10 @@ def read(git, head, ask):
     except GitError:
         if len(marks) >= TRIES:
             return None
-        git.raw("update-ref", f"{CUT}/{head}/{len(marks)}", head)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        git.raw("update-ref", f"{CUT}/{head}/{len(marks)}", head)
         raise
     for mark in marks:
-        git.raw("update-ref", "-d", mark)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        git.raw("update-ref", "-d", mark)
     return answer
 
 

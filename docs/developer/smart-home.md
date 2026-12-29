@@ -15,10 +15,10 @@ The story, the decisions and the acceptance criteria are in [requirement 007](..
 - A device on `never` and a device that does not exist get the same answer. Groups, templates and other helpers are never shown, because they could switch a device on `never`. When the entities of a device change, its line in the policy still holds, or the device is `never` until the owner looks at it.
 - The floor in `things.py` and `policy.py` cannot be raised by the policy file: locks, alarm panels, thermostats, water heaters and everything that sounds hot or like a door, a gate, a lock or an alarm. What is plugged in, the owner's name and the maker's name count; for doors, gates, locks and alarms the room and the name in Home Assistant count too. The words are English and German. `rule_for` in `policy.py` decides it for walle and for the wizard, so both always say the same.
 - The question for a device on ask is written by Home Assistant. A yes counts only as a Matrix reply to the event of exactly this question. A plain message in a thread names an event too, for old programs, and carries `is_falling_back`; it is no reply. walle gets a number, with which he can ask how it went. After a no and after a question without an answer the device rests for 10 minutes.
-- walle reads the same room. So a device on `never` is not named there; the message sends the resident to Home Assistant. A real alarm of such a sensor tells the danger and the room, because people have to find it. As long as there was no good policy file since the start, nobody knows what is on `never`, so no device is named there at all.
+- walle reads the same room. So a device on `never` is not named there; the message sends the resident to Home Assistant. A real alarm of such a sensor tells the danger and the room, because people have to find it. A door or a valve that cannot be switched is hidden with everything it measures; `watched` in `things.py` holds only the ids of these sensors, so that the guard can tell when they are silent for a day. As long as there was no good policy file since the start, nobody knows what is on `never`, so no device is named there at all.
 - `switch` in `things.py` says "done" only after a report that came later than the order. `last_reported` counts, because `last_changed` and `last_updated` stand still when a device repeats its state. `update_entity` asks the device again, but Home Assistant then writes the state once more even when nothing answered, so this one report is left out unless the state is a new one. A device that Home Assistant polls gets such a write already within the order, so only a new state counts for it; when it shows the wanted state before the order, walle says that he does not know. A device with `assumed_state` is never "done".
 - What walle's requests write into the log of Home Assistant is cut to 500 characters and 30 lines per hour. The MCP library logs a wrong request as a whole, many times its size, and would fill the disk.
-- What could not be sent waits in the outbox and survives a restart. Questions lose their place after 5 minutes, alarms do not.
+- What could not be sent waits in the outbox and survives a restart. Questions lose their place after 5 minutes, alarms do not. `KEEP` in `chat.py` leaves room for 500 lines, so that an alarm is not pushed out by small messages while the chat server is away. What that means for the people in the house stands in [What stays, and for how long](../guide/your-data.md).
 - `guard.py` does not need the policy, the chat or the MCP server. A broken policy closes the door for walle and leaves smoke, gas and water running. Home Assistant itself then shows the names it knows.
 - In an alarm `guard.py` first remembers the sensor and rings. Only then it looks for the name and writes. When no name can be found, the message goes out without one.
 - A stick or a hub is a config entry of Home Assistant, because that is what all its entities share. It counts as gone when every entity of it is unavailable or unknown and at least two devices with a detector or a siren hang on it. While it is gone the clocks for deaf and mute devices on it stand still, and they start again when it is back; the day of a silent one is only longer by that time. `ask.Sticks` keeps these clocks. A device that was already gone before the stick keeps its clock, so nothing that comes and goes on the same stick can hide it. The ten minutes of the stick count from the check that found it gone, not from a state of Home Assistant, so a clock that is set changes nothing. The message does not name a hub, because walle reads it.
@@ -41,13 +41,9 @@ Measured in an Incus container on x86-64 with Home Assistant 2026.7, not on the 
 
 Core's web server in the box is not in these numbers; core reserves 1 GB for it and 1 GB for Home Assistant.
 
-| Split of 8 GB | today | proposal |
-|---|---|---|
-| walle's box | 6 GiB | 5 GiB |
-| box `home` | none | 2 GiB |
-| left to the Pi | 2 GiB | about 1 GiB |
+How the 8 GB are shared between the boxes, the programs of the Pi and the Pi itself stands in one table, [memory/table.tsv](../../scripts/household/selfcare/walle_selfcare/memory/table.tsv); [selfcare](selfcare.md) explains it.
 
-A limit is no reservation: the boxes take only what they use. But walle's local model server alone may take 4 GiB, and when both boxes grow, the kernel of the Pi has to kill something. `make deploy-home` therefore refuses a split that leaves the Pi less than `HOME_PI_RESERVE_MB`. `make home-memory` prints the real numbers of the Pi.
+A limit is no reservation: the boxes take only what they use. But walle's local model server alone may take 4 GiB by its own setting, more than his whole box. So with a smart home give it less, or leave local models off. `make deploy-home` refuses a split that leaves the Pi less than `HOME_PI_RESERVE_MB`. `make home-memory` prints the real numbers of the Pi.
 
 ## The change in core
 
@@ -88,6 +84,6 @@ Traps, all found by running it:
 ## Tests
 
 - `python -m unittest discover -s tests -t .` runs without Docker. The pairing events in `tests/household/home/recorded/` come from a real Home Assistant with an emulated radio. The USB names are the ones Home Assistant ships in its manifests; they were not read from a stick.
-- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 45 minutes, and most of it is `test_evening.py`, which waits for the real minutes of one bad evening.
+- `make test-home HOME_LIVE_IMAGE=<image core pins>` starts a real Home Assistant with virtual devices, a Matrix server for tests and an emulated Zigbee radio. It takes about 45 minutes, and most of it is `test_evening.py`, which waits for the real minutes of one bad evening. GitHub runs it on each change below `scripts/household/home` and `tests/household/home`.
 - `tests/household/home/live/inside/` runs within that image and moves the clock, so ten minutes of quiet or a day of silence take no time.
 - [tests/on-pi/smart-home.md](../../tests/on-pi/smart-home.md) is the test on the real Pi.

@@ -105,6 +105,23 @@ def begin(ask, sheet: dict) -> dict:
     return {"path": place(answer, START), "moment": moment, "uuid": ""}
 
 
+def resume(ask, sheet: dict, kept: str) -> dict:
+    """Args:
+        ask: see read.
+        sheet: see upload.
+        kept: see upload. The title of the job must not change while this file does not exist yet.
+
+    Returns:
+        The state of the upload, which has begun.
+    """
+    memory = Path(kept)
+    if memory.exists():
+        return json.loads(memory.read_text(encoding="utf-8"))
+    state = begin(ask, sheet)
+    keep(memory, state)
+    return state
+
+
 def send(ask, film: Path, state: dict, seconds: int) -> dict:
     """Args:
         ask: see read.
@@ -138,15 +155,14 @@ def upload(ask, sheet: dict, kept: str, seconds: int) -> list[str]:
     """Args:
         ask: see read.
         sheet: the answer of `video_queue.py sheet NAME`.
-        kept: file that remembers the upload, uploads/NAME.json of the queue.
+        kept: file that remembers the upload, uploads/NAME.json of the queue. The upload has begun, see resume.
         seconds: how long this call may send.
 
     Returns:
         The uuid and the moment of its release for `mark NAME uploaded`, an empty list when the call has to be repeated.
     """
     memory = Path(kept)
-    state = json.loads(memory.read_text(encoding="utf-8")) if memory.exists() else begin(ask, sheet)
-    keep(memory, state)
+    state = json.loads(memory.read_text(encoding="utf-8"))
     if not state["uuid"]:
         answer = send(ask, Path(sheet["output"]), state, seconds)
         if answer["status"] == 308 and passed(state["moment"]):

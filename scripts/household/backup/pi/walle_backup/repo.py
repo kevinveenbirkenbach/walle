@@ -28,6 +28,8 @@ SALVAGE = ".salvage"
 WHOLE = "no snapshots would be modified"
 HASH = re.compile(r"^[0-9a-f]{64}$")
 CHECKED = ("data", "index", "keys", "snapshots")
+NEEDED = (0, 17)
+VERSION = re.compile(r"restic (\d+)\.(\d+)")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -87,6 +89,21 @@ def parse(text: str) -> list[Copy]:
         time = datetime.datetime.fromisoformat(stamp).astimezone()
         copies.append(Copy(entry["id"], time, tags, entry["paths"][0]))
     return sorted(copies, key=lambda copy: copy.time)
+
+
+def need_restic() -> str:
+    """Returns:
+        That the restic of this Pi is new enough.
+
+    Raises:
+        Failure: when restic is missing or too old to give a copy another date.
+    """
+    said = call(["restic", "version"]).partition("\n")[0]
+    found = VERSION.match(said)
+    if found is None or tuple(map(int, found.groups())) < NEEDED:
+        least = ".".join(map(str, NEEDED))
+        raise Failure(f"the backup needs restic {least} or newer, and the Pi has: {said}; Debian 13 brings a newer one")
+    return f"OK: {said} is new enough"
 
 
 class Repo:

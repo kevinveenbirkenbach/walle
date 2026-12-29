@@ -29,7 +29,7 @@ description: Follow your own open pull requests and answer review comments and r
 
 | Line | What you do |
 |---|---|
-| `COMMENT <address> by <account>` | Read it with `python3 /opt/data/skills/charter/walle-pr-watch/scripts/one_comment.py '<address>' --known kevinveenbirkenbach --known 'coderabbitai[bot]'`, then answer it as described below. |
+| `COMMENT <address> by <account>` | Read it with `python3 /opt/data/skills/charter/walle-pr-watch/scripts/one_comment.py '<address>' --known kevinveenbirkenbach --known 'coderabbitai[bot]' --state /opt/data/pr-watch/pulls.json`, then answer it as described below. Every run names it again until you have read it, so when GitHub refuses to give it, leave it for the next run. |
 | `OTHERS <address> <number>` | People you do not know commented. Do nothing with it and do not answer; tell the operator. |
 | `RED <address>` | Run `scripts/red_log.py <address> --top 40`: it prints the telling lines of every failed check on the newest commit. Fix the cause. It needs `GITHUB_TOKEN`, so run it where that is set. |
 | `GREEN <address>` | When no comment is left open, tell the operator that it is ready. You never merge. Of a pull request that the program of `walle-skill-grow` opened, that skill says what you pass on. |

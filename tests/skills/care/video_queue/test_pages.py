@@ -177,7 +177,21 @@ class TubeTest(QueueCase):
         self.sheet = {"channel": "c", "language": "de", "fields": fields}
         self.sheet |= {name: str(self.home / name) for name in ("output", "captions", "cover")}
         self.kept = str(self.home / "uploads/a.json")
+        self.job("a", title="T")
+        self.note()
         self.tube = Tube(self.sheet)
+
+    def note(self):
+        (self.home / "queue.json").write_text(json.dumps(self.board), encoding="utf-8")
+
+    def test_a_title_that_changed_since_the_sheet_was_read_starts_no_upload(self):
+        peertube_page.boards.change(self.board, self.home, "a", {"title": "New"})
+        self.note()
+        with self.assertRaisesRegex(peertube_page.boards.Refused, "new `sheet`"):
+            peertube_page.upload(self.tube, self.sheet, self.kept, 80)
+        self.assertEqual((self.tube.got, Path(self.kept).exists()), (b"", False))
+        self.sheet["fields"]["name"] = "New"
+        self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 80), [UUID, SOON])
 
     def test_an_upload_goes_on_and_ends_private(self):
         self.assertEqual(peertube_page.upload(self.tube, self.sheet, self.kept, 0), [])

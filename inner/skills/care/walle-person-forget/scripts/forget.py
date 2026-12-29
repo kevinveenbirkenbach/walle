@@ -159,9 +159,13 @@ def add(data: Path) -> Path:
 
     Returns:
         The new folder of a person who just said yes, named after this moment.
+
+    Raises:
+        Refused: when the folder of all people is a link, so that nobody in it could be forgotten again.
     """
+    people = unlinked(data, PEOPLE)
     while True:
-        folder = data / PEOPLE / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        folder = people / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         try:
             folder.mkdir(mode=0o700, parents=True)
             return folder

@@ -26,7 +26,7 @@ class Questions(Inside):
 
     def socket(self, name: str) -> Thing:
         what = f"switch.{name}"
-        unit = Unit(name, name, name, "socket", False, what, {}, None, None, ())
+        unit = Unit(name, name, name, "socket", False, what, {}, None, None, (), ())
         return Thing(unit, "office", name, policy.ASK, cools=False)
 
     def begin(self) -> tuple[str, str]:

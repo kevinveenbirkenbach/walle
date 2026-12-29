@@ -9,7 +9,7 @@ from scripts.household.home.walle_home import policy
 from scripts.household.home.wizard import hub as hubs
 from scripts.household.home.wizard import pairing, stages
 from scripts.household.home.wizard.book import Book
-from scripts.household.home.wizard.hub import HubError
+from scripts.household.home.wizard.hub import Hub, HubError
 
 from .stubs._owner import BEFORE, KEPT, Owner
 
@@ -19,6 +19,7 @@ QUIET = {"from": "22:00", "to": "07:00"}
 ENTITY = "config/entity_registry/update"
 RADIO = ("radio", "no", "no", "1", "hall", "radio")
 FAN = ("fan", "no", "no", "2", "hall", "fan")
+READY = '{"id": 0, "answer": null}'
 
 
 class Playback:
@@ -458,6 +459,18 @@ class StagesTest(unittest.TestCase):
         with unittest.mock.patch.object(stages.lan, "look", side_effect=stop):
             self.work(Playback(), "yes")._look_around()
         self.assertEqual(self.owner.left, [])
+
+
+class HubTest(unittest.TestCase):
+    def test_an_answer_that_cannot_be_read_is_not_called_a_lost_connection(self):
+        with Hub(["sh", "-c", f"echo '{READY}'; echo Traceback; read -r question"]) as hub, self.assertRaises(HubError) as caught:
+            hub.rest("GET", "/api", None)
+        self.assertIn("cannot be read", str(caught.exception))
+
+    def test_a_connection_that_ends_is_called_one(self):
+        with Hub(["sh", "-c", f"echo '{READY}'; read -r question"]) as hub, self.assertRaises(HubError) as caught:
+            hub.rest("GET", "/api", None)
+        self.assertIn("the connection to Home Assistant ended", str(caught.exception))
 
 
 if __name__ == "__main__":

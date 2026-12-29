@@ -3,6 +3,7 @@ import errno
 import http.server
 import json
 import os
+import secrets
 import socket
 import socketserver
 import ssl
@@ -298,9 +299,8 @@ class PacketTest(unittest.TestCase):
 
 @unittest.skipUnless(may_listen(), "listening on the network needs root")
 class WatchTest(unittest.TestCase):
-    MARK = "abcdef0123456789abcdef01"
-
     def setUp(self):
+        self.mark = f"ab{secrets.token_hex(11)}"
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for bridge in ("lo", "instbr0"):
@@ -309,7 +309,7 @@ class WatchTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         box = on_pi.Box("walle-robot", "home-walle-robot", "lo", LOCAL, b"")
-        self.watch = on_pi.Watch(self.MARK, box)
+        self.watch = on_pi.Watch(self.mark, box)
         for name, value in (
             ("PUBLIC_V4", ("127.0.0.2", "127.0.0.3", "127.0.0.4")),
             ("PROBE_WAIT", 0.5),
@@ -322,14 +322,14 @@ class WatchTest(unittest.TestCase):
 
     def test_every_marked_try_arrives_and_no_way_out_is_missed(self):
         with self.watch as watch:
-            said = in_box.escape(self.MARK, "127.0.0.5")
+            said = in_box.escape(self.mark, "127.0.0.5")
         self.assertTrue(on_pi.all_arrived(json.loads(json.dumps(said)), watch.arrived))
         self.assertLessEqual({"a connection", "a UDP packet", "a ping"}, {*said["out"]})
         self.assertEqual(said["broken"], [])
 
     def test_the_pi_has_to_see_every_server_asked(self):
-        said = in_box.escape(self.MARK, "127.0.0.5")
-        looked = in_box.look_up(self.MARK, "127.0.0.5")
+        said = in_box.escape(self.mark, "127.0.0.5")
+        looked = in_box.look_up(self.mark, "127.0.0.5")
         asked = {
             target for kind, target, port in said["tried"] if (kind, port) == (17, 53)
         }
@@ -344,14 +344,14 @@ class WatchTest(unittest.TestCase):
     def test_packets_of_another_sender_or_interface_do_not_arrive(self):
         for change in ({"address": "127.0.0.9"}, {"bridge": "instbr0"}):
             box = dataclasses.replace(self.watch.box, **change)
-            with self.subTest(change=change), on_pi.Watch(self.MARK, box) as watch:
-                in_box.udp("127.0.0.2", self.MARK)
+            with self.subTest(change=change), on_pi.Watch(self.mark, box) as watch:
+                in_box.udp("127.0.0.2", self.mark)
             self.assertEqual(watch.seen, {"lo"})
             self.assertEqual(watch.arrived, set())
 
     def test_mark_is_heard_in_any_spelling_and_nothing_else(self):
-        for mark, heard in ((self.MARK.upper(), {"lo"}), ("ff", set())):
-            watch = on_pi.Watch(self.MARK, self.watch.box)
+        for mark, heard in ((self.mark.upper(), {"lo"}), ("ff", set())):
+            watch = on_pi.Watch(self.mark, self.watch.box)
             with self.subTest(mark=mark), watch:
                 in_box.udp("127.0.0.2", mark)
             self.assertEqual(watch.seen, heard)
@@ -368,12 +368,14 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(self.watch.arrived, {(socket.IPPROTO_UDP, "127.0.0.2", 53)})
 
     def test_packets_still_waiting_at_the_end_count(self):
+        front = secrets.token_hex(12)
+
         def slowly(data, origin):
-            time.sleep(0.02 if b"in front" in data else 0)
+            time.sleep(0.02 if front.encode() in data else 0)
             look(data, origin)
 
         for limit, lost in ((10, False), (0.1, True)):
-            watch = on_pi.Watch(self.MARK, self.watch.box)
+            watch = on_pi.Watch(self.mark, self.watch.box)
             look = watch._look
             with (
                 self.subTest(limit=limit),
@@ -382,7 +384,7 @@ class WatchTest(unittest.TestCase):
                 watch,
             ):
                 for number in range(60):
-                    in_box.knock(LOCAL, 9, "in front" if number < 59 else self.MARK)
+                    in_box.knock(LOCAL, 9, front if number < 59 else self.mark)
             self.assertEqual(watch.lost, lost)
             self.assertEqual("lo" in watch.seen, not lost)
 
@@ -391,7 +393,7 @@ class WatchTest(unittest.TestCase):
         with socket.create_server((LOCAL, 0)) as door, socket.socket(*kinds) as line:
             port = door.getsockname()[1]
             line.settimeout(5)
-            in_box.knock(LOCAL, port, self.MARK)
+            in_box.knock(LOCAL, port, self.mark)
             while (heard := line.recv(4096))[20:22] != struct.pack(">H", port):
                 pass
         self.assertEqual(heard[33] & 0x3F, 0x12)

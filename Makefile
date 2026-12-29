@@ -5,15 +5,25 @@ override CONVERSATION := $(value CONVERSATION)
 override HUB_ACCOUNTS := $(value HUB_ACCOUNTS)
 override MESSAGE := $(value MESSAGE)
 override SIZE := $(value SIZE)
-export CONVERSATION HUB_ACCOUNTS MESSAGE SIZE
+override ACCEPT := $(value ACCEPT)
+override COPIES := $(value COPIES)
+override PRIVATE := $(value PRIVATE)
+override REPO := $(value REPO)
+export CONVERSATION HUB_ACCOUNTS MESSAGE SIZE ACCEPT COPIES PRIVATE REPO
 .DEFAULT_GOAL := help
-.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-inventory test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres diagnose-devices disk-grow hermes-start db-up pool-grow snapshot ask
+.PHONY: help install-incus-client unlock hostkey-verify render provision deploy-pi incus-remote local-dns deploy-instance deploy tunnel status setup-telegram setup-matrix setup-account setup-github setup-vault setup-llm-keys check-copies check-inventory check-settings guard-settings test quality diagnose-reboot diagnose-disk diagnose-containers diagnose-io diagnose-hermes diagnose-postgres diagnose-devices disk-grow hermes-start db-up pool-grow snapshot ask
 
 ask:
 	bash scripts/host/ask.sh "$$MESSAGE" "$$CONVERSATION"
 
+check-copies:
+	@python3 inner/skills/walle-account-manage/walle-repository-publish/scripts/check_copies.py --copies "$$COPIES" --accept "$$ACCEPT" --memory "$$HOME/.local/state/walle/copies.json" $${PRIVATE:+--private "$$PRIVATE"}
+
 check-inventory:
 	bash scripts/check/inventory.sh
+
+check-settings:
+	@bash scripts/check/settings/guard.sh check "$$REPO"
 
 db-up:
 	bash scripts/pi/run.sh container-start postgres litellm
@@ -50,6 +60,9 @@ diagnose-reboot:
 
 disk-grow:
 	bash scripts/pi/run.sh disk-grow "$$SIZE"
+
+guard-settings:
+	@bash scripts/check/settings/guard.sh guard "$$REPO"
 
 help:
 	@grep -hE '^[a-z-]+:' $(MAKEFILE_LIST) | cut -d: -f1

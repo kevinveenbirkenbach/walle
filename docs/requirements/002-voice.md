@@ -130,7 +130,7 @@ One loss belongs to the keyword engine. It starts afresh after every 1.6 seconds
 - [x] "Hey walle, Privatmodus" switches guest mode on without the AI model. He is deaf before the order goes out, and also when it fails. When guest mode ends, he hears again.
 - [x] "Hey walle, Milch auf die Einkaufsliste" puts exactly this thing on the list without the AI model. A question about the list, a "no" or a story puts nothing on it.
 - [x] Without a clear yes of the program for daily life within 20 seconds he never says that it worked. The sixth thing in ten minutes is refused (`test_services.py`).
-- [ ] After the nightly run no text of a spoken question is older than a day, also not inside the file of the store or `state.db-wal` next to it. The run fails when one is older than two days.
+- [ ] After the nightly run no text of a spoken question is older than a day, also not inside the file of the store or `state.db-wal` next to it. The one exception is a question that Hermes cannot delete that night: the run says on the first day how many there are and tries again the next night, and it fails when one is older than two days.
 - [x] The nightly run touches no other profile. Without the profile `room` it deletes nothing and fails.
 - [x] A pulled plug gives one message, no crash loop, and he hears again when it is back.
 - [x] The light follows the device as the kernel sees it. When the light cannot be switched, the microphone stays closed.

@@ -18,7 +18,7 @@ Every command runs on your own computer, in the folder `walle`. Plan 30 minutes.
 
 How much room do the copies need? On the data disk about as much as walle uses on the Pi now, because every day after the first adds little. On the server about six times that much, because every month starts with a full copy.
 
-1. Connect the data disk to the Pi. Open `config.env`, copy the lines that start with `BACKUP_` from `inventory/config.env.example` into it and write the folder of the copies into `BACKUP_DIR`. The folder above it must exist and lie on the data disk. On the system disk of the Pi one broken disk would take walle and his copies, so the setup refuses it.
+1. Connect the data disk to the Pi. Open `config.env`, copy the lines that start with `BACKUP_` from `inventory/config.env.example` into it and write the folder of the copies into `BACKUP_DIR`. The folder above it must exist and lie on the data disk. On the system disk of the Pi one broken disk would take walle and his copies, so the setup refuses it. It also refuses a Pi with Debian 12, because the program that makes the copies is too old there; Debian 13 brings a newer one.
 2. Make the key and write it on paper:
 
    ```bash
@@ -103,6 +103,8 @@ People who took back their consent do not come back with an old copy. They are d
 | `not searched: ...` | These files could not be opened, so the person may still be in them. Tell walle the names of the files and the same sentence. |
 | `look yourself: ...` | Ask walle to look there. It names files nobody can search, such as pictures, and names that two people share. His files in Nextcloud and the database server are always on this list. The database server normally holds no names. |
 
+Does it stop, because folders of deleted people are links in the copy? Take another day first. When the message offers `LINKS=empty`, you can also run the same day again with it. But then nobody knows the names of these people any more, so what the chats and the memory of walle say about them comes back. The answer names each of these folders. Tell walle whom it is about and ask him to forget that person again.
+
 Can the present state not be saved, because the data disk is full or walle is too broken? Then add `SAVE=no`. Whatever walle learned since the last copy is gone for good.
 
 ### Somebody wants to be forgotten
@@ -129,7 +131,7 @@ Do not trust anything he says or saves now.
 | The second place holds damaged files, or lost or changed files of older copies | The disk of the server is failing. Replace it, then run `make backup-install`, `make backup-second` and `make backup-now`. |
 | Nobody could search the second place for lost files | Is the server on and online? It is tried again every night. |
 | The disk of the server is nearly full | Make room there. Until then the server takes no new copy, but it still gives the old ones back. |
-| The test of a copy failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. Does it say that the copy holds much less than the one before? Then ask walle what he deleted. If that is right, the next test passes. Does it say `not searched`? Then ask walle to repair or delete the file it names, because a deleted person could come back in it. Afterwards run both commands again. |
+| The test of a copy failed | Run `make backup-now`, then `make backup-test`. If it fails again, walle himself may be damaged: look at the table. Does it say that the copy holds much less than the one before? Then ask walle what he deleted. If that is right, the next test passes. Does it say `not searched`? Then ask walle to repair or delete the file it names, because a deleted person could come back in it. Does it name links? Then ask walle to put the real folders in their place. Afterwards run both commands again. |
 | No copy was tested, or the monthly test did not come to its end | Run `make backup-test`. |
 | The data disk is nearly full | Delete other files on it, or use a bigger disk. Never delete files in the folder of the copies by hand. |
 | A restore was cut off | walle is as he was before. Run the restore again. |

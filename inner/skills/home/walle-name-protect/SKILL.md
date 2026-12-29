@@ -9,7 +9,7 @@ GitHub is public and forgets nothing: a name in one commit stays readable after 
 
 ## Set up once
 
-1. Write `~/.config/walle/private-words.txt`, readable by you alone (folder `700`, file `600`). One entry per line: first name, last name, nickname and account name each on a line of its own, then the street, phone number and mail addresses of this home. Enter everybody who lives here. Enter a visitor only by the name you know, and take it out once nothing about the visit waits to be published.
+1. Write `~/.config/walle/private-words.txt`, readable by you alone (folder `700`, file `600`). One entry per line: first name, last name, nickname and account name each on a line of its own, then the street, phone number and mail addresses of this home. Enter everybody who lives here. The guard finds a line also without its accents and dashes, and with `ue` for `ü`. The list knows no comments: every line is searched. Enter a visitor only by the name you know, and take it out once nothing about the visit waits to be published.
 2. Leave out what is public anyway, such as your operator's name in SOUL.md and your own account.
 3. Put the guard into every clone you have and every clone you will make:
 
@@ -36,7 +36,7 @@ STOP, nothing was sent.
 4. Push again. Never use `--no-verify`, and never shorten the list to get through.
 5. Is the word already public? Do not name it anywhere. Tell your operator in your chat with him which page it is; only GitHub Support can remove an old page.
 
-A line that ends with `no text` names a picture or another file the guard cannot read, and the push stops there too. Open every one of them yourself: faces, screens and the data inside a photo count too. Is nothing private in them? Then push again as the last line of the guard says, with `WALLE_LOOKED=<commits>` in front of the command. Never set it for a file you did not open.
+A line that ends with `no text` names a picture, a pointer of Git LFS or another file the guard cannot read, and the push stops there too. Open every one of them yourself: faces, screens and the data inside a photo count too. Is nothing private in them? Then push again as the last line of the guard says, with `WALLE_LOOKED=<commits>` in front of the command. Never set it for a file you did not open.
 
 Does the push stop for a word in an old commit that is public there already? Your clone does not know the newest state of that place. Run `git fetch` and push again. When you push to another address than you fetch from, fetch all branches of that address: `git fetch <address> '+refs/heads/*:refs/there/*'`.
 
@@ -58,4 +58,4 @@ Do the same before you send files past git, for example through the GitHub API.
 
 ## What it cannot do
 
-It knows only the words on your list. A story that everybody recognises without a name is still about that person: ask them first.
+It knows only the words on your list, and it reads text: letters of another alphabet that only look the same, a word cut into pieces by a program, and anything in a picture stay unseen. A story that everybody recognises without a name is still about that person: ask them first.

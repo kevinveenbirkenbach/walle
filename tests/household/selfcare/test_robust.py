@@ -7,10 +7,22 @@ from walle_selfcare import store as values
 from walle_selfcare.pi import box, watch
 from walle_selfcare.shell import CommandError, run
 
-from ._machine import HEALTHY
+from . import HEALTHY
 from ._rig import Rig
 
 POWER_OFF = "systemctl poweroff"
+
+
+class NoLimits(Rig):
+    def test_a_fault_in_the_look_at_the_limits_holds_no_word_about_heat_back(self):
+        group = "sys/fs/cgroup/system.slice/walle-watch.service"
+        self.write(f"{group}/memory.current", "1\n")
+        self.write(f"{group}/memory.stat", "active_file 0\ninactive_file 0\n")
+        self.write(f"{group}/memory.max", "a word nobody expects\n")
+        for _ in range(3):
+            with self.assertRaises(ValueError):
+                self.minute(79)
+        self.assertEqual(len([text for text in self.messages() if "79" in text]), 1, self.messages())
 
 
 class NoDisk(Rig):

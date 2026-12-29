@@ -2,6 +2,8 @@
 
 walle lives with people. This page says in plain words what it sees, what it keeps and how you get it deleted. It is for residents, for guests and for everybody who meets walle online.
 
+What exactly stays, and for how long, stands in a table: [What stays, and for how long](your-data.md).
+
 ## In short
 
 - walle is an AI agent, not a human, and always says so.

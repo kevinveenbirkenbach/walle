@@ -1,0 +1,32 @@
+kind	program	place	importance	limit_mib	value	ends	unit	without	guard
+system	pi	pi	always	1024	first	-	-	-	-
+box	walle	pi	always	3840	first	part	-	a part of me can be missing, for example the chat	-
+box	home	pi	always	2048	first	part	-	lamps, sockets and alarms can be missing	-
+box	walle-second	pi	free	1024	first	part	-	the copy of me is not tested	-
+group	walle.slice	pi	group	576	first	part	-	-	-
+group	walle.slice	box	group	1280	first	part	-	-	-
+group	walle.slice	home	group	64	first	part	-	-	-
+service	walle-watch	pi	always	200	first	all	scripts/household/selfcare/units/watch.service	I do not watch my heat, my fan and my disk	yes
+service	walle-sign	pi	always	100	first	all	scripts/household/selfcare/units/sign.service	the second machine gets no sign of life from me	-
+service	walle-goodbye	pi	always	100	first	all	scripts/household/selfcare/units/goodbye.service	I cannot say later why I went off	-
+service	homedisk-unlock	pi	start	1200	first	all	scripts/pi/homedisk/units/homedisk-unlock.service	films, music, games and photos of the home disk are missing	-
+service	walle-backup@	pi	group	512	first	all	scripts/household/backup/pi/units/step@.service	one job of the backup does not run, for example the nightly copy	-
+service	walle-backup-by-hand-	pi	group	512	first	call	-	your command for the backup is not done	-
+service	walle-grow	pi	group	512	first	part	scripts/pi/grow/units/grow.service	I learn nothing new	-
+service	walle-vpn-check	pi	group	32	first	call	-	the tunnel to the internet can stay closed after its check	-
+service	walle-wallet-way	pi	group	64	first	all	scripts/household/wallet/pi/way.service	my wallet takes the VPN for switched off	-
+service	walle-voice	box	always	1200	first	all	scripts/household/voice/box/listen.service	I do not hear you and do not speak	-
+service	walle-mute	box	always	200	first	all	scripts/household/voice/box/guard.service	I do not hear you and do not speak, and when you mute me, other programs can still record	yes
+service	walle-guest	box	always	100	first	all	inner/skills/home/walle-privacy-switch/walle-guest.service	I do not check whether guest mode still holds	yes
+service	walle-forget	box	group	100	first	all	scripts/household/voice/box/room/forget.service	texts of spoken questions stay longer than a day	-
+service	walle-orders@	box	group	200	first	call	inner/skills/home/daily-life/orders@.service	I do not do what you say in the room	-
+service	walle-screen	box	group	100	first	all	scripts/household/screen/box/director.service	the projector stays dark when you plug it in	-
+service	walle-screen-kiosk	box	group	1024	first	all	scripts/household/screen/box/kiosk.service	the projector shows no picture	-
+service	walle-tv-games	box	group	1024	first	all	inner/skills/home/walle-game-play/box/units/menu.service	there are no games on the projector	-
+service	walle-tv-games-models	box	group	64	first	all	inner/skills/home/walle-game-play/box/units/models.service	games can be slow, because the local AI keeps its models in the memory	-
+service	walle-cozmo	box	group	512	first	all	scripts/agent/cozmo/box/units/robot.service	I cannot talk to the robot Cozmo	-
+service	walle-cozmo-wifi	box	group	64	first	all	scripts/agent/cozmo/box/units/wifi.service	I cannot reach the robot Cozmo	-
+service	walle-deploy	box	group	32	first	call	-	a backup can disturb the deploy that runs now	-
+service	walle-wallet-look	box	group	1024	first	all	scripts/household/wallet/box/units/look.service	I do not notice new donations	-
+service	walle-wallet-bank	box	group	600	first	all	scripts/household/wallet/box/units/bank.service	the practice with play money of Handshake stands still	-
+service	walle-zigbee	home	group	64	first	all	scripts/household/home/remote/install.sh	lamps and sensors can be missing after somebody pulled the Zigbee stick	-

@@ -215,14 +215,31 @@ def reachable(account: dict) -> bool:
 def ask(client, state: dict, name: str, address: str, question: str) -> None:
     if guest_language(episode(state, name)) != "de":
         raise Refused("use a localized public call instead of the German invitation")
+    title = episode(state, name)["title"]
+    if "@" in title + question:
+        raise Refused("write the title and the question without @, because whoever is named there gets the message too")
     account = client.get("v1/accounts/lookup", acct=address.lstrip("@"))
     if not reachable(account):
         raise Refused("this account is a bot or wants no bots")
     reserve(state, name, address, today())
+    state["requests"][-1]["account"] = account["id"]
     save(state)
-    text = REQUEST.format(account=account["acct"], page=CHANNEL_PAGE, title=episode(state, name)["title"], question=question)
+    text = REQUEST.format(account=account["acct"], page=CHANNEL_PAGE, title=title, question=question)
     body = {"status": text, "visibility": "direct", "language": "de"}
     state["requests"][-1]["status"] = client.post("v1/statuses", f"walle-podcast-{name}-{account['id']}", body)["id"]
+
+
+def asked(client, entry: dict) -> set[str]:
+    """Args:
+        client: the account that asked.
+        entry: a request that was sent.
+
+    Returns:
+        The id of the account that was asked. A request from before this was noted gives everybody it mentions.
+    """
+    if "account" in entry:
+        return {entry["account"]}
+    return {account["id"] for account in client.get(f"v1/statuses/{entry['status']}")["mentions"]}
 
 
 def answers(client, state: dict, name: str) -> list[dict]:
@@ -233,8 +250,8 @@ def answers(client, state: dict, name: str) -> list[dict]:
     for entry in state["requests"]:
         if entry["episode"] == name and entry["status"]:
             replies = client.get(f"v1/statuses/{entry['status']}/context")["descendants"]
-            asked = {account["id"] for account in client.get(f"v1/statuses/{entry['status']}")["mentions"]}
-            own = [reply for reply in replies if reply["account"]["id"] in asked]
+            invited = asked(client, entry)
+            own = [reply for reply in replies if reply["account"]["id"] in invited]
             found += [{"from": reply["account"]["acct"], "html": reply["content"]} for reply in own]
     return found
 

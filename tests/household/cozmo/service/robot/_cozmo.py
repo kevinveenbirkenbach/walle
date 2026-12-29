@@ -9,6 +9,7 @@ from collections.abc import Callable
 from functools import partial
 
 from pycozmo import protocol_encoder as wire
+from pycozmo.charger_handling import TURN_SCALE
 from pycozmo.conn import Connection
 from pycozmo.event import EvtPacketReceived
 from pycozmo.robot import RobotStatusFlag as Flag
@@ -213,7 +214,7 @@ class SimulatedCozmo:
             while reached < now and not self._quit.is_set():
                 step = min(TICK, now - reached)
                 reached += step
-                self.world.tick(step)
+                self._drive(step)
                 self.head.tick(step)
                 self.arm.tick(step)
                 self._report_paths()
@@ -223,6 +224,15 @@ class SimulatedCozmo:
             if self.streaming and now >= next_picture:
                 next_picture = now + PICTURES
                 self._send_picture()
+
+    def _drive(self, seconds: float) -> None:
+        with self.world.lock:
+            before = self.world.heading
+            self.world.tick(seconds)
+            if self.world.speed == 0.0:
+                unnoticed = wrap(self.world.heading - before) * (1 - 1 / TURN_SCALE)
+                self._base = (*self.world.swing(*self._base[:2], unnoticed), self._base[2] + unnoticed)
+                self.world.misjudge(unnoticed)
 
     def _report_paths(self) -> None:
         with self.world.lock:

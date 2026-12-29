@@ -66,6 +66,12 @@
         name: restic
         state: present
 
+    - name: "Stop when restic is too old, before anything of the backup is on the Pi"
+      ansible.builtin.script:
+        cmd: "{{ stage }}/walle-backup.pyz fits"
+        executable: /usr/bin/python3 -I
+      changed_when: false
+
     - name: "Create the folders of the program"
       ansible.builtin.file:
         path: "{{ item }}"
