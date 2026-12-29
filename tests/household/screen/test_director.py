@@ -102,6 +102,14 @@ class Projector(Stage):
         self.assertEqual(self.machine.alive, set())
         self.assertEqual(self.machine.calls, [("start", KIOSK), ("stop", KIOSK)])
 
+    def test_kiosk_that_never_comes_up_is_asked_once_a_minute(self) -> None:
+        self.machine.queued.add(KIOSK)
+        self.steps(60)
+        self.assertEqual(self.machine.count(("start", KIOSK)), 1)
+        self.machine.queued.clear()
+        self.steps(2)
+        self.assertIn(KIOSK, self.machine.alive)
+
     def test_kiosk_that_died_is_started_again(self) -> None:
         self.steps(3)
         self.machine.alive.clear()

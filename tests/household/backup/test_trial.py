@@ -2,7 +2,7 @@ import contextlib
 import json
 from unittest import mock
 
-from scripts.household.backup.pi.walle_backup import cli, config, repo, trial
+from scripts.household.backup.pi.walle_backup import cli, config, repo, trial, withdrawn
 from scripts.household.backup.pi.walle_backup.run import Failure
 from tests.household.backup._bench import Bench, FakeRepo
 
@@ -71,7 +71,7 @@ class TrialTest(Bench):
             steps.append(words)
             if "rehearse" in words:
                 raise Failure("cache.db could not be searched")
-            return json.dumps(answer())
+            return "[]" if withdrawn.LOOK in words else json.dumps(answer())
 
         self.box.run = answers
         with self.assertRaises(Failure):

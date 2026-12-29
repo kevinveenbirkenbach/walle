@@ -1,5 +1,11 @@
 import re
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "household" / "vpn"))
+
+import on_pi
 
 from tests.household.vpn import _samples as samples
 from tests.household.vpn import _terminal as terminal
@@ -55,6 +61,14 @@ class CheckTest(WorkspaceTest):
         self.assertEqual(status, 0, shown)
         self.assertEqual(self.calls(), ["look", "stop", "chat"])
         self.assertEqual(self.table(shown), dict.fromkeys("12345", "yes"))
+
+    def test_it_says_how_long_the_box_is_offline_and_asks_once(self):
+        shown = self.check()[1]
+        before, _, after = shown.partition(START)
+        self.assertNotIn(START, after)
+        self.assertNotIn("1/3", before)
+        [longest] = re.findall(r"offline for about \d+ seconds, at most (\d+)", before)
+        self.assertEqual(int(longest), on_pi.STOP_LIMIT)
 
     def test_one_no_is_enough_to_fail(self):
         for phase in ("look", "stop", "chat"):

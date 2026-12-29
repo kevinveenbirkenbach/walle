@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import json
+import os
+import sys
+import urllib.request
+
+body = json.dumps({"argv": sys.argv[1:], "folder": os.listdir()}).encode()
+with urllib.request.urlopen(os.environ["MODELS"] + "/hermes", body) as reply:
+    said = json.loads(reply.read())
+print(said["text"])
+sys.exit(said["code"])

@@ -22,6 +22,7 @@ NAMES = {
     "INCUS_REMOTE": "pi",
     "INCUS_PROJECT": "home-box",
     "HOSTS_SELF_RESOLVE": True,
+    "BOX_MEMORY": "3840MiB",
     "ACCESS_FILE": str(ROOT / "access.yml"),
 }
 

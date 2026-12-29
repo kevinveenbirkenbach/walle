@@ -7,6 +7,8 @@ import time
 from pathlib import Path
 
 from walle_selfcare import config, lookout, why
+from walle_selfcare.memory.tasks import START
+from walle_selfcare.memory.tasks import TASKS as MEMORY
 from walle_selfcare.message import EVERY_WAY, request, send
 from walle_selfcare.pi import commands, sensors
 from walle_selfcare.pi.watch import Watch
@@ -14,7 +16,7 @@ from walle_selfcare.shell import CommandError, note
 from walle_selfcare.store import NAME, Store, beside, with_store
 
 FAILURES = (config.ConfigError, CommandError, lookout.SignError, OSError, sqlite3.Error)
-ON_PI = ("watch", "sign", "goodbye", "why", "check", "release")
+ON_PI = ("watch", "sign", "goodbye", "why", "check", "release", *MEMORY)
 HEAR_SECONDS = 10
 HELLO = "Hello, I watch over walle from now on. This is only a test message."
 
@@ -30,6 +32,7 @@ def arguments():
         task.add_argument("--root", type=Path, required=True)
         task.add_argument("--instance", required=True)
         task.add_argument("--project", required=True)
+    tasks.choices[START].add_argument("--program", required=True)
     tasks.add_parser("judge").add_argument("--signs", type=Path, required=True)
     tasks.add_parser("greet")
     for task in tasks.choices.values():
@@ -50,6 +53,9 @@ def on_pi(place, now):
     """
     if place.task == "release":
         return with_store(place, lambda store: commands.release(place, store, now))
+    if place.task in MEMORY:
+        beside(place, lambda store: MEMORY[place.task](place, store))
+        return True
     table = config.load(place.etc / "pi.toml", config.PI)
     if place.task == "sign":
         return beside(place, lambda store: commands.sign(place, table, store, now))

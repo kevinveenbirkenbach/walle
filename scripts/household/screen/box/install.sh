@@ -56,5 +56,5 @@ fi
 
 systemctl daemon-reload || fail "systemctl daemon-reload failed"
 systemctl enable walle-screen.service || fail "cannot enable walle-screen.service"
-systemctl restart walle-screen.service || fail "walle-screen.service did not start; read journalctl -u walle-screen.service"
+systemctl restart walle-screen.service || fail "walle-screen.service did not start; read journalctl -u walle-screen.service. Did walle write that it stays off? Then run make start-program PROGRAM=walle-screen first"
 printf 'OK: the screen is installed; root and the group %s may switch it, new members after their next start\n' "$account"

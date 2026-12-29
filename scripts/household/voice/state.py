@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno
 import json
@@ -123,9 +124,8 @@ def _open_to_all(path: Path) -> None:
         return
     try:
         if stat.S_ISREG(os.fstat(handle).st_mode):
-            os.fchmod(handle, READABLE)
-    except PermissionError:
-        pass
+            with contextlib.suppress(PermissionError):
+                os.fchmod(handle, READABLE)
     finally:
         os.close(handle)
 

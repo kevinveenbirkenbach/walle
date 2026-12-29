@@ -45,7 +45,7 @@ class Trial:
             "back": False,
             "ill": False,
         }
-        self.world.git.raw("update-ref", TRIAL, state.commit)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        self.world.git.raw("update-ref", TRIAL, state.commit)
         self.store.keep(trial=trial, ready=0)
 
     def finish(self):
@@ -98,7 +98,7 @@ class Trial:
             pulls: the pull requests in it.
         """
         suspect = self.store["suspect"] if main == self.store["main"] else NOBODY
-        self.world.git.raw("update-ref", GOOD, commit)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+        self.world.git.raw("update-ref", GOOD, commit)
         self.store.keep(good=commit, main=main, live=pulls, ready=0, suspect=suspect)
 
     def passed(self, trial):
@@ -240,7 +240,7 @@ class Trial:
         if not well and world.box.loaded() != main:
             raise BoxError("he did not start with your main")
         with contextlib.suppress(GitError):
-            world.git.raw("update-ref", GOOD, main)  # nocheck: clean.inline-sql -- a git subcommand, not an SQL statement
+            world.git.raw("update-ref", GOOD, main)
         self.store.keep(good=main, main=main, live=[], trial=None, single=[], suspect=NOBODY)
         self.store.keep(well=well, ready=0, switched=0, waits={}, report=None, begun=0)
         return well

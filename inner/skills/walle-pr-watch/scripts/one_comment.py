@@ -3,6 +3,7 @@ import json
 import re
 import sys
 import urllib.error
+from pathlib import Path
 
 import pr_watch
 
@@ -42,13 +43,16 @@ def main(argv, get):
     parser = argparse.ArgumentParser()
     parser.add_argument("address")
     parser.add_argument("--known", action="append", required=True)
+    parser.add_argument("--state", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         print(json.dumps(comment(get, args.address, args.known), ensure_ascii=False, indent=2))
     except urllib.error.HTTPError as error:
         if error.code == pr_watch.GONE:
+            pr_watch.note_read(args.state, args.address)
             sys.exit("this comment is no longer there: leave it out and read the next one")
-        sys.exit(f"GitHub answered HTTP {error.code}: run this again in an hour")
+        sys.exit(f"GitHub answered HTTP {error.code}: leave it for now, the next run of the watch names it again")
+    pr_watch.note_read(args.state, args.address)
 
 
 if __name__ == "__main__":

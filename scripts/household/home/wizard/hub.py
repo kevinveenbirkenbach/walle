@@ -39,6 +39,7 @@ class Hub:
         self._lines: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self._events: deque[tuple[int, dict[str, Any]]] = deque()
         self._number = 0
+        self._end = "the connection to Home Assistant ended"
         threading.Thread(target=self._read, daemon=True).start()
         self._wait(0, ANSWER_SECONDS)
 
@@ -66,8 +67,8 @@ class Hub:
         try:
             for line in self._process.stdout:
                 self._lines.put(json.loads(line))
-        except ValueError:
-            pass
+        except ValueError as error:
+            self._end = f"Home Assistant sent an answer that cannot be read: {error}"
         self._lines.put(None)
 
     def _next(self, seconds: float) -> dict[str, Any] | None:
@@ -77,7 +78,7 @@ class Hub:
             return None
         if line is None:
             self._lines.put(None)
-            raise HubError("the connection to Home Assistant ended")
+            raise HubError(self._end)
         return line
 
     def _wait(self, number: int, seconds: float) -> Any:

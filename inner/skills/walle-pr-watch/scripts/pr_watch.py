@@ -16,8 +16,9 @@ RETRY_PAUSES = (5, 20)
 LIMITED = {403, 429}
 GONE = 404
 MERGED = "MERGED "
+READ = "read.json"
 GOOD_CONCLUSIONS = {"success", "skipped", "neutral"}
-UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": []}
+UNSEEN = {"updated": "", "head": "", "checks": "PENDING", "seen": [], "unread": {}}
 
 
 def fetch(request):
@@ -90,17 +91,39 @@ def result_of(url, old, new):
 def visit(get, url, found, old, accounts):
     author, known = accounts
     updated = found["updated_at"]
-    head, fresh = old["head"], {}
+    head, fresh, unread = old["head"], {}, old["unread"]
     if updated != old["updated"]:
         head = get(api_paths(url)[1])["head"]["sha"]
         written = comments_by_others(get, url, author)
-        fresh = {address: login for address, login in written.items() if address not in old["seen"]}
-    entry = {"updated": updated, "head": head, "checks": checks_of(get, url, head), "seen": old["seen"] + list(fresh)}
-    lines = [f"COMMENT {address} by {login}" for address, login in fresh.items() if login in known]
-    strangers = sum(login not in known for login in fresh.values())
+        new = {address: login for address, login in written.items() if address not in old["seen"]}
+        unread = {address: login for address, login in new.items() if login in known}
+        fresh = {address: login for address, login in new.items() if login not in known}
+    entry = {"updated": updated, "head": head, "checks": checks_of(get, url, head)}
+    entry |= {"seen": old["seen"] + list(fresh), "unread": unread}
+    lines = [f"COMMENT {address} by {login}" for address, login in unread.items()]
+    strangers = len(fresh)
     if strangers:
         lines.append(f"OTHERS {url} {strangers}")
     return lines + result_of(url, old, entry), entry
+
+
+def without_read(state, read):
+    """Args:
+        state: what the last run kept, also of a version that did not know unread comments yet.
+        read: addresses of comments that were read since then.
+
+    Returns:
+        The state in which these comments count as seen.
+    """
+    known = {url: UNSEEN | entry for url, entry in state.items()}
+    return {
+        url: entry
+        | {
+            "seen": entry["seen"] + [address for address in read if address.partition("#")[0] == url],
+            "unread": {address: login for address, login in entry["unread"].items() if address not in read},
+        }
+        for url, entry in known.items()
+    }
 
 
 def look(get, url, found, state, accounts):
@@ -150,6 +173,15 @@ def spooled(path):
         save(path, waiting)
 
 
+def note_read(state, address):
+    """Args:
+        state: the file of the watch; the note lies beside it, because a running watch writes its file at its end.
+        address: a comment nobody has to be reminded of any more.
+    """
+    with spooled(state.with_name(READ)) as waiting:
+        waiting.append(address)
+
+
 def set_aside(path, lines):
     merged = [line.removeprefix(MERGED) for line in lines if line.startswith(MERGED)]
     if merged:
@@ -166,12 +198,17 @@ def main(argv, get):
     parser.add_argument("--merged", type=Path)
     args = parser.parse_args(argv)
     state = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {}
+    with spooled(args.state.with_name(READ)) as waiting:
+        read = list(waiting)
+    state = without_read(state, read)
     lines, state = check(get, state, (args.author, args.known))
     if args.merged:
         lines = set_aside(args.merged, lines)
     if lines:
         print("\n".join(lines))
     save(args.state, state)
+    with spooled(args.state.with_name(READ)) as waiting:
+        waiting[:] = [address for address in waiting if address not in read]
 
 
 if __name__ == "__main__":

@@ -230,6 +230,26 @@ class RequestTest(unittest.TestCase):
         state["requests"].append({"address": "a@example.org", "episode": "0", "day": DAY, "status": "9"})
         self.assertEqual(MODULE.answers(client, state, "0"), [{"from": "7", "html": "7"}])
 
+    def test_somebody_else_answers_nothing_and_is_never_written_to(self):
+        guest = {"id": "7", "acct": "a@example.org", "bot": False, "note": ""}
+        replies = [{"account": {"id": who, "acct": who}, "content": who} for who in ("7", "8")]
+        pages = {
+            "v1/accounts/lookup": guest,
+            "v1/statuses/9/context": {"descendants": replies},
+            "v1/statuses/9": {"mentions": [{"id": "7"}, {"id": "8"}]},
+        }
+        client = Mock()
+        client.get.side_effect = lambda path, **_words: pages[path]
+        client.post.return_value = {"id": "9"}
+        state = queue(1)
+        with public(10), patch.object(MODULE, "save"):
+            with self.assertRaisesRegex(MODULE.Refused, "without @"):
+                MODULE.ask(client, state, "0", "a@example.org", "Was sagst du zu @b@example.org?")
+            client.post.assert_not_called()
+            self.assertEqual(state["requests"], [])
+            MODULE.ask(client, state, "0", "a@example.org", "Was sagst du dazu?")
+        self.assertEqual(MODULE.answers(client, state, "0"), [{"from": "7", "html": "7"}])
+
     def test_an_account_that_wants_no_bots_is_left_alone(self):
         client = Mock()
         client.get.return_value = {"id": "7", "acct": "a@example.org", "bot": False, "note": "<p>#NoBot</p>"}

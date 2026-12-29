@@ -10,6 +10,7 @@ from .. import ROOT
 SAY_BACK = Path(__file__).resolve().parent / "say_back.sh"
 TAKERS = (
     ("setup-lookout", "LOOKOUT", "scripts/household/selfcare/lookout.sh"),
+    ("start-program", "PROGRAM", "scripts/household/selfcare/ask.sh"),
     ("setup-llm-keys", "HUB_ACCOUNTS", "scripts/setup/llm-keys.sh"),
     ("disk-grow", "SIZE", "scripts/pi/run.sh"),
     ("pool-grow", "SIZE", "scripts/pi/run.sh"),

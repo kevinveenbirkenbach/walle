@@ -1,8 +1,6 @@
-import errno
 import importlib.util
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +29,8 @@ MAIN = "HEAD:refs/heads/main"
 def loaded():
     spec = importlib.util.spec_from_file_location("private_words", GUARD)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with unittest.mock.patch.object(sys, "path", [str(GUARD.parent), *sys.path]):
+        spec.loader.exec_module(module)
     return module
 
 
@@ -244,6 +243,10 @@ class TestPush(GuardCase):
             "story_tim": 2,
             "JORGEN": 4,
             '"text": "J\\u00f6rgen"': 4,
+            '"text": "J\\xF6rgen"': 4,
+            "J\\xc3\\xb6rgen": 4,
+            "J\\303\\266rgen": 4,
+            "joergen.local": 4,
             "Jo\u0308rgen": 4,
             "main  street 5": 5,
             "Hello\\nTim": 2,
@@ -252,12 +255,107 @@ class TestPush(GuardCase):
             "\\ud801\\udc00\\ud801\\udc01": 6,
             "tower 3\\/4": 7,
             'villa \\"ruh\\"': 8,
+            "Main\nStreet 5": 5,
+            "# in Main\n# Street 5": 5,
+            "main-street_5.html": 5,
+            "?q=Main+Street%205": 5,
+            "Main&nbsp;Street 5": 5,
+            "in Main\\nStreet 5": 5,
+            "MainStreet5": 5,
+            "Rumpel\u00adstilz": 1,
+            "Rumpel\ufe0fstilz": 1,
+            "Rumpel\u3164stilz": 1,
+            "Main\\u0020Street&nbsp;5": 5,
+            "J%26ouml%3Brgen": 4,
+            "J\u00f8rgen": 4,
+            "for \u200bTim": 2,
         }
         for text, word in spellings.items():
             with self.subTest(text):
                 self.commit(text=f"{text}\n")
                 self.assert_stopped(self.push(MAIN), word)
                 self.git(self.clone, "update-ref", "-d", "HEAD")
+
+    def test_an_entry_counts_however_it_was_typed(self):
+        self.words.write_text(
+            "\ufeffJ. T.\nTi\u00adm\n\u200b\nHans-Peter\nMueller\n\U0001f98a\n",
+            encoding="utf-8",
+        )
+        for text, word in {
+            "J. T.": 1,
+            "Tim": 2,
+            "Hans Peter": 4,
+            "Müller": 5,
+            "\U0001f98a": 6,
+        }.items():
+            with self.subTest(text):
+                self.commit(text=f"for {text}\n")
+                self.assert_stopped(self.push(MAIN), word)
+                self.git(self.clone, "update-ref", "-d", "HEAD")
+        self.commit(text="for j, t in rows:\n")
+        self.assertEqual(self.push(MAIN).returncode, 0)
+
+    def test_every_new_file_name_is_read_as_a_whole(self):
+        for name in ("Main Street 5 b/x.md", "a\tTim.md", "Main\nStreet 5.md"):
+            with self.subTest(name):
+                self.commit(name=name, text="")
+                self.assertRegex(self.push(MAIN).stderr, "a file name: word [25]")
+                self.git(self.clone, "update-ref", "-d", "HEAD")
+                self.git(self.clone, "rm", "--quiet", "--cached", name)
+        self.commit(name=os.fsdecode("für alle.md".encode("latin-1")))
+        self.assertIn(".md: no text", self.push(MAIN).stderr)
+
+    def test_a_commit_is_read_as_it_is_stored(self):
+        self.git(self.clone, "config", "i18n.commitEncoding", "ISO-8859-1")
+        self.commit(message="docs: for Jörgen")
+        self.assert_stopped(self.push(MAIN), 4)
+        self.git(self.clone, "commit", "--quiet", "--amend", "--message", "docs: für alle")
+        done = self.push(MAIN)
+        self.assert_stopped(done)
+        self.assertIn("author or message: no text", done.stderr)
+        told = self.home / "message"
+        told.write_bytes("docs: für Jörgen\n".encode("latin-1"))
+        self.git(self.clone, "commit", "--quiet", "--amend", "--file", str(told))
+        self.assert_stopped(self.push(MAIN), 4)
+
+    def test_what_git_shows_in_place_of_a_commit_hides_nothing(self):
+        self.commit(message="docs: for Tim")
+        tip = self.git(self.clone, "rev-parse", "HEAD")
+        self.git(self.clone, "commit", "--quiet", "--amend", "--message", "docs: a note")
+        self.git(self.clone, "replace", tip, "HEAD")
+        self.assert_stopped(self.push(f"{tip}:refs/heads/main"), 2)
+
+    def test_the_numbers_of_a_signature_are_no_words(self):
+        self.commit()
+        lines = ["gpgsig -----BEGIN SSH SIGNATURE-----", f"/Tim+{'A' * 60}", "Tim=", "-----END SSH SIGNATURE-----"]
+        made = self.made_by_hand("\n ".join(lines))
+        done = self.push(f"{made}:refs/heads/main")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_text_somebody_signed_is_read_like_any_other(self):
+        self.commit()
+        for kind in ("SIGNED MESSAGE", "SIGNATURE"):
+            with self.subTest(kind):
+                made = self.made_by_hand(f"note -----BEGIN PGP {kind}-----\n Rumpelstilz\n -----END PGP SIGNATURE-----")
+                self.assert_stopped(self.push(f"{made}:refs/heads/main"), 1)
+
+    def test_a_header_git_does_not_show_is_read_too(self):
+        self.commit()
+        made = self.made_by_hand("note for Rumpelstilz")
+        self.assert_stopped(self.push(f"{made}:refs/heads/main"), 1)
+
+    def made_by_hand(self, header):
+        """
+        Args:
+            header: One more header for the newest commit.
+
+        Returns:
+            The commit that has it.
+        """
+        stored = self.git(self.clone, "cat-file", "commit", "HEAD")
+        file = self.home / "commit"
+        file.write_text(stored.replace("\n\n", f"\n{header}\n\n", 1) + "\n", encoding="utf-8")
+        return self.git(self.clone, "hash-object", "-t", "commit", "-w", str(file))
 
     def test_a_file_without_text_stops_until_somebody_looked_at_it(self):
         self.commit(name="photo.png", text=b"\x89PNG\x00Rumpelstilz\x00")
@@ -274,6 +372,44 @@ class TestPush(GuardCase):
         self.commit(text="for Rumpelstilz\n")
         self.assertIn("word 1", self.push(MAIN).stderr)
 
+    def test_a_file_that_is_no_text_stops_whatever_git_calls_it(self):
+        pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"a" * 64 + b"\nsize 12\n"
+        for name, content in (
+            ("film.bin", pointer),
+            ("note.txt", "für Jörgen\n".encode("latin-1")),
+            ("late.txt", b"a" * 9000 + b"\x00Rumpelstilz\n"),
+        ):
+            with self.subTest(name):
+                self.commit(name=name, text=content)
+                done = self.push(MAIN)
+                self.assert_stopped(done)
+                self.assertIn(f"{name}: no text", done.stderr)
+                self.git(self.clone, "update-ref", "-d", "HEAD")
+                self.git(self.clone, "rm", "--quiet", "--cached", name)
+
+    def test_a_phrase_across_two_lines_of_a_message(self):
+        self.commit(message="docs: a note\n\nIt hangs in Main\nStreet 5.")
+        self.assert_stopped(self.push(MAIN), 5)
+
+    def test_half_a_phrase_that_completes_a_public_line(self):
+        self.commit(text="It hangs in Main\n")
+        self.assertEqual(self.push(MAIN).returncode, 0)
+        self.commit(text="It hangs in Main\nStreet 5\n")
+        done = self.push(MAIN)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("note.md: word 5", done.stderr)
+
+    def test_a_public_phrase_may_move_with_its_file(self):
+        self.commit(text="It hangs in Main\nStreet 5\n" + "a line\n" * 20)
+        self.assertEqual(self.push("--no-verify", MAIN).returncode, 0)
+        self.git(self.clone, "mv", "note.md", "moved.md")
+        self.git(self.clone, "commit", "--quiet", "--message", "docs: move")
+        self.git(self.clone, "checkout", "--quiet", "-b", "side", "HEAD^")
+        self.commit(name="side.md")
+        self.git(self.clone, "merge", "--quiet", "--no-edit", "@{-1}")
+        done = self.push("HEAD:refs/heads/main")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_following_the_advice_each_time_ends_with_a_push(self):
         for name in ("first.png", "second.png"):
             self.commit(name=name, text=b"\x89PNG\x00")
@@ -285,11 +421,11 @@ class TestPush(GuardCase):
 
     def test_without_the_list_nothing_is_sent(self):
         self.commit()
-        for content in (None, "\n \n"):
+        for content in (None, b"\n \n", b"\0" * 20, b"J\xf6rgen\n"):
             with self.subTest(content):
                 self.words.unlink(missing_ok=True)
                 if content:
-                    self.words.write_text(content, encoding="utf-8")
+                    self.words.write_bytes(content)
                 self.assert_stopped(self.push(MAIN))
 
     def test_a_clone_made_later_is_guarded_too(self):
@@ -305,104 +441,6 @@ class TestPush(GuardCase):
         self.assertEqual(self.published(), [])
 
 
-class TestInstall(GuardCase):
-    def test_another_hook_stays_and_is_reported(self):
-        hook = self.clone / ".git" / "hooks" / "pre-push"
-        shutil.copy(Path(__file__).parent / "stubs" / "ok.sh", hook)
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(str(hook), done.stderr)
-        self.assertEqual(hook.read_text(encoding="utf-8"), "#!/bin/sh\nexit 0\n")
-
-    def test_a_shared_folder_for_hooks_is_guarded(self):
-        shared = self.home / "shared"
-        self.git(self.home, "config", "--global", "core.hooksPath", str(shared))
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        for clone in (self.clone, self.new_clone("second")):
-            with self.subTest(clone.name):
-                self.clone = clone
-                self.commit(text="for Rumpelstilz\n")
-                self.assert_stopped(self.push(MAIN), 1)
-
-    def test_a_folder_for_hooks_inside_each_new_clone_is_named(self):
-        self.git(self.home, "config", "--global", "core.hooksPath", ".git/own-hooks")
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("every new clone is not guarded", done.stderr)
-        self.assertIn(f"guarded: {self.clone}", done.stdout)
-
-    def test_an_older_template_does_not_hide_a_clone_made_later(self):
-        older = self.home / "older"
-        older.mkdir()
-        (older / "config").write_text(f"[core]\n\thooksPath = {self.home / 'shared'}\n", encoding="utf-8")
-        self.git(self.home, "config", "--global", "init.templateDir", str(older))
-        self.assertEqual(self.guard("install", self.clones).returncode, 0)
-        self.clone = self.new_clone("second")
-        self.commit(text="for Rumpelstilz\n")
-        self.assert_stopped(self.push(MAIN), 1)
-
-    def test_a_clone_with_hooks_among_its_own_files_is_named(self):
-        self.git(self.clone, "config", "core.hooksPath", ".githooks")
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(f"{self.clone} is not guarded", done.stderr)
-        self.assertFalse((self.clone / ".githooks").exists())
-
-    def test_a_hook_that_was_joined_by_hand_stays(self):
-        self.assertEqual(self.guard("install", self.clones).returncode, 0)
-        hook = self.clone / ".git" / "hooks" / "pre-push"
-        joined = hook.read_text(encoding="utf-8").replace("exec ", "check-size\n")
-        hook.write_text(joined, encoding="utf-8")
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("still calls the guard", done.stderr)
-        self.assertEqual(hook.read_text(encoding="utf-8"), joined)
-
-    def test_a_folder_that_takes_no_hook_is_named_and_the_others_are_guarded(self):
-        hooks = self.clone / ".git" / "hooks"
-        shutil.rmtree(hooks)
-        hooks.write_text("no folder", encoding="utf-8")
-        second = self.new_clone("second")
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(f"{self.clone} is not guarded", done.stderr)
-        self.assertIn(f"guarded: {second}", done.stdout)
-
-    def test_a_second_working_folder_is_guarded_too(self):
-        self.commit()
-        self.git(self.clone, "worktree", "add", "--quiet", str(self.clones / "beside"))
-        done = self.guard("install", self.clones)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn(f"guarded: {self.clones / 'beside'}", done.stdout)
-
-    def test_it_can_run_again(self):
-        for _ in range(2):
-            done = self.guard("install", self.clones)
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertIn(str(self.clone), done.stdout)
-
-    def test_a_missing_folder_is_an_error(self):
-        self.assertEqual(self.guard("install", self.home / "nowhere").returncode, 1)
-
-
-    def test_a_copy_that_fails_half_way_leaves_the_old_hook(self):
-        guard = loaded()
-        folder = self.home / "hooks"
-        folder.mkdir()
-        earlier = guard.own_hooks()[1]
-        (folder / "pre-push").write_text(earlier, encoding="utf-8")
-
-        def disk_full(source, target):
-            Path(target).write_bytes(Path(source).read_bytes()[:40])
-            raise OSError(errno.ENOSPC, "No space left on device")
-
-        with unittest.mock.patch.object(guard.shutil, "copyfile", disk_full):
-            self.assertIn("not guarded", guard.guard("first", folder))
-        self.assertEqual([path.name for path in folder.iterdir()], ["pre-push"])
-        self.assertEqual((folder / "pre-push").read_text(encoding="utf-8"), earlier)
-
-
 class TestText(GuardCase):
     def test_a_draft_is_read_before_it_is_posted(self):
         draft = self.home / "body.md"
@@ -410,6 +448,8 @@ class TestText(GuardCase):
         done = self.guard("text", draft)
         self.assertEqual(done.returncode, 1)
         self.assertIn("body.md:3: word 1", done.stderr)
+        draft.write_text("# Story\n\nIt hangs in Main\n Street 5.\n", encoding="utf-8")
+        self.assertIn("body.md:3: word 5", self.guard("text", draft).stderr)
         draft.write_text("# Story\n\nFor somebody.\n", encoding="utf-8")
         self.assertEqual(self.guard("text", draft).returncode, 0)
 

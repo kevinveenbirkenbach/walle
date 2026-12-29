@@ -75,6 +75,7 @@ class Stand(unittest.TestCase):
         cls.mark = f"walle-test-{secrets.token_hex(3)}"
         cls.folder = Path(tempfile.mkdtemp(prefix="walle-home-"))
         cls.addClassCleanup(shutil.rmtree, cls.folder)
+        cls.addClassCleanup(cls.empty_folder)
         cls.config = cls.folder / "config"
         (cls.config / "custom_components").mkdir(parents=True)
         (cls.config / "configuration.yaml").write_text(cls.configuration)
@@ -82,6 +83,11 @@ class Stand(unittest.TestCase):
             shutil.copytree(source, cls.config / "custom_components" / source.name)
         docker("network", "create", cls.mark)
         cls.addClassCleanup(docker, "network", "rm", cls.mark)
+
+    @classmethod
+    def empty_folder(cls) -> None:
+        place = ["-v", f"{cls.folder}:/folder", "--entrypoint", "find", IMAGE]
+        docker("run", "--rm", *place, "/folder", "-mindepth", "1", "-delete")
 
     @classmethod
     def run_box(cls, name: str, options: list[str], command: list[str]) -> str:

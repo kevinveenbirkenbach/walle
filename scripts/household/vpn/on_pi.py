@@ -403,7 +403,7 @@ def stop_and_try(box: Box) -> None:
         else:
             say("3", False, "the tunnel could not be stopped")
     except Interrupted:
-        pass
+        say("3", False, "somebody stopped the check on the Pi")
     finally:
         on_signals(signal.SIG_IGN)
         restore(last=True)

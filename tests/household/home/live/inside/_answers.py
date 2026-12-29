@@ -1,11 +1,14 @@
 import asyncio
+import functools
 import logging
+import secrets
 from collections.abc import Callable
 from unittest import mock
 
 from _common import Inside
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import ServiceCall
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.entity_component import EntityComponent
 from walle_home import things
 
@@ -122,6 +125,39 @@ class Answers(Inside):
         self.assertEqual(await self.told("off", "on"), ("done", "on"))
         self.answer = self.silence
         self.assertEqual(await self.told("on", "on"), ("sent", "unknown"))
+
+    def expose(self, state: str) -> None:
+        known = entity_registry.async_get(self.hass)
+        shown = secrets.token_hex(4)
+        known.async_update_entity_options(LAMP, "conversation", {"shown": shown})
+        self.show(state)
+
+    def rewritten(self, seconds: float, _wanted: str) -> None:
+        now = self.hass.states.get(LAMP).state
+        self.hass.loop.call_later(seconds, self.expose, now)
+
+    async def test_a_change_in_the_registry_is_no_answer(self) -> None:
+        known = entity_registry.async_get(self.hass)
+        known.async_get_or_create("light", "flat", "1", suggested_object_id="lamp")
+        silent = {"on": ("sent", "unknown"), "off": ("failed", "off")}
+        for state, shown in silent.items():
+            for seconds in (0, 0.1):
+                with self.subTest(state=state, seconds=seconds):
+                    self.answer = functools.partial(self.rewritten, seconds)
+                    self.assertEqual(await self.told(state, "on"), shown)
+
+    async def test_an_answer_counts_although_the_registry_changed(self) -> None:
+        known = entity_registry.async_get(self.hass)
+        known.async_get_or_create("light", "flat", "1", suggested_object_id="lamp")
+        self.answer = self.expose
+        self.assertEqual(await self.told("off", "on"), ("done", "on"))
+
+        def exposed_then_answered(wanted: str) -> None:
+            self.expose(wanted)
+            self.hass.loop.call_later(0.7, self.show, wanted)
+
+        self.answer = exposed_then_answered
+        self.assertEqual(await self.told("on", "on"), ("done", "on"))
 
     async def test_a_lamp_that_got_lost_is_not_done(self) -> None:
         self.answer = lambda _wanted: self.show("unavailable")

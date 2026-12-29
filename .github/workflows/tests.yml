@@ -20,6 +20,7 @@ jobs:
     outputs:
       list: ${{ steps.folders.outputs.list }}
       journey: ${{ steps.journey.outputs.needed }}
+      home: ${{ steps.home.outputs.needed }}
     steps:
       - name: 📥 Check out the change
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +36,13 @@ jobs:
         id: journey
         env:
           BEFORE: ${{ github.event.before }}
-        run: bash scripts/check/journey_needed.sh >>"$GITHUB_OUTPUT"
+        run: bash scripts/check/part_needed.sh tests/pi/grow/journey/needed.sh >>"$GITHUB_OUTPUT"
+
+      - name: 🏠 See whether a part of the smart home changed
+        id: home
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash scripts/check/part_needed.sh scripts/check/home/needed.sh >>"$GITHUB_OUTPUT"
 
   tests:
     name: ${{ matrix.folder }}
@@ -62,6 +69,23 @@ jobs:
       - name: 📦 Install the packages the tests need
         run: python -m pip install --require-hashes --requirement tests/requirements.txt
 
+      - name: 🎞️ Install the program that makes and compares films
+        if: ${{ contains(fromJSON('["tests/setup", "tests/skills"]'), matrix.folder) }}
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends ffmpeg
+
+      - name: 💾 Install the program that makes the copies, as Debian 13 brings it
+        if: ${{ matrix.folder == 'tests/household/backup' }}
+        env:
+          RELEASE: https://github.com/restic/restic/releases/download/v0.18.0/restic_0.18.0_linux_amd64.bz2
+          SHA256: 98f6dd8bf5b59058d04bfd8dab58e196cc2a680666ccee90275a3b722374438e
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/restic.bz2" "$RELEASE"
+          sha256sum --check <<<"$SHA256  $RUNNER_TEMP/restic.bz2"
+          bunzip2 "$RUNNER_TEMP/restic.bz2"
+          sudo install -m 0755 "$RUNNER_TEMP/restic" /usr/local/bin/restic
+
       - name: 🧪 Run the tests of this folder
         timeout-minutes: 10
         run: python -u -m scripts.check.run_tests "$FOLDER" "$GITHUB_STEP_SUMMARY" </dev/null
@@ -80,6 +104,30 @@ jobs:
       - name: 🌱 Let one skill go the whole way between two containers
         timeout-minutes: 12
         run: bash tests/pi/grow/journey/run.sh tests/pi/grow/guard/loader_stub.sh
+
+  home:
+    needs: folders
+    if: ${{ needs.folders.outputs.home == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: 📥 Check out the change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: 📦 Install the packages the tests need
+        run: python -m pip install --require-hashes --requirement tests/requirements.txt
+
+      - name: 🏠 Run the tests against a real Home Assistant
+        env:
+          HOME_LIVE_IMAGE: ghcr.io/home-assistant/home-assistant:2026.7
+        run: bash scripts/check/home/tests.sh
 
   result:
     needs: [folders, tests, journey]

@@ -44,6 +44,11 @@ def is_wanted(line):
     return bool(CALL.search(line)) or LIMITED in line or SWITCHED in line
 
 
+def wanted_lines(path):
+    with path.open(encoding="utf-8", errors="replace") as log:
+        return set(filter(is_wanted, log))
+
+
 def lines(folder, since):
     """Args:
         folder: the folder of the logs.
@@ -52,10 +57,7 @@ def lines(folder, since):
     Returns:
         Time and text of each line once, also when the log rotates meanwhile.
     """
-    found = set()
-    for path in sorted(folder.glob("agent.log*")):
-        with path.open(encoding="utf-8", errors="replace") as log:
-            found |= set(filter(is_wanted, log))
+    found = set().union(*map(wanted_lines, sorted(folder.glob("agent.log*"))))
     stamped = [(STAMP.match(line), line) for line in sorted(found)]
     timed = [(datetime.fromisoformat(stamp[0]).timestamp(), line) for stamp, line in stamped if stamp]
     return [(at, line) for at, line in timed if at >= since]

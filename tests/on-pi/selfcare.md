@@ -1,6 +1,6 @@
 # Selfcare on the real Pi
 
-Run these steps on the control host unless a step says otherwise. Fill in both files as [the guide](../../docs/household/selfcare.md) says first and keep `act = false`. Steps 8, 9 and 13 switch walle off, so stay close to him.
+Run these steps on the control host unless a step says otherwise. Fill in both files as [the guide](../../docs/household/selfcare.md) says first and keep `act = false`. Steps 8, 9, 13 and 15 switch walle off, so stay close to him.
 
 | # | Command | What must come out |
 | --- | --- | --- |
@@ -17,3 +17,8 @@ Run these steps on the control host unless a step says otherwise. Fill in both f
 | 11 | on the second machine: `sudo runuser -u walle-lookout -- cat /etc/walle-lookout/token` | `Permission denied`, and no token |
 | 12 | on the Pi: `sudo bash -c 'cksum /boot/initrd.img-* /boot/firmware/initramfs*'` and `printf '#!/bin/sh\nexit 1\n' \| sudo install -m 0755 /dev/stdin /etc/initramfs-tools/hooks/walle-fail`, then `make setup-lockedsign`, then on the Pi `sudo rm /etc/initramfs-tools/hooks/walle-fail` and the first command again | the setup says `FAIL` and that every file of the start is as it was before; both lists of numbers are the same |
 | 13 | `make setup-lockedsign`, then on the Pi `sudo reboot`, wait 20 minutes, then `make unlock` | the setup ends with `OK`; a message that he waits for his disk passphrase, and one that he is back |
+| 14 | `make setup-selfcare`, then `make limits`, then on the Pi `cat /boot/firmware/cmdline.txt` | the setup says that the limits begin with the next restart; `make limits` says the same; the line ends with `cgroup_enable=memory` and everything before it is as it was |
+| 15 | with the next restart that is due anyway: on the Pi `sudo reboot`, then `make unlock` with the disk passphrase, then `make limits` | `The memory limits of my computer work`, and one message that says the same. When both name a box with another number, do the step they name, then `make limits` again |
+| 16 | `make memory` | one line per program, a number in all three columns for each one that runs, and below them `Together this fits.` |
+| 17 | on the Pi: `sudo systemd-run --unit walle-backup-by-hand-test --wait --collect python3 -c 'b = b"x" * (1 << 30)'` | the command ends with a failure after some seconds; within a minute one message names `walle-backup-by-hand`; the voice and the lamps work all the time |
+| 18 | one week after step 15: `make memory` | write the column `took at most` into the pull request. The highest number and a quarter more become the new limit in `memory/table.tsv`, and `first` becomes `measured` |

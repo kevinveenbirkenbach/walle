@@ -1,0 +1,4 @@
+account = "wallededomo"
+inventory = "/path/to/your/inventory/host_vars/walle.yml"
+forks = "forks.yml"
+words = "~/.config/walle/private-words.txt"

@@ -231,7 +231,9 @@ class OnPiTest(unittest.TestCase):
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signal=number.name):
                 running = self.interrupted(number)
-                self.assertIn("|tunnel|yes|", running.communicate()[0])
+                said = running.communicate()[0]
+                self.assertIn("|tunnel|yes|", said)
+                self.assertRegex(said, r"\|3\|no\|\w")
                 self.assertTrue(self.tunnel())
                 self.assertFalse(self.armed())
 

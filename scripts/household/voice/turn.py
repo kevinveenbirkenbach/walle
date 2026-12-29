@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import threading
 from collections.abc import Callable
@@ -128,9 +129,8 @@ class Turn(threading.Thread):
 
     def run(self) -> None:
         try:
-            self._answer()
-        except Stopped:
-            pass
+            with contextlib.suppress(Stopped):
+                self._answer()
         finally:
             self.sound = b""
             self.state = state.IDLE

@@ -17,6 +17,7 @@ GRACE_SECONDS = 5
 SYSTEMCTL_SECONDS = 30
 TRIES = 5
 PAUSE = 10
+ONCE_MORE = 60
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class Director:
         self.unit_since = 0.0
         self.left: set[str] = set()
         self.kiosk = False
+        self.kiosk_next = 0.0
         self.wish = (False, 0.0)
         self.message = ""
         self.tries = 0
@@ -78,13 +80,17 @@ class Director:
 
     def _kiosk(self, wanted: bool) -> bool:
         alive = self.system.alive(self.config.kiosk_unit)
-        if wanted and not alive:
+        if alive:
+            self.kiosk_next = 0.0
+        if wanted and not alive and self.clock() >= self.kiosk_next:
             _log("the kiosk starts")
             self.system.start(self.config.kiosk_unit)
+            self.kiosk_next = self.clock() + ONCE_MORE
         elif not wanted and (alive or self.kiosk):
             _log("the kiosk stops")
             if not self._stopped(self.config.kiosk_unit):
                 return False
+            self.kiosk_next = 0.0
         self.kiosk = wanted
         return True
 

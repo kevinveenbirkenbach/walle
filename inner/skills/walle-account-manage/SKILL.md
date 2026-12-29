@@ -21,5 +21,5 @@ description: Sign up for services, keep secrets, handle money and wallets, and w
 ## GitHub and Gitea
 
 - GitHub: one human-registered account for you. Enable two-factor login (TOTP seed in your KeePass), create your own token, fork, and open pull requests against the operator's repositories and `infinito-nexus`.
-- New software that no repository covers yet starts in a private repository on the operator's Gitea, or in a private one on GitHub when it needs CI runners. It becomes public only after his yes. A change to a public repository goes there as a pull request.
+- New software that no repository covers yet starts in a private repository on the operator's Gitea, or in a private one on GitHub when it needs CI runners. It becomes public only after his yes, by the way in the skill `walle-repository-publish`. A change to a public repository goes there as a pull request.
 - Tools follow the pkgmgr standard of [kevinveenbirkenbach/package-manager](https://github.com/kevinveenbirkenbach/package-manager); turn every repeatable task into a skill in [kevinveenbirkenbach/skills](https://github.com/kevinveenbirkenbach/skills), generic ones shared upstream, personal ones private.

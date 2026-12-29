@@ -3,8 +3,7 @@ import re
 import shlex
 import subprocess
 
-from .. import PROGRAM
-from .._machine import FIRST
+from .. import FIRST, PROGRAM
 from .._rig import example
 from ._rig import Machine
 

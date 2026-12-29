@@ -3,6 +3,7 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=base.sh
 . "$(dirname "${BASH_SOURCE[0]}")/base.sh" || exit 1
+: "${account:?} ${box:?} ${group:?} ${guard:?} ${home:?} ${target:?} ${units:?}"
 python=/opt/walle-voice
 settings=/etc/walle-voice
 service=walle-voice.service

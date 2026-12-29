@@ -135,6 +135,7 @@ Type these commands in his box.
 | He listens, but never answers | `journalctl -u walle-voice -n 20`; the last line names the service that did not answer |
 | He is deaf after "Hey walle", and nobody muted him | the speech service failed. `journalctl -u walle-voice -n 20` names it. When it runs again, press the button or type `walle-voice unmute` |
 | One of the two fixed sentences does not work | `journalctl -u walle-voice -n 5` names the reason. When it names `/run/walle-orders.sock`, the part for daily life is missing or does not run |
+| `questions are older than a day and Hermes could not delete them` | nothing yet: the next night tries again |
 | `questions are older than two days and still there` | the nightly deletion failed. Type `systemctl start walle-forget`, then `journalctl -u walle-forget -n 5`. When the line comes again, restart Hermes and try once more |
 | `the gateway may send whisper-1 to a service that is not in speech.containers` | your model gateway uses a recogniser outside his box. Deploy `svc-ai-speech`. Only if you want your voice to leave the flat, set `cloud = true` in the table `[speech]`. Then type `walle-voice unmute` |
 | `no screen shows when he hears` | fit a light, or let the screen show his face: `walle-screen show face` |

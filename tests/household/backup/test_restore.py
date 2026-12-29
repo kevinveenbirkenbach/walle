@@ -207,7 +207,7 @@ class RestoreTest(Bench):
 
     def restore(self, typed):
         with contextlib.redirect_stdout(None):
-            return restore.restore(self.config, self.day, typed, unsaved=False)
+            return restore.restore(self.config, self.day, typed, unsaved=False, emptied=False)
 
     def test_deleted_people_go_before_the_state_is_kept_and_brought_back(self):
         self.assertIn("gone: 1", self.restore(self.day))

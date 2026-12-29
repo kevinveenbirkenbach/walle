@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import ssl
 import sys
@@ -40,11 +41,9 @@ async def sync(request: web.Request) -> web.Response:
     seconds = int(request.query["timeout"]) / 1000
     room = json.loads(request.query["filter"])["room"]["rooms"][0]
     async with CHANGED:
-        try:
+        with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(seconds):
                 await CHANGED.wait_for(lambda: len(NOTES) > since)
-        except TimeoutError:
-            pass
     events = {"timeline": {"events": NOTES[since:]}}
     return web.json_response(
         {"next_batch": str(len(NOTES)), "rooms": {"join": {room: events}}}

@@ -12,6 +12,7 @@ KINDS = ("film", "piece")
 NAME = "[a-z0-9-]+"
 PLACES = ("pi", "station")
 GATES = ("render", "upload", "public")
+STRAIGHT, CURLY = "'", "\u2019"
 STATES = (
     "needs-assets", "ready", "assigned", "running", "rendered", "verified", "uploaded-private", "scheduled", "public", "failed"
 )
@@ -136,6 +137,29 @@ def close(entry: dict) -> dict:
     return {"gate": entry["gate"], "text": entry["text"], "evidence": ""}
 
 
+def upload_of(home: Path, name: str) -> Path:
+    """Returns:
+        The file that remembers the upload of this job.
+    """
+    return home / "uploads" / f"{name}.json"
+
+
+@contextmanager
+def held(home: Path, name: str, title: str):
+    """Args:
+        home: the private folder of the queue. Nobody else can change its board inside the block.
+        name: the job.
+        title: the title an upload begins with inside the block.
+
+    Raises:
+        Refused: the job has another title by now.
+    """
+    with opened(home) as board:
+        if find(board, name)["title"] != title:
+            raise Refused(f"the title of {name} changed in the meantime, so start the upload again with a new `sheet`")
+        yield
+
+
 def change(board: dict, home: Path, name: str, facts: dict) -> None:
     """Args:
         board: the board.
@@ -153,7 +177,7 @@ def change(board: dict, home: Path, name: str, facts: dict) -> None:
         raise Refused(f"{name} is {job['state']}, its making cannot change any more")
     if job["state"] in ("uploaded-private", "scheduled", "public") and "title" in facts:
         raise Refused(f"{name} is uploaded, PeerTube has its title, so it cannot change here")
-    if "title" in facts and (home / "uploads" / f"{name}.json").exists():
+    if "title" in facts and upload_of(home, name).exists():
         raise Refused(f"the upload of {name} has begun with its title, so finish it before the title changes")
     if "gates" in facts:
         raise Refused("open a gate with evidence instead of replacing it")
@@ -164,12 +188,14 @@ def open_gate(board: dict, name: str, text: str, evidence: str) -> None:
     """Args:
         board: the board.
         name: the job.
-        text: the condition, word for word.
+        text: the condition, word for word; the straight and the curly apostrophe count as the same sign.
         evidence: who agreed where and when.
     """
     if not evidence.strip():
         raise Refused("the evidence is missing")
-    entries = [entry for entry in find(board, name)["gates"] if entry["text"] == text and not entry["evidence"]]
+    wanted = text.replace(CURLY, STRAIGHT)
+    same = [entry for entry in find(board, name)["gates"] if entry["text"].replace(CURLY, STRAIGHT) == wanted]
+    entries = [entry for entry in same if not entry["evidence"]]
     if not entries:
         raise Refused("no such open condition")
     entries[0]["evidence"] = evidence

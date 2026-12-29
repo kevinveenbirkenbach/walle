@@ -100,9 +100,54 @@ make why
 
 He answers in five plain sentences: heat, voltage, a power cut, a crash, a planned restart, or that he never was off and only the network was gone. When nothing proves the reason, he says that he does not know.
 
+## No program may take all the memory
+
+Memory here is the working memory (RAM) of the Pi, not what walle remembers. When one program eats all of it, the whole house stands still: no voice, no light switch, no answer. So each program gets a limit. When it wants more, only this one is stopped and starts again.
+
+The Pi can do this, but it is switched off when you buy it. `make setup-selfcare` switches it on with one word in the start options of the Pi. Nothing restarts now. The limits begin with the next restart, and you can wait for that. If you want them today:
+
+1. On the Pi, type `sudo reboot` and wait two minutes.
+2. On your own computer, run `make unlock` and type the disk passphrase.
+3. Run `make limits`.
+
+| You want to | Command |
+| --- | --- |
+| know whether the limits work | `make limits` answers in one sentence |
+| see how much each program takes | `make memory` prints one line per program: takes now, took at most in the last seven days, may take |
+| switch the limits off | `make undo-limits` takes the limits of the programs away at once, the boxes keep theirs; `make setup-selfcare` brings them back |
+
+After the restart walle tells you once that the limits work. When they do not, he tells you once a day and names the next step.
+
+When a program wants too much, this is what you hear:
+
+| What happens | What walle does |
+| --- | --- |
+| a program is stopped for the first time in an hour | it starts again by itself (on a Pi with Debian 12 a job such as `walle-grow` only with its next turn, and one without turns, such as `homedisk-unlock`, with the next start of the Pi), and you get one sentence: which one, and what does not work until it is back |
+| the second time | it starts again, and you hear nothing |
+| the third time | it stays off, and you get one sentence with the next step: `make start-program PROGRAM=<name>` starts it again. Three programs protect you and the Pi: the one that watches the heat, the one that keeps other programs from recording while walle is muted, and the one that watches guest mode. They start again each time, and you hear about it once an hour at most |
+| a program takes more than nine tenths of its limit | you hear it within ten minutes, once a day at most for each program |
+| the week is over | one message with every program that came close in this week. No such program, no message |
+
+A command of yours, such as a backup by hand, does not start again by itself. Then you hear that you should ask for it once more.
+
+A box is never switched off. When a whole box is full, one program in it is stopped, and you hear that once an hour at most.
+
+### Give a program more
+
+The limits are first values, so one can be too small. All of them stand in one file, `scripts/household/selfcare/walle_selfcare/memory/table.tsv`.
+
+1. Run `make memory` and look at `took at most`.
+2. In the file, find the line of the program and write a larger number into the column `limit_mib`. A quarter more than it took at most is a good number.
+3. Run `make setup-selfcare`. The new limit counts at once, without a restart. If the program stayed off, start it with `make start-program PROGRAM=<name>`.
+4. Run `make memory` again. The line at the end says whether everything still fits into your Pi.
+
+The number of a box stands in a second place too: write the same number behind `memory` in `inventory/live/host_vars/<PI_HOST>.yml`, for example `3840MiB`, and run `make deploy-pi`. When the box may take more than the table says, for example because walle was built before the limits came, he asks you for that once a week until it is done. A smaller number is your wish: he never asks about it, and only `make limits` and `make setup-selfcare` name it. Change the number when nobody needs him, because programs in the box can stop for a moment.
+
 ## Turn it off again
 
-First on the second machine, or it tells you that he fell silent:
+First take the limits of the programs away with `make undo-limits`, because nobody tells you any more when one is stopped.
+
+Then on the second machine, or it tells you that he fell silent:
 
 ```bash
 sudo systemctl disable --now walle-judge.timer

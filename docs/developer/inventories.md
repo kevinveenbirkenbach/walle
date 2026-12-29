@@ -9,7 +9,7 @@ walle splits its configuration into two Infinito.Nexus inventories. The split fo
 | Merged by | humans only | the agent |
 | Deployed with | Infinito.Nexus from the control host | Infinito.Nexus from inside the box |
 
-Neither inventory lives in this repository. Both are private repositories on the operator's Git server, because they hold vaulted secrets and personal settings. Today the scripts here keep both hosts in one live inventory under `inventory/live/` (git-ignored); the split moves each host into its own repository.
+Neither inventory lives in this repository. Both are private repositories on the operator's Git server, because they hold vaulted secrets and personal settings. `make guard-settings REPO=<folder of the repository>` keeps a commit with a secret in plain text out of every branch of that folder, and `make check-settings REPO=<folder of the repository>` looks through the commits there are. Today the scripts here keep both hosts in one live inventory under `inventory/live/` (git-ignored); the split moves each host into its own repository.
 
 ## This repository
 

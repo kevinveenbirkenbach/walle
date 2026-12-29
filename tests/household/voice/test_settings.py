@@ -241,6 +241,21 @@ class Start(Room):
         done = self.run_with_programs("bash", str(BOX / "install.sh"), more={})
         self.assertEqual((done.returncode, (self.path / "service").read_text().strip()), (1, "off"))
 
+    def test_the_installer_touches_nothing_when_its_base_lacks_a_name(self):
+        shutil.copy(BOX / "install.sh", self.path / "install.sh")
+        self.program("id", "zero")
+        self.program("apt-get", "fail")
+        self.program("systemctl", "stop_unit")
+        base = (BOX / "base.sh").read_text(encoding="utf-8")
+        for name in ("account", "box", "group", "guard", "home", "target", "units"):
+            with self.subTest(name):
+                (self.path / "service").write_text("on")
+                (self.path / "base.sh").write_text(f"{base}\nunset {name}\n", encoding="utf-8")
+                done = self.run_with_programs("bash", str(self.path / "install.sh"), more={})
+                self.assertNotEqual(done.returncode, 0)
+                self.assertRegex(done.stderr, rf"install\.sh.*\b{name}\b")
+                self.assertEqual((self.path / "service").read_text(), "on")
+
     def test_the_room_gets_no_tools_that_nobody_can_check(self):
         self.program("docker", "room_docker")
         for names, code in (("  - web\n  - no_mcp", 0), ('["web","vision","no_mcp"]', 0), ("  - web", 1), ("  - all\n  - no_mcp", 1), ("  - web\n  - door\n  - no_mcp", 1), ("  - '*'\n  - no_mcp", 1), ("", 1)):
@@ -325,6 +340,7 @@ class Forget(Room):
         done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
         for words in ("secret", "a title with"):
             self.assertNotIn(words, done.stdout + done.stderr)
+        self.complaint = done.stderr
         return done.returncode
 
     def told(self):
@@ -349,6 +365,15 @@ class Forget(Room):
         self.assertEqual(self.forget(), 1)
         (self.path / "locked-stuck").unlink()
         self.assertEqual(self.forget(), 0)
+
+    def test_a_question_that_cannot_go_is_told_from_the_first_night_on(self):
+        for name in ("busy", "gone"):
+            self.asked(self.room, name, 1.5)
+        (self.path / "locked-busy").touch()
+        self.assertEqual((self.forget(), self.left(self.room)), (0, {"busy"}))
+        self.assertIn("1 questions are older than a day", self.complaint)
+        (self.path / "locked-busy").unlink()
+        self.assertEqual((self.forget(), self.complaint), (0, ""))
 
     def test_deleted_words_that_stay_in_the_file_are_a_failure(self):
         (self.path / "locked-optimize").touch()

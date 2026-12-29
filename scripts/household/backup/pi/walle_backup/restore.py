@@ -59,12 +59,13 @@ def plan(config: Config, day: str, unsaved: bool) -> str:
     )
 
 
-def rehearse(config: Config, copy: Copy, second: Box, entries: dict[str, str]) -> str:
+def rehearse(config: Config, copy: Copy, second: Box, entries: dict[str, str], emptied: bool) -> str:
     """Args:
         config: the settings.
         copy: the copy to bring back.
         second: the second box, filled from it.
         entries: the people who must not come back.
+        emptied: whether an empty folder takes the place of each folder of them that is a link and leads nowhere.
 
     Returns:
         How many people had to be deleted again, and what the owner has to look at afterwards. The box is stopped, its
@@ -74,7 +75,8 @@ def rehearse(config: Config, copy: Copy, second: Box, entries: dict[str, str]) -
         Failure: when a check fails, so nothing is replaced.
     """
     wake(second)
-    gone = withdrawn.apply(config, second, entries)
+    said = withdrawn.empty_links(config, second, entries) if emptied else ""
+    gone = f"{withdrawn.apply(config, second, entries)}\n{said}".rstrip()
     second.incus("snapshot", "create", second.name, CLEAN)
     judge(copy, examine(config, second))
     second.incus("stop", second.name, "--force")
@@ -179,12 +181,13 @@ def replace(config: Config, second: Box, entries: dict[str, str], unsaved: bool)
     own.drop_snapshot(BEFORE)
 
 
-def restore(config: Config, day: str, typed: str, unsaved: bool) -> str:
+def restore(config: Config, day: str, typed: str, unsaved: bool, emptied: bool) -> str:
     """Args:
         config: the settings.
         day: the day of a copy, or its day and time.
         typed: the date the owner typed after reading the plan.
         unsaved: whether the present state goes without a copy of it.
+        emptied: whether an empty folder takes the place of a deleted person's folder that is a link and leads nowhere.
 
     Returns:
         What was checked and brought back.
@@ -198,7 +201,7 @@ def restore(config: Config, day: str, typed: str, unsaved: bool) -> str:
     warning = withdrawn.collect(config)
     with named(), second_box(config, copy) as second:
         entries = withdrawn.entries_of(config)
-        checked = rehearse(config, copy, second, entries)
+        checked = rehearse(config, copy, second, entries, emptied)
         replace(config, second, entries, unsaved)
         note({"cut": ""})
     said = f"\nWARNING: the newest list of deletions could not be read: {warning}" if warning else ""

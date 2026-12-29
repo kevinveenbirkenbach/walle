@@ -15,6 +15,8 @@ A folder is also red when `unittest` would leave something out without a word: a
 
 The tests of the toy robot Cozmo need the libraries of its service, which that job does not install, so it skips them. `.github/workflows/entry-cozmo.yml` runs all of them against a simulated robot and a real browser, whenever a file of Cozmo changes.
 
+When a file of the [smart home](smart-home.md) changes, the job `home` of `tests.yml` runs `make test-home` against a real Home Assistant. It takes about 45 minutes. The image in it is the one core pins: move both together. The job `result` does not wait for it, so look at it yourself before you merge.
+
 When a part of [growing](../../scripts/pi/grow/README.md) changes, the job `journey` of `tests.yml` lets one skill go the whole way between two containers.
 
 The block below does the same at home from the root of the repository, with Python 3.14, Node and git installed. A package that a test needs stands in `tests/requirements.txt` with its exact version and hashes: add the line `name==version`, then run `uv pip compile --universal --python-version 3.14 --only-binary :all: --emit-build-options --generate-hashes --no-annotate --no-header tests/requirements.txt -o tests/requirements.txt`.

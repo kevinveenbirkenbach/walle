@@ -23,16 +23,20 @@ class SwitchTest(unittest.TestCase):
     def make(self, *words, **more):
         """Args:
             words: for make.
-            more: further variables, HAS_GPU, STUCK and RUNNING for the stand-in.
+            more: further variables, HAS_GPU, STUCK, RUNNING and BUILT for the stand-in.
         """
         environment = os.environ | {
-            "HOME": str(self.home), "CALLS": str(self.home / "calls"), "HAS_GPU": "",
+            "HOME": str(self.home), "CALLS": str(self.home / "calls"), "HAS_GPU": "", "BUILT": "sha256:only",
             "PATH": f"{self.programs}{os.pathsep}{os.environ['PATH']}",
         }
         return subprocess.run(["make", "-s", *words], cwd=ROOT, env=environment | more, capture_output=True, text=True, check=False)
 
-    def films_on(self, has_gpu):
-        return self.make("films-on", f"FOLDER={self.home}/render", HAS_GPU=has_gpu)
+    def films_on(self, has_gpu, **more):
+        return self.make("films-on", f"FOLDER={self.home}/render", HAS_GPU=has_gpu, **more)
+
+    def removed(self):
+        calls = (self.home / "calls").read_text(encoding="utf-8").splitlines()
+        return [call.split()[-1] for call in calls if call.startswith("docker image rm sha256:")]
 
     def active(self):
         """Returns:
@@ -71,6 +75,26 @@ class SwitchTest(unittest.TestCase):
                 self.films_on(has_gpu)
                 self.assertEqual(self.images(), left)
                 (self.home / "calls").unlink()
+
+    def test_the_image_of_the_last_version_goes_and_the_present_one_stays(self):
+        for built, gone in (("sha256:one", []), ("sha256:one", []), ("sha256:two", ["sha256:one"])):
+            done = self.films_on("yes", BUILT=built)
+            self.assertEqual((done.returncode, self.removed()), (0, gone), done.stderr)
+        self.films_on("", BUILT="sha256:three")
+        self.assertEqual(self.removed(), ["sha256:one"])
+
+    def test_an_old_image_to_which_the_owner_gave_a_name_stays(self):
+        self.films_on("yes", BUILT="sha256:one")
+        environment = os.environ | {"CALLS": str(self.home / "calls")}
+        subprocess.run([str(self.programs / "docker"), "tag", "walle-films", "walle-films:good"], env=environment, check=True)
+        self.assertEqual(self.films_on("yes", BUILT="sha256:two").returncode, 0)
+        self.assertEqual(self.removed(), [])
+
+    def test_an_old_image_that_still_makes_a_film_stops_nothing_and_is_named(self):
+        self.films_on("yes", BUILT="sha256:one")
+        done = self.films_on("yes", BUILT="sha256:two", STUCK="yes")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("docker image rm sha256:one", done.stderr)
 
     def test_off_ends_the_looks_and_the_running_film_and_keeps_the_pieces(self):
         self.films_on("yes")

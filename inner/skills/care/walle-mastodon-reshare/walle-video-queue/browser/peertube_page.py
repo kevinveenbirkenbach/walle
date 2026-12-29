@@ -5,9 +5,10 @@ from pathlib import Path
 
 import page
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "peertube"))
+sys.path += [str(Path(__file__).resolve().parents[1] / folder) for folder in ("peertube", "scripts")]
 
 films = importlib.import_module("films")
+boards = importlib.import_module("board")
 
 
 def door(js):
@@ -21,7 +22,10 @@ def door(js):
 
 
 def upload(js, sheet: dict, kept: str, seconds: int) -> list[str]:
-    return films.upload(door(js), sheet, kept, seconds)
+    ask, memory = door(js), Path(kept)
+    with boards.held(memory.parents[1], memory.stem, sheet["fields"]["name"]):
+        films.resume(ask, sheet, kept)
+    return films.upload(ask, sheet, kept, seconds)
 
 
 def schedule(js, uuid: str, moment: str) -> str:

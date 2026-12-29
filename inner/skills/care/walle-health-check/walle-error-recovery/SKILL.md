@@ -54,7 +54,7 @@ When you get a script error instead of a report, the program itself failed. Do n
    sudo docker exec --user hermes hermes python3 -B /opt/data/skills/charter/care/walle-health-check/walle-error-recovery/scripts/error_recovery.py close <id> fixed
    ```
 
-   Say `fixed` when the cause is gone, and `handed_over` when the operator has to decide or a pull request waits. The program closes the incident for good only when it sees a clean run. A new failure after `fixed` opens it again, at the earliest a day after your last call.
+   Say `fixed` when the cause is gone, and `handed_over` when the operator has to decide or a pull request waits. The program closes the incident for good only when it sees a clean run. A new failure after `fixed` opens it again, at the earliest a day after your last call. Did you answer none of the calls? Then a clean run ends the incident too, and the next failure is a new one.
 
 The same command with `look` instead of `close <id> fixed` shows every incident that is not over. It changes nothing.
 

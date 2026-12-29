@@ -66,6 +66,22 @@ class Topics:
         self.save()
         return new
 
+    def once(self, topic, text, seconds):
+        """Args:
+            topic: a single event, or something that is told again and again while it holds.
+            text: what the owner reads.
+            seconds: time after the last message about it in which it is not told again.
+
+        Returns:
+            True when the owner gets this text now.
+        """
+        entry = self.entry(topic)
+        if entry["text"] or self.ages(topic) < seconds:
+            return False
+        entry.update(text=text, at=self.now, tried=None)
+        self.save()
+        return True
+
     def cover(self, topic):
         """Args:
             topic: a smaller trouble that a bigger one already tells about.

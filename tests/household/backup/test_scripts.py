@@ -8,11 +8,11 @@ import subprocess
 import tempfile
 import time
 import unittest.mock
-import zipfile
 from pathlib import Path
 
 from scripts.household.backup.pi.in_box import inside
 from scripts.household.backup.pi.walle_backup import run, trial, withdrawn
+from tests.household.backup._bench import Here, packed
 
 ROOT = Path(__file__).resolve().parents[3]
 SERVER = ROOT / "scripts/household/backup/second"
@@ -193,25 +193,16 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual((self.store.is_dir(), "exists already" in done.stderr), (made, not made), done.stderr)
 
 
-class Here:
-    def run(self, *words, timeout, stdin):
-        return run.call(words, stdin=stdin, timeout=timeout)
-
-
 class BuildTest(unittest.TestCase):
     def test_the_program_for_the_pi_brings_a_deletion_that_works_in_another_box(self):
         with tempfile.TemporaryDirectory() as folder:
             place, consent = Path(folder), "20260814T193207Z"
-            built = place / "walle-backup.pyz"
-            subprocess.run(["bash", str(ROOT / "scripts/household/backup/build.sh"), str(built)], check=True)
-            with zipfile.ZipFile(built) as packed:
-                program = packed.read("walle_backup/forget.pyz")
             (place / "data/people" / consent).mkdir(parents=True)
             settings = unittest.mock.Mock(agent_data=str(place / "data"), folder=folder)
             with (
                 unittest.mock.patch.object(withdrawn, "PROGRAM", str(place / "sent.pyz")),
                 unittest.mock.patch.object(withdrawn, "KEPT", place / "kept.csv"),
-                unittest.mock.patch.object(withdrawn.pkgutil, "get_data", return_value=program),
+                unittest.mock.patch.object(withdrawn.pkgutil, "get_data", packed(place)),
             ):
                 said = withdrawn.apply(settings, Here(), {consent: "2026-10-01"})
                 self.assertEqual(said.splitlines()[0], "gone: 1")
@@ -224,13 +215,9 @@ class BuildTest(unittest.TestCase):
 
     def test_the_program_for_the_pi_asks_the_copy_to_count_its_chats(self):
         with tempfile.TemporaryDirectory() as folder:
-            built = Path(folder) / "walle-backup.pyz"
-            subprocess.run(["bash", str(ROOT / "scripts/household/backup/build.sh"), str(built)], check=True)
-            with zipfile.ZipFile(built) as packed:
-                carried = {name: packed.read(f"walle_backup/{name}") for name in ("inside.py", "messages.sql")}
             answer = json.dumps([[name, True, "", 1] for name in trial.CHECKS])
             box = unittest.mock.Mock(**{"run.return_value": answer})
-            with unittest.mock.patch.object(trial.pkgutil, "get_data", lambda _package, name: carried[name]):
+            with unittest.mock.patch.object(trial.pkgutil, "get_data", packed(Path(folder))):
                 trial.examine(unittest.mock.Mock(), box)
             with contextlib.closing(sqlite3.connect(Path(folder) / "state.db")) as db:
                 db.executescript((Path(__file__).parent / "inside/chats.sql").read_text(encoding="utf-8"))
@@ -278,6 +265,11 @@ class ControlTest(unittest.TestCase):
                 done = self.run_step("restore.sh", *date)
                 self.assertNotEqual(done.returncode, 0)
                 self.assertIn("DATE", done.stderr)
+
+    def test_only_the_word_empty_puts_folders_in_place_of_links(self):
+        done = self.run_step("restore.sh", "2026-12-21", "", "yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("LINKS", done.stderr)
 
     def test_only_a_clear_no_skips_the_safety_copy(self):
         for value in ("yes", "No", "0"):

@@ -10,7 +10,7 @@ from pathlib import Path
 from . import news, night, restore, second, trial, withdrawn
 from .box import Box
 from .config import Config, heal, load, note, read_state
-from .repo import Copy, Repo
+from .repo import Copy, Repo, need_restic
 from .run import Failure, named, single
 
 PATIENCE = {"night": 4 * 3600, "monthly": 6 * 3600}
@@ -171,6 +171,7 @@ def monthly(config: Config) -> str:
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="walle-backup")
     steps = top.add_subparsers(dest="step", required=True)
+    steps.add_parser("fits")
     for name in ("prepare", "night", "now", "watch", "monthly", "list", "status", "news-test"):
         steps.add_parser(name)
     for name in ("test", "plan"):
@@ -178,6 +179,7 @@ def parser() -> argparse.ArgumentParser:
     bring = steps.add_parser("restore")
     bring.add_argument("day")
     bring.add_argument("typed")
+    bring.add_argument("--empty-links", action="store_true")
     for name in ("plan", "restore"):
         steps.choices[name].add_argument("--unsaved", action="store_true")
     steps.add_parser("fetch").add_argument("month")
@@ -212,7 +214,7 @@ def run(config: Config, args: argparse.Namespace) -> str:
         "now": lambda: night.night(config, again=True),
         "monthly": lambda: monthly(config),
         "test": lambda: trial.trial(config, args.day),
-        "restore": lambda: restore.restore(config, args.day, args.typed, args.unsaved),
+        "restore": lambda: restore.restore(config, args.day, args.typed, args.unsaved, args.empty_links),
         "fetch": lambda: second.fetch(config, args.month),
     }
     now = datetime.datetime.now().astimezone().isoformat()
@@ -232,7 +234,7 @@ def main() -> None:
     args = parser().parse_args()
     try:
         with named():
-            print(run(load(), args))
+            print(need_restic() if args.step == "fits" else run(load(), args))
     except Failure as error:
         print(f"FAIL: {error}", file=sys.stderr)
         sys.exit(1)

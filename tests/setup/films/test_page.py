@@ -7,17 +7,36 @@ import struct
 import tempfile
 import unittest
 import unittest.mock
+import zlib
 from pathlib import Path
 
 import film
 from browser import Browser, PageError
 
 ENCODER = Path(__file__).with_name("programs") / "encoder.sh"
+GREY = (100, 100, 100)
 
 
 def png(width, height):
     head = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", width, height)
     return "data:image/png;base64," + base64.b64encode(head).decode()
+
+
+def drawing(*point):
+    """Args:
+        point: red, green and blue of the last point; all others are grey.
+
+    Returns:
+        A whole PNG of 16 x 9 as a data URL.
+    """
+    def part(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    points = [bytes((*GREY, 255))] * 143 + [bytes((*point, 255))]
+    rows = b"".join(b"\0" + b"".join(points[start : start + 16]) for start in range(0, 144, 16))
+    head = struct.pack(">IIBBBBB", 16, 9, 8, 6, 0, 0, 0)
+    whole = film.PNG + part(b"IHDR", head) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
+    return film.START + base64.b64encode(whole).decode()
 
 
 class TestPicture(unittest.TestCase):
@@ -51,6 +70,23 @@ class TestGap(unittest.TestCase):
         with unittest.mock.patch.object(film.subprocess, "run") as run, self.assertRaises(PageError):
             run.return_value.stdout = ""
             film.gap(b"one", b"two")
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+class TestTwoRealPictures(unittest.TestCase):
+    def test_one_point_stops_the_film_just_above_the_limit_and_not_at_it(self):
+        third, page = film.ROUNDING // 3, unittest.mock.Mock()
+        red, green, blue = GREY
+        still = ((red + third, green - third, blue + third), (red, green, blue - 3 * third))
+        above = ((red + third, green - third, blue + third + 1), (red - 3 * third - 1, green, blue))
+        for point in still:
+            with self.subTest(still=point):
+                page.ask.side_effect = [drawing(*GREY), drawing(*point)]
+                self.assertTrue(film.steady(page, 1, (16, 9)).startswith(film.PNG))
+        for point in above:
+            with self.subTest(above=point), self.assertRaisesRegex(PageError, "two different pictures"):
+                page.ask.side_effect = [drawing(*GREY), drawing(*point)]
+                film.steady(page, 1, (16, 9))
 
 
 class TestJoin(unittest.TestCase):

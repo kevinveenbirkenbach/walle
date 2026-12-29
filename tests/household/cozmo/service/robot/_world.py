@@ -150,9 +150,33 @@ class World:
         lip = LIP[0] <= along <= LIP[1] and abs(left) < 30.0
         return self.lifted or lip or not self._on_table(x, y)
 
+    def swing(self, x: float, y: float, angle: float) -> tuple[float, float]:
+        """Args:
+            x: a place on the table, in mm.
+            y: a place on the table, in mm.
+            angle: radians.
+
+        Returns:
+            Where the place lies once it was turned round the robot by that angle.
+        """
+        c, s = math.cos(angle), math.sin(angle)
+        ahead, left = x - self.x, y - self.y
+        return self.x + c * ahead - s * left, self.y + s * ahead + c * left
+
     def follow(self, step: Step | Bend) -> None:
         with self.lock:
             self.path.append(step)
+
+    def misjudge(self, angle: float) -> None:
+        """Args:
+            angle: radians the robot turned on the spot without noticing, which take its whole way with them.
+        """
+        for step in self.path:
+            step.x, step.y = self.swing(step.x, step.y, angle)
+            if isinstance(step, Bend):
+                step.angle += angle
+            elif step.heading is not None:
+                step.heading += angle
 
     def stop(self) -> None:
         with self.lock:

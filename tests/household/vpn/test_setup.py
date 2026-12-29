@@ -1,9 +1,21 @@
+import json
+import subprocess
 import unittest
 from functools import partial
 
+import yaml
+
 from tests.household.vpn import _samples as samples
 from tests.household.vpn import _terminal as terminal
-from tests.household.vpn._workspace import BLOCKED, RULES, SERVERS, WorkspaceTest
+from tests.household.vpn._workspace import (
+    BIN,
+    BLOCKED,
+    DEVICE,
+    ROOT,
+    RULES,
+    SERVERS,
+    WorkspaceTest,
+)
 
 MISSING, DESTROY = "[yes/no]: ", "[yes/no]: "
 
@@ -39,6 +51,23 @@ class SetupTest(WorkspaceTest):
     def switch(self, value):
         command = ["bash", "scripts/household/vpn/switch.sh", value]
         return terminal.run(command, self.space.environment(), self.space.root, [], 60)
+
+    def lines(self):
+        return [line for path in (self.space.pi_vars, self.space.servers) for line in path.read_text().splitlines()]
+
+    def witness(self):
+        folder = self.space.root / "temporary"
+        folder.mkdir()
+        return {
+            **self.space.environment(),
+            "ANSIBLE_VAULT_BIN": str(BIN / "_witness.py"),
+            "FAKE_WITNESS": str(self.space.root / "witness.log"),
+            "TMPDIR": str(folder),
+        }
+
+    def witnessed(self):
+        log = self.space.root / "witness.log"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
     def set_up_and_switched_off(self):
         self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
@@ -78,6 +107,54 @@ class SetupTest(WorkspaceTest):
                 if path.is_file():
                     self.assertNotIn(secret.encode(), path.read_bytes(), path)
 
+    def test_no_process_and_no_file_but_the_downloaded_one_holds_a_key_while_it_is_encrypted(self):
+        answers = [(MISSING, "no"), (DESTROY, "yes")]
+        command = ["bash", "scripts/household/vpn/setup.sh", str(self.file)]
+        status, shown = terminal.run(command, self.witness(), self.space.root, answers, 60)
+        self.assertEqual(status, 0, shown)
+        names = ("provider_private_key", "provider_preshared_key")
+        self.assertEqual(self.witnessed(), [{"key": name, "seen": [self.file.name]} for name in names])
+
+    def test_the_witness_sees_a_key_in_a_process_and_in_a_file(self):
+        environment = self.witness()
+        (self.space.root / "temporary" / "left").write_text(self.private, encoding="utf-8")
+        for key, extra, argument in (("environ", {"LEFT": self.private}, "x"), ("cmdline", {}, self.private)):
+            with self.subTest(key=key):
+                command = [BIN / "_witness.py", argument, "name"]
+                run = {**environment, **extra}
+                subprocess.run(command, input=self.private.encode(), env=run, check=True, capture_output=True)
+                self.assertLessEqual({key, "left", self.file.name}, set(self.witnessed()[-1]["seen"]))
+
+    def test_every_key_is_a_vault_value_and_the_rest_is_plain(self):
+        self.credentials()
+        root = yaml.compose(self.space.pi_vars.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
+        for name in ("applications", "svc-net-wireguard"):
+            root = next(value for key, value in root.value if key.value == name)
+        tags = {path: node.tag for path, node in self.leaves(root, ())}
+        vaulted = {path[-1] for path, tag in tags.items() if tag == "!vault"}
+        self.assertEqual(vaulted, {"provider_private_key", "provider_preshared_key"})
+        provider = self.space.role()["networks"]["provider"]
+        self.assertEqual(provider["address"], "10.139.7.21/32")
+        self.assertEqual(provider["public_key"], self.public)
+        self.assertEqual(provider["endpoint"], {"host": samples.SERVER, "port": 1637})
+        self.assertEqual(provider["dns"], ["10.128.0.1"])
+
+    def leaves(self, node, path):
+        if isinstance(node, yaml.ScalarNode):
+            return [(path, node)]
+        inner = [(key.value, value) for key, value in node.value] if isinstance(node, yaml.MappingNode) else enumerate(node.value)
+        return [leaf for name, value in inner for leaf in self.leaves(value, (*path, name))]
+
+    def test_a_file_others_can_read_is_closed_and_named_in_one_sentence(self):
+        for mode, times in ((0o644, 1), (0o600, 0)):
+            with self.subTest(mode=oct(mode)):
+                self.file.chmod(mode)
+                shown = self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)[1]
+                said = [line for line in shown.splitlines() if "Other users of this computer" in line]
+                self.assertEqual(len(said), times, shown)
+                self.assertEqual([line for line in said if str(self.file) not in line], [])
+                self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
+
     def test_second_file_replaces_the_first_and_nothing_else(self):
         self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
@@ -94,7 +171,13 @@ class SetupTest(WorkspaceTest):
         self.assertEqual(first.split("\nusers:")[1], second.split("\nusers:")[1])
 
     def test_missing_device_stops_before_anything_is_written(self):
-        self.unchanged(lambda: self.setup([(MISSING, "yes")], self.file))
+        second = "    - {cidr: 192.168.7.21/32, proto: udp, port: 1900, reason: loudspeaker}\n"
+        self.space.access.write_text(DEVICE + second, encoding="utf-8")
+        shown = self.unchanged(lambda: self.setup([(MISSING, "yes")], self.file))
+        listed = [line.split(" (not in")[0].strip() for line in shown.splitlines() if line.startswith("  - ")]
+        wanted = ["- 192.168.7.20/32 tcp port 8096: films", "- 192.168.7.21/32 udp port 1900: loudspeaker"]
+        self.assertEqual(listed, wanted)
+        self.assertEqual(shown.count(MISSING), 1)
 
     def test_core_that_locks_the_box_in_is_refused(self):
         self.set_up_and_switched_off()
@@ -182,17 +265,17 @@ class SetupTest(WorkspaceTest):
             )
         )
 
-    def test_switch_changes_one_line(self):
+    def test_make_vpn_off_and_vpn_on_change_one_line_and_name_the_deploy(self):
         self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)
-        on = self.space.pi_vars.read_text().splitlines()
-        self.assertEqual(self.switch("off")[0], 0)
-        off = self.space.pi_vars.read_text().splitlines()
-        self.assertEqual(len([1 for a, b in zip(on, off, strict=True) if a != b]), 1)
-        self.assertIs(self.space.role()["networks"]["provider"]["enabled"], False)
-        status, shown = self.switch("on")
-        self.assertEqual(status, 0, shown)
-        self.assertIn("make deploy-pi", shown)
-        self.assertEqual(self.space.pi_vars.read_text().splitlines(), on)
+        on = self.lines()
+        for target, enabled, changed in (("vpn-off", False, 1), ("vpn-on", True, 0)):
+            with self.subTest(target=target):
+                command = ["make", "-f", str(ROOT / "make/vpn.mk"), target]
+                status, shown = terminal.run(command, self.space.environment(), self.space.root, [], 60)
+                self.assertEqual(status, 0, shown)
+                self.assertIn("  make deploy-pi", shown.splitlines())
+                self.assertEqual(sum(old != new for old, new in zip(on, self.lines(), strict=True)), changed)
+                self.assertIs(self.space.role()["networks"]["provider"]["enabled"], enabled)
 
     def test_switch_on_puts_the_pi_back_into_the_group(self):
         self.setup([(MISSING, "no"), (DESTROY, "no")], self.file)

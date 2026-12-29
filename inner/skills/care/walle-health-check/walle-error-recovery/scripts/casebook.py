@@ -10,6 +10,8 @@ from history import SLACK
 HOUR, DAY = 3600, 86400
 TRANSIENT = ("network", "timeout", "limit", "interrupted")
 RESULTS = ("fixed", "handed_over")
+TOLD = ("told", "relapsed")
+AFRESH = {"status": "open", "wakes": 0, "checks": 0, "checked_runs": 0, "is_stuck": False}
 FIELDS = {
     "job", "kind", "http", "error", "first", "last", "runs", "status", "checks", "checked_runs", "wakes", "told",
     "openings", "healed", "is_stuck",
@@ -50,6 +52,10 @@ def opened(fault, told, openings):
         "first": fault.end, "last": fault.end, "runs": 1, "status": "open", "checks": 0, "checked_runs": 0, "wakes": 0,
         "told": told, "openings": [*openings, fault.end], "healed": False, "is_stuck": False,
     }
+
+
+def ran_clean(case, clean):
+    return case["job"] in clean and clean[case["job"]] > case["last"]
 
 
 class Casebook:
@@ -112,17 +118,39 @@ class Casebook:
         if old["status"] == "recovered":
             cases[name] = opened(fault, old["told"], old["openings"])
             return
+        if old["status"] == "told" and old["healed"] and not self.has_call_left(old):
+            old["status"] = "relapsed"
         old["runs"] += 1
         old["last"] = max(old["last"], fault.end)
         if old["status"] == "fixed":
-            old |= {"status": "open", "wakes": 0, "checks": 0, "checked_runs": 0, "is_stuck": False}
+            old |= AFRESH
+
+    def is_unanswered(self, case, now):
+        return case["status"] in TOLD and now - case["told"] >= self.limits["answer_hours"] * HOUR
+
+    def has_call_left(self, case):
+        return case["wakes"] < self.limits["wakes"]
+
+    def end_unanswered(self, clean, now):
+        """Args:
+            clean: the end of the newest clean run of each job.
+            now: the time of this scan.
+        """
+        for case in self.state["cases"].values():
+            case["healed"] = ran_clean(case, clean)
+            if self.has_call_left(case) or not self.is_unanswered(case, now):
+                continue
+            if case["healed"]:
+                case["status"] = "recovered"
+            elif case["status"] == "relapsed":
+                case |= AFRESH
 
     def settle(self, clean):
         """Args:
             clean: the end of the newest clean run of each job.
         """
         for case in self.state["cases"].values():
-            case["healed"] = case["job"] in clean and clean[case["job"]] > case["last"]
+            case["healed"] = ran_clean(case, clean)
             heals_alone = case["status"] == "open" and case["kind"] in TRANSIENT and not self.is_flapping(case)
             if case["healed"] and (heals_alone or case["status"] in RESULTS):
                 case["status"] = "recovered"
@@ -155,10 +183,9 @@ class Casebook:
             case["checked_runs"] = case["runs"]
 
     def is_due(self, case, now):
-        rested = now - case["told"]
         if case["status"] == "told":
-            return rested >= self.limits["answer_hours"] * HOUR and case["wakes"] < self.limits["wakes"]
-        if case["status"] != "open" or rested < self.limits["quiet_hours"] * HOUR:
+            return self.is_unanswered(case, now) and self.has_call_left(case)
+        if case["status"] != "open" or now - case["told"] < self.limits["quiet_hours"] * HOUR:
             return False
         return case["kind"] not in TRANSIENT or case["is_stuck"] or self.is_flapping(case)
 
@@ -182,7 +209,7 @@ class Casebook:
         return {
             "id": name, "job": case["job"], "kind": case["kind"], "http": case["http"], "error": case["error"],
             "first": stamp(case["first"]), "last": stamp(case["last"]), "runs": case["runs"], "status": case["status"],
-            "clean_run_since": case["healed"], "last_call": case["wakes"] >= self.limits["wakes"],
+            "clean_run_since": case["healed"], "last_call": not self.has_call_left(case),
         }
 
     def unsettled(self):
@@ -190,7 +217,7 @@ class Casebook:
 
     def close(self, name, result):
         cases = self.state["cases"]
-        if result not in RESULTS or name not in cases or cases[name]["status"] not in ("told", *RESULTS):
+        if result not in RESULTS or name not in cases or cases[name]["status"] not in (*TOLD, *RESULTS):
             raise SystemExit("Expected a reported incident and the result fixed or handed_over.")
         cases[name]["status"] = result
 

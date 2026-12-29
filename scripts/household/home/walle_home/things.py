@@ -26,6 +26,7 @@ OTHER = "other"
 NAMELESS, SOMETHING = "a sensor", "a device"
 ANSWER_SECONDS = 10
 SETTLE_SECONDS = 5
+REWRITE_SECONDS = 0.5
 BLIND = "this device does not report whether it switched"
 SILENT = "it has not answered, so I do not know whether it switched"
 STUBBORN = "it answered, but it did not switch"
@@ -45,6 +46,7 @@ class Unit:
     battery: str | None
     device_id: str | None
     aliases: tuple[str, ...]
+    watched: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -189,12 +191,16 @@ def _units_of(
         battery=_battery(entities),
         device_id=entities[0].device_id,
         aliases=aliases,
+        watched=(),
     )
     if dangers(whole.readings):
         return [whole]
     switches, moves = _switches(entities), _has(entities, MOVES)
-    if _has(entities, FORBIDDEN | {"siren"}) or (moves and not switches):
-        return [replace(whole, kind=OTHER, forbidden=True, readings={})]
+    unseen = replace(whole, kind=OTHER, forbidden=True, readings={})
+    if _has(entities, FORBIDDEN | {"siren"}):
+        return [unseen]
+    if moves and not switches:
+        return [replace(unseen, watched=tuple(sorted(whole.readings.values())))]
     whole = replace(whole, forbidden=moves)
     if switches:
         return _switched(whole, names, key, switches)
@@ -264,6 +270,7 @@ def _unreadable(entity: entity_registry.RegistryEntry) -> Unit:
         battery=None,
         device_id=entity.device_id,
         aliases=(),
+        watched=(),
     )
 
 
@@ -352,6 +359,23 @@ def _word(hass: HomeAssistant, entity_id: str) -> tuple[str, datetime] | None:
     return state.state, own
 
 
+def _answer(hass: HomeAssistant, entity_id: str, echoes: list[Any]) -> str | None:
+    """
+    Returns:
+        The state the device reported itself, or None. Home Assistant writes the
+        same state again when an entry of its registry changes; that is no report.
+    """
+    word = _word(hass, entity_id)
+    if word is None or word in echoes:
+        return None
+    entry = entity_registry.async_get(hass).async_get(entity_id)
+    if entry is not None and echoes[0] is not None and word[0] == echoes[0][0]:
+        age = (word[1] - entry.modified_at).total_seconds()
+        if 0 <= age < REWRITE_SECONDS:
+            return None
+    return word[0]
+
+
 async def _echoes(hass: HomeAssistant, entity_id: str, action: str) -> list[Any] | None:
     """
     Returns:
@@ -366,7 +390,7 @@ async def _echoes(hass: HomeAssistant, entity_id: str, action: str) -> list[Any]
             await hass.services.async_call(
                 domain, f"turn_{action}", target, blocking=True
             )
-            spoke = _word(hass, entity_id) != before
+            spoke = _answer(hass, entity_id, [before]) is not None
             await hass.services.async_call(
                 "homeassistant", "update_entity", target, blocking=True
             )
@@ -385,9 +409,8 @@ async def _settled(
 ) -> bool | None:
     said = None
     for _ in range(SETTLE_SECONDS * 10):
-        word = _word(hass, entity_id)
-        if word is not None and word not in echoes:
-            said = word[0] == wanted
+        if (answer := _answer(hass, entity_id, echoes)) is not None:
+            said = answer == wanted
         if said:
             break
         await asyncio.sleep(0.1)

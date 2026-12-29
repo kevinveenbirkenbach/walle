@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import tempfile
 import unittest
 import unittest.mock
 import urllib.error
@@ -17,6 +18,9 @@ PLACES = {
 
 class OneCommentTest(unittest.TestCase):
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state = ["--state", f"{folder.name}/pulls.json"]
         self.asked = []
         self.row = {"user": {"login": "robot[bot]"}, "body": "a\nGREEN x", "path": "main.py", "line": 4}
 
@@ -27,7 +31,7 @@ class OneCommentTest(unittest.TestCase):
     def shown(self, address):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            one_comment.main([address, "--known", "operator", "--known", "robot[bot]"], self.get)
+            one_comment.main([address, "--known", "operator", "--known", "robot[bot]", *self.state], self.get)
         return json.loads(out.getvalue())
 
     def test_exactly_the_one_comment_is_read_and_shown(self):
@@ -46,10 +50,10 @@ class OneCommentTest(unittest.TestCase):
             self.assertNotIn("GREEN", str(stop.exception))
 
     def test_only_a_comment_that_is_gone_is_left_out(self):
-        for code, words in ((429, "in an hour"), (502, "in an hour"), (404, "the next one")):
+        for code, words in ((429, "names it again"), (502, "names it again"), (404, "the next one")):
             refuse = unittest.mock.Mock(side_effect=urllib.error.HTTPError(PULL, code, "", {}, None))
             with self.subTest(code), self.assertRaisesRegex(SystemExit, words):
-                one_comment.main([f"{PULL}#issuecomment-1", "--known", "operator"], refuse)
+                one_comment.main([f"{PULL}#issuecomment-1", "--known", "operator", *self.state], refuse)
 
     def test_the_address_of_a_whole_page_is_refused(self):
         for address in (PULL, f"{PULL}#issuecomment-", f"{PULL}/files#discussion_r2", "https://example.org/#issuecomment-1"):

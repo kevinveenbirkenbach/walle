@@ -200,7 +200,7 @@ class TestBox(unittest.TestCase):
             shutil.copy(STAND_IN, place / "docker")
             (place / "docker").chmod(0o755)
             search = f"{place}{os.pathsep}{os.environ['PATH']}"
-            with unittest.mock.patch.dict(os.environ, {"PATH": search, "CALLS": str(place / "calls"), "HAS_GPU": "yes"}):
+            with unittest.mock.patch.dict(os.environ, {"PATH": search, "CALLS": str(place / "calls"), "HAS_GPU": "yes", "BUILT": "sha256:only"}):
                 box.run(["x"], place / "film.bin", 10)
                 box.run(["x"], place / "film.bin", 10)
             calls = [line.split() for line in (place / "calls").read_text(encoding="utf-8").splitlines()]

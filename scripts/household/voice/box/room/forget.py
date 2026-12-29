@@ -117,6 +117,18 @@ def forget(data: Path, now: float) -> list[str]:
     return problems
 
 
+def waiting(data: Path, now: float) -> int:
+    """Args:
+        data: the folder of Hermes, after the deletion.
+        now: seconds since 1970.
+
+    Returns:
+        How many questions are older than a day, because Hermes could not delete them yet.
+    """
+    store = data / "profiles" / PROFILE / "state.db"
+    return sum(age > DAY for age in _stored(store, now).values()) if store.exists() else 0
+
+
 def main(argv: list[str]) -> int:
     """Args:
         argv: the folder of Hermes.
@@ -124,12 +136,16 @@ def main(argv: list[str]) -> int:
     Returns:
         0 when no question of the room is older than two days, else 1.
     """
-    problems = forget(Path(argv[0]), time.time())
+    data, now = Path(argv[0]), time.time()
+    problems = forget(data, now)
     for problem in problems:
         sys.stderr.write(f"FAIL: {problem}\n")
-    if not problems:
-        sys.stdout.write("OK: no spoken question is older than two days\n")
-    return 1 if problems else 0
+    if problems:
+        return 1
+    if left := waiting(data, now):
+        sys.stderr.write(f"WAIT: {left} questions are older than a day and Hermes could not delete them, the next night tries again\n")
+    sys.stdout.write("OK: no spoken question is older than two days\n")
+    return 0
 
 
 if __name__ == "__main__":

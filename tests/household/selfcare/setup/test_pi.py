@@ -2,6 +2,8 @@ import os
 import shutil
 from pathlib import Path
 
+from walle_selfcare.memory import option
+
 from .. import PROGRAM, ROOT
 from ._rig import Machine
 
@@ -79,6 +81,34 @@ class FirstTime(Pi):
         self.assertEqual(self.on(), ["walle-watch.timer"])
         self.assertEqual(len(self.messages()), 1)
         self.assertEqual(self.changed([]), [])
+
+    def test_writes_the_start_option_once(self):
+        self.write(option.CONTROLLERS, "cpu io pids\n")
+        done = self.set_up()
+        once = self.read(option.FILE)
+        self.assertTrue(option.asks(once))
+        self.assertIn("next restart", done.stdout)
+        self.assertEqual(self.set_up().returncode, 0)
+        self.assertEqual(self.read(option.FILE), once)
+
+    def test_the_first_look_comes_after_the_start_option(self):
+        self.write("fails", MISHAPS[-1])
+        self.assertNotEqual(self.set_up().returncode, 0)
+        self.assertTrue(option.asks(self.read(option.FILE)))
+
+    def test_start_options_that_cannot_be_read_or_written_leave_no_limit_behind(self):
+        file = self.root / option.FILE
+        for name, harm in (("written", file.with_name("cmdline.new").mkdir), ("read", file.unlink)):
+            with self.subTest(name):
+                harm()
+                self.assertNotEqual(self.set_up().returncode, 0)
+                self.assertEqual(list(self.root.glob("etc/systemd/system/*.d/*")), [])
+
+    def test_limits_the_pi_does_not_take_leave_the_start_options_as_they_were(self):
+        before = self.read(option.FILE)
+        self.write("systemd", "\n")
+        self.assertNotEqual(self.set_up().returncode, 0)
+        self.assertEqual(self.read(option.FILE), before)
 
     def test_a_failure_leaves_nothing_half_done(self):
         for mishap in MISHAPS[-2:]:
@@ -166,6 +196,12 @@ class Upgrade(Pi):
                 self.assertNotEqual(self.set_up().returncode, 0)
                 self.write("fails", "")
                 self.assertEqual((self.changed(FILES), self.on()), ([], list(TIMERS)))
+
+    def test_start_options_that_cannot_be_read_bring_the_old_version_back(self):
+        self.old_version(True)
+        (self.root / option.FILE).unlink()
+        self.assertNotEqual(self.set_up().returncode, 0)
+        self.assertEqual((self.changed(FILES), self.on()), ([], list(TIMERS)))
 
     def test_a_connection_that_ends_brings_the_old_version_back(self):
         for last in ("systemctl daemon-reload|", MISHAPS[4]):

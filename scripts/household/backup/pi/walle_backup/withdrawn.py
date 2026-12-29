@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import pkgutil
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from .box import QUICK, Box
 from .config import STATE, Config, note, write_atomic
@@ -18,6 +20,17 @@ MOST = 1 << 16
 PEOPLE = 1000
 MANY = 5
 LONG = 1800
+LOOK = "look"
+EMPTY = "empty"
+
+
+class Link(NamedTuple):
+    name: str
+    target: str
+    leads_nowhere: bool
+
+    def __str__(self) -> str:
+        return f"people/{self.name} leads to {self.target}"
 
 
 def parse(text: str) -> dict[str, str]:
@@ -106,6 +119,18 @@ def hear(entries: dict[str, str], folder: Path) -> None:
     keep(entries, folder)
 
 
+def own_list(config: Config, box: Box) -> tuple[dict[str, str], str]:
+    """Args:
+        config: the settings.
+        box: a running box with walle's data.
+
+    Returns:
+        The good lines of the deletion list in it, and what is wrong with the others.
+    """
+    path = f"{config.agent_data}/people/{NAME}"
+    return sift(box.run("sh", "-c", READ, "sh", path, str(MOST), timeout=QUICK))
+
+
 def collect(config: Config) -> str:
     """Args:
         config: the settings.
@@ -114,12 +139,10 @@ def collect(config: Config) -> str:
         Why walle's own list could not be read, empty when it could. The Pi then knows every good line of it.
     """
     box = Box(config.box, config.project)
-    path = f"{config.agent_data}/people/{NAME}"
     try:
         if not box.running():
             return f"{config.box} is not running"
-        text = box.run("sh", "-c", READ, "sh", path, str(MOST), timeout=QUICK)
-        entries, why = sift(text)
+        entries, why = own_list(config, box)
         hear(entries, Path(config.folder))
     except Failure as error:
         why = error.short
@@ -159,6 +182,45 @@ def carry_out(config: Config, box: Box, step: str, entries: dict[str, str]) -> s
     return box.run(*command, stdin=write(entries).encode(), timeout=LONG).strip()
 
 
+def links(config: Config, box: Box, step: str, *names: str) -> list[Link]:
+    """Args:
+        config: the settings.
+        box: a running box filled from a copy.
+        step: look, or empty to put an empty folder in place of links that lead nowhere.
+        names: the links that give way.
+
+    Returns:
+        The links that stand in place of folders of people afterwards.
+
+    Raises:
+        Failure: when the box gives no readable answer.
+    """
+    script = pkgutil.get_data(__package__, "links.py")
+    out = box.run("python3", "-I", "-", f"{config.agent_data}/people", step, *names, stdin=script, timeout=QUICK)
+    try:
+        return [Link(str(name), str(target), lost is True) for name, target, lost in json.loads(out.strip().splitlines()[-1])]
+    except (ValueError, IndexError, TypeError) as error:
+        raise Failure("the second box did not say which folders of people are links") from error
+
+
+def links_of_deleted(config: Config, box: Box, entries: dict[str, str]) -> list[Link]:
+    deleted = entries.keys() | own_list(config, box)[0].keys()
+    return [link for link in links(config, box, LOOK) if link.name in deleted]
+
+
+def empty_links(config: Config, box: Box, entries: dict[str, str]) -> str:
+    """Returns:
+        One line for each link of a deleted person that led nowhere. An empty folder is in its place now.
+    """
+    lost = [link for link in links_of_deleted(config, box, entries) if link.leads_nowhere]
+    if lost:
+        links(config, box, EMPTY, *(link.name for link in lost))
+    return "".join(
+        f"look yourself: people/{link.name} led to {link.target}, where this copy holds nothing, so what names them elsewhere is still there\n"
+        for link in lost
+    )
+
+
 def apply(config: Config, box: Box, entries: dict[str, str]) -> str:
     """Args:
         config: the settings.
@@ -167,7 +229,19 @@ def apply(config: Config, box: Box, entries: dict[str, str]) -> str:
 
     Returns:
         How many people of the list were in the copy and are gone now, and what the owner or walle has to look at.
+
+    Raises:
+        Failure: when the folder of a deleted person is a link. Nothing is deleted then.
     """
+    found = links_of_deleted(config, box, entries)
+    if found:
+        way = (
+            "Nothing is there. Take another copy, or run it again with LINKS=empty, which puts an empty folder there in the "
+            "copy. Then nobody knows the names of these people, so what chats and the memory say about them comes back."
+            if all(link.leads_nowhere for link in found)
+            else "Something is there that may be about them, so take another copy."
+        )
+        raise Failure(f"nothing is deleted behind a link, and folders of deleted people are links in this copy: {', '.join(map(str, found))}. {way}")
     return carry_out(config, box, "apply", entries)
 
 
@@ -177,6 +251,10 @@ def rehearse(config: Config, box: Box) -> None:
         box: a running box filled from a copy, which is thrown away after the test.
 
     Raises:
-        Failure: when the deletion does not work on this copy. A restore of it would bring back deleted people.
+        Failure: when the folder of anybody is a link or the deletion does not work on this copy. A restore of it would
+            bring back deleted people.
     """
+    found = links(config, box, LOOK)
+    if found:
+        raise Failure(f"walle has to put real folders in place of these links, or nobody there can be deleted: {', '.join(map(str, found))}")
     carry_out(config, box, "rehearse", entries_of(config))

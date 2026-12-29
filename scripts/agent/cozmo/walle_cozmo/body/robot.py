@@ -238,6 +238,14 @@ class Robot(Client):
                 return end.completed
         return False
 
+    def wait_for_report(self, poll: float) -> None:
+        """Args:
+            poll: how often to look whether the robot said since now where it stands, in seconds.
+        """
+        now = time.monotonic()
+        while self.last_report <= now and not self.silent and not self.guard.halted.is_set():
+            self.guard.halted.wait(poll)
+
     def turn_in_place(self, angle: Angle, *_: Any, **__: Any) -> bool:
         self.motion.turn(angle.radians)
         return True

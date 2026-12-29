@@ -124,6 +124,12 @@ class StopTest(ScriptCase):
     def setUp(self):
         super().setUp()
         self.copy("stop.sh", "owner=walle-games", f"owner={os.getuid()}")
+        for name in ("pkill", "pidwait"):
+            self.program(f"bin/{name}", "own_group")
+        self.group = subprocess.Popen(["sleep", "infinity"], process_group=0)
+        for clean in (self.group.wait, self.group.kill):
+            self.addCleanup(clean)
+        self.environment["GROUP"] = str(self.group.pid)
 
     def start(self, name, deaf, *words):
         """Args:
@@ -132,7 +138,7 @@ class StopTest(ScriptCase):
             words: what stands behind its name on the command line.
         """
         environment = self.environment | {"DEAF": str(deaf)}
-        running = subprocess.Popen([str(self.program(name, "deaf")), *words], env=environment, stdout=subprocess.PIPE, text=True)
+        running = subprocess.Popen([str(self.program(name, "deaf")), *words], env=environment, stdout=subprocess.PIPE, text=True, process_group=self.group.pid)
         for clean in (running.wait, running.stdout.close, running.kill):
             self.addCleanup(clean)
         self.assertEqual(running.stdout.readline(), "on\n")

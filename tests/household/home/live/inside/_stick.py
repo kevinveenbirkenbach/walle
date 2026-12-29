@@ -3,11 +3,12 @@ from unittest import mock
 
 from _common import MINUTE, Inside
 from homeassistant.helpers import device_registry, entity_registry
-from walle_home import guard
+from walle_home import guard, policy
 
 HOUR = 60
 DETECTORS = ("smoke", "leak", "gas")
 KINDS = {"smoke": "smoke", "leak": "moisture", "gas": "gas", "fire": "smoke"}
+MEASURES = {"binary_sensor": KINDS, "sensor": {"tap": "volume_flow_rate"}}
 
 
 class Stick(Inside):
@@ -45,7 +46,7 @@ class Stick(Inside):
             f"{way} {name}",
             config_entry=self.entry(way),
             device_id=device.id,
-            original_device_class=KINDS[name] if domain == "binary_sensor" else None,
+            original_device_class=MEASURES[domain][name] if domain in MEASURES else None,
         )
         self.names[f"{domain} {name}" if name in self.names else name] = (
             entity.entity_id
@@ -175,6 +176,34 @@ class Stick(Inside):
                 told += await self.later(2)
                 await self.show("off")
         self.assertEqual(sum("smoke" in line for line in told), 1)
+
+    async def test_a_hidden_valve_is_not_called_silent_while_its_stick_is_gone(
+        self,
+    ) -> None:
+        for domain in ("valve", "sensor"):
+            self.hang(domain, "tap", "stick")
+        line = policy.Entry("tap", "cellar", policy.NEVER, "", None, None)
+        people = self.home._last_good.chat
+        self.home.policy = self.home._last_good = policy.Policy(
+            {}, people, ("0", "0"), {"flat:tap": line}
+        )
+        await self.show("off")
+        self.assertEqual(await self.later(20 * HOUR), [])
+        await self.show("unavailable")
+        self.assertNotIn(guard.HIDDEN, await self.later(10 * HOUR))
+        self.assertIn(guard.HIDDEN, await self.later_without_a_word(5 * HOUR))
+
+    async def later_without_a_word(self, minutes: int) -> list[str]:
+        """
+        Args:
+            minutes: how long the stick is there again and its devices stay silent.
+
+        Returns:
+            What was written meanwhile.
+        """
+        with mock.patch.object(guard, "last_heard", return_value=None):
+            await self.show("off")
+            return await self.later(minutes)
 
     async def test_a_stick_that_is_missing_at_the_start_is_told(self) -> None:
         await self.show("unavailable")

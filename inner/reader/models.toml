@@ -1,0 +1,22 @@
+# Param: name - what the line "Model: ..." of a commit says
+# Param: maker - who made the model; it only reads what a model of another maker wrote
+# Param: way - gateway: through LiteLLM; openai-codex: through Hermes, with the subscription it is signed in to
+# Param: call - its name on that way
+# Param: answers - pattern of the name the gateway gives back when really this model answered
+# Param: quota - what is already paid for it; a model whose questions cost money one by one has no place here
+
+[[model]]
+name = "GPT Astra 6.3"
+maker = "OpenAI"
+way = "openai-codex"
+call = "gpt-6.3-astra"
+answers = "gpt-6\\.3-astra"
+quota = "the subscription of the owner"
+
+[[model]]
+name = "Claude Opus 5.6"
+maker = "Anthropic"
+way = "gateway"
+call = "anthropic/claude-opus-5-6"
+answers = "(anthropic/)?claude-opus-5-6(-[0-9]{8})?"
+quota = "the monthly credit of the keys in LiteLLM"

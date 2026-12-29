@@ -72,11 +72,17 @@ if [ -f "$VAR/values.db" ]; then
   selfcare release || fail "something he paused is still paused; look with make diagnose-containers"
 fi
 
-echo "== put the new program in its place and start the timers"
+echo "== put the new program in its place"
 swap || fail "could not put the new program in its place"
 systemctl daemon-reload || fail "systemd does not take the units"
-systemctl enable --now walle-goodbye.service walle-watch.timer || fail "the timers do not start"
-systemctl start walle-watch.service || fail "the first run failed; read journalctl -u walle-watch.service"
+
+echo "== give each program its memory limit and switch the limits on in the start options"
+(cd "$LIB" && INCUS_CONF="$VAR/incus" python3 -m walle_selfcare limits-on --root / --instance "$INSTANCE" --project "$PROJECT" --etc "$ETC" --var "$VAR" 2>&1) ||
+  fail "the memory limits are not switched on, but some programs may have theirs already; the line above says why. Run make setup-selfcare again after that"
+
+echo "== start the timers"
+systemctl enable --now walle-goodbye.service walle-watch.timer || fail "the timers do not start. The memory limits stay switched on. Next step: run make setup-selfcare again"
+systemctl start walle-watch.service || fail "the first run failed; read journalctl -u walle-watch.service. The memory limits stay switched on. Next step: run make setup-selfcare again"
 if [ -s "$ETC/known_hosts" ]; then
   systemctl enable --now walle-sign.timer || fail "the sign of life does not start"
 fi
