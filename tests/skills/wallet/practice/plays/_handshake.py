@@ -6,7 +6,7 @@ from tests.skills.wallet.practice._town import IMAGE, Play, docker, line_of, wai
 
 PURPOSE = ("a name plate", "--asked-by", "walle")
 BLOCK = "2000 HNS"
-HEARD, TOR = "/practice/heard", "9050"
+HEARD = "/practice/heard"
 DOOR = "0100007F:36D7"
 
 
@@ -29,9 +29,10 @@ class Names(Play):
 
     def box_with_money(self):
         """Returns:
-            A box with an open wallet and one block of play coins in it.
+            A box with an open wallet and one block of play coins in it. Payments of an earlier play are in a block before that.
         """
         box = self.new_box()
+        self.bank("mine", "1")
         self.open_wallet(box, "handshake")
         self.bank("give", self.done(box, "address", "handshake").split()[2])
         self.assertIn(BLOCK, self.done(box, "look"))
@@ -170,9 +171,7 @@ class Recovery(Names):
 
     def test_with_tor_the_node_is_reached_through_tor_only(self):
         box = self.box_with_money()
-        self.town.start("tor", IMAGE, command=["python3", "-I", "/practice/owner/_tor.py", TOR])
-        box.set(tor=f"tor:{TOR}")
-        self.town.leave_only("box", "tor")
+        self.leave_only_tor(box)
         self.assertIn(BLOCK, self.done(box, "look"))
         self.assertEqual({self.node}, set(self.town.on("tor", "cat", "/practice/passed").stdout.split()))
 

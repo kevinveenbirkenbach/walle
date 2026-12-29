@@ -1,0 +1,3 @@
+- rule: security.vulnerable-dependency
+  paths: [/scripts/household/wallet/box/hsd/package-lock.json]
+  reason: "checked for CVE-2023-50475 (GHSA-jj93-39pf-7mcf) in bsock 0.1.11 only: hsd 8.0.0 needs it, and neither has a newer release. It is about the opening handshake of a WebSocket, with SHA-1 as RFC 6455 prescribes and MD5 for an older draft; no secret is hashed. The interface of hsd listens on 127.0.0.1 in the box only"

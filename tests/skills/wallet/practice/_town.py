@@ -20,6 +20,7 @@ SHARED = "/srv/walle-shared"
 MARK = "/run/walle-vpn"
 NOTES, STOP, OLD = "/practice/notes", "/practice/stop", "/practice/old.tar"
 OWN_KEY = "/root/key.txt"
+TOR = "9050"
 WAIT = 120
 
 
@@ -386,6 +387,15 @@ class Play(unittest.TestCase):
         self.mine(1)
         self.done(box, "look")
         return box
+
+    def leave_only_tor(self, box):
+        """Args:
+            box: the box of walle. Tor is the only computer it reaches until this play ends.
+        """
+        self.town.start("tor", IMAGE, command=["python3", "-I", "/practice/owner/_tor.py", TOR])
+        self.addCleanup(self.town.lose, "tor")
+        box.set(tor=f"tor:{TOR}")
+        self.town.leave_only("box", "tor")
 
     def mine(self, blocks):
         """Args:

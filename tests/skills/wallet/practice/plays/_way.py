@@ -1,8 +1,6 @@
 import unittest
 
-from tests.skills.wallet.practice._town import IMAGE, Play
-
-TOR = "9050"
+from tests.skills.wallet.practice._town import TOR, Play
 
 
 class Way(Play):
@@ -34,9 +32,7 @@ class Way(Play):
 
     def test_with_tor_the_server_is_reached_through_tor_only(self):
         box = self.funded_box("0.01")
-        self.town.start("tor", IMAGE, command=["python3", "-I", "/practice/owner/_tor.py", TOR])
-        box.set(tor=f"tor:{TOR}")
-        self.town.leave_only("box", "tor")
+        self.leave_only_tor(box)
         self.assertIn("0.01 BTC", self.done(box, "look"))
         self.assertEqual({"server:50001"}, set(self.town.on("tor", "cat", "/practice/passed").stdout.split()))
 
