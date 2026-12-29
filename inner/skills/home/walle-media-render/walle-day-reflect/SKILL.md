@@ -15,7 +15,7 @@ Follow the skill `walle-media-render` from its first step to its last. This page
 | --- | --- |
 | Schedule | `0 3 * * *` in UTC |
 | `RUN` | `/opt/data/nightly-media/reflection` |
-| `TARGET` | `/Walle Tagebuch/Daily Reflections` |
+| `TARGET` | `/Walles Ablage/Tagebuch/Daily Reflections` |
 | `MIN_WORDS`, `MAX_WORDS` | 450, 750 |
 | `MIN_SECONDS`, `MAX_SECONDS` | 180, 300 |
 | `SCENE` | `sofa` |
