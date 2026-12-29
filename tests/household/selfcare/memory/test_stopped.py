@@ -34,11 +34,11 @@ class Stopped(Rig):
         self.write("proc/uptime", f"{up}.00 1.00\n")
         self.write(f"{GROUP}/memory.peak", f"{peak * MIB}\n")
         self.write(f"{GROUP}/memory.stat", f"anon 5\nactive_file {files * MIB}\ninactive_file 0\n")
-        self.stop("success")
+        self.stop("success", "walle-sign")
         kept = (self.root / "run/walle-memory/most").glob("walle-sign")
         return [word for file in kept for word in file.read_text(encoding="ascii").split()]
 
-    def stop(self, result, program="walle-sign"):
+    def stop(self, result, program):
         """Args:
             result: why systemd says the program ended.
             program: its name.
@@ -57,7 +57,7 @@ class Stopped(Rig):
                 self.write("Restart", f"{restart}\n")
                 self.write("RestartForceExitStatus", f"{forced}\n")
                 self.place()
-                self.stop("oom-kill")
+                self.stop("oom-kill", "walle-sign")
                 (told,) = self.minute(50)
                 self.assertEqual([each for each in (now, turn, start) if each in told], [when], told)
                 self.pass_time(2 * HOUR)
