@@ -293,10 +293,10 @@ def main(argv=None):
             raise ShareError(f"unset: {ADDRESS}, the address of your Nextcloud")
         lines = settle(Cloud(os.environ[ADDRESS], stored_key(args.entry)), wish)
     except core.LoginError as error:
-        print(f"FAIL: {error}", file=sys.stderr)
+        print(f"FAIL: {error}. Send no link; fix this and run the same command again", file=sys.stderr)
         return 1
     except Exception as error:
-        print(f"FAIL: unexpected {type(error).__name__}; no detail is printed", file=sys.stderr)
+        print(f"FAIL: unexpected {type(error).__name__}; no detail is printed. Send no link; check the shares in the cloud and run the same command again", file=sys.stderr)
         return 1
     print(*lines, sep="\n")
     return 0
