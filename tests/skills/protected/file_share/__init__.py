@@ -1,0 +1,5 @@
+import sys
+from pathlib import Path
+
+SKILLS = Path(__file__).resolve().parents[4] / "inner/skills"
+sys.path.insert(0, str(SKILLS / "walle-account-manage/walle-file-share/scripts"))
