@@ -16,10 +16,11 @@ def card(name, at, width, item, style):
 def column(number, area, at):
     x, y = at
     drawn, y = wb.box(f"{number}_head", (x, y), wb.COLUMN_WIDTH, area["name"], "topic")
-    items = area["items"] or [{"text": area["empty"], "link": None}]
-    for place, item in enumerate(items):
-        style = area["style"] if area["items"] else "note"
-        parts, y = card(f"{number}_{place}", (x, y), wb.COLUMN_WIDTH, item, style)
+    if not area["items"]:
+        parts, y = wb.box(f"{number}_empty", (x, y), wb.COLUMN_WIDTH, area["empty"], "note")
+        drawn += parts
+    for place, item in enumerate(area["items"]):
+        parts, y = card(f"{number}_{place}", (x, y), wb.COLUMN_WIDTH, item, area["style"])
         drawn += parts
     return drawn, y
 
