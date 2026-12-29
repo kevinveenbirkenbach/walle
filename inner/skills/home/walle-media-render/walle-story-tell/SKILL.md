@@ -15,7 +15,7 @@ Follow the skill `walle-media-render` from its first step to its last. This page
 | --- | --- |
 | Schedule | `0 0 * * *` in UTC |
 | `RUN` | `/opt/data/nightly-media/story` |
-| `TARGET` | `/Walle Tagebuch/Evening Stories` |
+| `TARGET` | `/Walles Ablage/Tagebuch/Evening Stories` |
 | `MIN_WORDS`, `MAX_WORDS` | 850, 1300 |
 | `MIN_SECONDS`, `MAX_SECONDS` | 420, 600 |
 | `SCENE` | `bookcase` when `N` is odd, else `sofa` |
