@@ -1,0 +1,16 @@
+{
+  "stage": "practice",
+  "state": "/var/lib/walle-wallet/practice",
+  "run": "/run/walle-wallet",
+  "account": "walle-wallet",
+  "owner_key": "",
+  "owners": ["matrix:@owner:example.org"],
+  "shared": "/srv/walle-shared",
+  "tell": ["bash", "/practice/tell.sh"],
+  "vault": ["bash", "/practice/vault.sh"],
+  "tor": null,
+  "vpn_mark": "/run/walle-vpn",
+  "bitcoin": {"network": "regtest", "server": "server:50001:t", "confirmations": 1, "a_day": "0.1"},
+  "lightning_most": "0.03",
+  "handshake": {"network": "regtest", "server": "bank:14038", "confirmations": 1, "a_day": "10000"}
+}

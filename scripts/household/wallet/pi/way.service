@@ -1,0 +1,8 @@
+[Unit]
+Description=tell walle's box that the VPN of the household runs
+After=incus.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/walle-wallet-way.env
+ExecStart=/usr/bin/bash /usr/local/lib/walle-wallet-way.sh

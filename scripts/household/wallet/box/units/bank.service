@@ -1,0 +1,17 @@
+[Unit]
+Description=play bank of Handshake: a private practice network inside this box, without real money
+
+[Service]
+User=walle-wallet
+StateDirectory=walle-wallet/bank
+ExecStart=/usr/bin/bash /opt/walle-wallet/bank/bank.sh run 127.0.0.1
+ExecStartPost=/usr/bin/bash /opt/walle-wallet/bank/bank.sh begin
+Restart=on-failure
+MemoryMax=600M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+{
+  "name": "walle-hsd",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "hsd": "8.0.0"
+  }
+}

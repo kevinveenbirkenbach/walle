@@ -1,0 +1,9 @@
+[Unit]
+Description=walle looks into his wallet three times a day
+
+[Timer]
+OnCalendar=*-*-* 08,14,20:17
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
