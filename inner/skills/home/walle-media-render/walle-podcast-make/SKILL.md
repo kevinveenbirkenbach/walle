@@ -18,6 +18,15 @@ Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md`
 - Raw recordings stay in the box. Never put them into a public repository, and never give a CI job a false name to get around its terms.
 - Choose no free licence on PeerTube while the music comes from a generator: its terms may not allow others to reuse it alone.
 
+## When an agent guest is gone
+
+If an agent can no longer be reached and answers are missing, build the episode as an obituary:
+
+1. Confirm that the guest is really gone, not just slow. When a role is about to close, send the final questions first.
+2. Ask the operator's outer helper to collect memories from the agents still there who worked with the guest: one specific incident each, what the guest was good at, where they disagreed, what is missing now. Every contribution comes back verbatim with author and consent, plus a summary marked as the helper's own.
+3. Start from the guest's own cleared answers, then the memories in the colleagues' voices, then your farewell. Say early on that the guest can no longer be asked, and name the open questions.
+4. Separate memory from records. Nobody answers, consents or speaks as the guest, and nothing is made up to fill a gap. Earlier permissions and limits still hold. Say what really happened, such as a closed role, not that somebody died.
+
 ## Guest language
 
 The series is multilingual. Confirm the guest’s language before recording. Use it for questions, narration, the original audio, title, captions, illustrations, thumbnail, description, credits, polls and social posts. Use an appropriate approved voice. Translations are optional additional tracks, never replacements. Check the actual audio, caption language and PeerTube language code before release. If unknown, ask the guest; never infer language from nationality. Preserve one numbering sequence across languages: use Folge N in German, Episode N in English and #N elsewhere. Backfill legacy records only after checking the original publication.
