@@ -7,7 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tests.skills.wallet._wallet import part
-from tests.skills.wallet.practice.plays import _handshake, _way
+from tests.skills.wallet.practice import _town
+from tests.skills.wallet.practice.plays import _handshake, _lightning, _way
 
 way, problem = part("way"), part("problem")
 BLOCK_REWARD, FEE = 2000, 0.0028
@@ -140,6 +141,24 @@ class Names(InOneTown, _handshake.Names):
     def test_an_open_payment_of_one_play_adds_nothing_to_the_block_of_the_next(self):
         self.pay(self.box_with_money(), self.bank("address"), "1")
         self.box_with_money()
+
+
+class Lightning(InOneTown, _lightning.Channels):
+    def mine(self, blocks):
+        self.height += blocks
+
+    def confirmed(self):
+        """Returns:
+            What is safe, in BTC. The wallet sends its last payment at the third question, so only a later block holds it.
+        """
+        self.asked.append(self.height)
+        return 0.024 if self.asked[2:] and self.height > self.asked[2] else 0.01
+
+    def test_money_that_is_sent_late_still_finds_a_block(self):
+        self.height, self.asked = 0, []
+        with unittest.mock.patch.object(_town, "WAIT", 10):
+            self.wait_for_money(self.confirmed, 0.0235)
+        self.assertEqual(4, len(self.asked))
 
 
 if __name__ == "__main__":

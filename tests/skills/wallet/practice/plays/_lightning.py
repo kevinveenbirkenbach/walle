@@ -124,6 +124,18 @@ class Channels(Play):
         self.mine(3)
         return self.money(box)
 
+    def wait_for_money(self, confirmed, wanted):
+        """Args:
+            confirmed: a function that says how much money is safe in the chain, in BTC. The network finds a block before each question.
+            wanted: more than this has to be there, in BTC.
+        """
+
+        def arrived():
+            self.mine(1)
+            return confirmed() > wanted
+
+        wait_for(arrived, "the way home of the money")
+
 
 class Everyday(Channels):
     def test_a_channel_opens_pays_takes_and_closes(self):
@@ -216,10 +228,7 @@ class Lost(Channels):
         wait_for(lambda: desk.call("is_synchronized", **mine), "the look into the network")
         desk.call("request_force_close", channel_point=point, password="o", **mine)
         wait_for(lambda: not self.is_untouched(point), "the closing")
-        for _ in range(2):
-            self.mine(3)
-            wait_for(lambda: desk.call("is_synchronized", **mine), "the look into the network")
-        wait_for(lambda: float(desk.call("getbalance", **mine)["confirmed"]) > 0.0235, "the way home of the money")
+        self.wait_for_money(lambda: float(desk.call("getbalance", **mine)["confirmed"]), 0.0235)
 
 
 class OldCopy(Channels):
