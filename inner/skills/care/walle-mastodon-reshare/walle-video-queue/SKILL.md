@@ -22,7 +22,7 @@ Hermes starts a script without arguments, so a small file of your own in its `sc
 
 ## Continue after a render
 
-Use the public [director](https://github.com/wallededomo/director) workflow to decide the next step. `python3 -m studio.handoff PATH_TO_STATE_JSON` returns a JSON action, not a shell command. The private `movies` repository specifies the scenes and how to assemble them. Walle runs the queue locally. Never send raw private inputs or live state to a repository, CI or a worker.
+Use the public [director](https://github.com/wallededomo/director) workflow to decide the next step. `python3 -m studio.handoff PATH_TO_STATE_JSON` returns a JSON action, not a shell command. The private `movies` repository specifies the scenes and how to assemble them. Search its scene database before every render: reuse a clip, else adapt a similar scene, else write a new one. Record the result after every render. After every change of sound or timing make a new plan and order all missing ranges at once, because nothing else asks for them. Walle runs the queue locally. Never send raw private inputs or live state to a repository, CI or a worker.
 
 For status only, run `python3 -B /opt/data/scripts/film-handoff.py --peek` inside Hermes and compare with `$Q show` (see Commands). Reserve the invocation without arguments for the scheduler. Do not run `tick`, `next` or a retry to inspect progress.
 
@@ -35,7 +35,7 @@ For status only, run `python3 -B /opt/data/scripts/film-handoff.py --peek` insid
 
 1. `operator`: episodes with the operator. 2. `new`: other new films. 3. `upgrade`: better versions of public films. Within a rank a topical film goes first, then the older entry.
 
-There are two places, and both work at the same time: `pi` renders whole films with sound, `station` is the film station of Robots and makes pictures without sound. Each has one job at a time. A job belongs to one place, so nothing is rendered twice. Send the station only pictures: no recordings, no private rooms, no names.
+There are two places, and both work at the same time: `pi` renders whole films with sound, `station` is the film station of Robots and makes pictures without sound. Each has one job at a time. A job belongs to one place, so nothing is rendered twice. Send the station only pictures: no recordings, no private rooms, no names. Shots with the figure of the operator may go to the station when it runs on his own machine and he allowed it, else they stay on the Pi. They never go to GitHub or another service. Order them separately.
 
 `needs-assets → ready → assigned → running → rendered → verified → uploaded-private → scheduled → public`, or `failed`
 
