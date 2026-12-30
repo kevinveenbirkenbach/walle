@@ -10,7 +10,8 @@ The same records in the same step of `step_minutes` give the same bytes, so the 
 2. Jobs with fewer than `smallest` pictures are left out, but they still end the wait of the next one.
 3. Of the newest `recent` rates the lower and the upper quartile give the slow and the fast end. Fewer than three measurements give no forecast.
 4. Early end: this job is next, at the fast rate. Late end: it is the last of all open jobs, at the slow rate. Both count from the last sign of life of the machine, not from now, and are rounded outwards.
-5. When the late end has passed, the row says open. It never moves on by itself; only a new result does that.
+5. A job whose result has arrived is done, even while the queue still lists it as open.
+6. When the late end has passed, the row says open. It never moves on by itself; only a new result does that.
 
 ## Estimates kept by hand
 

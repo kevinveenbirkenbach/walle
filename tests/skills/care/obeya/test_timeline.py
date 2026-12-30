@@ -61,6 +61,13 @@ class ExpiryTest(Bench):
         state, _, span = records.expected("ordered", NOW - 5 * HOUR, (100, 100), (1.0, 1.0), VIEW)
         self.assertEqual((timeline.OPEN, None), (state, span))
 
+    def test_a_job_with_a_result_is_no_longer_open(self):
+        before = records.station(self.settings["station"], VIEW)
+        self.result("order-3000", NOW - HOUR / 2)
+        after = records.station(self.settings["station"], VIEW)
+        self.assertEqual([timeline.DONE, timeline.RUNNING], [row.state for row in before])
+        self.assertEqual([timeline.DONE], [row.state for row in after])
+
     def test_unreadable_queue_says_so(self):
         (self.top / "queue.json").write_text("{", encoding="utf-8")
         rows = records.readable(records.station, self.settings["station"], VIEW)

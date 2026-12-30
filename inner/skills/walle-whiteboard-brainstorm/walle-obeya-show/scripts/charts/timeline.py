@@ -157,7 +157,7 @@ def axis(canvas, scale):
 
 def present(canvas, scale):
     x = scale.x(scale.now)
-    canvas.line((x, HEAD - 44), (x, canvas.height - 24), stroke="#b42318", stroke_width=3)
+    canvas.line((x, HEAD - 14), (x, canvas.height - 24), stroke="#b42318", stroke_width=3)
     words = f"jetzt {datetime.fromtimestamp(scale.now, ZONE):%H:%M}"
     canvas.box((x - 66, HEAD - 72, 132, 30), fill="#b42318", rx=6)
     canvas.text((x, HEAD - 50), words, 20, fill="#ffffff", text_anchor="middle", font_weight="bold")

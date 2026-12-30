@@ -67,9 +67,18 @@ def results(folder, jobs):
     return [forecast.Done(seconds(each["fertig_um"]), submitted.get(each["auftrag"]), each["bilder"]) for each in kept]
 
 
-def at_work(jobs):
+def at_work(jobs, folder):
+    """
+    Args:
+        jobs: The jobs of the queue.
+        folder: Where the station puts the record of each finished job.
+
+    Returns:
+        The jobs still to be drawn. The queue notices a result later than it arrives, so a job with a record is done.
+    """
+    arrived = {load(path)["auftrag"] for path in Path(folder).glob("*/protokoll.json")}
     sent = {key: job for key, job in jobs.items() if job["place"] == "station" and job["submitted"]}
-    return {key: job for key, job in sent.items() if job["state"] in AT_WORK}
+    return {key: job for key, job in sent.items() if job["state"] in AT_WORK and job["order"] not in arrived}
 
 
 def station(settings, view):
@@ -85,7 +94,7 @@ def station(settings, view):
     jobs = load(settings["queue"])["jobs"]
     done = results(settings["results"], jobs)
     rows = finished_row(settings["done"], [each.finished for each in done], now)
-    rows += [scene_row(settings, group, done, view) for group in scenes(settings, at_work(jobs))]
+    rows += [scene_row(settings, group, done, view) for group in scenes(settings, at_work(jobs, settings["results"]))]
     waiting = sum(job["state"] == "needs-assets" for job in jobs.values())
     return rows + ([Row(f"{waiting} weitere Filme", OPEN, "offen · Material fehlt noch")] if waiting else [])
 
