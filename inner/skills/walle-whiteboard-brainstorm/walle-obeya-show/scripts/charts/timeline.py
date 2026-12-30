@@ -119,7 +119,7 @@ def moments(canvas, row, scale, y):
     for places in clusters([scale.x(mark) for mark in row.marks if scale.holds(mark)]):
         symbol(canvas, row.state, (places[-1], y))
         if len(places) > 1:
-            look = {"fill": colour, "text_anchor": "end", "font_weight": "bold"}
+            look = {"fill": COLOURS[row.state], "text_anchor": "end", "font_weight": "bold"}
             canvas.text((places[-1] - 16, y + 7), f"{len(places)}×", 20, **look)
 
 
