@@ -192,8 +192,9 @@ def steps(settings, view):
     kept = load(settings["milestones"]) if Path(settings["milestones"]).exists() else []
     rows = []
     for step, label in settings["labels"].items():
-        if state[step]:
-            ended = (Path(settings["receipts"]) / f"{step}.json").stat().st_mtime
+        receipt = Path(settings["receipts"]) / f"{step}.json"
+        if state[step] or receipt.exists():
+            ended = receipt.stat().st_mtime
             rows.append(Row(label, DONE, f"fertig {clock(ended, now)}", marks=(ended,)))
             continue
         found = [estimate({**entry, "label": label}, now) for entry in kept if entry["step"] == step]

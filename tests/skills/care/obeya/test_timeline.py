@@ -57,6 +57,12 @@ class ExpiryTest(Bench):
         rows = records.steps(self.settings["steps"], VIEW)
         self.assertEqual([timeline.DONE], [row.state for row in rows])
 
+    def test_a_receipt_counts_before_the_state_knows_it(self):
+        self.write("milestones.json", [entry(NOW - 2 * HOUR, NOW - 1, NOW - 1)])
+        self.write("receipts/sound.json", {})
+        rows = records.steps(self.settings["steps"], VIEW)
+        self.assertEqual([timeline.DONE], [row.state for row in rows])
+
     def test_forecast_that_ran_out_is_open(self):
         state, _, span = records.expected("ordered", NOW - 5 * HOUR, (100, 100), (1.0, 1.0), VIEW)
         self.assertEqual((timeline.OPEN, None), (state, span))
