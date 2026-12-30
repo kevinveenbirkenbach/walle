@@ -11,7 +11,6 @@ Obeya is Japanese for "big room": one wall that shows goals, work, problems and 
 
 ## What belongs on it
 
-- A timeline of what is expected to be finished when, and a chart of whom you communicate with when. Generate both from records, without a model. Show a forecast as a range and an expired estimate as open. The chart holds only counts and times, never names of others or message text.
 Six areas in this order: waits for you, runs now, is stuck, comes next, done, look up.
 
 - One card is one sentence in plain words, with a link to the thing itself.
