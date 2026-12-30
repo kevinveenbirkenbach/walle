@@ -115,6 +115,14 @@ def clusters(places):
     return found
 
 
+def moments(canvas, row, scale, y):
+    for places in clusters([scale.x(mark) for mark in row.marks if scale.holds(mark)]):
+        symbol(canvas, row.state, (places[-1], y))
+        if len(places) > 1:
+            look = {"fill": colour, "text_anchor": "end", "font_weight": "bold"}
+            canvas.text((places[-1] - 16, y + 7), f"{len(places)}×", 20, **look)
+
+
 def track(canvas, row, scale, y):
     colour = COLOURS[row.state]
     if row.since is not None:
@@ -128,11 +136,7 @@ def track(canvas, row, scale, y):
     if row.state in (OPEN, WAITING) and not row.span:
         begin = scale.x(scale.now) + 16
         canvas.line((begin, y), (RIGHT - 30, y), stroke=colour, stroke_width=3, stroke_dasharray="3 9")
-    for places in clusters([scale.x(mark) for mark in row.marks if scale.holds(mark)]):
-        symbol(canvas, row.state, (places[-1], y))
-        if len(places) > 1:
-            look = {"fill": colour, "text_anchor": "end", "font_weight": "bold"}
-            canvas.text((places[-1] - 16, y + 7), f"{len(places)}×", 20, **look)
+    moments(canvas, row, scale, y)
 
 
 def axis(canvas, scale):

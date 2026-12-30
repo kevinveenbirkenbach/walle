@@ -53,6 +53,25 @@ def expected(word, anchor, amounts, pace, view):
     return RUNNING, f"{word} · {clock(early, now)}–{clock(late, now)}", (early, late)
 
 
+def results(folder, jobs):
+    """
+    Args:
+        folder: Where the station puts the record of each finished job.
+        jobs: The jobs of the queue, which know when each was handed over.
+
+    Returns:
+        The finished jobs.
+    """
+    submitted = {job["order"]: job["submitted"] for job in jobs.values() if job["order"]}
+    kept = [load(path) for path in sorted(Path(folder).glob("*/protokoll.json"))]
+    return [forecast.Done(seconds(each["fertig_um"]), submitted.get(each["auftrag"]), each["bilder"]) for each in kept]
+
+
+def at_work(jobs):
+    sent = {key: job for key, job in jobs.items() if job["place"] == "station" and job["submitted"]}
+    return {key: job for key, job in sent.items() if job["state"] in AT_WORK}
+
+
 def station(settings, view):
     """
     Args:
@@ -64,17 +83,9 @@ def station(settings, view):
     """
     now, _ = view
     jobs = load(settings["queue"])["jobs"]
-    orders = {job["order"]: job for job in jobs.values() if job["order"]}
-    done = []
-    for path in sorted(Path(settings["results"]).glob("*/protokoll.json")):
-        record = load(path)
-        order = orders.get(record["auftrag"])
-        submitted = order["submitted"] if order else None
-        done.append(forecast.Done(seconds(record["fertig_um"]), submitted, record["bilder"]))
-    sent = {key: job for key, job in jobs.items() if job["place"] == "station" and job["submitted"]}
-    open_jobs = {key: job for key, job in sent.items() if job["state"] in AT_WORK}
+    done = results(settings["results"], jobs)
     rows = finished_row(settings["done"], [each.finished for each in done], now)
-    rows += [scene_row(settings, group, done, view) for group in scenes(settings, open_jobs)]
+    rows += [scene_row(settings, group, done, view) for group in scenes(settings, at_work(jobs))]
     waiting = sum(job["state"] == "needs-assets" for job in jobs.values())
     return rows + ([Row(f"{waiting} weitere Filme", OPEN, "offen · Material fehlt noch")] if waiting else [])
 
