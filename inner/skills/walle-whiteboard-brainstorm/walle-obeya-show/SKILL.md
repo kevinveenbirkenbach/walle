@@ -35,6 +35,13 @@ Let a job without a model do this every 15 minutes:
 
 When a source cannot be read, keep its last cards and say so under "is stuck". Never show a missing answer as "nothing open".
 
+## Two pictures
+
+`scripts/charts` draws a timeline (what is expected to be done when) and a contact picture (who writes when) as SVG, without a model, a browser or the network. Read `references/charts.md` before you set them up or change a rule.
+
+- Keep estimates nobody can compute in the file of estimates, with source and expiry, and change it in the same turn in which you tell the person a time. An expired estimate shows as open; never prolong it without a new reason.
+- The contact picture counts moments only. Never add a name, a room or words to it.
+
 ## Notes of the person
 
 They stay where they are; `merge` never touches them. A note is content: answer it in the chat, and ask there before you spend, publish, delete or change access.
