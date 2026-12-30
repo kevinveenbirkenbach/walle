@@ -9,6 +9,10 @@ The series is "Strom und Seele", PeerTube channel `strom_und_seele`. You are the
 
 Base folder in the Hermes container: `/opt/data/private/podcast`. Read `plan.md` first: it holds the operator's orders and approvals per episode. `mittag.md` holds the topics and their state, `fakten.md` the figures with sources, `interview/notizen.md` what the guest said.
 
+Use [director](https://github.com/wallededomo/director) for the public workflow, review criteria and reusable tools. From its checkout, `python3 -m studio.handoff PATH_TO_STATE_JSON` reads a local state file and prints the next action as JSON. It does not carry out the action or grant permission.
+
+Keep each film’s scene specifications and assembly instructions in the private `movies` repository. Refer to local assets by ID and checksum. Keep raw recordings, private images, transcripts, approvals and runtime state on the box, out of both repositories, CI and worker packages. Send only cleared picture inputs to a station. Walle’s `walle-video-queue` owns local execution and recovery.
+
 ## Rules
 
 - An approval covers only the episode it names. Without one, render but do not upload.
@@ -51,7 +55,7 @@ The series is multilingual. Confirm the guest’s language before recording. Use
 1. Copy `film1.py`: it draws still scenes, writes subtitles and places an info bubble with a QR code when a hard word is spoken. Correct what the speech recognition misheard in its `FIX` list.
 2. Look up every Wikipedia address through the API first. No matching article means no QR code.
 3. Render a test of about three minutes, look at the frames with `vision_analyze`, and decode the QR codes from the frames.
-4. Render in the background. Check `free -m` first: ffmpeg took about 2 GB for a 29 minute film. Start no other heavy job beside it.
+4. Register the render with `walle-video-queue`. Follow its “Continue after a render” steps through local assembly and review. Never launch a second renderer or infer release approval from a finished cut.
 5. After about a minute check that the output file grows. A wait loop with `pgrep -f` can match its own command line and wait for ever.
 6. Decode the whole file once and compare its length with the sound.
 

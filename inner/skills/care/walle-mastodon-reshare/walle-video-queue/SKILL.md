@@ -20,6 +20,17 @@ Hermes starts a script without arguments, so a small file of your own in its `sc
 
 `tick` prints nothing when there is nothing to tell, and each event only once. The render itself runs detached: when it ends or fails, the same process starts the next one at once. A lock that only a living render holds keeps the place on the Pi single; after a crash or a restart the next `tick` starts the film again, three times at most.
 
+## Continue after a render
+
+Use the public [director](https://github.com/wallededomo/director) workflow to decide the next step. `python3 -m studio.handoff PATH_TO_STATE_JSON` returns a JSON action, not a shell command. The private `movies` repository specifies the scenes and how to assemble them. Walle runs the queue locally. Never send raw private inputs or live state to a repository, CI or a worker.
+
+For status only, run `python3 -B /opt/data/scripts/film-handoff.py --peek` inside Hermes and compare with `$Q show` (see Commands). Reserve the invocation without arguments for the scheduler. Do not run `tick`, `next` or a retry to inspect progress.
+
+1. Match the result to the order, cut and expected frame range. If `FERTIG` arrives before the payload, leave the order pending. Recheck the same folder on the next pass. Do not consume the marker, mark the job failed or resend the order. Verify the complete file list and `SHA256SUMS` against the bytes before accepting them. Stop on a mismatch.
+2. For approved work, continue without a reminder. Reuse verified pieces, assemble them locally with the matching sound and check the whole cut against the planned duration and picture cues. Record its digest and the next unfinished step. Resume there after interruption, not at rendering. Stop at any review or release gate. Neither a marker nor a JSON action authorizes upload, replacement or publication.
+3. Propagate failures through every pipeline. In Bash use `set -o pipefail` and check the pipeline status before moving temporary output into place or writing a success marker. A successful `tee` cannot prove the renderer succeeded. Preserve diagnostics and return a nonzero status on failure, not an idle response.
+4. If progress stops, compare two samples of the log, completed frames and output size. Check the actual worker, lock holder and late deliveries. Never duplicate a live claim. Once the worker is confirmed gone, fix the cause and let the queue resume from the last verified piece. Use `$Q retry NAME` only for a failed job after reconciling ownership. Verify new progress with `$Q show` and the output. Report persistent stalls instead of looping.
+
 ## Order and places
 
 1. `operator`: episodes with the operator. 2. `new`: other new films. 3. `upgrade`: better versions of public films. Within a rank a topical film goes first, then the older entry.
