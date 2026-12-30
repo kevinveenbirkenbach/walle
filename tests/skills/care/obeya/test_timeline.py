@@ -14,6 +14,21 @@ def entry(early, late, expires):
     return {"step": "sound", "label": "Ton", "set_at": iso(NOW - HOUR), "source": "chat", "waits_for": "", **kept}
 
 
+class StationTest(unittest.TestCase):
+    def test_parallel_orders_share_one_clock(self):
+        jobs = [done(1010, 0, 1000), done(1000, 0, 1000)]
+        self.assertEqual([2000 / 1010], forecast.station_rates(jobs, 100, 12, 0))
+
+    def test_chained_overlaps_and_small_jobs_count_once(self):
+        jobs = [done(10, 0, 60), done(15, 9, 10), done(20, 14, 50), done(30, 20, 100)]
+        self.assertEqual([6.0, 10.0], forecast.station_rates(jobs, 100, 12, 0))
+        self.assertEqual([10.0], forecast.station_rates(jobs, 100, 1, 0))
+
+    def test_drop_the_whole_period_across_the_switch(self):
+        jobs = [done(5, 0, 100), done(15, 7, 100), done(17, 12, 100), done(30, 20, 100)]
+        self.assertEqual([10.0], forecast.station_rates(jobs, 100, 12, 10))
+
+
 class RateTest(unittest.TestCase):
     def test_waiting_in_the_queue_is_not_drawing(self):
         jobs = [done(1000, 0, 1000), done(2000, 0, 2000)]

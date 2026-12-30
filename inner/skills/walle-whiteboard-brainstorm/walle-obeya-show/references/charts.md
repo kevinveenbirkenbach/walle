@@ -6,8 +6,8 @@ The same records in the same step of `step_minutes` give the same bytes, so the 
 
 ## How the forecast is made
 
-1. The clock of a finished job starts when it was handed over or when the job before it ended, whichever is later. Waiting in the queue is not drawing. This holds only for a machine that works on one job at a time.
-2. Jobs with fewer than `smallest` pictures are left out, but they still end the wait of the next one.
+1. For the station, join overlapping intervals from handover to completion, including chains of overlaps. Count all pictures in each period and divide by the time from the first handover to the last completion. This measures delivery throughput, including waits, not GPU speed. Ignore missing or nonpositive intervals.
+2. Use only whole periods starting at or after the switch to parallel work on 2026-12-30 at 10:39 UTC. Apply `smallest` to the period total. For serial local work only, start each clock at handover or the previous finish, whichever is later. Small local jobs end the wait but give no rate.
 3. Of the newest `recent` rates the lower and the upper quartile give the slow and the fast end. Fewer than three measurements give no forecast.
 4. Early end: this job is next, at the fast rate. Late end: it is the last of all open jobs, at the slow rate. Both count from the last sign of life of the machine, not from now, and are rounded outwards.
 5. A job whose result has arrived is done, even while the queue still lists it as open.

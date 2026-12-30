@@ -39,6 +39,26 @@ def rates(done, smallest, recent):
     return found[-recent:]
 
 
+def busy_periods(done):
+    timed = [job for job in done if job.submitted is not None and job.submitted < job.finished]
+    period = None
+    for job in sorted(timed, key=lambda each: each.submitted):
+        if period is not None and job.submitted < period.finished:
+            end = max(period.finished, job.finished)
+            period = Done(end, period.submitted, period.pictures + job.pictures)
+        else:
+            if period is not None:
+                yield period
+            period = job
+    if period is not None:
+        yield period
+
+
+def station_rates(done, smallest, recent, since):
+    periods = [period for period in busy_periods(done) if period.submitted >= since]
+    return rates(periods, smallest, recent)
+
+
 def speed(measured):
     """
     Args:

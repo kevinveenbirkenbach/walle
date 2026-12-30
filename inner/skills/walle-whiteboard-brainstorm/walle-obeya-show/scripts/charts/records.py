@@ -118,7 +118,9 @@ def scenes(settings, jobs):
 
 def scene_row(settings, group, done, view):
     name, jobs, total = group
-    pace = forecast.speed(forecast.rates(done, settings["smallest"], settings["recent"]))
+    switch = seconds("2026-12-30T10:39:00+00:00")
+    measured = forecast.station_rates(done, settings["smallest"], settings["recent"], switch)
+    pace = forecast.speed(measured)
     since = min(job["submitted"] for job in jobs)
     anchor = max([job["submitted"] for job in jobs] + [each.finished for each in done])
     own = sum(pictures(job) for job in jobs)
