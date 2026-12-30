@@ -65,8 +65,8 @@ class ExpiryTest(Bench):
         before = records.station(self.settings["station"], VIEW)
         self.result("order-3000", NOW - HOUR / 2)
         after = records.station(self.settings["station"], VIEW)
-        self.assertEqual([timeline.DONE, timeline.RUNNING], [row.state for row in before])
-        self.assertEqual([timeline.DONE], [row.state for row in after])
+        self.assertEqual(["Station fertig", "Station weitere, 3.000 Bilder"], [row.label for row in before])
+        self.assertEqual(["Station fertig"], [row.label for row in after])
 
     def test_unreadable_queue_says_so(self):
         (self.top / "queue.json").write_text("{", encoding="utf-8")
