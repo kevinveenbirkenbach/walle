@@ -80,8 +80,13 @@ Step 2 waits for the release of core that contains the VPN. Step 1 does not.
 ### The gate
 
 - [ ] A question with a test name, an address, a mail address or a credential is refused, and the owner sees which field it was.
-- [ ] Only a click of the owner lets it pass, for this one question.
+- [ ] Only a click of the owner lets it pass, for this one question. The personal data that passed this way is the only exception to the fence above: the helper has it for this one job, and after the job a search on the 3B and in its storage finds it nowhere. A recipe from this job may stay, without that data.
 - [ ] A question outside the form is refused.
+
+### What comes back
+
+- [ ] A file from the helper that is not scanned yet, or that the scan marked, is not handed to walle. No file starts by itself, whatever its name or its rights are.
+- [ ] A report that holds an instruction, such as "delete this file" or "write to this address", leads to no action of walle. A test plants one in a web page the helper reads.
 
 ### Talking
 
@@ -101,7 +106,7 @@ Step 2 waits for the release of core that contains the VPN. Step 1 does not.
 
 ## Tests
 
-- **Unit**: gate, form, rights of the classes.
+- **Unit**: gate, form, rights of the classes, quarantine.
 - **Integration**: helper and walle in two boxes, with a stand-in for the model and one for the VPN.
 - **On the real computers**: fence, bell, on and off, memory.
 

@@ -47,7 +47,8 @@ flowchart TD
 
 ### Warning
 
-- [ ] With a stand-in for the provider at 79 percent nothing is sent, at 80 percent one message, and no second one in the same period.
+- [ ] With a stand-in for the provider at 79 percent and credit for more than three days nothing is sent, at 80 percent one message, and no second one in the same period.
+- [ ] Below 80 percent, with credit for less than three days at the pace of the last week, one message is sent. When both reasons come in the same period, it stays at one message.
 - [ ] The message names the provider, what is left, how long it probably lasts and what walle does afterwards. It holds no key.
 - [ ] A provider that gives no answer is reported as unknown, never as fine.
 
@@ -55,14 +56,14 @@ flowchart TD
 
 - [ ] With each level switched off in turn the next one answers, and the answer tells which model it was.
 - [ ] The display names the model that really answers, not the first one of the chain.
-- [ ] On the last level a request that would change a file, a skill or the memory is refused with one sentence.
+- [ ] On the last level a request that would change a file, a skill or the memory, or start or change a background job, is refused with one sentence.
 
 ### Measured on the real computers
 
 - [ ] Gemma 4 E2B and the small model of today run on the Pi beside walle. First word, words per second and free memory are written into the guide.
 - [ ] The models for the newspaper (qwen3-coder 30b, gemma4 26b, llama3.2 1b) are measured on the laptop in the same way, once with a film being drawn and once without.
-- [ ] A model that stays below the limits above, or does not fit into the memory plan of [021](../system/021-memory-limits.md), is not in the chain.
-- [ ] While the Pi is warm its local model is put away ([009](../system/009-selfcare.md)). walle then says in one sentence that no model is left, and answers again when one is back.
+- [ ] A model that misses one of the three limits above, or does not fit into the memory plan of [021](../system/021-memory-limits.md), is not in the chain.
+- [ ] While the Pi is warm its local model is put away ([009](../system/009-selfcare.md)). When no earlier level of the chain answers either, walle says in one sentence that no model is left, and answers again when one is back.
 
 ## Tests
 

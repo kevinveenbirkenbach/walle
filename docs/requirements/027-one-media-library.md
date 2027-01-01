@@ -43,7 +43,7 @@ Order of the work: 1. the field and its check in media-library, 2. the search, 3
 
 - [ ] A library without any right validates as before, and every piece in it is private.
 - [ ] A piece that is shared is found by walle by words and by sha256, a private one is not, and no message names it.
-- [ ] A right taken back removes the piece from every list in the same run.
+- [ ] A right taken back removes the piece from every list in the same run. A real share in the cloud ends only with a yes of its own, like every change of a share. Until then the owner sees it at the top as "still open in the cloud", also when the share of a folder above covers the piece.
 - [ ] A changed file under a shared name is reported and not handed out.
 - [ ] A voice of a person or the figure of the owner in a list for walle fails the check.
 - [ ] The program for the shares shows what it would change and changes nothing without a yes.
@@ -53,4 +53,4 @@ Order of the work: 1. the field and its check in media-library, 2. the search, 3
 
 - **Unit**: the rights, the stricter one wins, taking back, changed file.
 - **Integration**: a library with private and shared pieces, searched as walle.
-- **E2E**: a stand-in for the cloud gets the shares of a list, one is taken back, the piece is gone.
+- **E2E**: a stand-in for the cloud gets the shares of a list, one right is taken back: the piece leaves the lists at once, its share is named as still open, and after the yes it is gone.
